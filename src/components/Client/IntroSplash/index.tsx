@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -11,38 +11,67 @@ const BAKING_STATUSES = [
   "Welcome to our sweet atelier in Da Nang!",
 ];
 
+const TOTAL_DURATION_MS = 4000; // 4 seconds auto-redirect duration
+
 export default function IntroSplashView() {
   const router = useRouter();
-  const [statusIndex, setStatusIndex] = useState(0);
-  const [progress, setProgress] = useState(25);
+  const [elapsed, setElapsed] = useState(0);
   const [isEntering, setIsEntering] = useState(false);
+  const navigatedRef = useRef(false);
 
-  // Status ticker & progressive loading simulation
+  // Smooth 4-second auto-timer and progress calculator
   useEffect(() => {
-    const timer = setInterval(() => {
-      setStatusIndex((prev) => {
-        if (prev < BAKING_STATUSES.length - 1) {
-          return prev + 1;
+    const startTime = Date.now();
+
+    const interval = setInterval(() => {
+      const now = Date.now();
+      const currentElapsed = now - startTime;
+
+      if (currentElapsed >= TOTAL_DURATION_MS) {
+        setElapsed(TOTAL_DURATION_MS);
+        clearInterval(interval);
+
+        // Auto-navigate to /home at exactly 4s
+        if (!navigatedRef.current) {
+          navigatedRef.current = true;
+          setIsEntering(true);
+          setTimeout(() => {
+            router.push("/home");
+          }, 250);
         }
-        return prev;
-      });
-      setProgress((prev) => Math.min(prev + 25, 100));
-    }, 900);
+      } else {
+        setElapsed(currentElapsed);
+      }
+    }, 40); // 25 FPS timer update for buttery-smooth progress bar
 
-    return () => clearInterval(timer);
-  }, []);
+    return () => clearInterval(interval);
+  }, [router]);
 
-  const handleEnter = () => {
+  // Compute status index (0 to 3) based on 4-second intervals
+  const statusIndex = Math.min(
+    Math.floor((elapsed / TOTAL_DURATION_MS) * BAKING_STATUSES.length),
+    BAKING_STATUSES.length - 1
+  );
+
+  // Compute progress percentage: reaches 100% at ~3.5s so user sees 100% ready state
+  const progress = Math.min(100, Math.round((elapsed / 3500) * 100));
+
+  // Compute countdown in seconds: 4s -> 3s -> 2s -> 1s
+  const secondsLeft = Math.max(1, Math.ceil((TOTAL_DURATION_MS - elapsed) / 1000));
+
+  const handleEnterImmediate = () => {
+    if (navigatedRef.current) return;
+    navigatedRef.current = true;
     setIsEntering(true);
     setTimeout(() => {
       router.push("/home");
-    }, 350);
+    }, 200);
   };
 
   return (
     <div
-      className={`min-h-screen w-full relative overflow-hidden bg-[#FFF8F4] text-[#1D1B19] font-sans flex flex-col justify-between selection:bg-[#EDCDBE] selection:text-[#4C0816] transition-opacity duration-300 ${
-        isEntering ? "opacity-40 scale-[0.99]" : "opacity-100 scale-100"
+      className={`min-h-screen w-full relative overflow-hidden bg-[#FFF8F4] text-[#1D1B19] font-sans flex flex-col justify-between selection:bg-[#EDCDBE] selection:text-[#4C0816] transition-all duration-300 ${
+        isEntering ? "opacity-30 scale-[0.99]" : "opacity-100 scale-100"
       }`}
     >
       {/* 1. Ambient Luxury Glow Backdrop */}
@@ -50,7 +79,7 @@ export default function IntroSplashView() {
         <div className="w-[620px] h-[620px] rounded-full bg-gradient-to-tr from-[#EDCDBE]/30 via-[#C9A45C]/15 to-transparent blur-3xl"></div>
       </div>
 
-      {/* 2. Delicate Floating Bakery Sparkles & Flour Accents */}
+      {/* 2. Floating Bakery Sparkles & Flour Accents */}
       <div className="fixed inset-0 pointer-events-none overflow-hidden z-0 select-none">
         <div className="absolute top-16 left-12 lg:left-24 text-[#C9A45C]/40 text-2xl animate-pulse">✦</div>
         <div className="absolute top-24 right-1/4 text-[#EDCDBE] text-xl">♡</div>
@@ -68,13 +97,13 @@ export default function IntroSplashView() {
           </span>
         </div>
 
-        <Link
-          href="/home"
-          className="px-4 py-2 rounded-full border border-[#7A3E2D]/25 bg-white/60 hover:bg-white text-xs font-semibold text-[#4C0816] transition-all hover:shadow-sm flex items-center gap-1.5"
+        <button
+          onClick={handleEnterImmediate}
+          className="px-4 py-2 rounded-full border border-[#7A3E2D]/25 bg-white/80 hover:bg-white text-xs font-semibold text-[#4C0816] transition-all hover:shadow-sm flex items-center gap-1.5 active:scale-95 cursor-pointer"
         >
           <span>Skip to Storefront</span>
           <span>➔</span>
-        </Link>
+        </button>
       </header>
 
       {/* 4. Centerpiece Showcase */}
@@ -157,7 +186,7 @@ export default function IntroSplashView() {
         </div>
 
         {/* Brand Headline Typography */}
-        <div className="space-y-3 mb-8">
+        <div className="space-y-3 mb-6">
           <span className="text-[11px] font-bold tracking-widest text-[#C9A45C] uppercase block">
             Haute Pâtisserie &amp; AI Intelligence
           </span>
@@ -169,11 +198,11 @@ export default function IntroSplashView() {
           </p>
         </div>
 
-        {/* Rotating Oven Clock & Dynamic Status Ticker */}
-        <div className="flex flex-col items-center justify-center gap-4 w-full max-w-xs mx-auto bg-white/70 backdrop-blur-sm p-5 rounded-2xl border border-[#7A3E2D]/15 shadow-sm mb-6">
-          <div className="flex items-center gap-3">
+        {/* Rotating Oven Clock & Dynamic Status Ticker (Auto-4s Duration) */}
+        <div className="flex flex-col items-center justify-center gap-3 w-full max-w-xs mx-auto bg-white/80 backdrop-blur-sm p-5 rounded-2xl border border-[#7A3E2D]/15 shadow-sm mb-6">
+          <div className="flex items-center gap-3 w-full">
             {/* Clock Loader */}
-            <div className="relative w-8 h-8 rounded-full bg-white border-2 border-[#C9A45C] shadow-inner flex items-center justify-center">
+            <div className="relative w-8 h-8 rounded-full bg-white border-2 border-[#C9A45C] shadow-inner flex items-center justify-center flex-shrink-0">
               <div className="w-1.5 h-1.5 rounded-full bg-[#4C0816] z-10"></div>
               {/* Spinning Minute Hand */}
               <div className="absolute w-full h-full flex items-center justify-center animate-spin pointer-events-none">
@@ -182,27 +211,27 @@ export default function IntroSplashView() {
             </div>
 
             {/* Dynamic Status Text */}
-            <div className="text-left flex-1">
+            <div className="text-left flex-1 min-w-0">
               <span className="text-[10px] text-[#71594D] uppercase font-bold tracking-wider block">
                 Stone Oven Deck Status
               </span>
-              <p className="text-xs font-bold text-[#7A3E2D] tracking-wide transition-all duration-300">
+              <p className="text-xs font-bold text-[#7A3E2D] tracking-wide truncate transition-all duration-200">
                 {BAKING_STATUSES[statusIndex]}
               </p>
             </div>
           </div>
 
-          {/* Progress Bar & Dots */}
-          <div className="w-full space-y-1.5">
-            <div className="w-full h-1.5 bg-[#F3EDE9] rounded-full overflow-hidden">
+          {/* Smooth Fast Progress Bar & Auto-redirect Countdown */}
+          <div className="w-full space-y-1.5 pt-1">
+            <div className="w-full h-2 bg-[#F3EDE9] rounded-full overflow-hidden border border-[#7A3E2D]/10">
               <div
-                className="h-full bg-gradient-to-r from-[#C9A45C] to-[#4C0816] rounded-full transition-all duration-500 ease-out"
+                className="h-full bg-gradient-to-r from-[#C9A45C] to-[#4C0816] rounded-full transition-all duration-150 ease-out"
                 style={{ width: `${progress}%` }}
               ></div>
             </div>
-            <div className="flex justify-between items-center text-[10px] text-[#71594D] font-mono">
-              <span>Readying recipes</span>
-              <span>{progress}%</span>
+            <div className="flex justify-between items-center text-[10px] text-[#71594D] font-mono font-medium">
+              <span>{progress >= 100 ? "✓ 100% Ready!" : "Heating oven deck..."}</span>
+              <span className="text-[#4C0816] font-bold">Auto-entering in {secondsLeft}s ({progress}%)</span>
             </div>
           </div>
         </div>
@@ -210,8 +239,8 @@ export default function IntroSplashView() {
         {/* Action Buttons */}
         <div className="flex flex-col sm:flex-row items-center gap-3 w-full max-w-sm">
           <button
-            onClick={handleEnter}
-            className="w-full py-3.5 px-6 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white font-bold text-sm shadow-md transition-all active:scale-[0.98] flex items-center justify-center gap-2 group"
+            onClick={handleEnterImmediate}
+            className="w-full py-3.5 px-6 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white font-bold text-sm shadow-md transition-all active:scale-[0.98] flex items-center justify-center gap-2 group cursor-pointer"
           >
             <span>Enter Sweet Atelier</span>
             <span className="group-hover:translate-x-1 transition-transform">➔</span>
