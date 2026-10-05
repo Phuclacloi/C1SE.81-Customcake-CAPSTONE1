@@ -11,7 +11,7 @@ const BAKING_STATUSES = [
   "Welcome to our sweet atelier in Da Nang!",
 ];
 
-const TOTAL_DURATION_MS = 4000; // 4 seconds auto-redirect duration
+const TOTAL_DURATION_MS = 2000; // 2 seconds fast snappy auto-redirect duration
 
 export default function IntroSplashView() {
   const router = useRouter();
@@ -19,7 +19,7 @@ export default function IntroSplashView() {
   const [isEntering, setIsEntering] = useState(false);
   const navigatedRef = useRef(false);
 
-  // Smooth 4-second auto-timer and progress calculator
+  // Snappy 2-second auto-timer and progress calculator
   useEffect(() => {
     const startTime = Date.now();
 
@@ -31,32 +31,32 @@ export default function IntroSplashView() {
         setElapsed(TOTAL_DURATION_MS);
         clearInterval(interval);
 
-        // Auto-navigate to /home at exactly 4s
+        // Auto-navigate to /home at exactly 2s
         if (!navigatedRef.current) {
           navigatedRef.current = true;
           setIsEntering(true);
           setTimeout(() => {
             router.push("/home");
-          }, 250);
+          }, 180);
         }
       } else {
         setElapsed(currentElapsed);
       }
-    }, 40); // 25 FPS timer update for buttery-smooth progress bar
+    }, 25); // 40 FPS timer update for ultra-fast smooth progress
 
     return () => clearInterval(interval);
   }, [router]);
 
-  // Compute status index (0 to 3) based on 4-second intervals
+  // Compute status index (0 to 3) cycling every 500ms
   const statusIndex = Math.min(
     Math.floor((elapsed / TOTAL_DURATION_MS) * BAKING_STATUSES.length),
     BAKING_STATUSES.length - 1
   );
 
-  // Compute progress percentage: reaches 100% at ~3.5s so user sees 100% ready state
-  const progress = Math.min(100, Math.round((elapsed / 3500) * 100));
+  // Compute progress percentage: reaches 100% at ~1.7s
+  const progress = Math.min(100, Math.round((elapsed / 1700) * 100));
 
-  // Compute countdown in seconds: 4s -> 3s -> 2s -> 1s
+  // Compute countdown in seconds: 2s -> 1s
   const secondsLeft = Math.max(1, Math.ceil((TOTAL_DURATION_MS - elapsed) / 1000));
 
   const handleEnterImmediate = () => {
