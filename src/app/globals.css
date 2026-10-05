@@ -1,0 +1,52 @@
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: #FFF8F4;
+  --foreground: #1D1B19;
+  --brand-burgundy: #4C0816;
+  --brand-burgundy-dark: #280006;
+  --brand-gold: #C9A45C;
+  --brand-terracotta: #7A3E2D;
+  --brand-cream: #FFF8F4;
+  --brand-surface: #F3EDE9;
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, .font-headline {
+  font-family: 'Playfair Display', serif;
+}
+
+/* Tabular numbers for non-jumping prices & financial counters */
+.tabular-nums, .font-mono, .price-display {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #F3EDE9;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #7A3E2D;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #4C0816;
+}
