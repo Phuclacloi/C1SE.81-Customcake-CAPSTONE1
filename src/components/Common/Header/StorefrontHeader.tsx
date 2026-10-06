@@ -5,9 +5,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCartStore } from "@/stores/cartStore";
 import { useAuthStore } from "@/stores/authStore";
+import Icon from "@/components/Common/Icon";
 
 export interface StorefrontHeaderProps {
-  hideNav?: boolean;
+  readonly hideNav?: boolean;
 }
 
 export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderProps) {
@@ -26,11 +27,20 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
     <header className="sticky top-0 z-40 w-full flex flex-col shadow-sm">
       {/* 1. Top Announcement Bar */}
       <div className="bg-[#4C0816] text-[#FFF8F4] text-xs py-2 px-4 text-center font-medium flex items-center justify-between sm:justify-center gap-4">
-        <span>🎉 Free same-day delivery for Da Nang central districts on orders over 500k!</span>
+        <span className="flex items-center gap-1.5">
+          <Icon name="local_shipping" className="text-[15px] text-[#C9A45C]" />
+          <span>Free same-day delivery for Da Nang central districts on orders over 500k!</span>
+        </span>
         <span className="hidden sm:inline opacity-60">|</span>
-        <span className="hidden sm:inline font-mono">📍 439 Phan Châu Trinh, Đà Nẵng</span>
+        <span className="hidden sm:inline flex items-center gap-1 text-[11px]">
+          <Icon name="location_on" className="text-[14px] text-[#C9A45C]" />
+          <span>439 Phan Châu Trinh, Đà Nẵng</span>
+        </span>
         <span className="hidden sm:inline opacity-60">|</span>
-        <span className="font-bold">Hotline: 0774568612</span>
+        <span className="font-bold flex items-center gap-1">
+          <Icon name="call" className="text-[14px] text-[#C9A45C]" />
+          <span>0774568612</span>
+        </span>
       </div>
 
       {/* 2. Main Storefront Navbar */}
@@ -38,8 +48,8 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
           {/* Brand Logo */}
           <Link href="/home" className="flex items-center gap-3 group">
-            <div className="w-10 h-10 rounded-xl bg-[#4C0816] text-[#FFF8F4] flex items-center justify-center font-bold text-xl shadow-md group-hover:scale-105 transition-transform">
-              🎂
+            <div className="w-10 h-10 rounded-xl bg-[#4C0816] text-[#FFF8F4] flex items-center justify-center font-bold shadow-md group-hover:scale-105 transition-transform">
+              <Icon name="cake" className="text-[24px] text-white" />
             </div>
             <div>
               <span className="font-headline text-2xl font-bold text-[#4C0816] tracking-tight block">
@@ -78,10 +88,10 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
             {/* Cart Button */}
             <Link
               href="/cart"
-              className="relative p-2 text-[#71594D] hover:text-[#4C0816] transition-colors"
+              className="relative p-2 text-[#71594D] hover:text-[#4C0816] transition-colors flex items-center justify-center"
               title="View Cart"
             >
-              <span className="text-xl">🛒</span>
+              <Icon name="shopping_bag" className="text-[22px]" />
               {cartItems.length > 0 && (
                 <span className="absolute -top-1 -right-1 bg-[#4C0816] text-white text-[11px] font-bold w-5 h-5 rounded-full flex items-center justify-center shadow">
                   {cartItems.length}
@@ -103,9 +113,10 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
             ) : (
               <Link
                 href="/login"
-                className="px-4 py-2 rounded-full border border-[#4C0816] text-[#4C0816] text-xs font-bold hover:bg-[#4C0816] hover:text-white transition-all shadow-sm"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[#4C0816] text-[#4C0816] text-xs font-bold hover:bg-[#4C0816] hover:text-white transition-all shadow-sm"
               >
-                Sign In
+                <Icon name="person" className="text-[16px]" />
+                <span>Sign In</span>
               </Link>
             )}
           </div>
