@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import Icon from "@/components/Common/Icon";
 import { HeroSlideData } from "./types";
 import { SOCIAL_PROOF_AVATARS } from "./homeData";
@@ -211,11 +212,14 @@ export default function HeroCarousel({
           <div className="pt-4 flex items-center gap-4">
             <div className="flex -space-x-3">
               {SOCIAL_PROOF_AVATARS.map((avatar, idx) => (
-                <img
+                <Image
                   key={idx}
                   className="w-10 h-10 rounded-full object-cover shadow-sm bg-white border-2 border-white/50"
                   alt={avatar.alt}
                   src={avatar.img}
+                  width={40}
+                  height={40}
+                  loading="lazy"
                 />
               ))}
             </div>
@@ -259,15 +263,18 @@ export default function HeroCarousel({
             {slides.map((slide, index) => {
               const isActive = index === currentSlide;
               return (
-                <img
+                <Image
                   key={slide.id}
                   src={slide.img}
                   alt={slide.alt}
-                  className={`absolute inset-0 w-full h-full object-contain filter drop-shadow-[0_30px_45px_rgba(0,0,0,0.38)] transition-all duration-700 ease-in-out ${
+                  fill
+                  sizes="(max-width: 768px) 90vw, 540px"
+                  className={`object-contain drop-shadow-[0_30px_45px_rgba(0,0,0,0.38)] transition-all duration-700 ease-in-out ${
                     isActive
                       ? "opacity-100 scale-100 pointer-events-auto"
                       : "opacity-0 scale-95 pointer-events-none"
                   }`}
+                  priority={index === 0}
                 />
               );
             })}

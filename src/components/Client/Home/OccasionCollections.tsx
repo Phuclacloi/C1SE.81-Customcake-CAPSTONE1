@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import Icon from "@/components/Common/Icon";
 import { OccasionItem } from "./types";
 
@@ -39,11 +40,13 @@ export default function OccasionCollections({
               className="group bg-white rounded-[16px] border-[1.5px] border-[#7A3E2D] p-4 flex flex-col justify-between shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300"
             >
               <div className="space-y-4">
-                <div className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-[#F3EDE9]">
-                  <img
+                <div className="w-full aspect-[4/3] rounded-xl overflow-hidden bg-[#F3EDE9] relative">
+                  <Image
                     src={occ.img}
                     alt={occ.alt}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    fill
+                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 20vw"
+                    className="object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                 </div>
                 <div className="space-y-1">

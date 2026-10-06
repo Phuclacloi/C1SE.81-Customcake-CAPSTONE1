@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import Icon from "@/components/Common/Icon";
 import { SignatureProductItem } from "./types";
 
@@ -51,10 +52,12 @@ export default function SignatureBestsellersGrid({
             >
               <div className="space-y-4">
                 <div className="relative w-full aspect-square bg-[#F3EDE9] overflow-hidden">
-                  <img
+                  <Image
                     src={prod.img}
                     alt={prod.alt}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    fill
+                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                    className="object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                   {prod.badge && (
                     <span
