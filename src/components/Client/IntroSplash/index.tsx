@@ -5,146 +5,229 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 const BAKING_STATUSES = [
-  "Warming up the stone deck ovens...",
-  "Whipping fresh artisanal strawberry cream...",
-  "Lighting handcrafted birthday candles...",
-  "Welcome to our sweet atelier in Da Nang!",
+  "Warming up the ovens...",
+  "Whipping fresh strawberry cream...",
+  "Lighting birthday candles...",
+  "Welcome to our bakery!",
 ];
 
-const TOTAL_DURATION_MS = 2000; // 2 seconds fast snappy auto-redirect duration
+const TOTAL_DURATION_MS = 2000; // 2 seconds fast snappy duration as requested
+const STEP_MS = 500; // 500ms per status step
 
 export default function IntroSplashView() {
   const router = useRouter();
-  const [elapsed, setElapsed] = useState(0);
-  const [isEntering, setIsEntering] = useState(false);
+  const [statusIndex, setStatusIndex] = useState(0);
+  const [isFadingOut, setIsFadingOut] = useState(false);
   const navigatedRef = useRef(false);
 
-  // Snappy 2-second auto-timer and progress calculator
   useEffect(() => {
-    const startTime = Date.now();
-
+    // 1. Cycle through the 4 baking statuses every 500ms
     const interval = setInterval(() => {
-      const now = Date.now();
-      const currentElapsed = now - startTime;
-
-      if (currentElapsed >= TOTAL_DURATION_MS) {
-        setElapsed(TOTAL_DURATION_MS);
-        clearInterval(interval);
-
-        // Auto-navigate to /home at exactly 2s
-        if (!navigatedRef.current) {
-          navigatedRef.current = true;
-          setIsEntering(true);
-          setTimeout(() => {
-            router.push("/home");
-          }, 180);
+      setStatusIndex((prev) => {
+        if (prev < BAKING_STATUSES.length - 1) {
+          return prev + 1;
         }
-      } else {
-        setElapsed(currentElapsed);
-      }
-    }, 25); // 40 FPS timer update for ultra-fast smooth progress
+        return prev;
+      });
+    }, STEP_MS);
 
-    return () => clearInterval(interval);
+    // 2. Snappy auto-redirect to /home at exactly 2000ms
+    const timer = setTimeout(() => {
+      if (!navigatedRef.current) {
+        navigatedRef.current = true;
+        setIsFadingOut(true);
+        setTimeout(() => {
+          router.push("/home");
+        }, 200);
+      }
+    }, TOTAL_DURATION_MS);
+
+    return () => {
+      clearInterval(interval);
+      clearTimeout(timer);
+    };
   }, [router]);
 
-  // Compute status index (0 to 3) cycling every 500ms
-  const statusIndex = Math.min(
-    Math.floor((elapsed / TOTAL_DURATION_MS) * BAKING_STATUSES.length),
-    BAKING_STATUSES.length - 1
-  );
-
-  // Compute progress percentage: reaches 100% at ~1.7s
-  const progress = Math.min(100, Math.round((elapsed / 1700) * 100));
-
-  // Compute countdown in seconds: 2s -> 1s
-  const secondsLeft = Math.max(1, Math.ceil((TOTAL_DURATION_MS - elapsed) / 1000));
-
-  const handleEnterImmediate = () => {
+  const handleSkip = (e: React.MouseEvent) => {
+    e.preventDefault();
     if (navigatedRef.current) return;
     navigatedRef.current = true;
-    setIsEntering(true);
+    setIsFadingOut(true);
     setTimeout(() => {
       router.push("/home");
-    }, 200);
+    }, 150);
   };
 
   return (
     <div
-      className={`min-h-screen w-full relative overflow-hidden bg-[#FFF8F4] text-[#1D1B19] font-sans flex flex-col justify-between selection:bg-[#EDCDBE] selection:text-[#4C0816] transition-all duration-300 ${
-        isEntering ? "opacity-30 scale-[0.99]" : "opacity-100 scale-100"
+      className={`min-h-screen w-full relative overflow-x-hidden bg-[#FFF8F4] text-[#1D1B19] font-sans flex flex-col justify-between selection:bg-[#EDCDBE] selection:text-[#4C0816] antialiased transition-opacity duration-300 ${
+        isFadingOut ? "opacity-40" : "opacity-100"
       }`}
     >
+      {/* Animation Styles from Stitch GD-00 */}
+      <style
+        dangerouslySetInnerHTML={{
+          __html: `
+            @keyframes flameFlicker {
+              0%, 100% {
+                transform: scale(1) rotate(-1deg);
+                filter: drop-shadow(0 0 8px rgba(201, 164, 92, 0.8));
+              }
+              25% {
+                transform: scale(1.08, 0.95) rotate(2deg);
+                filter: drop-shadow(0 0 12px rgba(201, 164, 92, 0.95));
+              }
+              50% {
+                transform: scale(0.96, 1.05) rotate(-2deg);
+                filter: drop-shadow(0 0 7px rgba(201, 164, 92, 0.7));
+              }
+              75% {
+                transform: scale(1.04, 1.02) rotate(1deg);
+                filter: drop-shadow(0 0 11px rgba(201, 164, 92, 0.9));
+              }
+            }
+
+            @keyframes gentleBreath {
+              0%, 100% {
+                transform: scale(1);
+              }
+              50% {
+                transform: scale(1.035);
+              }
+            }
+
+            @keyframes spinClockHands {
+              0% {
+                transform: rotate(0deg);
+              }
+              100% {
+                transform: rotate(360deg);
+              }
+            }
+
+            @keyframes floatParticle {
+              0%, 100% {
+                transform: translateY(0px) rotate(0deg);
+                opacity: 0.35;
+              }
+              50% {
+                transform: translateY(-8px) rotate(6deg);
+                opacity: 0.7;
+              }
+            }
+
+            .animate-flame {
+              animation: flameFlicker 1.8s infinite ease-in-out;
+              transform-origin: bottom center;
+            }
+
+            .animate-breathe {
+              animation: gentleBreath 4.5s infinite ease-in-out;
+            }
+
+            .animate-spin-clock {
+              animation: spinClockHands 2.5s infinite linear;
+              transform-origin: center;
+            }
+
+            .animate-spin-fast {
+              animation: spinClockHands 1.2s infinite linear;
+              transform-origin: center;
+            }
+
+            .animate-float-slow {
+              animation: floatParticle 5s infinite ease-in-out;
+            }
+
+            .animate-float-mid {
+              animation: floatParticle 4s infinite ease-in-out 1s;
+            }
+          `,
+        }}
+      />
+
       {/* 1. Ambient Luxury Glow Backdrop */}
       <div className="fixed inset-0 pointer-events-none overflow-hidden flex items-center justify-center z-0">
-        <div className="w-[620px] h-[620px] rounded-full bg-gradient-to-tr from-[#EDCDBE]/30 via-[#C9A45C]/15 to-transparent blur-3xl"></div>
+        <div className="w-[600px] h-[600px] rounded-full bg-gradient-to-tr from-[#EDCDBE]/30 via-[#C9A45C]/15 to-transparent blur-3xl"></div>
       </div>
 
-      {/* 2. Floating Bakery Sparkles & Flour Accents */}
-      <div className="fixed inset-0 pointer-events-none overflow-hidden z-0 select-none">
-        <div className="absolute top-16 left-12 lg:left-24 text-[#C9A45C]/40 text-2xl animate-pulse">✦</div>
-        <div className="absolute top-24 right-1/4 text-[#EDCDBE] text-xl">♡</div>
-        <div className="absolute top-1/2 right-12 lg:right-28 text-[#C9A45C]/35 text-xl animate-pulse">✧</div>
-        <div className="absolute bottom-28 left-16 text-[#7A3E2D]/20 text-3xl">✦</div>
-        <div className="absolute bottom-20 right-20 text-[#EDCDBE] text-lg">♡</div>
+      {/* 2. Delicate Floating Bakery Doodles (Tone-on-tone Cream & Gold) */}
+      <div className="fixed inset-0 pointer-events-none overflow-hidden z-0 select-none" aria-hidden="true">
+        <div className="absolute top-16 left-12 lg:left-24 text-[#C9A45C]/40 text-2xl animate-float-slow">✦</div>
+        <div className="absolute top-24 right-1/4 text-[#EDCDBE] text-xl animate-float-mid">♡</div>
+        <div className="absolute top-1/2 right-12 lg:right-28 text-[#C9A45C]/35 text-xl animate-float-slow">✧</div>
+        <div className="absolute bottom-28 left-16 text-[#7A3E2D]/20 text-3xl animate-float-mid">✦</div>
+        <div className="absolute bottom-20 right-20 text-[#EDCDBE] text-lg animate-float-slow">♡</div>
       </div>
 
-      {/* 3. Top Header Bar */}
+      {/* 3. Top Utility Bar */}
       <header className="relative z-10 w-full px-6 sm:px-12 pt-6 flex justify-between items-center max-w-7xl mx-auto">
-        <div className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-[#C9A45C] animate-ping"></span>
-          <span className="text-xs font-semibold tracking-wider uppercase text-[#7A3E2D]/80">
-            CustomCakeAI • Da Nang Atelier
-          </span>
+        {/* Subtle Atelier Location Pill */}
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/70 border border-[#7A3E2D]/20 text-[11px] uppercase tracking-widest text-[#4C0816]/80 font-semibold shadow-sm backdrop-blur-sm">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#C9A45C] animate-ping"></span>
+          Da Nang Atelier • Est. 2026
         </div>
 
-        <button
-          onClick={handleEnterImmediate}
-          className="px-4 py-2 rounded-full border border-[#7A3E2D]/25 bg-white/80 hover:bg-white text-xs font-semibold text-[#4C0816] transition-all hover:shadow-sm flex items-center gap-1.5 active:scale-95 cursor-pointer"
+        {/* Discreet Skip Link */}
+        <Link
+          href="/home"
+          onClick={handleSkip}
+          className="group inline-flex items-center gap-1.5 text-[13px] font-medium text-[#4C0816]/70 hover:text-[#4C0816] transition-colors py-1.5 px-3 rounded-full hover:bg-white/60 cursor-pointer"
         >
-          <span>Skip to Storefront</span>
-          <span>➔</span>
-        </button>
+          <span>Skip</span>
+          <span className="group-hover:translate-x-0.5 transition-transform duration-200">›</span>
+        </Link>
       </header>
 
-      {/* 4. Centerpiece Showcase */}
-      <main className="relative z-10 flex-1 flex flex-col items-center justify-center text-center px-4 max-w-xl mx-auto my-auto py-8">
-        {/* Animated Celebration Cake Illustration with Candle */}
-        <div className="relative mb-6 flex items-center justify-center">
-          <div className="w-40 h-40 sm:w-48 sm:h-48 relative flex items-center justify-center">
+      {/* 4. Main Center Stage: Pure Centering with Generous Negative Space (Per Stitch GD-00) */}
+      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 py-8 text-center max-w-2xl mx-auto my-auto">
+        {/* Artisan Cake Emblem with Soft Ambient Aura */}
+        <div className="relative mb-7 flex items-center justify-center animate-breathe">
+          {/* Ambient Golden Halo */}
+          <div className="absolute w-36 h-36 rounded-full bg-[#C9A45C]/20 blur-xl"></div>
+
+          {/* 2D Minimalist Handcrafted Birthday Cake SVG Icon */}
+          <div className="relative w-28 h-28 sm:w-32 sm:h-32 flex items-center justify-center p-2">
             <svg
-              className="w-full h-full drop-shadow-md select-none transition-transform hover:scale-105 duration-300"
               viewBox="0 0 120 120"
+              className="w-full h-full drop-shadow-md overflow-visible select-none"
               fill="none"
               xmlns="http://www.w3.org/2000/svg"
             >
-              {/* Stand Plate */}
-              <ellipse cx="60" cy="106" rx="46" ry="7" fill="#EDCDBE" opacity="0.65" />
-              <path d="M55 106 L53 113 L67 113 L65 106 Z" fill="#7A3E2D" opacity="0.4" />
-              <ellipse cx="60" cy="113" rx="14" ry="3" fill="#7A3E2D" opacity="0.4" />
+              {/* Plate / Stand Base */}
+              <ellipse cx="60" cy="106" rx="46" ry="7" fill="#F3EDE9" stroke="#7A3E2D" strokeWidth="2" />
+              <path d="M50 106 L53 113 L67 113 L70 106 Z" fill="#EDCDBE" stroke="#7A3E2D" strokeWidth="1.8" />
 
-              {/* Bottom Tier (Base Cake) */}
-              <rect x="25" y="74" width="70" height="30" rx="6" fill="#F3EDE9" stroke="#7A3E2D" strokeWidth="1.5" />
-              {/* Frosting Drippings on Base Tier */}
+              {/* Cake Bottom Tier */}
+              <rect x="24" y="68" width="72" height="34" rx="6" fill="#FFFFFF" stroke="#7A3E2D" strokeWidth="2" />
+
+              {/* Cake Bottom Filling Layer (Pastel Pink) */}
               <path
-                d="M25 78 C30 84 35 76 40 82 C45 87 50 78 55 83 C60 88 65 79 70 84 C75 88 80 80 85 83 C90 86 93 80 95 78"
-                fill="none"
-                stroke="#4C0816"
-                strokeWidth="2.5"
+                d="M25 84 C34 87 40 82 50 85 C60 88 66 83 75 85 C84 87 90 83 95 84"
+                stroke="#EDCDBE"
+                strokeWidth="4"
                 strokeLinecap="round"
               />
 
-              {/* Top Tier */}
-              <rect x="36" y="52" width="48" height="23" rx="5" fill="#FFFFFF" stroke="#7A3E2D" strokeWidth="1.5" />
-              {/* Drip Details on Top Tier */}
+              {/* Buttercream Scallop Drippings */}
               <path
-                d="M36 56 C40 61 44 55 48 60 C52 64 56 57 60 61 C64 65 68 58 72 61 C76 64 80 58 84 56"
+                d="M24 73 C27 76 30 76 33 73 C36 70 39 70 42 73 C45 76 48 76 51 73 C54 70 57 70 60 73 C63 76 66 76 69 73 C72 70 75 70 78 73 C81 76 84 76 87 73 C90 70 93 70 96 73"
                 fill="none"
-                stroke="#C9A45C"
+                stroke="#4C0816"
                 strokeWidth="2"
                 strokeLinecap="round"
               />
 
-              {/* Strawberry Accent */}
+              {/* Cake Top Tier (Cute Mini Tier) */}
+              <rect x="36" y="44" width="48" height="25" rx="5" fill="#FFF8F4" stroke="#7A3E2D" strokeWidth="2" />
+              <path
+                d="M37 56 C44 58 50 54 58 56 C66 58 72 55 83 56"
+                stroke="#EDCDBE"
+                strokeWidth="3"
+                strokeLinecap="round"
+              />
+
+              {/* Glossy Red Strawberry with Fresh Green Leaves */}
               <path d="M60 41 C56 38 52 39 50 41 C54 42 57 43 60 41 Z" fill="#2D6A4F" />
               <path d="M60 41 C64 38 68 39 70 41 C66 42 63 43 60 41 Z" fill="#2D6A4F" />
               <path
@@ -157,7 +240,7 @@ export default function IntroSplashView() {
               <circle cx="62" cy="47" r="0.7" fill="#C9A45C" />
               <circle cx="60" cy="50" r="0.7" fill="#C9A45C" />
 
-              {/* Birthday Candle Stick */}
+              {/* Birthday Candle Stick (Golden Stripe) */}
               <rect x="58" y="24" width="4" height="20" rx="1.5" fill="#C9A45C" stroke="#7A3E2D" strokeWidth="1.2" />
               <line x1="58.5" y1="28" x2="61.5" y2="30" stroke="#FFFFFF" strokeWidth="1" />
               <line x1="58.5" y1="34" x2="61.5" y2="36" stroke="#FFFFFF" strokeWidth="1" />
@@ -165,8 +248,8 @@ export default function IntroSplashView() {
               {/* Candle Wick */}
               <line x1="60" y1="24" x2="60" y2="21" stroke="#4C0816" strokeWidth="1.2" strokeLinecap="round" />
 
-              {/* Candle Flame with subtle pulsing */}
-              <g className="animate-bounce">
+              {/* Animated Flickering Candle Flame in Warm Gold */}
+              <g className="animate-flame">
                 <path
                   d="M60 6 C56 12 55 16 57 19 C58.5 21 61.5 21 63 19 C65 16 64 12 60 6 Z"
                   fill="#C9A45C"
@@ -178,90 +261,85 @@ export default function IntroSplashView() {
                 />
               </g>
 
-              {/* Gold Sparkles */}
+              {/* Golden Sparkle Stars Around Cake */}
               <path d="M20 54 Q20 58 16 58 Q20 58 20 62 Q20 58 24 58 Q20 58 20 54 Z" fill="#C9A45C" />
               <path d="M98 48 Q98 51 95 51 Q98 51 98 54 Q98 51 101 51 Q98 51 98 48 Z" fill="#C9A45C" />
             </svg>
           </div>
         </div>
 
-        {/* Brand Headline Typography */}
-        <div className="space-y-3 mb-6">
-          <span className="text-[11px] font-bold tracking-widest text-[#C9A45C] uppercase block">
-            Haute Pâtisserie &amp; AI Intelligence
-          </span>
-          <h1 className="font-headline text-4xl sm:text-5xl lg:text-6xl font-bold text-[#4C0816] tracking-tight leading-tight">
+        {/* Brand Typography Section */}
+        <div className="space-y-2 mb-8">
+          <h1 className="font-headline text-4xl sm:text-5xl lg:text-[52px] font-bold text-[#4C0816] tracking-tight leading-tight">
             CustomCakeAI
           </h1>
-          <p className="font-sans text-sm sm:text-base text-[#4C0816]/80 font-medium max-w-md mx-auto leading-relaxed">
-            Where Bespoke 2D Art Meets French Pâtisserie. Baked fresh daily with love in Da Nang.
+          <p className="font-sans text-sm sm:text-base text-[#4C0816]/80 font-medium tracking-wide">
+            Bespoke Birthday Cakes Made Fresh With Love
           </p>
         </div>
 
-        {/* Rotating Oven Clock & Dynamic Status Ticker (Auto-4s Duration) */}
-        <div className="flex flex-col items-center justify-center gap-3 w-full max-w-xs mx-auto bg-white/80 backdrop-blur-sm p-5 rounded-2xl border border-[#7A3E2D]/15 shadow-sm mb-6">
-          <div className="flex items-center gap-3 w-full">
-            {/* Clock Loader */}
-            <div className="relative w-8 h-8 rounded-full bg-white border-2 border-[#C9A45C] shadow-inner flex items-center justify-center flex-shrink-0">
-              <div className="w-1.5 h-1.5 rounded-full bg-[#4C0816] z-10"></div>
-              {/* Spinning Minute Hand */}
-              <div className="absolute w-full h-full flex items-center justify-center animate-spin pointer-events-none">
-                <div className="w-0.5 h-2.5 bg-[#4C0816] rounded-full -translate-y-1"></div>
-              </div>
+        {/* Rotating Clock & Status Ticker with Indicator Dots (Per Stitch GD-00) */}
+        <div className="flex flex-col items-center justify-center gap-4">
+          {/* Delicate Circular Bakery Clock / Rotating Whisk Loader (36px) */}
+          <div className="relative w-9 h-9 rounded-full bg-white border-[1.5px] border-[#C9A45C] shadow-sm flex items-center justify-center">
+            {/* Clock Face Ticks */}
+            <div className="absolute inset-0 flex items-start justify-center pt-0.5">
+              <div className="w-0.5 h-1 bg-[#C9A45C]/60 rounded-full"></div>
+            </div>
+            <div className="absolute inset-0 flex items-end justify-center pb-0.5">
+              <div className="w-0.5 h-1 bg-[#C9A45C]/60 rounded-full"></div>
+            </div>
+            <div className="absolute inset-0 flex items-center justify-start pl-0.5">
+              <div className="h-0.5 w-1 bg-[#C9A45C]/60 rounded-full"></div>
+            </div>
+            <div className="absolute inset-0 flex items-center justify-end pr-0.5">
+              <div className="h-0.5 w-1 bg-[#C9A45C]/60 rounded-full"></div>
             </div>
 
-            {/* Dynamic Status Text */}
-            <div className="text-left flex-1 min-w-0">
-              <span className="text-[10px] text-[#71594D] uppercase font-bold tracking-wider block">
-                Stone Oven Deck Status
-              </span>
-              <p className="text-xs font-bold text-[#7A3E2D] tracking-wide truncate transition-all duration-200">
-                {BAKING_STATUSES[statusIndex]}
-              </p>
-            </div>
-          </div>
+            {/* Center Pivot Dot */}
+            <div className="w-1.5 h-1.5 rounded-full bg-[#4C0816] z-10"></div>
 
-          {/* Smooth Fast Progress Bar & Auto-redirect Countdown */}
-          <div className="w-full space-y-1.5 pt-1">
-            <div className="w-full h-2 bg-[#F3EDE9] rounded-full overflow-hidden border border-[#7A3E2D]/10">
-              <div
-                className="h-full bg-gradient-to-r from-[#C9A45C] to-[#4C0816] rounded-full transition-all duration-150 ease-out"
-                style={{ width: `${progress}%` }}
-              ></div>
+            {/* Clock Minute Hand (Smooth Rotating) */}
+            <div className="absolute w-full h-full flex items-center justify-center animate-spin-fast pointer-events-none">
+              <div className="w-0.5 h-3 bg-[#4C0816] rounded-full -translate-y-1.5"></div>
             </div>
-            <div className="flex justify-between items-center text-[10px] text-[#71594D] font-mono font-medium">
-              <span>{progress >= 100 ? "✓ 100% Ready!" : "Heating oven deck..."}</span>
-              <span className="text-[#4C0816] font-bold">Auto-entering in {secondsLeft}s ({progress}%)</span>
+
+            {/* Clock Hour Hand */}
+            <div className="absolute w-full h-full flex items-center justify-center animate-spin-clock pointer-events-none">
+              <div className="w-[1px] h-2 bg-[#C9A45C] rounded-full -translate-y-1"></div>
             </div>
           </div>
-        </div>
 
-        {/* Action Buttons */}
-        <div className="flex flex-col sm:flex-row items-center gap-3 w-full max-w-sm">
-          <button
-            onClick={handleEnterImmediate}
-            className="w-full py-3.5 px-6 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white font-bold text-sm shadow-md transition-all active:scale-[0.98] flex items-center justify-center gap-2 group cursor-pointer"
-          >
-            <span>Enter Sweet Atelier</span>
-            <span className="group-hover:translate-x-1 transition-transform">➔</span>
-          </button>
+          {/* Friendly Bakery Status Texts Cycling Smoothly */}
+          <div className="h-7 flex items-center justify-center">
+            <p className="font-sans text-xs sm:text-[13px] font-semibold text-[#7A3E2D] tracking-wide transition-all duration-300">
+              {BAKING_STATUSES[statusIndex]}
+            </p>
+          </div>
 
-          <Link
-            href="/login"
-            className="w-full py-3.5 px-6 rounded-full border border-[#7A3E2D]/30 bg-white hover:bg-[#F3EDE9] text-[#4C0816] font-bold text-sm transition-all shadow-sm active:scale-[0.98] text-center"
-          >
-            Sign In Member
-          </Link>
+          {/* Micro Progress Indicator Dot Ribbon */}
+          <div className="flex items-center gap-1.5">
+            {BAKING_STATUSES.map((_, idx) => (
+              <span
+                key={idx}
+                className={`rounded-full transition-all duration-300 ${
+                  idx === statusIndex
+                    ? "w-2.5 h-1.5 bg-[#4C0816]"
+                    : "w-1.5 h-1.5 bg-[#EDCDBE]"
+                }`}
+              />
+            ))}
+          </div>
         </div>
       </main>
 
-      {/* 5. Bottom Quality Anchor */}
-      <footer className="relative z-10 w-full px-6 py-6 text-center max-w-7xl mx-auto border-t border-[#7A3E2D]/10">
-        <p className="text-xs text-[#4C0816]/75 font-medium tracking-wide">
-          📍 439 Phan Châu Trinh, Hải Châu, Đà Nẵng • ☎ Hotline: 0774568612
+      {/* 5. Bottom Utility & Quality Anchor (Per Stitch GD-00) */}
+      <footer className="relative z-10 w-full px-6 py-6 text-center max-w-7xl mx-auto">
+        <p className="text-xs text-[#4C0816]/60 font-medium tracking-wide">
+          Baked Fresh Daily in Da Nang • Handcrafted Quality
         </p>
         <p className="text-[11px] text-[#7A3E2D]/50 mt-1">
-          © 2026 CustomCakeAI Atelier. Crafted for Capstone C1SE.81 (Đại học Duy Tân).
+          © 2026 CustomCakeAI Atelier. All rights reserved.
         </p>
       </footer>
     </div>
