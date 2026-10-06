@@ -152,7 +152,7 @@ export const SIGNATURE_PRODUCTS: SignatureProductItem[] = [
 
 export const TRUST_PILLARS: TrustPillarItem[] = [
   {
-    icon: "oven_gen",
+    icon: "bakery_dining",
     title: "Baked Morning of Delivery",
     desc: "Never frozen. Every cake is baked fresh within hours of your delivery time.",
   },
