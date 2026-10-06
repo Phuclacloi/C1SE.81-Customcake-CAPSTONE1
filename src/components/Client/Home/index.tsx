@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import CapacityAlertBanner from "./CapacityAlertBanner";
 import HeroCarousel from "./HeroCarousel";
 import OccasionCollections from "./OccasionCollections";
 import StudioWorkflowSteps from "./StudioWorkflowSteps";
@@ -20,7 +19,6 @@ export interface HomeViewProps {
 }
 
 export default function HomeView({ className = "" }: HomeViewProps) {
-  const [showCapacityAlert, setShowCapacityAlert] = useState(true);
   const [currentSlide, setCurrentSlide] = useState(0);
 
   const rotateSlide = useCallback((delta: number) => {
@@ -40,13 +38,7 @@ export default function HomeView({ className = "" }: HomeViewProps) {
 
   return (
     <div className={`w-full flex flex-col bg-[#FFF8F4] ${className}`}>
-      {/* 1. Store Capacity Alert Banner (Dismissible) */}
-      <CapacityAlertBanner
-        isVisible={showCapacityAlert}
-        onDismiss={() => setShowCapacityAlert(false)}
-      />
-
-      {/* 2. Dynamic Hero Carousel Section (3-State Morphing & Unboxed Presentation) */}
+      {/* 1. Dynamic Hero Carousel Section (3-State Morphing & Unboxed Presentation) */}
       <HeroCarousel
         slides={HERO_SLIDES}
         currentSlide={currentSlide}
@@ -54,16 +46,16 @@ export default function HomeView({ className = "" }: HomeViewProps) {
         onSetSlide={setSlide}
       />
 
-      {/* 3. Occasion Category Quick-Picks */}
+      {/* 2. Occasion Category Quick-Picks */}
       <OccasionCollections occasions={OCCASIONS} />
 
-      {/* 4. 3-Step Bespoke AI Studio Journey ("How It Works") */}
+      {/* 3. 3-Step Bespoke AI Studio Journey ("How It Works") */}
       <StudioWorkflowSteps steps={WORKFLOW_STEPS} />
 
-      {/* 5. Chef's Daily Bestsellers Showcase */}
+      {/* 4. Chef's Daily Bestsellers Showcase */}
       <SignatureBestsellersGrid products={SIGNATURE_PRODUCTS} />
 
-      {/* 6. Artisanal Quality & Trust Pillars (4 Guarantees) */}
+      {/* 5. Artisanal Quality & Trust Pillars (4 Guarantees) */}
       <ArtisanalTrustPillars pillars={TRUST_PILLARS} />
     </div>
   );
