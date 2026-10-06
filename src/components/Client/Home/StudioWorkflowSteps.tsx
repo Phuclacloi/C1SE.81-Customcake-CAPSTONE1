@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import Icon from "@/components/Common/Icon";
 import { WorkflowStepItem } from "./types";
 
 export interface StudioWorkflowStepsProps {
@@ -42,9 +43,10 @@ export default function StudioWorkflowSteps({
                   <span className="font-headline text-[44px] text-[#C9A45C] leading-none font-bold">
                     {st.step}
                   </span>
-                  <span className="material-symbols-outlined text-[#71594D] text-[28px] group-hover:text-[#4C0816] transition-colors">
-                    {st.icon}
-                  </span>
+                  <Icon
+                    name={st.icon}
+                    className="text-[#71594D] text-[28px] group-hover:text-[#4C0816] transition-colors"
+                  />
                 </div>
                 <div className="space-y-2">
                   <h3 className="font-headline text-[19px] font-bold text-[#280006] group-hover:text-[#4C0816] transition-colors">
@@ -56,9 +58,10 @@ export default function StudioWorkflowSteps({
                 </div>
               </div>
               <div className="mt-6 pt-3 bg-[#FFF8F4] p-3 rounded-lg flex items-center gap-2 text-[#71594D] text-xs font-semibold border border-[#7A3E2D]/10 group-hover:border-[#C9A45C]/40 transition-colors">
-                <span className="material-symbols-outlined text-[16px] text-[#C9A45C]">
-                  {st.badgeIcon}
-                </span>
+                <Icon
+                  name={st.badgeIcon}
+                  className="text-[16px] text-[#C9A45C]"
+                />
                 <span>{st.badgeText}</span>
               </div>
             </Link>

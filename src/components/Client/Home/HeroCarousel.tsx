@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import Icon from "@/components/Common/Icon";
 import { HeroSlideData } from "./types";
 import { SOCIAL_PROOF_AVATARS } from "./homeData";
 
@@ -191,7 +192,7 @@ export default function HeroCarousel({
               }`}
             >
               <span>Design Your Cake Now</span>
-              <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
+              <Icon name="arrow_forward" className="text-[18px]" />
             </Link>
 
             <Link
@@ -238,7 +239,7 @@ export default function HeroCarousel({
                 : "bg-white/20 text-white border-white"
             }`}
           >
-            <span className="material-symbols-outlined text-[16px] text-[#ffdea4]">eco</span>
+            <Icon name="eco" className="text-[16px] text-[#ffdea4]" />
             <span>Handcrafted Daily in Da Nang</span>
           </div>
 
@@ -292,7 +293,7 @@ export default function HeroCarousel({
                 : "text-white bg-white/20 hover:bg-white/40"
             }`}
           >
-            <span className="material-symbols-outlined text-[20px]">chevron_left</span>
+            <Icon name="chevron_left" className="text-[20px]" />
           </button>
 
           {/* Pagination Indicators */}
@@ -326,7 +327,7 @@ export default function HeroCarousel({
                 : "text-white bg-white/20 hover:bg-white/40"
             }`}
           >
-            <span className="material-symbols-outlined text-[20px]">chevron_right</span>
+            <Icon name="chevron_right" className="text-[20px]" />
           </button>
         </div>
       </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Icon from "@/components/Common/Icon";
 import { TrustPillarItem } from "./types";
 
 export interface ArtisanalTrustPillarsProps {
@@ -19,7 +20,7 @@ export default function ArtisanalTrustPillars({
           {pillars.map((pil) => (
             <div key={pil.title} className="space-y-3">
               <div className="w-12 h-12 rounded-xl bg-[#fddccc] flex items-center justify-center text-[#280006]">
-                <span className="material-symbols-outlined text-[24px]">{pil.icon}</span>
+                <Icon name={pil.icon} className="text-[24px]" />
               </div>
               <h4 className="font-headline text-[17px] font-bold text-[#280006]">
                 {pil.title}

@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import Icon from "@/components/Common/Icon";
 import { SignatureProductItem } from "./types";
 
 export interface SignatureBestsellersGridProps {
@@ -34,9 +35,10 @@ export default function SignatureBestsellersGrid({
             className="inline-flex items-center gap-2 text-sm font-semibold text-[#280006] hover:text-[#4C0816] transition-colors group"
           >
             <span>View Complete Catalog</span>
-            <span className="material-symbols-outlined text-[18px] group-hover:translate-x-1 transition-transform">
-              east
-            </span>
+            <Icon
+              name="east"
+              className="text-[18px] group-hover:translate-x-1 transition-transform"
+            />
           </Link>
         </div>
 
@@ -78,10 +80,10 @@ export default function SignatureBestsellersGrid({
               <div className="p-4 pt-0">
                 <Link
                   href={`/menu/${prod.id}`}
-                  className="w-full h-[44px] rounded-full bg-[#4C0816] text-white flex items-center justify-center gap-2 text-sm font-bold shadow-md hover:bg-[#280006] active:translate-y-0.5 transition-all"
+                  className="w-full min-h-[44px] py-2.5 px-4 rounded-full bg-[#4C0816] text-white flex items-center justify-center gap-2 text-xs sm:text-sm font-bold shadow-md hover:bg-[#280006] active:translate-y-0.5 transition-all text-center leading-tight"
                 >
                   <span>Choose Size & Order Now</span>
-                  <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
+                  <Icon name="arrow_forward" className="text-[18px] shrink-0" />
                 </Link>
               </div>
             </div>

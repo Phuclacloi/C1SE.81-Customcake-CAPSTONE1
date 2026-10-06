@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import Icon from "@/components/Common/Icon";
 import { OccasionItem } from "./types";
 
 export interface OccasionCollectionsProps {
@@ -54,9 +55,10 @@ export default function OccasionCollections({
               </div>
               <div className="pt-4 flex items-center justify-between text-[#71594D] group-hover:text-[#4C0816]">
                 <span className="text-xs font-semibold">Explore Styles</span>
-                <span className="material-symbols-outlined text-[18px] group-hover:translate-x-1 transition-transform">
-                  arrow_forward
-                </span>
+                <Icon
+                  name="arrow_forward"
+                  className="text-[18px] group-hover:translate-x-1 transition-transform"
+                />
               </div>
             </Link>
           ))}
