@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import {
   ArrowLeft,
   Flame,
@@ -48,23 +47,23 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
   const handleStartOven = () => {
     setStatus("IN_OVEN");
     setFeedback(
-      `Đã xếp đơn ${task.orderCode} vào khoang lò nướng Deck 1. Bộ đếm nhiệt 35 phút bắt đầu!`
+      `Order ${task.orderCode} loaded into Oven Deck 1. Real-time 35-minute baking timer activated!`
     );
   };
 
   const handleFinishOven = () => {
     setStatus("READY");
     setFeedback(
-      `Cốt bánh đơn ${task.orderCode} đã nướng chín hoàn hảo. Đã đồng bộ sang Decor Board (GD-35)!`
+      `Sponge for order ${task.orderCode} baked to perfection. Dispatched to Decor Board (GD-35)!`
     );
   };
 
   const handleReportIssue = () => {
     const reason = prompt(
-      `Gửi cảnh báo sự cố khẩn cấp cho đơn ${task.orderCode} đến Quầy NV-BH:`
+      `Dispatch urgent alert for order ${task.orderCode} to Sales Front Desk:`
     );
     if (reason) {
-      alert(`Đã gửi cảnh báo: "${reason}" đến Quầy thu ngân!`);
+      alert(`Alert dispatched to Front Desk: "${reason}"`);
     }
   };
 
@@ -77,14 +76,14 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
           className="inline-flex items-center gap-2 text-[#71594D] hover:text-[#4C0816] font-bold text-xs uppercase tracking-wider transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Quay lại Kitchen Task Board (GD-33)</span>
+          <span>Back to Kitchen Task Board (GD-33)</span>
         </Link>
         <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#FFF8F4] text-[#71594D] text-xs border border-[#7A3E2D]/20">
           <span className="w-2.5 h-2.5 rounded-full bg-[#2D6A4F] animate-pulse"></span>
-          <span className="font-bold text-[#1D1B19]">KDS STATION K-01 • PASTRI BAY 1</span>
+          <span className="font-bold text-[#1D1B19]">KDS STATION K-01 • PASTRY BAY 1</span>
           <span className="text-gray-300">•</span>
           <span>
-            Thợ Bếp: <strong className="text-[#4C0816]">Tạ Quốc Thông [NV-BEP]</strong>
+            Active Baker: <strong className="text-[#4C0816]">Ta Quoc Thong [NV-BEP]</strong>
           </span>
         </div>
       </div>
@@ -94,20 +93,20 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
         <div className="space-y-2">
           <div className="flex items-center gap-2 flex-wrap">
             <h1 className="font-serif text-xl sm:text-2xl text-[#280006] font-bold">
-              Đặc Tả Kỹ Thuật Bạt Bánh: Đơn {task.orderCode}
+              Sponge Baking Specification: Order {task.orderCode}
             </h1>
           </div>
           <div className="flex items-center gap-2 flex-wrap text-xs">
             <span className="bg-[#FFDEA4] text-[#280006] px-3 py-1 rounded-full font-bold inline-flex items-center gap-1.5 shadow-2xs">
               <span className="w-2 h-2 rounded-full bg-[#4C0816]"></span>
-              Đã Duyệt Nướng
+              Approved for Baking
             </span>
             <span className="bg-[#FFF8F4] text-[#4C0816] border border-[#7A3E2D]/20 px-3 py-1 rounded-full font-bold inline-flex items-center gap-1.5">
               <Calendar className="w-3.5 h-3.5" />
-              Hạn hoàn thành: {task.targetHandover}
+              Due: {task.targetHandover}
             </span>
             <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 px-3 py-1 rounded-full font-bold inline-flex items-center gap-1.5">
-              Giao Tận Nơi • Đà Nẵng Metro
+              Home Delivery • Da Nang Metro
             </span>
           </div>
         </div>
@@ -118,7 +117,7 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
           className="min-h-[46px] px-4 rounded-xl bg-[#FFF8F4] hover:bg-[#F3EDE9] text-[#4C0816] font-bold text-xs flex items-center justify-center gap-2 border border-[#7A3E2D]/25 shadow-xs transition-all self-start lg:self-center"
         >
           <Printer className="w-4 h-4" />
-          <span>In Pan Collar Slip (Mẫu đai khuôn)</span>
+          <span>Print Pan Collar Slip</span>
         </button>
       </div>
 
@@ -138,7 +137,7 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-[#71594D] uppercase tracking-wider flex items-center gap-1.5">
                 <Cake className="w-4 h-4 text-[#4C0816]" />
-                Bản Phác Thảo Khái Niệm 2D
+                Cake 2D Visual Blueprint
               </span>
               <span className="text-[11px] text-[#71594D] font-bold">Concept Scale 1:1</span>
             </div>
@@ -151,10 +150,10 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <div className="text-gray-400 text-xs">Ảnh concept mẫu</div>
+                <div className="text-gray-400 text-xs">Concept Mockup Image</div>
               )}
               <div className="absolute top-3 left-3 bg-[#4C0816]/90 backdrop-blur-xs text-[#FFDEA4] px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider">
-                AI 2D Concept • NV-BH Đã Duyệt
+                AI 2D Concept • Sales Approved
               </div>
               <div className="absolute bottom-3 right-3 bg-white/95 backdrop-blur-xs text-[#280006] px-3 py-1.5 rounded-lg text-xs font-bold shadow-sm">
                 {task.tiers.map((t) => `${t.panDiameterCm}cm`).join(" + ")}
@@ -164,8 +163,8 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
             <div className="text-xs text-[#71594D] bg-[#FFF8F4] p-3.5 rounded-xl border border-[#7A3E2D]/15 leading-relaxed flex items-start gap-2">
               <Info className="w-4 h-4 text-[#4C0816] shrink-0 mt-0.5" />
               <p>
-                <strong className="text-[#1D1B19]">Chỉ dẫn tạo hình cho Thợ Bếp:</strong>{" "}
-                Cần cán thật phẳng mặt bạt Tầng 1 sau khi nướng để chịu lực đỡ vững chắc cho Tầng 2 và ruột rút tiền bên trong.
+                <strong className="text-[#1D1B19]">Baker Visual Reference:</strong>{" "}
+                Maintain flat leveling on Tier 1 after baking to support Tier 2 stacking weight and internal dowel column.
               </p>
             </div>
           </div>
@@ -174,30 +173,30 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
           <div className="bg-white rounded-2xl p-5 shadow-xs border border-[#7A3E2D]/20 flex flex-col gap-4">
             <span className="text-xs font-bold text-[#71594D] uppercase tracking-wider flex items-center gap-1.5">
               <User className="w-4 h-4 text-[#4C0816]" />
-              Chi Tiết Đơn Hàng & Khách Hàng
+              Customer & Celebration Details
             </span>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="bg-[#FFF8F4] p-3 rounded-xl border border-[#7A3E2D]/15">
-                <span className="text-[#71594D] block mb-0.5">Khách hàng:</span>
+                <span className="text-[#71594D] block mb-0.5">Customer Name:</span>
                 <span className="font-bold text-sm text-[#1D1B19]">{task.customerName}</span>
               </div>
               <div className="bg-[#FFF8F4] p-3 rounded-xl border border-[#7A3E2D]/15">
-                <span className="text-[#71594D] block mb-0.5">Số điện thoại:</span>
+                <span className="text-[#71594D] block mb-0.5">Contact Phone:</span>
                 <span className="font-bold text-sm text-[#4C0816] font-mono">
                   {task.customerPhone}
                 </span>
               </div>
               <div className="bg-[#FFF8F4] p-3 rounded-xl border border-[#7A3E2D]/15">
-                <span className="text-[#71594D] block mb-0.5">Dịp kỷ niệm:</span>
+                <span className="text-[#71594D] block mb-0.5">Celebration Occasion:</span>
                 <span className="font-semibold text-xs text-[#1D1B19]">
-                  Sinh Nhật 5 Tuổi (Bé An)
+                  5th Birthday Celebration (Be An)
                 </span>
               </div>
               <div className="bg-[#FFF8F4] p-3 rounded-xl border border-[#7A3E2D]/15">
-                <span className="text-[#71594D] block mb-0.5">Địa chỉ giao:</span>
+                <span className="text-[#71594D] block mb-0.5">Delivery Address:</span>
                 <span className="font-semibold text-xs text-[#1D1B19]">
-                  123 Trần Phú, Hải Châu, Đà Nẵng
+                  123 Tran Phu, Hai Chau, Da Nang
                 </span>
               </div>
             </div>
@@ -205,7 +204,7 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
             {/* Board Lettering Box */}
             <div className="bg-[#FFF8F4] p-3.5 rounded-xl border border-[#7A3E2D]/15 flex flex-col gap-1">
               <span className="text-[10px] font-bold text-[#71594D] uppercase tracking-wider">
-                Nội dung viết chữ trên đế bánh (Board Lettering):
+                Lettering on Cake Board:
               </span>
               <span className="font-serif italic font-bold text-base text-[#4C0816]">
                 "Happy 5th Birthday An"
@@ -217,11 +216,11 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
               <Sparkles className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
               <div className="text-xs">
                 <span className="font-bold text-[#B45309] uppercase text-[10px] block">
-                  Yêu Cầu Vị Bánh Của Khách:
+                  Special Customer Taste Request:
                 </span>
                 <p className="text-[#280006] font-semibold mt-0.5">
                   {task.customerNote ||
-                    "Cốt bánh cần ẩm xốp, tuyệt đối không nướng quá lửa. Đảm bảo ruột mềm thơm cho tiệc gia đình."}
+                    "Extra moist sponge requested. Do not over-bake. Keep crumb soft and tender for family party."}
                 </p>
               </div>
             </div>
@@ -234,10 +233,10 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
           <div className="bg-white rounded-2xl p-6 shadow-xs border border-[#7A3E2D]/20 flex flex-col gap-5">
             <div className="flex items-center justify-between pb-2 border-b border-[#7A3E2D]/15">
               <h2 className="font-serif text-lg font-bold text-[#280006]">
-                1. Thông Số Khuôn & Công Thức Cốt Bánh
+                1. Sponge Dimensions & Pan Specifications
               </h2>
               <span className="text-xs font-bold px-2.5 py-1 rounded-md bg-[#FFF8F4] text-[#4C0816] border border-[#7A3E2D]/20">
-                Cấu trúc {task.tiers.length} Tầng
+                {task.tiers.length}-Tier Stack
               </span>
             </div>
 
@@ -252,20 +251,20 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
                     <div className="flex items-center gap-2">
                       <span className="w-3 h-3 rounded-full bg-[#4C0816]"></span>
                       <span className="font-serif font-bold text-sm text-[#4C0816]">
-                        TẦNG {tier.tierNumber}: KHUÔN {tier.panDiameterCm}CM (ROUND PAN)
+                        TIER {tier.tierNumber}: {tier.panDiameterCm}CM ROUND PAN
                       </span>
                     </div>
                     <span className="bg-[#4C0816] text-[#FFDEA4] text-[11px] font-bold px-2.5 py-0.5 rounded-md">
-                      {tier.tierNumber === 1 ? "Đế Chịu Lực" : "Tầng Đỉnh"} •{" "}
-                      {tier.layersCount} Lớp Bạt
+                      {tier.tierNumber === 1 ? "Base Tier" : "Top Tier"} •{" "}
+                      {tier.layersCount} Layers
                     </span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
                     <div className="bg-white p-2.5 rounded-lg border border-[#7A3E2D]/10">
-                      <span className="text-[#71594D] block text-[10px]">Quy Cách Khuôn</span>
+                      <span className="text-[#71594D] block text-[10px]">Pan Geometry</span>
                       <span className="font-bold text-sm text-[#1D1B19]">
-                        {tier.panDiameterCm}cm Tròn
+                        {tier.panDiameterCm}cm Round
                       </span>
                       <span className="text-[10px] text-gray-500 block">
                         {tier.panGeometry}
@@ -273,7 +272,7 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
                     </div>
                     <div className="bg-white p-2.5 rounded-lg border border-[#7A3E2D]/10 sm:col-span-2">
                       <span className="text-[#71594D] block text-[10px]">
-                        Công Thức Bạt Bánh
+                        Sponge Formula
                       </span>
                       <span className="font-bold text-sm text-[#4C0816]">
                         {tier.flavor}
@@ -286,10 +285,10 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
 
                   <div className="flex items-center justify-between bg-white px-3.5 py-2 rounded-lg text-xs">
                     <span className="font-bold text-[#71594D] uppercase text-[10px]">
-                      Chiều Cao Mục Tiêu Sau Khi Cắt:
+                      Finished Target Height:
                     </span>
                     <span className="font-bold text-[#4C0816] font-mono">
-                      ~{tier.targetHeightCm}cm (Gồm {tier.layersCount} lát cắt đều nhau)
+                      ~{tier.targetHeightCm}cm ({tier.layersCount} uniform sliced layers)
                     </span>
                   </div>
                 </div>
@@ -301,7 +300,7 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
               <div className="bg-[#FFF8F4] p-4 rounded-xl border border-[#7A3E2D]/20 text-xs text-[#71594D] flex items-start gap-3">
                 <Layers className="w-5 h-5 text-[#4C0816] shrink-0 mt-0.5" />
                 <p>
-                  <strong className="text-[#1D1B19]">Cấu trúc ruột rút tiền:</strong> Đơn này có kèm hộp rút tiền acrylic passthrough. Thợ bếp vui lòng giữ lỗ thông tâm bạt bánh để thợ Decor luồn hộp tiền dễ dàng.
+                  <strong className="text-[#1D1B19]">Structural Requirement:</strong> Leave center core open for dowel alignment and cash-pull acrylic vault enclosure during Decor phase.
                 </p>
               </div>
             )}
@@ -310,7 +309,7 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
           {/* B. Baking Workflow Progression */}
           <div className="bg-white rounded-2xl p-6 shadow-xs border border-[#7A3E2D]/20 flex flex-col gap-4">
             <h2 className="font-serif text-lg font-bold text-[#280006]">
-              2. Tiến Độ Bếp Nướng Cốt Bánh
+              2. Kitchen Workflow Progression
             </h2>
 
             <div className="bg-[#FFF8F4] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-[#7A3E2D]/15">
@@ -320,18 +319,18 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
                 </div>
                 <div>
                   <span className="text-[10px] font-bold text-[#71594D] uppercase tracking-wider block">
-                    Trạng Thái Trạm Hiện Tại:
+                    Station Status:
                   </span>
                   <span className="font-bold text-sm text-[#1D1B19]">
-                    {status === "WAITING" && "Chờ Nướng (Cột 1 trên GD-33)"}
-                    {status === "IN_OVEN" && "Đang Nướng Trong Lò (Cột 2 trên GD-33)"}
-                    {status === "READY" && "Đã Nướng Xong & Bàn Giao Decor (Cột 3 trên GD-33)"}
+                    {status === "WAITING" && "Waiting for Oven (Column 1 on GD-33)"}
+                    {status === "IN_OVEN" && "Baking in Oven (Column 2 on GD-33)"}
+                    {status === "READY" && "Sponge Ready & Handed to Decor (Column 3 on GD-33)"}
                   </span>
                 </div>
               </div>
 
               <div className="flex items-center gap-2 text-xs">
-                <span className="text-[#71594D]">Trạm tiếp theo:</span>
+                <span className="text-[#71594D]">Next Station:</span>
                 <span className="bg-emerald-100 text-emerald-800 font-bold px-3 py-1 rounded-full border border-emerald-300">
                   Decor Board (GD-35)
                 </span>
@@ -354,13 +353,13 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
             </div>
             <div className="flex justify-between text-[11px] font-bold text-[#71594D]">
               <span className={status === "WAITING" ? "text-[#4C0816]" : ""}>
-                Bước 1: Chuẩn bị khuôn
+                Step 1: Pan Prep
               </span>
               <span className={status === "IN_OVEN" ? "text-[#4C0816]" : ""}>
-                Bước 2: Nướng trong lò
+                Step 2: Oven Baking
               </span>
               <span className={status === "READY" ? "text-[#2D6A4F]" : ""}>
-                Bước 3: Hạ nhiệt & Giao Decor
+                Step 3: Staging & Decor
               </span>
             </div>
           </div>
@@ -376,7 +375,7 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
             className="min-h-[58px] bg-[#4C0816] hover:bg-[#280006] text-white rounded-xl font-bold text-xs shadow-sm active:translate-y-0.5 transition-all flex items-center justify-center gap-2 px-4"
           >
             <Flame className="w-5 h-5 text-[#FFDEA4]" />
-            <span>Đưa Vào Lò Nướng (Bắt Đầu Nướng) ➔</span>
+            <span>Start Baking (Put in Oven) ➔</span>
           </button>
 
           <button
@@ -385,7 +384,7 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
             className="min-h-[58px] bg-[#FFDEA4] hover:bg-[#ffd180] text-[#280006] rounded-xl font-bold text-xs shadow-sm active:translate-y-0.5 transition-all flex items-center justify-center gap-2 px-4 border border-amber-300"
           >
             <CheckCircle2 className="w-5 h-5 text-emerald-800" />
-            <span>Nướng Xong → Bàn Giao Trạm Decor ➔</span>
+            <span>Baking Done → Hand over to Decor ➔</span>
           </button>
 
           <button
@@ -394,16 +393,16 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
             className="min-h-[58px] bg-red-50 hover:bg-red-100 text-[#BA1A1A] border border-red-200 rounded-xl font-bold text-xs shadow-xs active:translate-y-0.5 transition-all flex items-center justify-center gap-2 px-4 md:col-span-2 lg:col-span-1"
           >
             <AlertTriangle className="w-4 h-4" />
-            <span>Báo Sự Cố Đến Quầy NV-BH</span>
+            <span>Report Issue to Sales Desk</span>
           </button>
         </div>
 
         <div className="flex flex-col sm:flex-row items-center justify-between text-[#71594D] text-[11px] mt-4 px-2 gap-2 text-center sm:text-left">
           <span>
-            * Thao tác 1 sẽ chuyển thẻ đơn hàng sang cột 'Đang Trong Lò' trên GD-33 & cập nhật khách hàng thời gian thực.
+            * Action 1 moves ticket to 'In The Oven' on GD-33 & updates customer live tracking to 'Baking in Oven'.
           </span>
           <span>
-            * Thao tác 2 sẽ hoàn tất nướng cốt bánh và điều phối sang Trạm Trang Trí (GD-35).
+            * Action 2 archives sponge prep & stages cake to Decorator Bay 2.
           </span>
         </div>
       </div>
