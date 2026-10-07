@@ -18,7 +18,6 @@ import {
   Info,
   Check,
   MessageSquareWarning,
-  LogOut,
 } from "lucide-react";
 import { KitchenTask } from "../types";
 import { initialKitchenTasks } from "../mockKitchenTasks";
@@ -34,7 +33,7 @@ export default function KitchenBoardView() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [currentTimeStr, setCurrentTimeStr] = useState("14:30:00");
 
-  // Real-time clock in header
+  // Real-time clock in control bar
   useEffect(() => {
     const updateTime = () => {
       const now = new Date();
@@ -159,78 +158,54 @@ export default function KitchenBoardView() {
   const readyTasks = tasks.filter((t) => t.status === "READY_FOR_DECOR");
 
   return (
-    <div className="w-full flex-1 flex flex-col gap-6">
-      {/* 0. Top Atelier Station Context Banner */}
-      <div className="w-full bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-[#7A3E2D]/20 flex flex-col xl:flex-row items-start xl:items-center justify-between gap-4">
-        {/* Left: Station branding */}
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-bold tracking-widest text-[#71594D] uppercase">
-              KITCHEN WORKSHOP • OVEN PRODUCTION (NV-BEP)
-            </span>
-          </div>
-          <h1 className="font-serif text-xl sm:text-2xl font-bold text-[#280006]">
-            Da Nang Atelier Central — Pastry Kitchen Bay 1
-          </h1>
-          <div className="inline-flex items-center gap-2 mt-0.5">
-            <span className="relative flex h-2.5 w-2.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
-            </span>
-            <span className="text-xs text-[#71594D] font-semibold">
-              Station K-01 • Pastry Oven Deck 1-4 • 439 Phan Chau Trinh, Da Nang
-            </span>
-          </div>
-        </div>
-
-        {/* Center: Live metrics pills */}
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="bg-[#FFF8F4] px-4 py-2 rounded-xl flex items-center gap-2 border border-[#7A3E2D]/20 shadow-xs">
+    <div className="w-full flex-1 flex flex-col gap-5">
+      {/* 0. Streamlined Workstation Control & Metrics Bar (No duplicate StationHeader) */}
+      <div className="w-full bg-white rounded-2xl p-3.5 sm:p-4 shadow-xs border border-[#7A3E2D]/20 flex flex-wrap items-center justify-between gap-3">
+        {/* Left: Shift & Live Time */}
+        <div className="flex items-center gap-2.5">
+          <div className="bg-[#FFF8F4] px-3.5 py-1.5 rounded-xl flex items-center gap-2 border border-[#7A3E2D]/20 shadow-2xs">
             <span className="h-2 w-2 rounded-full bg-[#4C0816] animate-pulse"></span>
             <span className="text-xs font-bold text-[#1D1B19]">
               Morning Shift (07:00 – 15:00)
             </span>
+            <span className="text-gray-300">•</span>
+            <span className="text-xs font-mono font-semibold text-[#71594D] tabular-nums">
+              {currentTimeStr}
+            </span>
           </div>
-          <div className="bg-[#FFF8F4] px-4 py-2 rounded-xl flex items-center gap-2.5 text-xs font-semibold border border-[#7A3E2D]/20 shadow-xs">
-            <span className="inline-flex items-center gap-1.5 font-bold text-[#4C0816]">
-              <span className="h-2 w-2 rounded-full bg-[#4C0816]"></span>
-              {waitingTasks.length} Waiting
-            </span>
-            <span className="text-gray-300">•</span>
-            <span className="inline-flex items-center gap-1.5 font-bold text-[#B45309]">
-              <span className="h-2 w-2 rounded-full bg-[#B45309]"></span>
-              {inOvenTasks.length} In Oven
-            </span>
-            <span className="text-gray-300">•</span>
-            <span className="inline-flex items-center gap-1.5 font-bold text-[#2D6A4F]">
-              <span className="h-2 w-2 rounded-full bg-[#2D6A4F]"></span>
-              {readyTasks.length} Ready for Decor
-            </span>
+          <div className="hidden lg:flex items-center gap-1.5 text-xs text-[#71594D] font-semibold">
+            <span className="h-2 w-2 rounded-full bg-emerald-500"></span>
+            <span>Deck 1-4 Active</span>
           </div>
         </div>
 
-        {/* Right: Authenticated Baker Profile & Quick Actions */}
-        <div className="flex items-center flex-wrap gap-2.5">
-          <div className="bg-[#FFF8F4] rounded-2xl px-3.5 py-1.5 flex items-center gap-3 border border-[#7A3E2D]/20 shadow-xs">
-            <div className="w-9 h-9 rounded-full bg-[#4C0816] text-[#FFDEA4] flex items-center justify-center font-bold text-xs shadow-sm shrink-0">
-              TT
-            </div>
-            <div className="flex flex-col text-left leading-tight">
-              <span className="text-sm font-bold text-[#1D1B19]">Ta Quoc Thong</span>
-              <span className="text-[11px] font-semibold text-[#71594D]">
-                Head Baker [NV-BEP] • ID #BEP-01
-              </span>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setIsReportModalOpen(true)}
-            className="min-h-[42px] px-3.5 rounded-xl bg-red-50 hover:bg-red-100 text-[#BA1A1A] font-bold text-xs flex items-center gap-1.5 border border-red-200 transition-all active:scale-95"
-          >
-            <AlertTriangle className="w-4 h-4" />
-            <span>Report Issue to Sales</span>
-          </button>
+        {/* Center: Live metrics pills */}
+        <div className="flex items-center gap-2.5 text-xs font-semibold bg-[#FFF8F4] px-4 py-1.5 rounded-xl border border-[#7A3E2D]/20 shadow-2xs">
+          <span className="inline-flex items-center gap-1.5 font-bold text-[#4C0816]">
+            <span className="h-2 w-2 rounded-full bg-[#4C0816]"></span>
+            {waitingTasks.length} Waiting
+          </span>
+          <span className="text-gray-300">•</span>
+          <span className="inline-flex items-center gap-1.5 font-bold text-[#B45309]">
+            <span className="h-2 w-2 rounded-full bg-[#B45309]"></span>
+            {inOvenTasks.length} In Oven
+          </span>
+          <span className="text-gray-300">•</span>
+          <span className="inline-flex items-center gap-1.5 font-bold text-[#2D6A4F]">
+            <span className="h-2 w-2 rounded-full bg-[#2D6A4F]"></span>
+            {readyTasks.length} Ready for Decor
+          </span>
         </div>
+
+        {/* Right: Quick Action */}
+        <button
+          type="button"
+          onClick={() => setIsReportModalOpen(true)}
+          className="min-h-[38px] px-3.5 rounded-xl bg-red-50 hover:bg-red-100 text-[#BA1A1A] font-bold text-xs flex items-center gap-1.5 border border-red-200 transition-all active:scale-95 shadow-2xs"
+        >
+          <AlertTriangle className="w-4 h-4" />
+          <span>Report Issue to Sales</span>
+        </button>
       </div>
 
       {/* Toast Notification Bar */}
