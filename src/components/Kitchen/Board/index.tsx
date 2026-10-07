@@ -18,8 +18,11 @@ import {
   Info,
   Check,
   MessageSquareWarning,
+  GripVertical,
+  ArrowRightLeft,
+  ArrowDown,
 } from "lucide-react";
-import { KitchenTask } from "../types";
+import { KitchenTask, KitchenTaskStatus } from "../types";
 import { initialKitchenTasks } from "../mockKitchenTasks";
 
 export default function KitchenBoardView() {
@@ -32,6 +35,15 @@ export default function KitchenBoardView() {
   const [issueDescription, setIssueDescription] = useState("");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [currentTimeStr, setCurrentTimeStr] = useState("14:30:00");
+
+  // Drag and Drop States
+  const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
+  const [dragOverColumn, setDragOverColumn] = useState<KitchenTaskStatus | null>(null);
+  const [pendingTransition, setPendingTransition] = useState<{
+    task: KitchenTask;
+    sourceStatus: KitchenTaskStatus;
+    targetStatus: KitchenTaskStatus;
+  } | null>(null);
 
   // Real-time clock in control bar
   useEffect(() => {
@@ -84,7 +96,33 @@ export default function KitchenBoardView() {
     return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   };
 
-  // Step 1: Start Baking (Move to In Oven)
+  const getStatusMeta = (status: KitchenTaskStatus) => {
+    switch (status) {
+      case "WAITING":
+        return {
+          label: "1. To Bake (Waiting)",
+          shortName: "To Bake",
+          badgeBg: "bg-[#4C0816] text-[#FFDEA4]",
+          icon: Layers,
+        };
+      case "IN_OVEN":
+        return {
+          label: "2. In The Oven (Baking)",
+          shortName: "In Oven",
+          badgeBg: "bg-amber-100 text-amber-900 border border-amber-300",
+          icon: Flame,
+        };
+      case "READY_FOR_DECOR":
+        return {
+          label: "3. Sponge Ready (Decor)",
+          shortName: "Ready for Decor",
+          badgeBg: "bg-emerald-100 text-emerald-900 border border-emerald-300",
+          icon: CheckCircle2,
+        };
+    }
+  };
+
+  // Direct Button Action: Start Baking (Move to In Oven)
   const handleStartBaking = (taskId: string) => {
     setTasks((prev) =>
       prev.map((t) => {
@@ -110,7 +148,7 @@ export default function KitchenBoardView() {
     );
   };
 
-  // Step 2: Finish Baking (Move to Ready for Decor)
+  // Direct Button Action: Finish Baking (Move to Ready for Decor)
   const handleFinishBaking = (taskId: string) => {
     setTasks((prev) =>
       prev.map((t) => {
@@ -133,6 +171,130 @@ export default function KitchenBoardView() {
         return t;
       })
     );
+  };
+
+  // -------------------------------------------------------------
+  // Drag and Drop Handlers with Confirmation Dialog Guard
+  // -------------------------------------------------------------
+  const handleDragStart = (e: React.DragEvent, task: KitchenTask) => {
+    e.dataTransfer.setData("text/plain", task.id);
+    e.dataTransfer.effectAllowed = "move";
+    setDraggedTaskId(task.id);
+  };
+
+  const handleDragEnd = () => {
+    setDraggedTaskId(null);
+    setDragOverColumn(null);
+  };
+
+  const handleDragOver = (e: React.DragEvent, columnStatus: KitchenTaskStatus) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    if (dragOverColumn !== columnStatus) {
+      setDragOverColumn(columnStatus);
+    }
+  };
+
+  const handleDragLeave = (e: React.DragEvent, columnStatus: KitchenTaskStatus) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+    if (dragOverColumn === columnStatus) {
+      setDragOverColumn(null);
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent, targetStatus: KitchenTaskStatus) => {
+    e.preventDefault();
+    setDragOverColumn(null);
+    const taskId = e.dataTransfer.getData("text/plain") || draggedTaskId;
+    if (!taskId) return;
+    setDraggedTaskId(null);
+
+    const task = tasks.find((t) => t.id === taskId);
+    if (!task) return;
+
+    // Dropped in the same column -> no action needed
+    if (task.status === targetStatus) return;
+
+    // MANDATORY CONFIRMATION MODAL TO PREVENT ACCIDENTAL DROPS
+    setPendingTransition({
+      task,
+      sourceStatus: task.status,
+      targetStatus,
+    });
+  };
+
+  const handleConfirmTransition = () => {
+    if (!pendingTransition) return;
+    const { task, targetStatus } = pendingTransition;
+
+    const nowStr = new Date().toLocaleTimeString("en-US", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    });
+
+    if (targetStatus === "IN_OVEN") {
+      setTasks((prev) =>
+        prev.map((t) => {
+          if (t.id === task.id) {
+            return {
+              ...t,
+              status: "IN_OVEN",
+              ovenStartTime: `${nowStr} Today`,
+              ovenChamber: t.ovenChamber || "Deck 1 — Chamber 165°C Active",
+              ovenRemainingSeconds: t.ovenTotalSeconds,
+            };
+          }
+          return t;
+        })
+      );
+      showToast(
+        `Order ${task.orderCode} transitioned to Oven Deck 1. Customer Live Tracking (GD-20) updated.`
+      );
+    } else if (targetStatus === "READY_FOR_DECOR") {
+      setTasks((prev) =>
+        prev.map((t) => {
+          if (t.id === task.id) {
+            return {
+              ...t,
+              status: "READY_FOR_DECOR",
+              cooledTime: `${nowStr} Cooled`,
+              ovenRemainingSeconds: 0,
+            };
+          }
+          return t;
+        })
+      );
+      showToast(
+        `Order ${task.orderCode} marked baked! Dispatched to Decorator Workbench (GD-35).`
+      );
+    } else if (targetStatus === "WAITING") {
+      setTasks((prev) =>
+        prev.map((t) => {
+          if (t.id === task.id) {
+            return {
+              ...t,
+              status: "WAITING",
+              ovenStartTime: undefined,
+              ovenRemainingSeconds: t.ovenTotalSeconds,
+            };
+          }
+          return t;
+        })
+      );
+      showToast(`Order ${task.orderCode} returned to 'To Bake (Waiting)' stage.`);
+    }
+
+    setPendingTransition(null);
+  };
+
+  const handleCancelTransition = () => {
+    if (pendingTransition) {
+      showToast(
+        `Transition cancelled. Order ${pendingTransition.task.orderCode} remains in current stage.`
+      );
+    }
+    setPendingTransition(null);
   };
 
   const handleOpenInspect = (task: KitchenTask) => {
@@ -159,7 +321,7 @@ export default function KitchenBoardView() {
 
   return (
     <div className="w-full flex-1 flex flex-col gap-5">
-      {/* 0. Streamlined Workstation Control & Metrics Bar (No duplicate StationHeader) */}
+      {/* 0. Streamlined Workstation Control & Metrics Bar */}
       <div className="w-full bg-white rounded-2xl p-3.5 sm:p-4 shadow-xs border border-[#7A3E2D]/20 flex flex-wrap items-center justify-between gap-3">
         {/* Left: Shift & Live Time */}
         <div className="flex items-center gap-2.5">
@@ -208,6 +370,19 @@ export default function KitchenBoardView() {
         </button>
       </div>
 
+      {/* Helpful Drag-and-Drop Interaction Hint */}
+      <div className="w-full bg-[#FFF8F4] px-4 py-2 rounded-xl border border-[#7A3E2D]/15 flex items-center justify-between text-xs text-[#71594D]">
+        <div className="flex items-center gap-2">
+          <GripVertical className="w-4 h-4 text-[#4C0816]" />
+          <span>
+            <strong>Interactive Touch Kanban:</strong> Drag any cake card across columns to transition stages. A verification dialog will confirm your choice to prevent mistakes.
+          </span>
+        </div>
+        <span className="hidden md:inline-block font-mono text-[11px] bg-white px-2 py-0.5 rounded border border-[#7A3E2D]/15 text-[#4C0816]">
+          Double Confirmation Guard Active
+        </span>
+      </div>
+
       {/* Toast Notification Bar */}
       {toastMessage && (
         <div className="w-full bg-[#2D6A4F] text-white p-3.5 rounded-xl shadow-md flex items-center justify-between text-sm animate-in fade-in slide-in-from-top-2 duration-200">
@@ -230,7 +405,16 @@ export default function KitchenBoardView() {
         {/* ========================================================= */}
         {/* COLUMN 1: TO BAKE (WAITING)                               */}
         {/* ========================================================= */}
-        <section className="bg-[#FFF8F4] rounded-2xl p-4 sm:p-5 shadow-xs border-2 border-[#7A3E2D]/20 flex flex-col gap-4">
+        <section
+          onDragOver={(e) => handleDragOver(e, "WAITING")}
+          onDragLeave={(e) => handleDragLeave(e, "WAITING")}
+          onDrop={(e) => handleDrop(e, "WAITING")}
+          className={`bg-[#FFF8F4] rounded-2xl p-4 sm:p-5 shadow-xs border-2 flex flex-col gap-4 transition-all duration-200 ${
+            dragOverColumn === "WAITING"
+              ? "ring-4 ring-[#4C0816]/30 bg-[#FFF0E8] border-dashed border-[#4C0816] scale-[1.01]"
+              : "border-[#7A3E2D]/20"
+          }`}
+        >
           <div className="flex items-center justify-between pb-3 bg-[#F3EDE9] rounded-xl p-3 border border-[#7A3E2D]/15">
             <div className="flex items-center gap-2.5">
               <Layers className="w-5 h-5 text-[#4C0816]" />
@@ -247,87 +431,114 @@ export default function KitchenBoardView() {
           </div>
 
           <div className="flex flex-col gap-4">
-            {waitingTasks.map((task) => (
-              <article
-                key={task.id}
-                className="bg-white rounded-xl shadow-sm border border-[#7A3E2D]/25 relative overflow-hidden p-4 sm:p-5 flex flex-col gap-3 transition-all hover:shadow-md"
-              >
-                {/* Top ribbon */}
-                <div className="absolute top-0 left-0 right-0 h-1.5 bg-[#4C0816]"></div>
+            {/* Visual Drop Target Hint */}
+            {dragOverColumn === "WAITING" && (
+              <div className="w-full py-4 px-3 rounded-xl border-2 border-dashed border-[#4C0816] bg-[#FFEAE0]/80 flex items-center justify-center gap-2 text-xs font-bold text-[#4C0816] animate-pulse">
+                <ArrowDown className="w-4 h-4 animate-bounce" />
+                <span>Drop order here to transition to &apos;To Bake&apos; stage</span>
+              </div>
+            )}
 
-                {/* Card header */}
-                <div className="flex items-center justify-between pt-1">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenInspect(task)}
-                    className="bg-[#4C0816] text-[#FFDEA4] hover:bg-[#280006] text-xs font-mono font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 transition-colors"
-                    title="Click code to inspect cake specs -> GD-34"
-                  >
-                    <span>{task.orderCode}</span>
-                    <Eye className="w-3.5 h-3.5 opacity-80" />
-                  </button>
-                  <div className="bg-red-50 text-[#BA1A1A] border border-red-200 px-2.5 py-1 rounded-lg text-right">
-                    <span className="block text-[10px] font-bold uppercase tracking-wider leading-none">
-                      TARGET HANDOVER
-                    </span>
-                    <span className="text-xs font-bold tabular-nums">
-                      {task.targetHandover}
-                    </span>
+            {waitingTasks.map((task) => {
+              const isThisCardDragged = draggedTaskId === task.id;
+
+              return (
+                <article
+                  key={task.id}
+                  draggable={true}
+                  onDragStart={(e) => handleDragStart(e, task)}
+                  onDragEnd={handleDragEnd}
+                  className={`bg-white rounded-xl relative overflow-hidden p-4 sm:p-5 flex flex-col gap-3 transition-all duration-200 ${
+                    isThisCardDragged
+                      ? "opacity-40 scale-[0.98] border-dashed border-2 border-[#4C0816] shadow-none rotate-1"
+                      : "border border-[#7A3E2D]/25 shadow-sm hover:shadow-md cursor-grab active:cursor-grabbing hover:-translate-y-0.5"
+                  }`}
+                >
+                  {/* Top ribbon */}
+                  <div className="absolute top-0 left-0 right-0 h-1.5 bg-[#4C0816]"></div>
+
+                  {/* Card header with Drag Handle */}
+                  <div className="flex items-center justify-between pt-1">
+                    <div className="flex items-center gap-1.5">
+                      <div
+                        className="text-[#71594D]/60 hover:text-[#4C0816] p-1 rounded hover:bg-gray-100 cursor-grab active:cursor-grabbing transition-colors"
+                        title="Drag card to move station"
+                      >
+                        <GripVertical className="w-4 h-4" />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenInspect(task)}
+                        className="bg-[#4C0816] text-[#FFDEA4] hover:bg-[#280006] text-xs font-mono font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 transition-colors"
+                        title="Click code to inspect cake specs -> GD-34"
+                      >
+                        <span>{task.orderCode}</span>
+                        <Eye className="w-3.5 h-3.5 opacity-80" />
+                      </button>
+                    </div>
+                    <div className="bg-red-50 text-[#BA1A1A] border border-red-200 px-2.5 py-1 rounded-lg text-right">
+                      <span className="block text-[10px] font-bold uppercase tracking-wider leading-none">
+                        TARGET HANDOVER
+                      </span>
+                      <span className="text-xs font-bold tabular-nums">
+                        {task.targetHandover}
+                      </span>
+                    </div>
                   </div>
-                </div>
 
-                {/* Cake & customer info */}
-                <div>
-                  <p className="text-xs font-semibold text-[#71594D]">
-                    {task.customerName} ({task.customerPhone})
-                  </p>
-                  <h3 className="font-serif text-base font-bold text-[#280006] mt-0.5">
-                    {task.cakeTitle}
-                  </h3>
-                </div>
+                  {/* Cake & customer info */}
+                  <div>
+                    <p className="text-xs font-semibold text-[#71594D]">
+                      {task.customerName} ({task.customerPhone})
+                    </p>
+                    <h3 className="font-serif text-base font-bold text-[#280006] mt-0.5">
+                      {task.cakeTitle}
+                    </h3>
+                  </div>
 
-                {/* Formula & pan specs box */}
-                <div className="bg-[#FFF8F4] rounded-xl p-3 border border-[#7A3E2D]/20 space-y-1.5 text-xs text-[#1D1B19]">
-                  <p className="font-bold text-[#71594D] uppercase text-[10px] tracking-wider">
-                    SPONGE & PAN SPECIFICATIONS:
-                  </p>
-                  {task.tiers.map((tier) => (
-                    <div key={tier.tierNumber} className="leading-snug">
-                      • Tier {tier.tierNumber}:{" "}
-                      <strong>{tier.panDiameterCm}cm</strong> — {tier.flavor} (
-                      {tier.layersCount} layers)
-                    </div>
-                  ))}
-                  {task.customerNote && (
-                    <div className="bg-white p-2 rounded-lg border border-[#7A3E2D]/15 text-[11px] text-[#4C0816] font-semibold mt-2 flex items-start gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-[#C9A45C] shrink-0 mt-0.5" />
-                      <span>Customer Note: {task.customerNote}</span>
-                    </div>
-                  )}
-                </div>
+                  {/* Formula & pan specs box */}
+                  <div className="bg-[#FFF8F4] rounded-xl p-3 border border-[#7A3E2D]/20 space-y-1.5 text-xs text-[#1D1B19]">
+                    <p className="font-bold text-[#71594D] uppercase text-[10px] tracking-wider">
+                      SPONGE & PAN SPECIFICATIONS:
+                    </p>
+                    {task.tiers.map((tier) => (
+                      <div key={tier.tierNumber} className="leading-snug">
+                        • Tier {tier.tierNumber}:{" "}
+                        <strong>{tier.panDiameterCm}cm</strong> — {tier.flavor} (
+                        {tier.layersCount} layers)
+                      </div>
+                    ))}
+                    {task.customerNote && (
+                      <div className="bg-white p-2 rounded-lg border border-[#7A3E2D]/15 text-[11px] text-[#4C0816] font-semibold mt-2 flex items-start gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-[#C9A45C] shrink-0 mt-0.5" />
+                        <span>Customer Note: {task.customerNote}</span>
+                      </div>
+                    )}
+                  </div>
 
-                {/* Action buttons (min 54px touch targets) */}
-                <div className="flex items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => handleStartBaking(task.id)}
-                    className="min-h-[54px] flex-1 bg-[#4C0816] hover:bg-[#280006] text-white rounded-xl font-bold text-xs shadow-sm active:translate-y-0.5 transition-all flex items-center justify-center gap-2"
-                  >
-                    <Flame className="w-4 h-4 text-[#FFDEA4]" />
-                    <span>Start Baking (Put in Oven) ➔</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenInspect(task)}
-                    className="min-h-[54px] px-3 bg-[#F3EDE9] hover:bg-[#ebdcd4] text-[#4C0816] rounded-xl font-bold text-xs flex items-center justify-center gap-1 border border-[#7A3E2D]/20"
-                    title="Inspect Specs (GD-34)"
-                  >
-                    <Eye className="w-4 h-4" />
-                    <span className="hidden sm:inline">GD-34</span>
-                  </button>
-                </div>
-              </article>
-            ))}
+                  {/* Action buttons (min 54px touch targets) */}
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handleStartBaking(task.id)}
+                      className="min-h-[54px] flex-1 bg-[#4C0816] hover:bg-[#280006] text-white rounded-xl font-bold text-xs shadow-sm active:translate-y-0.5 transition-all flex items-center justify-center gap-2"
+                    >
+                      <Flame className="w-4 h-4 text-[#FFDEA4]" />
+                      <span>Start Baking (Put in Oven) ➔</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenInspect(task)}
+                      className="min-h-[54px] px-3 bg-[#F3EDE9] hover:bg-[#ebdcd4] text-[#4C0816] rounded-xl font-bold text-xs flex items-center justify-center gap-1 border border-[#7A3E2D]/20"
+                      title="Inspect Specs (GD-34)"
+                    >
+                      <Eye className="w-4 h-4" />
+                      <span className="hidden sm:inline">GD-34</span>
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
 
             {waitingTasks.length === 0 && (
               <div className="p-8 text-center text-xs text-[#71594D] font-medium bg-white rounded-xl border border-dashed border-[#7A3E2D]/30">
@@ -340,7 +551,16 @@ export default function KitchenBoardView() {
         {/* ========================================================= */}
         {/* COLUMN 2: IN THE OVEN (BAKING)                            */}
         {/* ========================================================= */}
-        <section className="bg-[#FFF8F4] rounded-2xl p-4 sm:p-5 shadow-sm border-2 border-amber-300 flex flex-col gap-4">
+        <section
+          onDragOver={(e) => handleDragOver(e, "IN_OVEN")}
+          onDragLeave={(e) => handleDragLeave(e, "IN_OVEN")}
+          onDrop={(e) => handleDrop(e, "IN_OVEN")}
+          className={`bg-[#FFF8F4] rounded-2xl p-4 sm:p-5 shadow-sm border-2 flex flex-col gap-4 transition-all duration-200 ${
+            dragOverColumn === "IN_OVEN"
+              ? "ring-4 ring-amber-400/50 bg-amber-50/70 border-dashed border-amber-500 scale-[1.01]"
+              : "border-amber-300"
+          }`}
+        >
           <div className="flex items-center justify-between pb-3 bg-amber-50 rounded-xl p-3 border border-amber-200">
             <div className="flex items-center gap-2.5">
               <Flame className="w-5 h-5 text-amber-700 animate-pulse" />
@@ -357,7 +577,16 @@ export default function KitchenBoardView() {
           </div>
 
           <div className="flex flex-col gap-4">
+            {/* Visual Drop Target Hint */}
+            {dragOverColumn === "IN_OVEN" && (
+              <div className="w-full py-4 px-3 rounded-xl border-2 border-dashed border-amber-500 bg-amber-100/80 flex items-center justify-center gap-2 text-xs font-bold text-amber-950 animate-pulse">
+                <ArrowDown className="w-4 h-4 animate-bounce text-amber-700" />
+                <span>Drop order here to start baking in Oven</span>
+              </div>
+            )}
+
             {inOvenTasks.map((task) => {
+              const isThisCardDragged = draggedTaskId === task.id;
               const progressPct = Math.min(
                 100,
                 ((task.ovenTotalSeconds - task.ovenRemainingSeconds) /
@@ -369,17 +598,32 @@ export default function KitchenBoardView() {
               return (
                 <article
                   key={task.id}
-                  className="bg-white rounded-xl shadow-md border-2 border-amber-300 relative overflow-hidden p-4 sm:p-5 flex flex-col gap-3"
+                  draggable={true}
+                  onDragStart={(e) => handleDragStart(e, task)}
+                  onDragEnd={handleDragEnd}
+                  className={`bg-white rounded-xl relative overflow-hidden p-4 sm:p-5 flex flex-col gap-3 transition-all duration-200 ${
+                    isThisCardDragged
+                      ? "opacity-40 scale-[0.98] border-dashed border-2 border-amber-500 shadow-none rotate-1"
+                      : "border-2 border-amber-300 shadow-md hover:shadow-lg cursor-grab active:cursor-grabbing hover:-translate-y-0.5"
+                  }`}
                 >
                   <div className="flex items-center justify-between">
-                    <button
-                      type="button"
-                      onClick={() => handleOpenInspect(task)}
-                      className="bg-[#4C0816] text-[#FFDEA4] hover:bg-[#280006] text-xs font-mono font-bold px-3 py-1.5 rounded-lg flex items-center gap-1"
-                    >
-                      <span>{task.orderCode}</span>
-                      <Eye className="w-3.5 h-3.5 opacity-80" />
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <div
+                        className="text-[#71594D]/60 hover:text-amber-800 p-1 rounded hover:bg-amber-50 cursor-grab active:cursor-grabbing transition-colors"
+                        title="Drag card to move station"
+                      >
+                        <GripVertical className="w-4 h-4" />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenInspect(task)}
+                        className="bg-[#4C0816] text-[#FFDEA4] hover:bg-[#280006] text-xs font-mono font-bold px-3 py-1.5 rounded-lg flex items-center gap-1"
+                      >
+                        <span>{task.orderCode}</span>
+                        <Eye className="w-3.5 h-3.5 opacity-80" />
+                      </button>
+                    </div>
                     <span className="bg-emerald-50 text-emerald-800 border border-emerald-300 text-[11px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap">
                       Baking Active (Live Tracking Updated)
                     </span>
@@ -459,7 +703,7 @@ export default function KitchenBoardView() {
           <div className="bg-white/80 rounded-xl p-3 border border-[#7A3E2D]/15 flex items-center gap-2 text-xs text-[#71594D]">
             <Info className="w-4 h-4 text-[#C9A45C] shrink-0" />
             <span>
-              Tapping <strong>'Baking Done'</strong> marks sponge completed and instantly routes cake to Decorator Workbench (GD-35).
+              Tapping <strong>&apos;Baking Done&apos;</strong> or dragging marks sponge completed and routes cake to Decorator Workbench (GD-35).
             </span>
           </div>
         </section>
@@ -467,7 +711,16 @@ export default function KitchenBoardView() {
         {/* ========================================================= */}
         {/* COLUMN 3: SPONGE READY (DECOR)                            */}
         {/* ========================================================= */}
-        <section className="bg-[#FFF8F4] rounded-2xl p-4 sm:p-5 shadow-xs border-2 border-emerald-200 flex flex-col gap-4">
+        <section
+          onDragOver={(e) => handleDragOver(e, "READY_FOR_DECOR")}
+          onDragLeave={(e) => handleDragLeave(e, "READY_FOR_DECOR")}
+          onDrop={(e) => handleDrop(e, "READY_FOR_DECOR")}
+          className={`bg-[#FFF8F4] rounded-2xl p-4 sm:p-5 shadow-xs border-2 flex flex-col gap-4 transition-all duration-200 ${
+            dragOverColumn === "READY_FOR_DECOR"
+              ? "ring-4 ring-emerald-500/40 bg-emerald-50/70 border-dashed border-emerald-600 scale-[1.01]"
+              : "border-emerald-200"
+          }`}
+        >
           <div className="flex items-center justify-between pb-3 bg-emerald-50 rounded-xl p-3 border border-emerald-200">
             <div className="flex items-center gap-2.5">
               <CheckCircle2 className="w-5 h-5 text-emerald-700" />
@@ -484,53 +737,80 @@ export default function KitchenBoardView() {
           </div>
 
           <div className="flex flex-col gap-4">
-            {readyTasks.map((task) => (
-              <article
-                key={task.id}
-                className="bg-white rounded-xl shadow-sm border border-emerald-300 relative overflow-hidden p-4 sm:p-5 flex flex-col gap-3"
-              >
-                <div className="absolute top-0 left-0 right-0 h-1.5 bg-emerald-500"></div>
+            {/* Visual Drop Target Hint */}
+            {dragOverColumn === "READY_FOR_DECOR" && (
+              <div className="w-full py-4 px-3 rounded-xl border-2 border-dashed border-emerald-600 bg-emerald-100/80 flex items-center justify-center gap-2 text-xs font-bold text-emerald-950 animate-pulse">
+                <ArrowDown className="w-4 h-4 animate-bounce text-emerald-700" />
+                <span>Drop order here to complete baking and transfer to Decorator</span>
+              </div>
+            )}
 
-                <div className="flex items-center justify-between pt-1">
+            {readyTasks.map((task) => {
+              const isThisCardDragged = draggedTaskId === task.id;
+
+              return (
+                <article
+                  key={task.id}
+                  draggable={true}
+                  onDragStart={(e) => handleDragStart(e, task)}
+                  onDragEnd={handleDragEnd}
+                  className={`bg-white rounded-xl relative overflow-hidden p-4 sm:p-5 flex flex-col gap-3 transition-all duration-200 ${
+                    isThisCardDragged
+                      ? "opacity-40 scale-[0.98] border-dashed border-2 border-emerald-500 shadow-none rotate-1"
+                      : "border border-emerald-300 shadow-sm hover:shadow-md cursor-grab active:cursor-grabbing hover:-translate-y-0.5"
+                  }`}
+                >
+                  <div className="absolute top-0 left-0 right-0 h-1.5 bg-emerald-500"></div>
+
+                  <div className="flex items-center justify-between pt-1">
+                    <div className="flex items-center gap-1.5">
+                      <div
+                        className="text-[#71594D]/60 hover:text-emerald-800 p-1 rounded hover:bg-emerald-50 cursor-grab active:cursor-grabbing transition-colors"
+                        title="Drag card to move station"
+                      >
+                        <GripVertical className="w-4 h-4" />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenInspect(task)}
+                        className="bg-[#4C0816] text-[#FFDEA4] hover:bg-[#280006] text-xs font-mono font-bold px-3 py-1.5 rounded-lg flex items-center gap-1"
+                      >
+                        <span>{task.orderCode}</span>
+                        <Eye className="w-3.5 h-3.5 opacity-80" />
+                      </button>
+                    </div>
+                    <span className="bg-[#FFF8F4] text-[#71594D] border border-[#7A3E2D]/20 px-2.5 py-1 rounded-md text-xs font-bold tabular-nums">
+                      {task.cooledTime || "10:15 AM Cooled"}
+                    </span>
+                  </div>
+
+                  <div>
+                    <h3 className="font-serif text-base font-bold text-[#280006]">
+                      {task.cakeTitle}
+                    </h3>
+                    <p className="text-xs text-[#71594D] mt-0.5">
+                      {task.tiers.map((t) => `${t.panDiameterCm}cm (${t.flavor})`).join(" + ")}
+                    </p>
+                  </div>
+
+                  {/* Handover badge */}
+                  <div className="bg-emerald-50 text-emerald-800 border border-emerald-200 p-2.5 rounded-lg text-xs font-bold flex items-center gap-2">
+                    <Check className="w-4 h-4 text-emerald-700 shrink-0" />
+                    <span>✓ Handed to Decor Board (GD-35) • Ready for Frosting</span>
+                  </div>
+
+                  {/* Action button: View handoff slip */}
                   <button
                     type="button"
-                    onClick={() => handleOpenInspect(task)}
-                    className="bg-[#4C0816] text-[#FFDEA4] hover:bg-[#280006] text-xs font-mono font-bold px-3 py-1.5 rounded-lg flex items-center gap-1"
+                    onClick={() => handleViewSlip(task)}
+                    className="min-h-[44px] w-full bg-[#F3EDE9] hover:bg-[#ebdcd4] text-[#4C0816] rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 border border-[#7A3E2D]/20 transition-colors"
                   >
-                    <span>{task.orderCode}</span>
-                    <Eye className="w-3.5 h-3.5 opacity-80" />
+                    <FileText className="w-4 h-4" />
+                    <span>View Decor Handoff Slip</span>
                   </button>
-                  <span className="bg-[#FFF8F4] text-[#71594D] border border-[#7A3E2D]/20 px-2.5 py-1 rounded-md text-xs font-bold tabular-nums">
-                    {task.cooledTime || "10:15 AM Cooled"}
-                  </span>
-                </div>
-
-                <div>
-                  <h3 className="font-serif text-base font-bold text-[#280006]">
-                    {task.cakeTitle}
-                  </h3>
-                  <p className="text-xs text-[#71594D] mt-0.5">
-                    {task.tiers.map((t) => `${t.panDiameterCm}cm (${t.flavor})`).join(" + ")}
-                  </p>
-                </div>
-
-                {/* Handover badge */}
-                <div className="bg-emerald-50 text-emerald-800 border border-emerald-200 p-2.5 rounded-lg text-xs font-bold flex items-center gap-2">
-                  <Check className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>✓ Handed to Decor Board (GD-35) • Ready for Frosting</span>
-                </div>
-
-                {/* Action button: View handoff slip */}
-                <button
-                  type="button"
-                  onClick={() => handleViewSlip(task)}
-                  className="min-h-[44px] w-full bg-[#F3EDE9] hover:bg-[#ebdcd4] text-[#4C0816] rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 border border-[#7A3E2D]/20 transition-colors"
-                >
-                  <FileText className="w-4 h-4" />
-                  <span>View Decor Handoff Slip</span>
-                </button>
-              </article>
-            ))}
+                </article>
+              );
+            })}
 
             {readyTasks.length === 0 && (
               <div className="p-8 text-center text-xs text-[#71594D] font-medium bg-white rounded-xl border border-dashed border-emerald-200">
@@ -540,6 +820,137 @@ export default function KitchenBoardView() {
           </div>
         </section>
       </div>
+
+      {/* ========================================================= */}
+      {/* MODAL: DRAG-AND-DROP TRANSITION CONFIRMATION GUARD        */}
+      {/* ========================================================= */}
+      {pendingTransition && (
+        <div
+          onClick={handleCancelTransition}
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border-2 border-[#7A3E2D]/20 flex flex-col gap-5 animate-in zoom-in-95 duration-200"
+          >
+            {/* Modal Header */}
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-[#FFF8F4] border border-[#7A3E2D]/20 text-[#4C0816] flex items-center justify-center shrink-0 shadow-xs">
+                <ArrowRightLeft className="w-6 h-6 animate-pulse" />
+              </div>
+              <div className="flex-1">
+                <span className="text-[11px] font-bold uppercase tracking-widest text-[#71594D]">
+                  Kanban Station Verification
+                </span>
+                <h3 className="font-serif text-xl font-bold text-[#280006]">
+                  Confirm Stage Transition?
+                </h3>
+                <p className="text-xs text-[#71594D] mt-0.5">
+                  Please verify this move to prevent accidental card displacements during busy oven shifts.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleCancelTransition}
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center transition-colors"
+                title="Cancel and close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Task Summary Card */}
+            <div className="bg-[#FFF8F4] rounded-2xl p-4 border border-[#7A3E2D]/20 flex flex-col gap-2.5">
+              <div className="flex items-center justify-between">
+                <span className="bg-[#4C0816] text-[#FFDEA4] text-xs font-mono font-bold px-2.5 py-1 rounded-lg">
+                  {pendingTransition.task.orderCode}
+                </span>
+                <span className="text-xs text-[#71594D] font-semibold">
+                  Handover: <strong className="text-[#1D1B19]">{pendingTransition.task.targetHandover}</strong>
+                </span>
+              </div>
+              <div>
+                <h4 className="font-serif text-base font-bold text-[#280006]">
+                  {pendingTransition.task.cakeTitle}
+                </h4>
+                <p className="text-xs text-[#71594D] mt-0.5">
+                  Customer: <strong className="text-[#1D1B19]">{pendingTransition.task.customerName}</strong> ({pendingTransition.task.customerPhone})
+                </p>
+              </div>
+            </div>
+
+            {/* Transition Path Visualization: Source ➔ Target */}
+            <div className="bg-white rounded-2xl p-4 border-2 border-dashed border-[#7A3E2D]/30 flex flex-col gap-2.5">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#71594D]">
+                Workflow Movement:
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                {/* Source badge */}
+                <div className="flex-1 p-3 rounded-xl bg-gray-50 border border-gray-200 flex flex-col items-center text-center gap-1">
+                  <span className="text-[10px] text-gray-500 font-bold uppercase">From Current Stage</span>
+                  <span className={`text-xs font-bold px-2 py-0.5 rounded-lg ${getStatusMeta(pendingTransition.sourceStatus).badgeBg}`}>
+                    {getStatusMeta(pendingTransition.sourceStatus).shortName}
+                  </span>
+                </div>
+
+                <div className="w-8 h-8 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/30 flex items-center justify-center shrink-0 text-[#4C0816]">
+                  <ArrowRight className="w-4 h-4" />
+                </div>
+
+                {/* Target badge */}
+                <div className="flex-1 p-3 rounded-xl bg-[#FFF8F4] border-2 border-[#4C0816] flex flex-col items-center text-center gap-1 shadow-xs">
+                  <span className="text-[10px] text-[#4C0816] font-bold uppercase">To Destination</span>
+                  <span className={`text-xs font-bold px-2 py-0.5 rounded-lg ${getStatusMeta(pendingTransition.targetStatus).badgeBg}`}>
+                    {getStatusMeta(pendingTransition.targetStatus).shortName}
+                  </span>
+                </div>
+              </div>
+
+              {/* Operational Note for Baker */}
+              <div className="mt-2 text-xs text-[#1D1B19] bg-[#FFF8F4] p-3 rounded-xl border border-[#7A3E2D]/20 leading-relaxed">
+                {pendingTransition.targetStatus === "IN_OVEN" && (
+                  <p>
+                    🔥 <strong>Oven Action:</strong> Sponge will be loaded into Oven Deck 1. A <strong>35-minute baking countdown</strong> will activate, and customer Live Tracking (GD-20) will show <em>&apos;Baking in Oven&apos;</em>.
+                  </p>
+                )}
+                {pendingTransition.targetStatus === "READY_FOR_DECOR" && (
+                  <p>
+                    ✨ <strong>Quality Handoff:</strong> Sponge bake cycle will be logged as complete and cooled. Cake will transfer directly to <strong>Decorator Workbench (GD-35)</strong>.
+                  </p>
+                )}
+                {pendingTransition.targetStatus === "WAITING" && (
+                  <p>
+                    ⚠️ <strong>Reversion Notice:</strong> Order will be moved back to the waiting queue. Any ongoing oven countdown will reset.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Confirmation Touch Action Buttons (>= 54px min-height) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              {/* Cancel / Disagree Button */}
+              <button
+                type="button"
+                onClick={handleCancelTransition}
+                className="min-h-[54px] w-full px-4 rounded-xl border-2 border-gray-300 hover:bg-gray-100 text-[#71594D] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all active:scale-95"
+              >
+                <X className="w-4 h-4 text-gray-500" />
+                <span>Disagree & Cancel</span>
+              </button>
+
+              {/* Agree & Confirm Button */}
+              <button
+                type="button"
+                onClick={handleConfirmTransition}
+                className="min-h-[54px] w-full px-4 rounded-xl bg-[#4C0816] hover:bg-[#280006] text-white font-bold text-xs sm:text-sm shadow-md flex items-center justify-center gap-2 transition-all active:scale-95"
+              >
+                <Check className="w-4 h-4 text-[#FFDEA4]" />
+                <span>Agree & Confirm Transition</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ========================================================= */}
       {/* MODAL: GD-34 (SPONGE SPECIFICATION & INSPECTION)          */}
