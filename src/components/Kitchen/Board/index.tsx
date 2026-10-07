@@ -71,37 +71,11 @@ export default function KitchenBoardView() {
     return () => clearInterval(interval);
   }, []);
 
-  // Real-time Countdown Timer for cakes in oven
-  useEffect(() => {
-    const timerInterval = setInterval(() => {
-      setTasks((prevTasks) =>
-        prevTasks.map((t) => {
-          if (t.status === "IN_OVEN" && t.ovenRemainingSeconds > 0) {
-            return {
-              ...t,
-              ovenRemainingSeconds: Math.max(0, t.ovenRemainingSeconds - 1),
-            };
-          }
-          return t;
-        })
-      );
-    }, 1000);
-
-    return () => clearInterval(timerInterval);
-  }, []);
-
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => {
       setToastMessage((cur) => (cur === msg ? null : cur));
     }, 4500);
-  };
-
-  const formatSeconds = (sec: number) => {
-    if (sec <= 0) return "00:00 ✓ Done";
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
-    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   };
 
   const getStatusMeta = (status: KitchenTaskStatus) => {
@@ -742,119 +716,88 @@ export default function KitchenBoardView() {
             onDrop={handleDropOnOven}
             className="flex flex-col gap-4 min-h-[140px]"
           >
-            {inOvenTasks.map((task) => {
-              const progressPct = Math.min(
-                100,
-                ((task.ovenTotalSeconds - task.ovenRemainingSeconds) /
-                  task.ovenTotalSeconds) *
-                  100
-              );
-              const isAlmostDone = task.ovenRemainingSeconds < 120;
-
-              return (
-                <div
-                  key={task.id}
-                  draggable={true}
-                  onDragStart={(e) => handleDragStart(e, task)}
-                  onDragEnd={handleDragEnd}
-                  onDragOver={handleDragOverOven}
-                  onDrop={handleDropOnOven}
-                  className={`w-full bg-[#FFFFFF] rounded-xl p-4 sm:p-5 shadow-md border-2 ${
-                    draggedTaskId === task.id
-                      ? "opacity-40 scale-95 border-dashed border-[#C9A45C] bg-[#FFF8F4]"
-                      : "border-amber-300 hover:border-amber-400 hover:shadow-lg hover:-translate-y-0.5"
-                  } cursor-grab active:cursor-grabbing flex flex-col gap-3 relative transition-all select-none group`}
-                >
-                  {/* Real Kanban Drag Grip Header */}
-                  <div className="flex items-center justify-between text-xs text-[#71594D] bg-amber-50 px-2.5 py-1.5 rounded-lg border border-amber-200 group-hover:bg-amber-100/70 transition-colors cursor-grab active:cursor-grabbing">
-                    <div className="flex items-center gap-1.5 font-bold text-amber-900">
-                      <GripVertical className="w-4 h-4 text-amber-700 group-hover:text-amber-950" />
-                      <span className="text-[11px]">Drag card to Column 3 to finish or Column 1 to reset</span>
-                    </div>
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider bg-amber-200 text-amber-950 px-1.5 py-0.5 rounded shadow-sm">
-                      KANBAN
-                    </span>
+            {inOvenTasks.map((task) => (
+              <div
+                key={task.id}
+                draggable={true}
+                onDragStart={(e) => handleDragStart(e, task)}
+                onDragEnd={handleDragEnd}
+                onDragOver={handleDragOverOven}
+                onDrop={handleDropOnOven}
+                className={`w-full bg-[#FFFFFF] rounded-xl p-4 sm:p-5 shadow-md border-2 ${
+                  draggedTaskId === task.id
+                    ? "opacity-40 scale-95 border-dashed border-[#C9A45C] bg-[#FFF8F4]"
+                    : "border-amber-300 hover:border-amber-400 hover:shadow-lg hover:-translate-y-0.5"
+                } cursor-grab active:cursor-grabbing flex flex-col gap-3 relative transition-all select-none group`}
+              >
+                {/* Real Kanban Drag Grip Header */}
+                <div className="flex items-center justify-between text-xs text-[#71594D] bg-amber-50 px-2.5 py-1.5 rounded-lg border border-amber-200 group-hover:bg-amber-100/70 transition-colors cursor-grab active:cursor-grabbing">
+                  <div className="flex items-center gap-1.5 font-bold text-amber-900">
+                    <GripVertical className="w-4 h-4 text-amber-700 group-hover:text-amber-950" />
+                    <span className="text-[11px]">Drag card to Column 3 to finish or Column 1 to reset</span>
                   </div>
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider bg-amber-200 text-amber-950 px-1.5 py-0.5 rounded shadow-sm">
+                    KANBAN
+                  </span>
+                </div>
 
-                  <div className="flex items-center justify-between">
-                    <button
-                      type="button"
-                      draggable={false}
-                      onClick={() => handleOpenInspect(task)}
-                      className="bg-[#4C0816] text-[#FFDEA4] hover:bg-[#280006] text-xs font-mono font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 cursor-pointer"
-                    >
-                      <span>{task.orderCode}</span>
-                      <Eye className="w-3.5 h-3.5 opacity-80" />
-                    </button>
-                    <span className="bg-emerald-50 text-emerald-800 border border-emerald-300 text-[11px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap">
-                      Baking Active (Live Tracking Updated)
-                    </span>
-                  </div>
-
-                  <div>
-                    <h3 className="font-serif text-base font-bold text-[#280006]">
-                      {task.cakeTitle}
-                    </h3>
-                    <p className="text-xs font-semibold text-[#71594D] mt-0.5">
-                      {task.tiers.map((t) => `${t.panDiameterCm}cm`).join(" + ")} •{" "}
-                      {task.ovenChamber || "Deck 1 — Chamber 165°C Active"}
-                    </p>
-                  </div>
-
-                  {/* Real-time countdown box */}
-                  <div className="bg-[#FFF8F4] rounded-xl p-3.5 border border-[#7A3E2D]/20 space-y-2">
-                    <div className="flex items-center justify-between text-xs text-[#71594D]">
-                      <div className="flex items-center gap-1.5">
-                        <Clock className="w-4 h-4 text-amber-700" />
-                        <span>
-                          Started baking at:{" "}
-                          <strong className="text-[#1D1B19]">
-                            {task.ovenStartTime || "10:15 AM Today"}
-                          </strong>
-                        </span>
-                      </div>
-                      <span className="bg-amber-100 text-amber-800 px-2 py-0.5 rounded text-[10px] font-bold uppercase">
-                        Active Chamber
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-[#71594D]">
-                        Time Remaining:
-                      </span>
-                      <span
-                        className={`font-mono text-xl font-bold tabular-nums ${
-                          isAlmostDone ? "text-red-600 animate-pulse" : "text-[#4C0816]"
-                        }`}
-                      >
-                        {formatSeconds(task.ovenRemainingSeconds)}
-                      </span>
-                    </div>
-
-                    {/* Progress bar */}
-                    <div className="w-full bg-gray-200 h-2.5 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full transition-all duration-1000 rounded-full ${
-                          isAlmostDone ? "bg-red-500" : "bg-amber-400"
-                        }`}
-                        style={{ width: `${progressPct}%` }}
-                      ></div>
-                    </div>
-                  </div>
-
-                  {/* Action button (min 54px touch target) */}
+                <div className="flex items-center justify-between">
                   <button
                     type="button"
                     draggable={false}
-                    onClick={() => handleFinishBaking(task.id)}
-                    className="min-h-[54px] w-full bg-[#FFDEA4] hover:bg-[#ffd180] text-[#280006] rounded-xl font-bold text-xs shadow-sm active:translate-y-0.5 transition-all flex items-center justify-center gap-2 border border-amber-300 cursor-pointer"
+                    onClick={() => handleOpenInspect(task)}
+                    className="bg-[#4C0816] text-[#FFDEA4] hover:bg-[#280006] text-xs font-mono font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 cursor-pointer"
                   >
-                    <CheckCircle2 className="w-4 h-4 text-emerald-800" />
-                    <span>Baking Done → Move to Cool Down & Hand to Decor ➔</span>
+                    <span>{task.orderCode}</span>
+                    <Eye className="w-3.5 h-3.5 opacity-80" />
                   </button>
+                  <span className="bg-emerald-50 text-emerald-800 border border-emerald-300 text-[11px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap">
+                    Baking Active (Live Tracking Updated)
+                  </span>
                 </div>
-              );
-            })}
+
+                <div>
+                  <h3 className="font-serif text-base font-bold text-[#280006]">
+                    {task.cakeTitle}
+                  </h3>
+                  <p className="text-xs font-semibold text-[#71594D] mt-0.5">
+                    {task.tiers.map((t) => `${t.panDiameterCm}cm`).join(" + ")} •{" "}
+                    {task.ovenChamber || "Deck 1 — Chamber 165°C Active"}
+                  </p>
+                </div>
+
+                {/* Formula & pan specs box */}
+                <div className="bg-[#FFF8F4] rounded-xl p-3 border border-[#7A3E2D]/20 space-y-1.5 text-xs text-[#1D1B19]">
+                  <p className="font-bold text-[#71594D] uppercase text-[10px] tracking-wider">
+                    SPONGE & PAN SPECIFICATIONS:
+                  </p>
+                  {task.tiers.map((tier) => (
+                    <div key={tier.tierNumber} className="leading-snug">
+                      • Tier {tier.tierNumber}:{" "}
+                      <strong>{tier.panDiameterCm}cm</strong> — {tier.flavor} (
+                      {tier.layersCount} layers)
+                    </div>
+                  ))}
+                  {task.customerNote && (
+                    <div className="bg-white p-2 rounded-lg border border-[#7A3E2D]/15 text-[11px] text-[#4C0816] font-semibold mt-2 flex items-start gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-[#C9A45C] shrink-0 mt-0.5" />
+                      <span>Customer Note: {task.customerNote}</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Action button (min 54px touch target) */}
+                <button
+                  type="button"
+                  draggable={false}
+                  onClick={() => handleFinishBaking(task.id)}
+                  className="min-h-[54px] w-full bg-[#FFDEA4] hover:bg-[#ffd180] text-[#280006] rounded-xl font-bold text-xs shadow-sm active:translate-y-0.5 transition-all flex items-center justify-center gap-2 border border-amber-300 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-emerald-800" />
+                  <span>Baking Done → Move to Cool Down & Hand to Decor ➔</span>
+                </button>
+              </div>
+            ))}
 
             {inOvenTasks.length === 0 && (
               <div className="p-8 text-center text-xs text-[#71594D] font-medium bg-white rounded-xl border border-dashed border-amber-300">
@@ -1075,11 +1018,11 @@ export default function KitchenBoardView() {
                 </div>
                 <p className="text-[#544243] leading-relaxed pt-1">
                   {confirmTransferTask.targetStatus === "IN_OVEN" &&
-                    "Loading into Oven Deck 1. A 35-minute countdown timer will activate, and customer Live Tracking (GD-20) will update to 'Baking in Oven'."}
+                    "Loading into Oven Deck 1. Sponge bake cycle activated, and customer Live Tracking (GD-20) will update to 'Baking in Oven'."}
                   {confirmTransferTask.targetStatus === "READY_FOR_DECOR" &&
                     "Marking sponge bake cycle complete. Sponge cooling record will log and cake routes to Decorator Workbench (GD-35)."}
                   {confirmTransferTask.targetStatus === "WAITING" &&
-                    "Returning cake back to waiting queue. Ongoing active oven timer will reset."}
+                    "Returning cake back to waiting queue."}
                 </p>
               </div>
             </div>

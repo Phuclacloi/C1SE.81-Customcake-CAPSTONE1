@@ -10,7 +10,7 @@ import {
   Verified,
   TaskAlt,
   Schedule,
-} from "@/components/Decorator/Icons";
+} from "./Icons";
 import {
   ArrowLeft,
   RotateCw,

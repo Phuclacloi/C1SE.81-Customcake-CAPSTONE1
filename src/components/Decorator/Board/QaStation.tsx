@@ -10,7 +10,7 @@ import {
   Warning,
   Cake,
   Schedule,
-} from "@/components/Decorator/Icons";
+} from "./Icons";
 import {
   ArrowLeft,
   RotateCw,

@@ -15,7 +15,7 @@ import {
   TaskAlt,
   Cake,
   Verified,
-} from "@/components/Decorator/Icons";
+} from "./Icons";
 import {
   ArrowLeft,
   Printer,

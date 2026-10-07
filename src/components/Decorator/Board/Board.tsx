@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import QaModal from "@/components/Decorator/QaModal";
+import QaModal from "./QaModal";
 import {
   ExternalLink,
   Schedule,
@@ -26,7 +26,7 @@ import {
   ExpandMore,
   ExpandLess,
   GripVertical,
-} from "@/components/Decorator/Icons";
+} from "./Icons";
 
 interface CakeTask {
   id: string;
