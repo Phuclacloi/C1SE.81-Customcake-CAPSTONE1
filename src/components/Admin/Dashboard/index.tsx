@@ -154,7 +154,7 @@ export default function AdminDashboardView() {
   ];
 
   return (
-    <div className="w-full flex flex-col gap-6 font-sans">
+    <div className="w-full flex flex-col gap-6 font-sans animate-fade-in">
       {/* =========================================================================
           1. TOP EXECUTIVE CONTROL STRIP (Operational Status & Emergency Intake)
          ========================================================================= */}
