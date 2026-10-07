@@ -28,7 +28,7 @@ import { initialKitchenTasks } from "../mockKitchenTasks";
 export default function KitchenBoardView() {
   const [tasks, setTasks] = useState<KitchenTask[]>(initialKitchenTasks);
   const [selectedTask, setSelectedTask] = useState<KitchenTask | null>(null);
-  const [isGd34ModalOpen, setIsGd34ModalOpen] = useState(false);
+  const [isInspectModalOpen, setIsInspectModalOpen] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [isSlipModalOpen, setIsSlipModalOpen] = useState(false);
   const [slipTask, setSlipTask] = useState<KitchenTask | null>(null);
@@ -340,7 +340,7 @@ export default function KitchenBoardView() {
         })
       );
       showToast(
-        `✓ Order ${task.orderCode} marked baked! Handed over to Decorator Workbench (GD-35).`
+        `✓ Order ${task.orderCode} marked baked! Handed over to Decorator Workbench.`
       );
     } else if (targetStatus === "WAITING") {
       setTasks((prev) =>
@@ -394,7 +394,7 @@ export default function KitchenBoardView() {
 
   const handleOpenInspect = (task: KitchenTask) => {
     setSelectedTask(task);
-    setIsGd34ModalOpen(true);
+    setIsInspectModalOpen(true);
   };
 
   const handleViewSlip = (task: KitchenTask) => {
@@ -582,16 +582,15 @@ export default function KitchenBoardView() {
 
                 {/* Card header */}
                 <div className="flex items-center justify-between pt-1">
-                  <button
-                    type="button"
+                  <Link
+                    href={`/kitchen/sponge/${task.orderCode.replace("#", "")}`}
                     draggable={false}
-                    onClick={() => handleOpenInspect(task)}
                     className="bg-[#4C0816] text-[#FFDEA4] hover:bg-[#280006] text-xs font-mono font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
-                    title="Click code to inspect cake specs -> GD-34"
+                    title="Click code to view cake specs"
                   >
                     <span>{task.orderCode}</span>
                     <Eye className="w-3.5 h-3.5 opacity-80" />
-                  </button>
+                  </Link>
                   <div className="bg-red-50 text-[#BA1A1A] border border-red-200 px-2.5 py-1 rounded-lg text-right">
                     <span className="block text-[10px] font-bold uppercase tracking-wider leading-none">
                       TARGET HANDOVER
@@ -632,26 +631,16 @@ export default function KitchenBoardView() {
                   )}
                 </div>
 
-                {/* Action buttons (min 54px touch targets) */}
-                <div className="flex items-center gap-2 pt-1">
+                {/* Action button (min 54px touch target) */}
+                <div className="pt-1">
                   <button
                     type="button"
                     draggable={false}
                     onClick={() => handleStartBaking(task.id)}
-                    className="min-h-[54px] flex-1 bg-[#4C0816] hover:bg-[#280006] text-white rounded-xl font-bold text-xs shadow-sm active:translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                    className="min-h-[54px] w-full bg-[#4C0816] hover:bg-[#280006] text-white rounded-xl font-bold text-xs shadow-sm active:translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <Flame className="w-4 h-4 text-[#FFDEA4]" />
                     <span>Start Baking (Put in Oven) ➔</span>
-                  </button>
-                  <button
-                    type="button"
-                    draggable={false}
-                    onClick={() => handleOpenInspect(task)}
-                    className="min-h-[54px] px-3 bg-[#F3EDE9] hover:bg-[#ebdcd4] text-[#4C0816] rounded-xl font-bold text-xs flex items-center justify-center gap-1 border border-[#7A3E2D]/20 cursor-pointer"
-                    title="Inspect Specs (GD-34)"
-                  >
-                    <Eye className="w-4 h-4" />
-                    <span className="hidden sm:inline">GD-34</span>
                   </button>
                 </div>
               </div>
@@ -742,15 +731,15 @@ export default function KitchenBoardView() {
                 </div>
 
                 <div className="flex items-center justify-between">
-                  <button
-                    type="button"
+                  <Link
+                    href={`/kitchen/sponge/${task.orderCode.replace("#", "")}`}
                     draggable={false}
-                    onClick={() => handleOpenInspect(task)}
-                    className="bg-[#4C0816] text-[#FFDEA4] hover:bg-[#280006] text-xs font-mono font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 cursor-pointer"
+                    className="bg-[#4C0816] text-[#FFDEA4] hover:bg-[#280006] text-xs font-mono font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
+                    title="Click code to view cake specs"
                   >
                     <span>{task.orderCode}</span>
                     <Eye className="w-3.5 h-3.5 opacity-80" />
-                  </button>
+                  </Link>
                   <span className="bg-emerald-50 text-emerald-800 border border-emerald-300 text-[11px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap">
                     Baking Active (Live Tracking Updated)
                   </span>
@@ -794,7 +783,7 @@ export default function KitchenBoardView() {
                   className="min-h-[54px] w-full bg-[#FFDEA4] hover:bg-[#ffd180] text-[#280006] rounded-xl font-bold text-xs shadow-sm active:translate-y-0.5 transition-all flex items-center justify-center gap-2 border border-amber-300 cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4 text-emerald-800" />
-                  <span>Baking Done → Move to Cool Down & Hand to Decor ➔</span>
+                  <span>Baking Done → To Decor ➔</span>
                 </button>
               </div>
             ))}
@@ -809,7 +798,7 @@ export default function KitchenBoardView() {
           <div className="bg-white/80 rounded-xl p-3 border border-[#7A3E2D]/15 flex items-center gap-2 text-xs text-[#71594D]">
             <Info className="w-4 h-4 text-[#C9A45C] shrink-0" />
             <span>
-              Drag card to Column 3 or tap <strong>&apos;Baking Done&apos;</strong> to hand over sponge to Decorator Workbench (GD-35).
+              Drag card to Column 3 or tap <strong>&apos;Baking Done&apos;</strong> to hand over sponge to Decorator Workbench.
             </span>
           </div>
         </section>
@@ -852,7 +841,7 @@ export default function KitchenBoardView() {
                 <CheckCircle2 className="w-5 h-5" />
               </div>
               <span className="text-sm font-bold text-[#280006]">
-                Release card here to hand over sponge to Decorator Table (GD-35)
+                Release card here to hand over sponge to Decorator Table
               </span>
               <span className="text-xs text-[#71594D] text-center font-medium">
                 Confirmation pop-up dialog (Yes / No) will appear automatically!
@@ -893,18 +882,15 @@ export default function KitchenBoardView() {
                 </div>
 
                 <div className="flex items-center justify-between pt-1">
-                  <button
-                    type="button"
+                  <Link
+                    href={`/kitchen/sponge/${task.orderCode.replace("#", "")}`}
                     draggable={false}
-                    onClick={() => handleOpenInspect(task)}
-                    className="bg-[#4C0816] text-[#FFDEA4] hover:bg-[#280006] text-xs font-mono font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 cursor-pointer"
+                    className="bg-[#4C0816] text-[#FFDEA4] hover:bg-[#280006] text-xs font-mono font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
+                    title="Click code to view cake specs"
                   >
                     <span>{task.orderCode}</span>
                     <Eye className="w-3.5 h-3.5 opacity-80" />
-                  </button>
-                  <span className="bg-[#FFF8F4] text-[#71594D] border border-[#7A3E2D]/20 px-2.5 py-1 rounded-md text-xs font-bold tabular-nums">
-                    {task.cooledTime || "10:15 AM Cooled"}
-                  </span>
+                  </Link>
                 </div>
 
                 <div>
@@ -919,7 +905,7 @@ export default function KitchenBoardView() {
                 {/* Handover badge */}
                 <div className="bg-emerald-50 text-emerald-800 border border-emerald-200 p-2.5 rounded-lg text-xs font-bold flex items-center gap-2">
                   <Check className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>✓ Handed to Decor Board (GD-35) • Ready for Frosting</span>
+                  <span>✓ Handed to Decor Board • Ready for Frosting</span>
                 </div>
 
                 {/* Action button: View handoff slip */}
@@ -1018,9 +1004,9 @@ export default function KitchenBoardView() {
                 </div>
                 <p className="text-[#544243] leading-relaxed pt-1">
                   {confirmTransferTask.targetStatus === "IN_OVEN" &&
-                    "Loading into Oven Deck 1. Sponge bake cycle activated, and customer Live Tracking (GD-20) will update to 'Baking in Oven'."}
+                    "Loading into Oven Deck 1. Sponge bake cycle activated, and customer Live Tracking will update to 'Baking in Oven'."}
                   {confirmTransferTask.targetStatus === "READY_FOR_DECOR" &&
-                    "Marking sponge bake cycle complete. Sponge cooling record will log and cake routes to Decorator Workbench (GD-35)."}
+                    "Marking sponge bake cycle complete. Sponge cooling record will log and cake routes to Decorator Workbench."}
                   {confirmTransferTask.targetStatus === "WAITING" &&
                     "Returning cake back to waiting queue."}
                 </p>
@@ -1050,16 +1036,16 @@ export default function KitchenBoardView() {
       )}
 
       {/* ========================================================= */}
-      {/* MODAL 1: GD-34 (SPONGE SPECIFICATION & INSPECTION)        */}
+      {/* MODAL 1: SPONGE SPECIFICATION & INSPECTION                */}
       {/* ========================================================= */}
-      {isGd34ModalOpen && selectedTask && (
+      {isInspectModalOpen && selectedTask && (
         <div className="fixed inset-0 z-50 bg-[#280006]/75 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-[#7A3E2D]/30 flex flex-col gap-5 max-h-[90vh] overflow-y-auto animate-in zoom-in-95 duration-150">
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-3 bg-[#F3EDE9] rounded-xl p-3.5 border border-[#7A3E2D]/20">
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-widest text-[#71594D]">
-                  KITCHEN INSPECTION SCREEN • GD-34
+                  KITCHEN INSPECTION SCREEN • SPECIFICATIONS
                 </span>
                 <h3 className="font-serif text-lg font-bold text-[#280006]">
                   Order Specs: {selectedTask.orderCode}
@@ -1067,7 +1053,7 @@ export default function KitchenBoardView() {
               </div>
               <button
                 type="button"
-                onClick={() => setIsGd34ModalOpen(false)}
+                onClick={() => setIsInspectModalOpen(false)}
                 className="w-9 h-9 rounded-full bg-white hover:bg-gray-100 text-[#71594D] flex items-center justify-center border border-gray-200 transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -1148,16 +1134,16 @@ export default function KitchenBoardView() {
               </div>
             )}
 
-            {/* Direct Link to full GD-34 screen */}
+            {/* Direct Link to full specifications screen */}
             <div className="bg-white p-3 rounded-xl border border-[#7A3E2D]/20 flex items-center justify-between">
               <span className="text-xs font-semibold text-[#71594D]">
-                Open full GD-34 specifications screen to print Pan Collar Slip:
+                Open full specifications screen to print Pan Collar Slip:
               </span>
               <Link
                 href={`/kitchen/sponge/${selectedTask.orderCode.replace("#", "")}`}
                 className="px-4 py-2 bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] text-xs font-bold rounded-lg flex items-center gap-1.5 transition-colors"
               >
-                <span>Open GD-34 Screen</span>
+                <span>Open Full Specs</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </Link>
             </div>
@@ -1166,7 +1152,7 @@ export default function KitchenBoardView() {
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
               <button
                 type="button"
-                onClick={() => setIsGd34ModalOpen(false)}
+                onClick={() => setIsInspectModalOpen(false)}
                 className="px-5 py-2.5 bg-gray-100 hover:bg-gray-200 text-[#1D1B19] font-bold text-xs rounded-xl transition-colors cursor-pointer"
               >
                 Close Inspection View
@@ -1189,7 +1175,7 @@ export default function KitchenBoardView() {
               </h3>
             </div>
             <p className="text-xs text-[#71594D]">
-              This notification will broadcast an audible ping and high-priority red alert banner to the Front Desk Cashier (GD-24) for immediate handling.
+              This notification will broadcast an audible ping and high-priority red alert banner to the Front Desk Cashier for immediate handling.
             </p>
 
             <div className="flex flex-wrap gap-2 text-xs">
@@ -1248,7 +1234,7 @@ export default function KitchenBoardView() {
               <div className="flex items-center gap-2">
                 <FileText className="w-5 h-5 text-[#2D6A4F]" />
                 <h3 className="font-serif text-base font-bold text-[#280006]">
-                  Decor Handoff Slip (GD-35 Transfer)
+                  Decor Handoff Slip (Decorator Transfer)
                 </h3>
               </div>
               <button

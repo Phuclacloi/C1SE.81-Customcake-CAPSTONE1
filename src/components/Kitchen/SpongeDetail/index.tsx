@@ -54,7 +54,7 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
   const handleFinishOven = () => {
     setStatus("READY");
     setFeedback(
-      `Sponge for order ${task.orderCode} baked to perfection. Dispatched to Decor Board (GD-35)!`
+      `Sponge for order ${task.orderCode} baked to perfection. Dispatched to Decor Board!`
     );
   };
 
@@ -76,7 +76,7 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
           className="inline-flex items-center gap-2 text-[#71594D] hover:text-[#4C0816] font-bold text-xs uppercase tracking-wider transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Back to Kitchen Task Board (GD-33)</span>
+          <span>Back to Kitchen Task Board</span>
         </Link>
         <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#FFF8F4] text-[#71594D] text-xs border border-[#7A3E2D]/20">
           <span className="w-2.5 h-2.5 rounded-full bg-[#2D6A4F] animate-pulse"></span>
@@ -322,9 +322,9 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
                     Station Status:
                   </span>
                   <span className="font-bold text-sm text-[#1D1B19]">
-                    {status === "WAITING" && "Waiting for Oven (Column 1 on GD-33)"}
-                    {status === "IN_OVEN" && "Baking in Oven (Column 2 on GD-33)"}
-                    {status === "READY" && "Sponge Ready & Handed to Decor (Column 3 on GD-33)"}
+                    {status === "WAITING" && "Waiting for Oven (Column 1)"}
+                    {status === "IN_OVEN" && "Baking in Oven (Column 2)"}
+                    {status === "READY" && "Sponge Ready & Handed to Decor (Column 3)"}
                   </span>
                 </div>
               </div>
@@ -332,7 +332,7 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
               <div className="flex items-center gap-2 text-xs">
                 <span className="text-[#71594D]">Next Station:</span>
                 <span className="bg-emerald-100 text-emerald-800 font-bold px-3 py-1 rounded-full border border-emerald-300">
-                  Decor Board (GD-35)
+                  Decor Board
                 </span>
               </div>
             </div>
@@ -384,7 +384,7 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
             className="min-h-[58px] bg-[#FFDEA4] hover:bg-[#ffd180] text-[#280006] rounded-xl font-bold text-xs shadow-sm active:translate-y-0.5 transition-all flex items-center justify-center gap-2 px-4 border border-amber-300"
           >
             <CheckCircle2 className="w-5 h-5 text-emerald-800" />
-            <span>Baking Done → Hand over to Decor ➔</span>
+            <span>Baking Done → To Decor ➔</span>
           </button>
 
           <button
@@ -399,7 +399,7 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
 
         <div className="flex flex-col sm:flex-row items-center justify-between text-[#71594D] text-[11px] mt-4 px-2 gap-2 text-center sm:text-left">
           <span>
-            * Action 1 moves ticket to 'In The Oven' on GD-33 & updates customer live tracking to 'Baking in Oven'.
+            * Action 1 moves ticket to 'In The Oven' & updates customer live tracking to 'Baking in Oven'.
           </span>
           <span>
             * Action 2 archives sponge prep & stages cake to Decorator Bay 2.
