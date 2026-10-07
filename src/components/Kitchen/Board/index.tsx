@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import {
   Flame,
@@ -20,7 +20,6 @@ import {
   MessageSquareWarning,
   GripVertical,
   ArrowRightLeft,
-  ArrowDown,
   HelpCircle,
 } from "lucide-react";
 import { KitchenTask, KitchenTaskStatus } from "../types";
@@ -37,17 +36,12 @@ export default function KitchenBoardView() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [currentTimeStr, setCurrentTimeStr] = useState("14:30:00");
 
-  // Pointer / Mouse Drag and Drop State
-  const [dragState, setDragState] = useState<{
-    isDragging: boolean;
-    task: KitchenTask | null;
-    currentX: number;
-    currentY: number;
-    overColumn: KitchenTaskStatus | null;
-  } | null>(null);
-
-  // Modal State for Confirmation (Yes / No)
-  const [pendingTransition, setPendingTransition] = useState<{
+  // Drag and Drop States (Adapted directly from Decorator Board Kanban pattern)
+  const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
+  const [isDraggingOverCol1, setIsDraggingOverCol1] = useState(false);
+  const [isDraggingOverCol2, setIsDraggingOverCol2] = useState(false);
+  const [isDraggingOverCol3, setIsDraggingOverCol3] = useState(false);
+  const [confirmTransferTask, setConfirmTransferTask] = useState<{
     task: KitchenTask;
     sourceStatus: KitchenTaskStatus;
     targetStatus: KitchenTaskStatus;
@@ -134,114 +128,126 @@ export default function KitchenBoardView() {
   };
 
   // -------------------------------------------------------------
-  // Universal Pointer Drag Handler (Works 100% on Mouse & Touch)
+  // Drag and Drop Logic (Exact Pattern from FE-decorate Board.tsx)
   // -------------------------------------------------------------
-  const handleStartCardPointerDrag = (e: React.PointerEvent, task: KitchenTask) => {
-    // If user clicked inside an interactive button or link, do not drag
-    const targetEl = e.target as HTMLElement;
-    if (targetEl.closest("button, a, input, textarea")) {
-      return;
-    }
-
-    // Only respond to primary mouse button (left click)
-    if (e.button !== 0) return;
-
-    const startX = e.clientX;
-    const startY = e.clientY;
-    let hasExceededThreshold = false;
-
-    const onPointerMove = (moveEvt: PointerEvent) => {
-      const dx = moveEvt.clientX - startX;
-      const dy = moveEvt.clientY - startY;
-
-      if (!hasExceededThreshold && Math.hypot(dx, dy) < 6) {
-        return;
-      }
-
-      hasExceededThreshold = true;
-      document.body.style.userSelect = "none";
-      document.body.style.cursor = "grabbing";
-
-      // Detect which column is under the cursor
-      const elemUnder = document.elementFromPoint(moveEvt.clientX, moveEvt.clientY);
-      const columnEl = elemUnder?.closest("[data-kanban-column]") as HTMLElement | null;
-      const detectedColumn = (columnEl?.getAttribute("data-kanban-column") as KitchenTaskStatus) || null;
-
-      setDragState({
-        isDragging: true,
-        task,
-        currentX: moveEvt.clientX,
-        currentY: moveEvt.clientY,
-        overColumn: detectedColumn,
-      });
-    };
-
-    const onPointerUp = (upEvt: PointerEvent) => {
-      window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerup", onPointerUp);
-      document.body.style.userSelect = "";
-      document.body.style.cursor = "";
-
-      if (hasExceededThreshold) {
-        // Find which column the user dropped the card onto
-        const elemUnder = document.elementFromPoint(upEvt.clientX, upEvt.clientY);
-        const columnEl = elemUnder?.closest("[data-kanban-column]") as HTMLElement | null;
-        const targetColumn = columnEl?.getAttribute("data-kanban-column") as KitchenTaskStatus | null;
-
-        setDragState(null);
-
-        // If dropped onto a DIFFERENT column, trigger the confirmation modal!
-        if (targetColumn && targetColumn !== task.status) {
-          setPendingTransition({
-            task,
-            sourceStatus: task.status,
-            targetStatus: targetColumn,
-          });
-        }
-      } else {
-        setDragState(null);
-      }
-    };
-
-    window.addEventListener("pointermove", onPointerMove);
-    window.addEventListener("pointerup", onPointerUp);
-  };
-
-  // -------------------------------------------------------------
-  // HTML5 Drag Fallback (Also supported for traditional drag)
-  // -------------------------------------------------------------
-  const handleHtml5DragStart = (e: React.DragEvent, task: KitchenTask) => {
+  const handleDragStart = (e: React.DragEvent, task: KitchenTask) => {
     e.dataTransfer.setData("text/plain", task.id);
     e.dataTransfer.effectAllowed = "move";
+    setDraggedTaskId(task.id);
   };
 
-  const handleHtml5DragOver = (e: React.DragEvent) => {
+  const handleDragEnd = () => {
+    setDraggedTaskId(null);
+    setIsDraggingOverCol1(false);
+    setIsDraggingOverCol2(false);
+    setIsDraggingOverCol3(false);
+  };
+
+  // Drag over Column 1 (To Bake / Waiting)
+  const handleDragOverWaiting = (e: React.DragEvent) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
-  };
-
-  const handleHtml5Drop = (e: React.DragEvent, targetStatus: KitchenTaskStatus) => {
-    e.preventDefault();
-    const taskId = e.dataTransfer.getData("text/plain");
-    if (!taskId) return;
-    const task = tasks.find((t) => t.id === taskId);
-    if (!task) return;
-
-    if (task.status !== targetStatus) {
-      setPendingTransition({
-        task,
-        sourceStatus: task.status,
-        targetStatus,
-      });
+    if (!isDraggingOverCol1) {
+      setIsDraggingOverCol1(true);
     }
   };
 
+  const handleDragLeaveWaiting = (e: React.DragEvent) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+      setIsDraggingOverCol1(false);
+    }
+  };
+
+  const handleDropOnWaiting = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDraggingOverCol1(false);
+    const taskId = e.dataTransfer.getData("text/plain") || draggedTaskId;
+    const found = tasks.find((t) => t.id === taskId);
+    if (!found) return;
+
+    if (found.status !== "WAITING") {
+      // Open confirmation pop-up modal!
+      setConfirmTransferTask({
+        task: found,
+        sourceStatus: found.status,
+        targetStatus: "WAITING",
+      });
+    }
+    setDraggedTaskId(null);
+  };
+
+  // Drag over Column 2 (In The Oven / Baking)
+  const handleDragOverOven = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    if (!isDraggingOverCol2) {
+      setIsDraggingOverCol2(true);
+    }
+  };
+
+  const handleDragLeaveOven = (e: React.DragEvent) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+      setIsDraggingOverCol2(false);
+    }
+  };
+
+  const handleDropOnOven = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDraggingOverCol2(false);
+    const taskId = e.dataTransfer.getData("text/plain") || draggedTaskId;
+    const found = tasks.find((t) => t.id === taskId);
+    if (!found) return;
+
+    if (found.status !== "IN_OVEN") {
+      // Open confirmation pop-up modal!
+      setConfirmTransferTask({
+        task: found,
+        sourceStatus: found.status,
+        targetStatus: "IN_OVEN",
+      });
+    }
+    setDraggedTaskId(null);
+  };
+
+  // Drag over Column 3 (Sponge Ready / Decor)
+  const handleDragOverDecor = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    if (!isDraggingOverCol3) {
+      setIsDraggingOverCol3(true);
+    }
+  };
+
+  const handleDragLeaveDecor = (e: React.DragEvent) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+      setIsDraggingOverCol3(false);
+    }
+  };
+
+  const handleDropOnDecor = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDraggingOverCol3(false);
+    const taskId = e.dataTransfer.getData("text/plain") || draggedTaskId;
+    const found = tasks.find((t) => t.id === taskId);
+    if (!found) return;
+
+    if (found.status !== "READY_FOR_DECOR") {
+      // Open confirmation pop-up modal!
+      setConfirmTransferTask({
+        task: found,
+        sourceStatus: found.status,
+        targetStatus: "READY_FOR_DECOR",
+      });
+    }
+    setDraggedTaskId(null);
+  };
+
   // -------------------------------------------------------------
-  // Modal Actions: YES (Confirm Move) / NO (Cancel Move)
+  // Modal Confirmation: YES / NO Handlers
   // -------------------------------------------------------------
   const handleConfirmYes = () => {
-    if (!pendingTransition) return;
-    const { task, targetStatus } = pendingTransition;
+    if (!confirmTransferTask) return;
+    const { task, targetStatus } = confirmTransferTask;
 
     const nowStr = new Date().toLocaleTimeString("en-US", {
       hour: "2-digit",
@@ -265,7 +271,7 @@ export default function KitchenBoardView() {
         })
       );
       showToast(
-        `✓ Order ${task.orderCode} (${task.cakeTitle}) moved to Oven Deck 1. Baking timer active!`
+        `✓ Order ${task.orderCode} (${task.cakeTitle}) loaded into Oven Deck 1. Baking timer activated!`
       );
     } else if (targetStatus === "READY_FOR_DECOR") {
       setTasks((prev) =>
@@ -282,7 +288,7 @@ export default function KitchenBoardView() {
         })
       );
       showToast(
-        `✓ Order ${task.orderCode} marked baked! Handed over to Decorator Station (GD-35).`
+        `✓ Order ${task.orderCode} marked baked! Handed over to Decorator Workbench (GD-35).`
       );
     } else if (targetStatus === "WAITING") {
       setTasks((prev) =>
@@ -298,26 +304,26 @@ export default function KitchenBoardView() {
           return t;
         })
       );
-      showToast(`✓ Order ${task.orderCode} returned to '1. To Bake (Waiting)' stage.`);
+      showToast(`✓ Order ${task.orderCode} returned to '1. To Bake (Waiting)' table.`);
     }
 
-    setPendingTransition(null);
+    setConfirmTransferTask(null);
   };
 
   const handleCancelNo = () => {
-    if (pendingTransition) {
+    if (confirmTransferTask) {
       showToast(
-        `Move cancelled. Order ${pendingTransition.task.orderCode} remains in ${getStatusMeta(pendingTransition.sourceStatus).shortName}.`
+        `Move cancelled. Order ${confirmTransferTask.task.orderCode} remains in ${getStatusMeta(confirmTransferTask.sourceStatus).shortName}.`
       );
     }
-    setPendingTransition(null);
+    setConfirmTransferTask(null);
   };
 
-  // Direct Button Handlers
+  // Direct Button Handlers (Also triggers confirmation)
   const handleStartBaking = (taskId: string) => {
     const task = tasks.find((t) => t.id === taskId);
     if (!task) return;
-    setPendingTransition({
+    setConfirmTransferTask({
       task,
       sourceStatus: task.status,
       targetStatus: "IN_OVEN",
@@ -327,7 +333,7 @@ export default function KitchenBoardView() {
   const handleFinishBaking = (taskId: string) => {
     const task = tasks.find((t) => t.id === taskId);
     if (!task) return;
-    setPendingTransition({
+    setConfirmTransferTask({
       task,
       sourceStatus: task.status,
       targetStatus: "READY_FOR_DECOR",
@@ -355,9 +361,6 @@ export default function KitchenBoardView() {
   const waitingTasks = tasks.filter((t) => t.status === "WAITING");
   const inOvenTasks = tasks.filter((t) => t.status === "IN_OVEN");
   const readyTasks = tasks.filter((t) => t.status === "READY_FOR_DECOR");
-
-  const isDraggingAny = !!dragState?.isDragging;
-  const draggedTask = dragState?.task;
 
   return (
     <div className="w-full flex-1 flex flex-col gap-5 select-none relative">
@@ -417,11 +420,11 @@ export default function KitchenBoardView() {
             ⇄
           </div>
           <span className="font-medium">
-            <strong>Drag-and-Drop Enabled:</strong> Click & hold any cake card (or its grip handle) to drag across tables. A <strong>&quot;Yes / No&quot;</strong> verification dialog will ask for your confirmation before moving.
+            <strong>Interactive Touch Kanban:</strong> Drag any cake card across tables to update stages. A verification dialog with <strong>Yes / No</strong> options will confirm your move before updating.
           </span>
         </div>
         <span className="font-mono text-[11px] bg-white px-2.5 py-1 rounded-lg border border-[#7A3E2D]/20 text-[#4C0816] font-bold">
-          Double-Check Protection (Yes/No)
+          Kanban Drag Active
         </span>
       </div>
 
@@ -450,13 +453,13 @@ export default function KitchenBoardView() {
         {/* COLUMN 1: TO BAKE (WAITING)                               */}
         {/* ========================================================= */}
         <section
-          data-kanban-column="WAITING"
-          onDragOver={handleHtml5DragOver}
-          onDrop={(e) => handleHtml5Drop(e, "WAITING")}
-          className={`bg-[#FFF8F4] rounded-2xl p-4 sm:p-5 shadow-xs border-2 flex flex-col gap-4 transition-all duration-200 ${
-            dragState?.overColumn === "WAITING" && draggedTask?.status !== "WAITING"
-              ? "ring-4 ring-[#4C0816]/40 bg-[#FFEFE8] border-dashed border-[#4C0816] scale-[1.01]"
-              : "border-[#7A3E2D]/20"
+          onDragOver={handleDragOverWaiting}
+          onDragLeave={handleDragLeaveWaiting}
+          onDrop={handleDropOnWaiting}
+          className={`w-full min-w-0 min-h-[580px] bg-[#FFF8F4] rounded-2xl p-4 sm:p-5 shadow-xs border transition-all flex flex-col gap-4 ${
+            isDraggingOverCol1
+              ? "border-2 border-dashed border-[#C9A45C] bg-[#FFF8F4] ring-4 ring-[#FFDEA4]/50 scale-[1.01]"
+              : "border-2 border-[#7A3E2D]/20"
           }`}
         >
           <div className="flex items-center justify-between pb-3 bg-[#F3EDE9] rounded-xl p-3 border border-[#7A3E2D]/15">
@@ -474,130 +477,124 @@ export default function KitchenBoardView() {
             </div>
           </div>
 
-          {/* Visual Drop Slot Indicator when dragging from other column */}
-          {dragState?.isDragging && draggedTask?.status !== "WAITING" && (
-            <div
-              className={`w-full py-3.5 px-3 rounded-xl border-2 border-dashed flex items-center justify-center gap-2 text-xs font-bold transition-all duration-200 ${
-                dragState.overColumn === "WAITING"
-                  ? "border-[#4C0816] bg-[#FFEAE0] text-[#4C0816] scale-[1.02] animate-pulse"
-                  : "border-[#7A3E2D]/40 bg-white/70 text-[#71594D]"
-              }`}
-            >
-              <ArrowDown className="w-4 h-4 animate-bounce text-[#4C0816]" />
-              <span>Release mouse to return to &apos;To Bake&apos; stage</span>
+          {/* Dedicated Visual Drop Slot (Kanban Ghost Placeholder) */}
+          {isDraggingOverCol1 && (
+            <div className="w-full min-h-[140px] rounded-2xl border-2 border-dashed border-[#C9A45C] bg-[#FFF8F4] flex flex-col items-center justify-center gap-2 p-4 animate-pulse shadow-md">
+              <div className="w-10 h-10 rounded-full bg-[#FFDEA4] flex items-center justify-center text-[#7A3E2D]">
+                <Layers className="w-5 h-5 text-[#4C0816]" />
+              </div>
+              <span className="text-sm font-bold text-[#280006]">
+                Release card here to return to &apos;To Bake (Waiting)&apos; Table
+              </span>
+              <span className="text-xs text-[#71594D] text-center font-medium">
+                Confirmation pop-up dialog (Yes / No) will appear automatically!
+              </span>
             </div>
           )}
 
-          <div className="flex flex-col gap-4 min-h-[140px]">
-            {waitingTasks.map((task) => {
-              const isBeingDragged = dragState?.task?.id === task.id;
+          <div className="flex flex-col gap-4">
+            {waitingTasks.map((task) => (
+              <div
+                key={task.id}
+                draggable={true}
+                onDragStart={(e) => handleDragStart(e, task)}
+                onDragEnd={handleDragEnd}
+                className={`w-full bg-[#FFFFFF] rounded-xl p-4 sm:p-5 shadow-sm border ${
+                  draggedTaskId === task.id
+                    ? "opacity-40 scale-95 border-2 border-dashed border-[#C9A45C] bg-[#FFF8F4]"
+                    : "border-[#7A3E2D]/20 hover:border-[#7A3E2D] hover:shadow-md hover:-translate-y-0.5"
+                } cursor-grab active:cursor-grabbing flex flex-col gap-3 relative transition-all select-none group`}
+              >
+                {/* Top ribbon */}
+                <div className="absolute top-0 left-0 right-0 h-1.5 bg-[#4C0816] rounded-t-xl"></div>
 
-              return (
-                <article
-                  key={task.id}
-                  draggable={true}
-                  onDragStart={(e) => handleHtml5DragStart(e, task)}
-                  onPointerDown={(e) => handleStartCardPointerDrag(e, task)}
-                  className={`bg-white rounded-xl relative overflow-hidden p-4 sm:p-5 flex flex-col gap-3 transition-all duration-200 cursor-grab active:cursor-grabbing select-none ${
-                    isBeingDragged
-                      ? "opacity-30 scale-[0.97] border-dashed border-2 border-[#4C0816] shadow-none rotate-1"
-                      : "border border-[#7A3E2D]/25 shadow-sm hover:shadow-md hover:-translate-y-0.5"
-                  }`}
-                >
-                  {/* Top ribbon */}
-                  <div className="absolute top-0 left-0 right-0 h-1.5 bg-[#4C0816]"></div>
+                {/* Real Kanban Drag Grip Header (Adapted from Long's Decorator Board) */}
+                <div className="flex items-center justify-between text-xs text-[#71594D] bg-[#F9F2EE] px-2.5 py-1.5 rounded-lg border border-[#7A3E2D]/15 group-hover:bg-[#F3EDE9] transition-colors">
+                  <div className="flex items-center gap-1.5 font-bold text-[#4C0816]">
+                    <GripVertical className="w-4 h-4 text-[#C9A45C] group-hover:text-[#4C0816]" />
+                    <span className="text-[11px]">Drag card to Column 2 to load in oven</span>
+                  </div>
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider bg-[#280006] text-[#FFDEA4] px-1.5 py-0.5 rounded shadow-sm">
+                    KANBAN
+                  </span>
+                </div>
 
-                  {/* Card header with tactile Drag Grip */}
-                  <div className="flex items-center justify-between pt-1">
-                    <div className="flex items-center gap-1.5">
-                      <div
-                        className="text-[#71594D] hover:text-[#4C0816] p-1.5 rounded-lg bg-gray-50 hover:bg-[#F3EDE9] border border-gray-200 transition-colors cursor-grab active:cursor-grabbing"
-                        title="Click & drag card across tables"
-                      >
-                        <GripVertical className="w-4 h-4" />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleOpenInspect(task);
-                        }}
-                        className="bg-[#4C0816] text-[#FFDEA4] hover:bg-[#280006] text-xs font-mono font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
-                        title="Click code to inspect cake specs -> GD-34"
-                      >
-                        <span>{task.orderCode}</span>
-                        <Eye className="w-3.5 h-3.5 opacity-80" />
-                      </button>
+                {/* Card header */}
+                <div className="flex items-center justify-between pt-1">
+                  <button
+                    type="button"
+                    draggable={false}
+                    onClick={() => handleOpenInspect(task)}
+                    className="bg-[#4C0816] text-[#FFDEA4] hover:bg-[#280006] text-xs font-mono font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
+                    title="Click code to inspect cake specs -> GD-34"
+                  >
+                    <span>{task.orderCode}</span>
+                    <Eye className="w-3.5 h-3.5 opacity-80" />
+                  </button>
+                  <div className="bg-red-50 text-[#BA1A1A] border border-red-200 px-2.5 py-1 rounded-lg text-right">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider leading-none">
+                      TARGET HANDOVER
+                    </span>
+                    <span className="text-xs font-bold tabular-nums">
+                      {task.targetHandover}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Cake & customer info */}
+                <div>
+                  <p className="text-xs font-semibold text-[#71594D]">
+                    {task.customerName} ({task.customerPhone})
+                  </p>
+                  <h3 className="font-serif text-base font-bold text-[#280006] mt-0.5">
+                    {task.cakeTitle}
+                  </h3>
+                </div>
+
+                {/* Formula & pan specs box */}
+                <div className="bg-[#FFF8F4] rounded-xl p-3 border border-[#7A3E2D]/20 space-y-1.5 text-xs text-[#1D1B19]">
+                  <p className="font-bold text-[#71594D] uppercase text-[10px] tracking-wider">
+                    SPONGE & PAN SPECIFICATIONS:
+                  </p>
+                  {task.tiers.map((tier) => (
+                    <div key={tier.tierNumber} className="leading-snug">
+                      • Tier {tier.tierNumber}:{" "}
+                      <strong>{tier.panDiameterCm}cm</strong> — {tier.flavor} (
+                      {tier.layersCount} layers)
                     </div>
-                    <div className="bg-red-50 text-[#BA1A1A] border border-red-200 px-2.5 py-1 rounded-lg text-right">
-                      <span className="block text-[10px] font-bold uppercase tracking-wider leading-none">
-                        TARGET HANDOVER
-                      </span>
-                      <span className="text-xs font-bold tabular-nums">
-                        {task.targetHandover}
-                      </span>
+                  ))}
+                  {task.customerNote && (
+                    <div className="bg-white p-2 rounded-lg border border-[#7A3E2D]/15 text-[11px] text-[#4C0816] font-semibold mt-2 flex items-start gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-[#C9A45C] shrink-0 mt-0.5" />
+                      <span>Customer Note: {task.customerNote}</span>
                     </div>
-                  </div>
+                  )}
+                </div>
 
-                  {/* Cake & customer info */}
-                  <div>
-                    <p className="text-xs font-semibold text-[#71594D]">
-                      {task.customerName} ({task.customerPhone})
-                    </p>
-                    <h3 className="font-serif text-base font-bold text-[#280006] mt-0.5">
-                      {task.cakeTitle}
-                    </h3>
-                  </div>
-
-                  {/* Formula & pan specs box */}
-                  <div className="bg-[#FFF8F4] rounded-xl p-3 border border-[#7A3E2D]/20 space-y-1.5 text-xs text-[#1D1B19]">
-                    <p className="font-bold text-[#71594D] uppercase text-[10px] tracking-wider">
-                      SPONGE & PAN SPECIFICATIONS:
-                    </p>
-                    {task.tiers.map((tier) => (
-                      <div key={tier.tierNumber} className="leading-snug">
-                        • Tier {tier.tierNumber}:{" "}
-                        <strong>{tier.panDiameterCm}cm</strong> — {tier.flavor} (
-                        {tier.layersCount} layers)
-                      </div>
-                    ))}
-                    {task.customerNote && (
-                      <div className="bg-white p-2 rounded-lg border border-[#7A3E2D]/15 text-[11px] text-[#4C0816] font-semibold mt-2 flex items-start gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-[#C9A45C] shrink-0 mt-0.5" />
-                        <span>Customer Note: {task.customerNote}</span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Action buttons (min 54px touch targets) */}
-                  <div className="flex items-center gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleStartBaking(task.id);
-                      }}
-                      className="min-h-[54px] flex-1 bg-[#4C0816] hover:bg-[#280006] text-white rounded-xl font-bold text-xs shadow-sm active:translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <Flame className="w-4 h-4 text-[#FFDEA4]" />
-                      <span>Start Baking (Put in Oven) ➔</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleOpenInspect(task);
-                      }}
-                      className="min-h-[54px] px-3 bg-[#F3EDE9] hover:bg-[#ebdcd4] text-[#4C0816] rounded-xl font-bold text-xs flex items-center justify-center gap-1 border border-[#7A3E2D]/20 cursor-pointer"
-                      title="Inspect Specs (GD-34)"
-                    >
-                      <Eye className="w-4 h-4" />
-                      <span className="hidden sm:inline">GD-34</span>
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
+                {/* Action buttons (min 54px touch targets) */}
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    draggable={false}
+                    onClick={() => handleStartBaking(task.id)}
+                    className="min-h-[54px] flex-1 bg-[#4C0816] hover:bg-[#280006] text-white rounded-xl font-bold text-xs shadow-sm active:translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Flame className="w-4 h-4 text-[#FFDEA4]" />
+                    <span>Start Baking (Put in Oven) ➔</span>
+                  </button>
+                  <button
+                    type="button"
+                    draggable={false}
+                    onClick={() => handleOpenInspect(task)}
+                    className="min-h-[54px] px-3 bg-[#F3EDE9] hover:bg-[#ebdcd4] text-[#4C0816] rounded-xl font-bold text-xs flex items-center justify-center gap-1 border border-[#7A3E2D]/20 cursor-pointer"
+                    title="Inspect Specs (GD-34)"
+                  >
+                    <Eye className="w-4 h-4" />
+                    <span className="hidden sm:inline">GD-34</span>
+                  </button>
+                </div>
+              </div>
+            ))}
 
             {waitingTasks.length === 0 && (
               <div className="p-8 text-center text-xs text-[#71594D] font-medium bg-white rounded-xl border border-dashed border-[#7A3E2D]/30">
@@ -611,13 +608,13 @@ export default function KitchenBoardView() {
         {/* COLUMN 2: IN THE OVEN (BAKING)                            */}
         {/* ========================================================= */}
         <section
-          data-kanban-column="IN_OVEN"
-          onDragOver={handleHtml5DragOver}
-          onDrop={(e) => handleHtml5Drop(e, "IN_OVEN")}
-          className={`bg-[#FFF8F4] rounded-2xl p-4 sm:p-5 shadow-sm border-2 flex flex-col gap-4 transition-all duration-200 ${
-            dragState?.overColumn === "IN_OVEN" && draggedTask?.status !== "IN_OVEN"
-              ? "ring-4 ring-amber-400 bg-amber-50/80 border-dashed border-amber-500 scale-[1.01]"
-              : "border-amber-300"
+          onDragOver={handleDragOverOven}
+          onDragLeave={handleDragLeaveOven}
+          onDrop={handleDropOnOven}
+          className={`w-full min-w-0 min-h-[580px] bg-[#FFF8F4] rounded-2xl p-4 sm:p-5 shadow-sm border transition-all flex flex-col gap-4 ${
+            isDraggingOverCol2
+              ? "border-2 border-dashed border-[#C9A45C] bg-[#FFF8F4] ring-4 ring-[#FFDEA4]/50 scale-[1.01]"
+              : "border-2 border-amber-300"
           }`}
         >
           <div className="flex items-center justify-between pb-3 bg-amber-50 rounded-xl p-3 border border-amber-200">
@@ -635,23 +632,23 @@ export default function KitchenBoardView() {
             </div>
           </div>
 
-          {/* Visual Drop Slot Indicator when dragging from other column */}
-          {dragState?.isDragging && draggedTask?.status !== "IN_OVEN" && (
-            <div
-              className={`w-full py-3.5 px-3 rounded-xl border-2 border-dashed flex items-center justify-center gap-2 text-xs font-bold transition-all duration-200 ${
-                dragState.overColumn === "IN_OVEN"
-                  ? "border-amber-500 bg-amber-100 text-amber-950 scale-[1.02] animate-pulse"
-                  : "border-amber-300 bg-white/70 text-amber-800"
-              }`}
-            >
-              <ArrowDown className="w-4 h-4 animate-bounce text-amber-700" />
-              <span>Release mouse to load into Oven Deck 1</span>
+          {/* Dedicated Visual Drop Slot (Kanban Ghost Placeholder) */}
+          {isDraggingOverCol2 && (
+            <div className="w-full min-h-[140px] rounded-2xl border-2 border-dashed border-[#C9A45C] bg-[#FFF8F4] flex flex-col items-center justify-center gap-2 p-4 animate-pulse shadow-md">
+              <div className="w-10 h-10 rounded-full bg-[#FFDEA4] flex items-center justify-center text-[#7A3E2D]">
+                <Flame className="w-5 h-5 text-amber-800" />
+              </div>
+              <span className="text-sm font-bold text-[#280006]">
+                Release card here to load into Oven Deck 1 (Baking)
+              </span>
+              <span className="text-xs text-[#71594D] text-center font-medium">
+                Confirmation pop-up dialog (Yes / No) will appear automatically!
+              </span>
             </div>
           )}
 
-          <div className="flex flex-col gap-4 min-h-[140px]">
+          <div className="flex flex-col gap-4">
             {inOvenTasks.map((task) => {
-              const isBeingDragged = dragState?.task?.id === task.id;
               const progressPct = Math.min(
                 100,
                 ((task.ovenTotalSeconds - task.ovenRemainingSeconds) /
@@ -661,37 +658,38 @@ export default function KitchenBoardView() {
               const isAlmostDone = task.ovenRemainingSeconds < 120;
 
               return (
-                <article
+                <div
                   key={task.id}
                   draggable={true}
-                  onDragStart={(e) => handleHtml5DragStart(e, task)}
-                  onPointerDown={(e) => handleStartCardPointerDrag(e, task)}
-                  className={`bg-white rounded-xl relative overflow-hidden p-4 sm:p-5 flex flex-col gap-3 transition-all duration-200 cursor-grab active:cursor-grabbing select-none ${
-                    isBeingDragged
-                      ? "opacity-30 scale-[0.97] border-dashed border-2 border-amber-500 shadow-none rotate-1"
-                      : "border-2 border-amber-300 shadow-md hover:shadow-lg hover:-translate-y-0.5"
-                  }`}
+                  onDragStart={(e) => handleDragStart(e, task)}
+                  onDragEnd={handleDragEnd}
+                  className={`w-full bg-[#FFFFFF] rounded-xl p-4 sm:p-5 shadow-md border-2 ${
+                    draggedTaskId === task.id
+                      ? "opacity-40 scale-95 border-dashed border-[#C9A45C] bg-[#FFF8F4]"
+                      : "border-amber-300 hover:border-amber-400 hover:shadow-lg hover:-translate-y-0.5"
+                  } cursor-grab active:cursor-grabbing flex flex-col gap-3 relative transition-all select-none group`}
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5">
-                      <div
-                        className="text-[#71594D] hover:text-amber-800 p-1.5 rounded-lg bg-amber-50 border border-amber-200 transition-colors cursor-grab active:cursor-grabbing"
-                        title="Click & drag card across tables"
-                      >
-                        <GripVertical className="w-4 h-4" />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleOpenInspect(task);
-                        }}
-                        className="bg-[#4C0816] text-[#FFDEA4] hover:bg-[#280006] text-xs font-mono font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 cursor-pointer"
-                      >
-                        <span>{task.orderCode}</span>
-                        <Eye className="w-3.5 h-3.5 opacity-80" />
-                      </button>
+                  {/* Real Kanban Drag Grip Header */}
+                  <div className="flex items-center justify-between text-xs text-[#71594D] bg-amber-50 px-2.5 py-1.5 rounded-lg border border-amber-200 group-hover:bg-amber-100/70 transition-colors">
+                    <div className="flex items-center gap-1.5 font-bold text-amber-900">
+                      <GripVertical className="w-4 h-4 text-amber-700 group-hover:text-amber-950" />
+                      <span className="text-[11px]">Drag card to Column 3 to finish or Column 1 to reset</span>
                     </div>
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider bg-amber-200 text-amber-950 px-1.5 py-0.5 rounded shadow-sm">
+                      KANBAN
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <button
+                      type="button"
+                      draggable={false}
+                      onClick={() => handleOpenInspect(task)}
+                      className="bg-[#4C0816] text-[#FFDEA4] hover:bg-[#280006] text-xs font-mono font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>{task.orderCode}</span>
+                      <Eye className="w-3.5 h-3.5 opacity-80" />
+                    </button>
                     <span className="bg-emerald-50 text-emerald-800 border border-emerald-300 text-[11px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap">
                       Baking Active (Live Tracking Updated)
                     </span>
@@ -751,16 +749,14 @@ export default function KitchenBoardView() {
                   {/* Action button (min 54px touch target) */}
                   <button
                     type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleFinishBaking(task.id);
-                    }}
+                    draggable={false}
+                    onClick={() => handleFinishBaking(task.id)}
                     className="min-h-[54px] w-full bg-[#FFDEA4] hover:bg-[#ffd180] text-[#280006] rounded-xl font-bold text-xs shadow-sm active:translate-y-0.5 transition-all flex items-center justify-center gap-2 border border-amber-300 cursor-pointer"
                   >
                     <CheckCircle2 className="w-4 h-4 text-emerald-800" />
                     <span>Baking Done → Move to Cool Down & Hand to Decor ➔</span>
                   </button>
-                </article>
+                </div>
               );
             })}
 
@@ -783,13 +779,13 @@ export default function KitchenBoardView() {
         {/* COLUMN 3: SPONGE READY (DECOR)                            */}
         {/* ========================================================= */}
         <section
-          data-kanban-column="READY_FOR_DECOR"
-          onDragOver={handleHtml5DragOver}
-          onDrop={(e) => handleHtml5Drop(e, "READY_FOR_DECOR")}
-          className={`bg-[#FFF8F4] rounded-2xl p-4 sm:p-5 shadow-xs border-2 flex flex-col gap-4 transition-all duration-200 ${
-            dragState?.overColumn === "READY_FOR_DECOR" && draggedTask?.status !== "READY_FOR_DECOR"
-              ? "ring-4 ring-emerald-500/50 bg-emerald-50/80 border-dashed border-emerald-600 scale-[1.01]"
-              : "border-emerald-200"
+          onDragOver={handleDragOverDecor}
+          onDragLeave={handleDragLeaveDecor}
+          onDrop={handleDropOnDecor}
+          className={`w-full min-w-0 min-h-[580px] bg-[#FFF8F4] rounded-2xl p-4 sm:p-5 shadow-xs border transition-all flex flex-col gap-4 ${
+            isDraggingOverCol3
+              ? "border-2 border-dashed border-[#C9A45C] bg-[#FFF8F4] ring-4 ring-[#FFDEA4]/50 scale-[1.01]"
+              : "border-2 border-emerald-200"
           }`}
         >
           <div className="flex items-center justify-between pb-3 bg-emerald-50 rounded-xl p-3 border border-emerald-200">
@@ -807,93 +803,89 @@ export default function KitchenBoardView() {
             </div>
           </div>
 
-          {/* Visual Drop Slot Indicator when dragging from other column */}
-          {dragState?.isDragging && draggedTask?.status !== "READY_FOR_DECOR" && (
-            <div
-              className={`w-full py-3.5 px-3 rounded-xl border-2 border-dashed flex items-center justify-center gap-2 text-xs font-bold transition-all duration-200 ${
-                dragState.overColumn === "READY_FOR_DECOR"
-                  ? "border-emerald-600 bg-emerald-100 text-emerald-950 scale-[1.02] animate-pulse"
-                  : "border-emerald-300 bg-white/70 text-emerald-800"
-              }`}
-            >
-              <ArrowDown className="w-4 h-4 animate-bounce text-emerald-700" />
-              <span>Release mouse to mark cooled & dispatch to Decorator</span>
+          {/* Dedicated Visual Drop Slot (Kanban Ghost Placeholder) */}
+          {isDraggingOverCol3 && (
+            <div className="w-full min-h-[140px] rounded-2xl border-2 border-dashed border-[#C9A45C] bg-[#FFF8F4] flex flex-col items-center justify-center gap-2 p-4 animate-pulse shadow-md">
+              <div className="w-10 h-10 rounded-full bg-[#D8F3DC] flex items-center justify-center text-[#2D6A4F]">
+                <CheckCircle2 className="w-5 h-5" />
+              </div>
+              <span className="text-sm font-bold text-[#280006]">
+                Release card here to hand over sponge to Decorator Table (GD-35)
+              </span>
+              <span className="text-xs text-[#71594D] text-center font-medium">
+                Confirmation pop-up dialog (Yes / No) will appear automatically!
+              </span>
             </div>
           )}
 
-          <div className="flex flex-col gap-4 min-h-[140px]">
-            {readyTasks.map((task) => {
-              const isBeingDragged = dragState?.task?.id === task.id;
+          <div className="flex flex-col gap-4">
+            {readyTasks.map((task) => (
+              <div
+                key={task.id}
+                draggable={true}
+                onDragStart={(e) => handleDragStart(e, task)}
+                onDragEnd={handleDragEnd}
+                className={`w-full bg-[#FFFFFF] rounded-xl p-4 sm:p-5 shadow-sm border ${
+                  draggedTaskId === task.id
+                    ? "opacity-40 scale-95 border-2 border-dashed border-[#C9A45C] bg-[#FFF8F4]"
+                    : "border-emerald-300 hover:border-emerald-400 hover:shadow-md hover:-translate-y-0.5"
+                } cursor-grab active:cursor-grabbing flex flex-col gap-3 relative transition-all select-none group`}
+              >
+                <div className="absolute top-0 left-0 right-0 h-1.5 bg-emerald-500 rounded-t-xl"></div>
 
-              return (
-                <article
-                  key={task.id}
-                  draggable={true}
-                  onDragStart={(e) => handleHtml5DragStart(e, task)}
-                  onPointerDown={(e) => handleStartCardPointerDrag(e, task)}
-                  className={`bg-white rounded-xl relative overflow-hidden p-4 sm:p-5 flex flex-col gap-3 transition-all duration-200 cursor-grab active:cursor-grabbing select-none ${
-                    isBeingDragged
-                      ? "opacity-30 scale-[0.97] border-dashed border-2 border-emerald-500 shadow-none rotate-1"
-                      : "border border-emerald-300 shadow-sm hover:shadow-md hover:-translate-y-0.5"
-                  }`}
-                >
-                  <div className="absolute top-0 left-0 right-0 h-1.5 bg-emerald-500"></div>
-
-                  <div className="flex items-center justify-between pt-1">
-                    <div className="flex items-center gap-1.5">
-                      <div
-                        className="text-[#71594D] hover:text-emerald-800 p-1.5 rounded-lg bg-emerald-50 border border-emerald-200 transition-colors cursor-grab active:cursor-grabbing"
-                        title="Click & drag card across tables"
-                      >
-                        <GripVertical className="w-4 h-4" />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleOpenInspect(task);
-                        }}
-                        className="bg-[#4C0816] text-[#FFDEA4] hover:bg-[#280006] text-xs font-mono font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 cursor-pointer"
-                      >
-                        <span>{task.orderCode}</span>
-                        <Eye className="w-3.5 h-3.5 opacity-80" />
-                      </button>
-                    </div>
-                    <span className="bg-[#FFF8F4] text-[#71594D] border border-[#7A3E2D]/20 px-2.5 py-1 rounded-md text-xs font-bold tabular-nums">
-                      {task.cooledTime || "10:15 AM Cooled"}
-                    </span>
+                {/* Real Kanban Drag Grip Header */}
+                <div className="flex items-center justify-between text-xs text-[#71594D] bg-emerald-50 px-2.5 py-1.5 rounded-lg border border-emerald-200 group-hover:bg-emerald-100/70 transition-colors">
+                  <div className="flex items-center gap-1.5 font-bold text-emerald-900">
+                    <GripVertical className="w-4 h-4 text-emerald-700 group-hover:text-emerald-950" />
+                    <span className="text-[11px]">Drag card to Column 2 to rebake or Column 1 to reset</span>
                   </div>
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider bg-emerald-700 text-white px-1.5 py-0.5 rounded shadow-sm">
+                    KANBAN
+                  </span>
+                </div>
 
-                  <div>
-                    <h3 className="font-serif text-base font-bold text-[#280006]">
-                      {task.cakeTitle}
-                    </h3>
-                    <p className="text-xs text-[#71594D] mt-0.5">
-                      {task.tiers.map((t) => `${t.panDiameterCm}cm (${t.flavor})`).join(" + ")}
-                    </p>
-                  </div>
-
-                  {/* Handover badge */}
-                  <div className="bg-emerald-50 text-emerald-800 border border-emerald-200 p-2.5 rounded-lg text-xs font-bold flex items-center gap-2">
-                    <Check className="w-4 h-4 text-emerald-700 shrink-0" />
-                    <span>✓ Handed to Decor Board (GD-35) • Ready for Frosting</span>
-                  </div>
-
-                  {/* Action button: View handoff slip */}
+                <div className="flex items-center justify-between pt-1">
                   <button
                     type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleViewSlip(task);
-                    }}
-                    className="min-h-[44px] w-full bg-[#F3EDE9] hover:bg-[#ebdcd4] text-[#4C0816] rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 border border-[#7A3E2D]/20 transition-colors cursor-pointer"
+                    draggable={false}
+                    onClick={() => handleOpenInspect(task)}
+                    className="bg-[#4C0816] text-[#FFDEA4] hover:bg-[#280006] text-xs font-mono font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 cursor-pointer"
                   >
-                    <FileText className="w-4 h-4" />
-                    <span>View Decor Handoff Slip</span>
+                    <span>{task.orderCode}</span>
+                    <Eye className="w-3.5 h-3.5 opacity-80" />
                   </button>
-                </article>
-              );
-            })}
+                  <span className="bg-[#FFF8F4] text-[#71594D] border border-[#7A3E2D]/20 px-2.5 py-1 rounded-md text-xs font-bold tabular-nums">
+                    {task.cooledTime || "10:15 AM Cooled"}
+                  </span>
+                </div>
+
+                <div>
+                  <h3 className="font-serif text-base font-bold text-[#280006]">
+                    {task.cakeTitle}
+                  </h3>
+                  <p className="text-xs text-[#71594D] mt-0.5">
+                    {task.tiers.map((t) => `${t.panDiameterCm}cm (${t.flavor})`).join(" + ")}
+                  </p>
+                </div>
+
+                {/* Handover badge */}
+                <div className="bg-emerald-50 text-emerald-800 border border-emerald-200 p-2.5 rounded-lg text-xs font-bold flex items-center gap-2">
+                  <Check className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <span>✓ Handed to Decor Board (GD-35) • Ready for Frosting</span>
+                </div>
+
+                {/* Action button: View handoff slip */}
+                <button
+                  type="button"
+                  draggable={false}
+                  onClick={() => handleViewSlip(task)}
+                  className="min-h-[44px] w-full bg-[#F3EDE9] hover:bg-[#ebdcd4] text-[#4C0816] rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 border border-[#7A3E2D]/20 transition-colors cursor-pointer"
+                >
+                  <FileText className="w-4 h-4" />
+                  <span>View Decor Handoff Slip</span>
+                </button>
+              </div>
+            ))}
 
             {readyTasks.length === 0 && (
               <div className="p-8 text-center text-xs text-[#71594D] font-medium bg-white rounded-xl border border-dashed border-emerald-200">
@@ -905,169 +897,103 @@ export default function KitchenBoardView() {
       </div>
 
       {/* ========================================================= */}
-      {/* FLOATING GHOST CARD PREVIEW (Follows cursor smoothly)     */}
+      {/* MODAL 0: CONFIRM TRANSFER KANBAN POP-UP (YES / NO)        */}
+      {/* (Adapted directly from Long's Decorator Modal 0 Pattern)   */}
       {/* ========================================================= */}
-      {dragState?.isDragging && dragState.task && (
-        <div
-          style={{
-            position: "fixed",
-            left: `${dragState.currentX - 160}px`,
-            top: `${dragState.currentY - 40}px`,
-            pointerEvents: "none",
-            zIndex: 9999,
-            width: "320px",
-          }}
-          className="bg-white rounded-2xl p-4 shadow-2xl border-2 border-[#4C0816] rotate-2 opacity-95 transition-transform"
-        >
-          <div className="flex items-center justify-between">
-            <span className="bg-[#4C0816] text-[#FFDEA4] text-xs font-mono font-bold px-2.5 py-1 rounded-lg">
-              {dragState.task.orderCode}
-            </span>
-            <span className="text-xs text-[#71594D] font-bold">
-              {dragState.task.targetHandover}
-            </span>
-          </div>
-          <div className="font-serif font-bold text-sm text-[#280006] mt-2 truncate">
-            {dragState.task.cakeTitle}
-          </div>
-          <div className="text-[11px] text-[#71594D] mt-0.5 truncate">
-            {dragState.task.customerName}
-          </div>
-          <div className="mt-2.5 pt-2 border-t border-gray-100 text-[11px] font-bold text-[#4C0816] flex items-center justify-between">
-            <span>Destination:</span>
-            <span className="underline decoration-[#4C0816]">
-              {dragState.overColumn
-                ? getStatusMeta(dragState.overColumn).shortName
-                : "Hover over a table..."}
-            </span>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================= */}
-      {/* MANDATORY CONFIRMATION MODAL: YES OR NO DIALOG            */}
-      {/* ========================================================= */}
-      {pendingTransition && (
-        <div
-          onClick={handleCancelNo}
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border-2 border-[#7A3E2D]/20 flex flex-col gap-5 animate-in zoom-in-95 duration-200"
-          >
-            {/* Modal Header */}
-            <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-[#FFF8F4] border border-[#7A3E2D]/20 text-[#4C0816] flex items-center justify-center shrink-0 shadow-xs">
-                <HelpCircle className="w-7 h-7 text-[#4C0816] animate-pulse" />
-              </div>
-              <div className="flex-1">
-                <span className="text-[11px] font-bold uppercase tracking-widest text-[#71594D]">
-                  Kanban Movement Verification
-                </span>
-                <h3 className="font-serif text-xl sm:text-2xl font-bold text-[#280006]">
-                  Are you sure you want to move this task?
-                </h3>
-                <p className="text-xs text-[#71594D] mt-1">
-                  Please confirm to prevent accidental card movements during kitchen shifts.
-                </p>
+      {confirmTransferTask && (
+        <div className="fixed inset-0 z-50 bg-[#280006]/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#FFFFFF] rounded-3xl max-w-lg w-full p-6 shadow-2xl border-2 border-[#C9A45C] flex flex-col gap-5 animate-in fade-in zoom-in duration-200">
+            {/* Header */}
+            <div className="flex items-center justify-between pb-3 border-b border-[#7A3E2D]/20">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#4C0816] text-[#FFDEA4] flex items-center justify-center shadow">
+                  <HelpCircle className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 className="font-serif text-lg font-bold text-[#280006]">
+                    Are you sure you want to move this task?
+                  </h3>
+                  <p className="text-xs text-[#71594D] font-semibold">
+                    Confirm stage movement between Kanban tables
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={handleCancelNo}
-                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center transition-colors cursor-pointer"
-                title="Cancel"
+                className="w-8 h-8 rounded-full bg-[#F3EDE9] hover:bg-[#FFDAD6] text-[#280006] flex items-center justify-center transition-colors cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Task Card Summary */}
-            <div className="bg-[#FFF8F4] rounded-2xl p-4 border border-[#7A3E2D]/20 flex flex-col gap-2.5">
+            {/* Order Summary Box */}
+            <div className="bg-[#FFF8F4] p-4 rounded-2xl border border-[#7A3E2D]/20 flex flex-col gap-2.5">
               <div className="flex items-center justify-between">
-                <span className="bg-[#4C0816] text-[#FFDEA4] text-xs font-mono font-bold px-2.5 py-1 rounded-lg">
-                  {pendingTransition.task.orderCode}
+                <span className="bg-[#4C0816] text-[#FFFFFF] font-mono text-xs font-bold px-2.5 py-1 rounded">
+                  {confirmTransferTask.task.orderCode}
                 </span>
-                <span className="text-xs text-[#71594D] font-semibold">
-                  Handover: <strong className="text-[#1D1B19]">{pendingTransition.task.targetHandover}</strong>
+                <span className="text-xs font-bold text-[#93000A] bg-[#FFDAD6] px-2 py-0.5 rounded border border-[#FFB4AB]">
+                  {confirmTransferTask.task.targetHandover}
                 </span>
               </div>
               <div>
-                <h4 className="font-serif text-base font-bold text-[#280006]">
-                  {pendingTransition.task.cakeTitle}
+                <span className="text-[11px] text-[#71594D] font-bold block">
+                  Customer: {confirmTransferTask.task.customerName} ({confirmTransferTask.task.customerPhone})
+                </span>
+                <h4 className="font-serif text-base font-bold text-[#280006] leading-tight mt-0.5">
+                  {confirmTransferTask.task.cakeTitle}
                 </h4>
-                <p className="text-xs text-[#71594D] mt-0.5">
-                  Customer: <strong className="text-[#1D1B19]">{pendingTransition.task.customerName}</strong> ({pendingTransition.task.customerPhone})
+              </div>
+              <div className="text-xs text-[#544243] space-y-1 pt-1 border-t border-[#7A3E2D]/10">
+                {confirmTransferTask.task.tiers.map((t) => (
+                  <div key={t.tierNumber} className="flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#7A3E2D]"></span>
+                    <span>
+                      Tier {t.tierNumber}: {t.panDiameterCm}cm — {t.flavor} ({t.layersCount} layers)
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Movement path & Station assignment details */}
+            <div className="bg-[#F9F2EE] p-3.5 rounded-xl border border-[#7A3E2D]/15 flex items-start gap-3">
+              <ArrowRightLeft className="w-5 h-5 text-[#7A3E2D] shrink-0 mt-0.5" />
+              <div className="text-xs space-y-1 w-full">
+                <div className="flex items-center justify-between font-bold text-[#280006]">
+                  <span>{getStatusMeta(confirmTransferTask.sourceStatus).shortName}</span>
+                  <ArrowRight className="w-4 h-4 text-[#C9A45C]" />
+                  <span className="text-[#4C0816] underline font-bold">
+                    {getStatusMeta(confirmTransferTask.targetStatus).shortName}
+                  </span>
+                </div>
+                <p className="text-[#544243] leading-relaxed pt-1">
+                  {confirmTransferTask.targetStatus === "IN_OVEN" &&
+                    "Loading into Oven Deck 1. A 35-minute countdown timer will activate, and customer Live Tracking (GD-20) will update to 'Baking in Oven'."}
+                  {confirmTransferTask.targetStatus === "READY_FOR_DECOR" &&
+                    "Marking sponge bake cycle complete. Sponge cooling record will log and cake routes to Decorator Workbench (GD-35)."}
+                  {confirmTransferTask.targetStatus === "WAITING" &&
+                    "Returning cake back to waiting queue. Ongoing active oven timer will reset."}
                 </p>
               </div>
             </div>
 
-            {/* Transition Path Visualization: Source ➔ Target */}
-            <div className="bg-white rounded-2xl p-4 border-2 border-dashed border-[#7A3E2D]/30 flex flex-col gap-2.5">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#71594D]">
-                Moving from Table to Table:
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                {/* Source table */}
-                <div className="flex-1 p-3 rounded-xl bg-gray-50 border border-gray-200 flex flex-col items-center text-center gap-1">
-                  <span className="text-[10px] text-gray-500 font-bold uppercase">From Table</span>
-                  <span className={`text-xs font-bold px-2 py-0.5 rounded-lg ${getStatusMeta(pendingTransition.sourceStatus).badgeBg}`}>
-                    {getStatusMeta(pendingTransition.sourceStatus).shortName}
-                  </span>
-                </div>
-
-                <div className="w-8 h-8 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/30 flex items-center justify-center shrink-0 text-[#4C0816]">
-                  <ArrowRight className="w-4 h-4" />
-                </div>
-
-                {/* Target table */}
-                <div className="flex-1 p-3 rounded-xl bg-[#FFF8F4] border-2 border-[#4C0816] flex flex-col items-center text-center gap-1 shadow-xs">
-                  <span className="text-[10px] text-[#4C0816] font-bold uppercase">To Table</span>
-                  <span className={`text-xs font-bold px-2 py-0.5 rounded-lg ${getStatusMeta(pendingTransition.targetStatus).badgeBg}`}>
-                    {getStatusMeta(pendingTransition.targetStatus).shortName}
-                  </span>
-                </div>
-              </div>
-
-              {/* Operational Consequence Note */}
-              <div className="mt-2 text-xs text-[#1D1B19] bg-[#FFF8F4] p-3 rounded-xl border border-[#7A3E2D]/20 leading-relaxed">
-                {pendingTransition.targetStatus === "IN_OVEN" && (
-                  <p>
-                    🔥 <strong>Oven Action:</strong> Loading into Oven Deck 1. A <strong>35-minute countdown</strong> will activate and Live Tracking will show <em>&apos;Baking in Oven&apos;</em>.
-                  </p>
-                )}
-                {pendingTransition.targetStatus === "READY_FOR_DECOR" && (
-                  <p>
-                    ✨ <strong>Quality Handoff:</strong> Sponge bake cycle will complete. Order will transfer directly to <strong>Decorator Workbench (GD-35)</strong>.
-                  </p>
-                )}
-                {pendingTransition.targetStatus === "WAITING" && (
-                  <p>
-                    ⚠️ <strong>Reversion Notice:</strong> Order will return to the waiting queue. Any ongoing oven countdown will reset.
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* YES OR NO Confirmation Buttons (Tactile >= 54px min-height) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              {/* NO BUTTON */}
+            {/* Actions: Yes and No buttons */}
+            <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 type="button"
                 onClick={handleCancelNo}
-                className="min-h-[54px] w-full px-5 rounded-xl border-2 border-gray-300 hover:bg-gray-100 text-[#71594D] hover:text-[#1D1B19] font-bold text-sm flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer shadow-xs"
+                className="px-5 py-2.5 rounded-xl bg-[#F3EDE9] hover:bg-[#E8E1DD] text-[#544243] font-bold text-xs cursor-pointer active:scale-95 transition-all min-h-[46px]"
               >
-                <X className="w-5 h-5 text-gray-500" />
-                <span>No — Keep in Current Table</span>
+                No — Keep in Current Table
               </button>
-
-              {/* YES BUTTON */}
               <button
                 type="button"
                 onClick={handleConfirmYes}
-                className="min-h-[54px] w-full px-5 rounded-xl bg-[#4C0816] hover:bg-[#280006] text-white font-bold text-sm shadow-md flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer"
+                className="px-6 py-2.5 rounded-xl bg-[#280006] hover:bg-[#4C0816] text-[#FFFFFF] font-bold text-xs shadow-md flex items-center gap-2 active:scale-95 transition-all cursor-pointer min-h-[46px]"
               >
-                <Check className="w-5 h-5 text-[#FFDEA4]" />
+                <Check className="w-4 h-4 text-[#FFDEA4]" />
                 <span>Yes — Confirm Move ➔</span>
               </button>
             </div>
@@ -1076,10 +1002,10 @@ export default function KitchenBoardView() {
       )}
 
       {/* ========================================================= */}
-      {/* MODAL: GD-34 (SPONGE SPECIFICATION & INSPECTION)          */}
+      {/* MODAL 1: GD-34 (SPONGE SPECIFICATION & INSPECTION)        */}
       {/* ========================================================= */}
       {isGd34ModalOpen && selectedTask && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-[#280006]/75 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-[#7A3E2D]/30 flex flex-col gap-5 max-h-[90vh] overflow-y-auto animate-in zoom-in-95 duration-150">
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-3 bg-[#F3EDE9] rounded-xl p-3.5 border border-[#7A3E2D]/20">
@@ -1203,10 +1129,10 @@ export default function KitchenBoardView() {
       )}
 
       {/* ========================================================= */}
-      {/* MODAL: REPORT ISSUE TO SALES DESK                         */}
+      {/* MODAL 2: REPORT ISSUE TO SALES DESK                       */}
       {/* ========================================================= */}
       {isReportModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-[#280006]/75 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-red-200 flex flex-col gap-4 animate-in zoom-in-95 duration-150">
             <div className="flex items-center gap-2.5 text-[#BA1A1A]">
               <MessageSquareWarning className="w-6 h-6 shrink-0" />
@@ -1265,10 +1191,10 @@ export default function KitchenBoardView() {
       )}
 
       {/* ========================================================= */}
-      {/* MODAL: DECOR HANDOFF SLIP                                 */}
+      {/* MODAL 3: DECOR HANDOFF SLIP                               */}
       {/* ========================================================= */}
       {isSlipModalOpen && slipTask && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-[#280006]/75 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-[#7A3E2D]/30 flex flex-col gap-4 animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-3 border-b border-gray-100">
               <div className="flex items-center gap-2">
