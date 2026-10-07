@@ -28,6 +28,7 @@ interface AuditEvent {
   targetOrder: string;
   targetDetail?: string;
   financialImpact: string;
+  financialDetail?: string;
   impactColor?: string;
   status: string;
   statusBg: string;
@@ -89,10 +90,11 @@ export default function AdminDashboardView() {
       avatarColor: "text-[#4C0816]",
       action: "Approved Custom Order",
       targetOrder: "#CC-2609-881",
-      targetDetail: "(2-Tier Birthday)",
-      financialImpact: "+358,000 VND (+500k Cash)",
+      targetDetail: "2-Tier Birthday",
+      financialImpact: "+358,000 VND",
+      financialDetail: "(+500k Cash)",
       impactColor: "text-[#4C0816]",
-      status: "In Oven (Stage 3)",
+      status: "In Oven",
       statusBg: "bg-[#D8F3DC]",
       statusColor: "text-[#2D6A4F]",
     },
@@ -106,25 +108,26 @@ export default function AdminDashboardView() {
       avatarColor: "text-[#4C0816]",
       action: "Uploaded 2 QA Photos",
       targetOrder: "#CC-2609-879",
-      targetDetail: "(Vanilla Chiffon)",
+      targetDetail: "Vanilla Chiffon",
       financialImpact: "Completed QA",
       impactColor: "text-[#71594D]",
-      status: "Ready for Dispatch",
+      status: "Ready Dispatch",
       statusBg: "bg-[#D8F3DC]",
       statusColor: "text-[#2D6A4F]",
     },
     {
       id: "EVT-03",
       timestamp: "10:15 Today",
-      operator: "System (VietQR SePay)",
+      operator: "VietQR SePay",
       role: "Automated",
       initials: "SY",
       avatarBg: "bg-[#4C0816]/10",
       avatarColor: "text-[#4C0816]",
-      action: "Automatic Webhook Payment",
+      action: "Webhook Payment",
       targetOrder: "#CC-2609-881",
-      targetDetail: "(Invoice)",
-      financialImpact: "858,000 VND Matched",
+      targetDetail: "Online Invoice",
+      financialImpact: "858,000 VND",
+      financialDetail: "Matched",
       impactColor: "text-[#2D6A4F]",
       status: "Reconciled",
       statusBg: "bg-[#D8F3DC]",
@@ -138,9 +141,11 @@ export default function AdminDashboardView() {
       initials: "AD",
       avatarBg: "bg-[#FFDEA4]",
       avatarColor: "text-[#312100]",
-      action: "Updated Weekend Baking Capacity",
-      targetOrder: "Date: 03/10/2026",
-      financialImpact: "Capacity +5 cakes",
+      action: "Adjusted Baking Capacity",
+      targetOrder: "03/10/2026",
+      targetDetail: "Weekend Shift",
+      financialImpact: "+5 cakes",
+      financialDetail: "Capacity",
       impactColor: "text-[#B45309]",
       status: "Applied",
       statusBg: "bg-[#FEF3C7]",
@@ -210,20 +215,18 @@ export default function AdminDashboardView() {
 
           <button
             onClick={handleToggleEmergencyPause}
-            className={`w-full sm:w-auto shrink-0 px-5 py-2.5 rounded-full text-xs font-bold shadow-md transition-all duration-300 flex items-center justify-center gap-2 whitespace-nowrap active:scale-95 ${
+            className={`w-full sm:w-auto shrink-0 px-4 py-2 rounded-full text-xs font-bold shadow-md transition-all duration-300 flex items-center justify-center gap-1.5 whitespace-nowrap active:scale-95 ${
               isEmergencyPaused
                 ? "bg-[#2D6A4F] hover:bg-[#1f4a37] text-white ring-2 ring-[#2D6A4F]/30"
                 : "bg-[#4C0816] hover:bg-[#280006] text-white"
             }`}
             type="button"
           >
-            <span className="material-symbols-outlined text-[18px]">
+            <span className="material-symbols-outlined text-[16px]">
               {isEmergencyPaused ? "play_arrow" : "pause"}
             </span>
             <span>
-              {isEmergencyPaused
-                ? "Resume Online Order Intake Now"
-                : "Pause New Online Orders Immediately (Emergency)"}
+              {isEmergencyPaused ? "Resume Online Orders" : "Emergency Pause"}
             </span>
           </button>
         </div>
@@ -683,69 +686,72 @@ export default function AdminDashboardView() {
         </div>
 
         {/* Defensive Responsive Data Table */}
-        <div className="w-full overflow-x-auto min-w-0 rounded-xl border border-[#7A3E2D]/15 shadow-inner">
-          <table className="min-w-[900px] w-full border-collapse text-left table-fixed">
+        <div className="w-full overflow-x-auto rounded-xl border border-[#7A3E2D]/15 shadow-inner bg-white">
+          <table className="w-full border-collapse text-left text-xs">
             <thead>
-              <tr className="bg-[#F3EDE9] text-[#7A3E2D] text-xs font-bold uppercase tracking-wider h-11 border-b border-[#7A3E2D]/20">
-                <th className="py-3 px-4 w-[14%]" scope="col">Timestamp</th>
-                <th className="py-3 px-4 w-[22%]" scope="col">Operator</th>
-                <th className="py-3 px-4 w-[22%]" scope="col">Action</th>
-                <th className="py-3 px-4 w-[20%]" scope="col">Target Item / Order</th>
-                <th className="py-3 px-4 w-[12%] text-right" scope="col">Financial Impact</th>
-                <th className="py-3 px-4 w-[10%] text-center" scope="col">Status</th>
+              <tr className="bg-[#F3EDE9] text-[#7A3E2D] text-[11px] font-bold uppercase tracking-wider h-10 border-b border-[#7A3E2D]/20">
+                <th className="py-2.5 px-3 whitespace-nowrap" scope="col">Time</th>
+                <th className="py-2.5 px-3" scope="col">Operator</th>
+                <th className="py-2.5 px-3" scope="col">Action</th>
+                <th className="py-2.5 px-3" scope="col">Target / Order</th>
+                <th className="py-2.5 px-3 text-right" scope="col">Impact</th>
+                <th className="py-2.5 px-3 text-center whitespace-nowrap" scope="col">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#7A3E2D]/10 text-xs text-[#1D1B19]">
               {recentEvents.map((evt) => (
-                <tr key={evt.id} className="hover:bg-[#FFF8F4] transition-colors h-14">
+                <tr key={evt.id} className="hover:bg-[#FFF8F4] transition-colors h-13">
                   {/* Timestamp */}
-                  <td className="py-3 px-4 font-mono text-[#71594D] whitespace-nowrap font-medium">
+                  <td className="py-2.5 px-3 font-mono text-[#71594D] whitespace-nowrap font-medium text-[11px] align-middle">
                     {evt.timestamp}
                   </td>
 
                   {/* Operator */}
-                  <td className="py-3 px-4 whitespace-nowrap">
-                    <div className="flex items-center gap-2.5">
+                  <td className="py-2.5 px-3 align-middle">
+                    <div className="flex items-center gap-2">
                       <span
-                        className={`w-7 h-7 rounded-full ${evt.avatarBg} ${evt.avatarColor} flex items-center justify-center font-bold text-[11px] shrink-0 border border-[#7A3E2D]/20`}
+                        className={`w-6 h-6 rounded-full ${evt.avatarBg} ${evt.avatarColor} flex items-center justify-center font-bold text-[10px] shrink-0 border border-[#7A3E2D]/20`}
                       >
                         {evt.initials}
                       </span>
                       <div className="flex flex-col min-w-0">
-                        <span className="font-bold text-[#1D1B19] truncate">{evt.operator}</span>
-                        <span className="text-[10px] text-[#71594D] leading-none">{evt.role}</span>
+                        <span className="font-bold text-[#1D1B19] leading-tight text-xs whitespace-nowrap">{evt.operator}</span>
+                        <span className="text-[10px] text-[#71594D] leading-none mt-0.5">{evt.role}</span>
                       </div>
                     </div>
                   </td>
 
                   {/* Action */}
-                  <td className="py-3 px-4 whitespace-nowrap font-medium text-[#1D1B19]">
+                  <td className="py-2.5 px-3 font-medium text-[#1D1B19] text-xs align-middle">
                     {evt.action}
                   </td>
 
                   {/* Target Order / Item */}
-                  <td className="py-3 px-4 whitespace-nowrap">
-                    <span className="font-mono font-bold text-[#4C0816]">{evt.targetOrder}</span>
+                  <td className="py-2.5 px-3 text-xs align-middle">
+                    <span className="font-mono font-bold text-[#4C0816] block">{evt.targetOrder}</span>
                     {evt.targetDetail && (
-                      <span className="text-[#71594D] text-[11px] ml-1.5 font-normal">
+                      <span className="text-[#71594D] text-[10px] block leading-tight">
                         {evt.targetDetail}
                       </span>
                     )}
                   </td>
 
                   {/* Financial Impact */}
-                  <td
-                    className={`py-3 px-4 text-right font-mono font-bold whitespace-nowrap tabular-nums ${
-                      evt.impactColor || "text-[#1D1B19]"
-                    }`}
-                  >
-                    {evt.financialImpact}
+                  <td className="py-2.5 px-3 text-right align-middle">
+                    <span className={`font-mono font-bold tabular-nums text-xs block ${evt.impactColor || "text-[#1D1B19]"}`}>
+                      {evt.financialImpact}
+                    </span>
+                    {evt.financialDetail && (
+                      <span className="text-[#71594D] text-[10px] font-normal block leading-tight">
+                        {evt.financialDetail}
+                      </span>
+                    )}
                   </td>
 
                   {/* Status Badge */}
-                  <td className="py-3 px-4 text-center whitespace-nowrap">
+                  <td className="py-2.5 px-3 text-center whitespace-nowrap align-middle">
                     <span
-                      className={`${evt.statusBg} ${evt.statusColor} text-[11px] font-bold px-3 py-1 rounded-full inline-block border border-current/20 shadow-2xs`}
+                      className={`${evt.statusBg} ${evt.statusColor} text-[10px] font-bold px-2.5 py-0.5 rounded-full inline-block border border-current/20 shadow-2xs`}
                     >
                       {evt.status}
                     </span>
