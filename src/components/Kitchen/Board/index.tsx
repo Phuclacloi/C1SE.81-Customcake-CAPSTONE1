@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import {
   Flame,
@@ -21,6 +21,7 @@ import {
   GripVertical,
   ArrowRightLeft,
   ArrowDown,
+  Inbox,
 } from "lucide-react";
 import { KitchenTask, KitchenTaskStatus } from "../types";
 import { initialKitchenTasks } from "../mockKitchenTasks";
@@ -36,7 +37,7 @@ export default function KitchenBoardView() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [currentTimeStr, setCurrentTimeStr] = useState("14:30:00");
 
-  // Drag and Drop States
+  // Drag and Drop State & Refs
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [dragOverColumn, setDragOverColumn] = useState<KitchenTaskStatus | null>(null);
   const [pendingTransition, setPendingTransition] = useState<{
@@ -44,6 +45,13 @@ export default function KitchenBoardView() {
     sourceStatus: KitchenTaskStatus;
     targetStatus: KitchenTaskStatus;
   } | null>(null);
+
+  const draggedTaskRef = useRef<KitchenTask | null>(null);
+  const dragCounterRef = useRef<{ [key: string]: number }>({
+    WAITING: 0,
+    IN_OVEN: 0,
+    READY_FOR_DECOR: 0,
+  });
 
   // Real-time clock in control bar
   useEffect(() => {
@@ -103,6 +111,7 @@ export default function KitchenBoardView() {
           label: "1. To Bake (Waiting)",
           shortName: "To Bake",
           badgeBg: "bg-[#4C0816] text-[#FFDEA4]",
+          borderColor: "border-[#4C0816]",
           icon: Layers,
         };
       case "IN_OVEN":
@@ -110,6 +119,7 @@ export default function KitchenBoardView() {
           label: "2. In The Oven (Baking)",
           shortName: "In Oven",
           badgeBg: "bg-amber-100 text-amber-900 border border-amber-300",
+          borderColor: "border-amber-400",
           icon: Flame,
         };
       case "READY_FOR_DECOR":
@@ -117,6 +127,7 @@ export default function KitchenBoardView() {
           label: "3. Sponge Ready (Decor)",
           shortName: "Ready for Decor",
           badgeBg: "bg-emerald-100 text-emerald-900 border border-emerald-300",
+          borderColor: "border-emerald-500",
           icon: CheckCircle2,
         };
     }
@@ -174,43 +185,72 @@ export default function KitchenBoardView() {
   };
 
   // -------------------------------------------------------------
-  // Drag and Drop Handlers with Confirmation Dialog Guard
+  // Bulletproof Drag and Drop System with Confirmation Guard
   // -------------------------------------------------------------
   const handleDragStart = (e: React.DragEvent, task: KitchenTask) => {
-    e.dataTransfer.setData("text/plain", task.id);
-    e.dataTransfer.effectAllowed = "move";
+    draggedTaskRef.current = task;
     setDraggedTaskId(task.id);
+
+    e.dataTransfer.setData("text/plain", task.id);
+    e.dataTransfer.setData("application/x-kitchen-task", task.id);
+    e.dataTransfer.effectAllowed = "copyMove";
   };
 
   const handleDragEnd = () => {
     setDraggedTaskId(null);
     setDragOverColumn(null);
+    dragCounterRef.current = { WAITING: 0, IN_OVEN: 0, READY_FOR_DECOR: 0 };
+    draggedTaskRef.current = null;
   };
 
   const handleDragOver = (e: React.DragEvent, columnStatus: KitchenTaskStatus) => {
     e.preventDefault();
+    e.stopPropagation();
     e.dataTransfer.dropEffect = "move";
     if (dragOverColumn !== columnStatus) {
       setDragOverColumn(columnStatus);
     }
   };
 
+  const handleDragEnter = (e: React.DragEvent, columnStatus: KitchenTaskStatus) => {
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = "move";
+    dragCounterRef.current[columnStatus] = (dragCounterRef.current[columnStatus] || 0) + 1;
+    setDragOverColumn(columnStatus);
+  };
+
   const handleDragLeave = (e: React.DragEvent, columnStatus: KitchenTaskStatus) => {
-    if (e.currentTarget.contains(e.relatedTarget as Node)) return;
-    if (dragOverColumn === columnStatus) {
-      setDragOverColumn(null);
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounterRef.current[columnStatus] = Math.max(
+      0,
+      (dragCounterRef.current[columnStatus] || 0) - 1
+    );
+    if (dragCounterRef.current[columnStatus] === 0) {
+      setDragOverColumn((cur) => (cur === columnStatus ? null : cur));
     }
   };
 
   const handleDrop = (e: React.DragEvent, targetStatus: KitchenTaskStatus) => {
     e.preventDefault();
-    setDragOverColumn(null);
-    const taskId = e.dataTransfer.getData("text/plain") || draggedTaskId;
-    if (!taskId) return;
-    setDraggedTaskId(null);
+    e.stopPropagation();
 
-    const task = tasks.find((t) => t.id === taskId);
+    dragCounterRef.current = { WAITING: 0, IN_OVEN: 0, READY_FOR_DECOR: 0 };
+    setDragOverColumn(null);
+
+    const taskId =
+      e.dataTransfer.getData("application/x-kitchen-task") ||
+      e.dataTransfer.getData("text/plain") ||
+      draggedTaskId ||
+      draggedTaskRef.current?.id;
+
+    if (!taskId) return;
+    const task = tasks.find((t) => t.id === taskId) || draggedTaskRef.current;
     if (!task) return;
+
+    setDraggedTaskId(null);
+    draggedTaskRef.current = null;
 
     // Dropped in the same column -> no action needed
     if (task.status === targetStatus) return;
@@ -249,7 +289,7 @@ export default function KitchenBoardView() {
         })
       );
       showToast(
-        `Order ${task.orderCode} transitioned to Oven Deck 1. Customer Live Tracking (GD-20) updated.`
+        `Order ${task.orderCode} transitioned to Oven Deck 1. Live Tracking (GD-20) updated.`
       );
     } else if (targetStatus === "READY_FOR_DECOR") {
       setTasks((prev) =>
@@ -319,8 +359,11 @@ export default function KitchenBoardView() {
   const inOvenTasks = tasks.filter((t) => t.status === "IN_OVEN");
   const readyTasks = tasks.filter((t) => t.status === "READY_FOR_DECOR");
 
+  // Check which task is being dragged to determine target column
+  const activeDraggedTask = tasks.find((t) => t.id === draggedTaskId) || draggedTaskRef.current;
+
   return (
-    <div className="w-full flex-1 flex flex-col gap-5">
+    <div className="w-full flex-1 flex flex-col gap-5 select-none">
       {/* 0. Streamlined Workstation Control & Metrics Bar */}
       <div className="w-full bg-white rounded-2xl p-3.5 sm:p-4 shadow-xs border border-[#7A3E2D]/20 flex flex-wrap items-center justify-between gap-3">
         {/* Left: Shift & Live Time */}
@@ -370,16 +413,18 @@ export default function KitchenBoardView() {
         </button>
       </div>
 
-      {/* Helpful Drag-and-Drop Interaction Hint */}
-      <div className="w-full bg-[#FFF8F4] px-4 py-2 rounded-xl border border-[#7A3E2D]/15 flex items-center justify-between text-xs text-[#71594D]">
-        <div className="flex items-center gap-2">
-          <GripVertical className="w-4 h-4 text-[#4C0816]" />
-          <span>
-            <strong>Interactive Touch Kanban:</strong> Drag any cake card across columns to transition stages. A verification dialog will confirm your choice to prevent mistakes.
+      {/* Helpful Drag-and-Drop Interaction Bar */}
+      <div className="w-full bg-[#FFF8F4] px-4 py-2.5 rounded-xl border border-[#7A3E2D]/20 flex flex-wrap items-center justify-between gap-2 text-xs text-[#71594D]">
+        <div className="flex items-center gap-2.5">
+          <div className="w-6 h-6 rounded-lg bg-[#4C0816] text-[#FFDEA4] flex items-center justify-center font-bold text-xs">
+            ⇄
+          </div>
+          <span className="font-medium">
+            <strong>Interactive Touch Kanban:</strong> Click & drag any cake card by its grip handle or header to change stations. A confirmation dialog will verify your action before moving.
           </span>
         </div>
-        <span className="hidden md:inline-block font-mono text-[11px] bg-white px-2 py-0.5 rounded border border-[#7A3E2D]/15 text-[#4C0816]">
-          Double Confirmation Guard Active
+        <span className="font-mono text-[11px] bg-white px-2.5 py-1 rounded-lg border border-[#7A3E2D]/20 text-[#4C0816] font-bold">
+          Accidental-Drop Protection Active
         </span>
       </div>
 
@@ -407,6 +452,7 @@ export default function KitchenBoardView() {
         {/* ========================================================= */}
         <section
           onDragOver={(e) => handleDragOver(e, "WAITING")}
+          onDragEnter={(e) => handleDragEnter(e, "WAITING")}
           onDragLeave={(e) => handleDragLeave(e, "WAITING")}
           onDrop={(e) => handleDrop(e, "WAITING")}
           className={`bg-[#FFF8F4] rounded-2xl p-4 sm:p-5 shadow-xs border-2 flex flex-col gap-4 transition-all duration-200 ${
@@ -430,15 +476,27 @@ export default function KitchenBoardView() {
             </div>
           </div>
 
-          <div className="flex flex-col gap-4">
-            {/* Visual Drop Target Hint */}
-            {dragOverColumn === "WAITING" && (
-              <div className="w-full py-4 px-3 rounded-xl border-2 border-dashed border-[#4C0816] bg-[#FFEAE0]/80 flex items-center justify-center gap-2 text-xs font-bold text-[#4C0816] animate-pulse">
-                <ArrowDown className="w-4 h-4 animate-bounce" />
-                <span>Drop order here to transition to &apos;To Bake&apos; stage</span>
-              </div>
-            )}
+          {/* Prominent Drop Target Indicator when dragging a card from another column */}
+          {activeDraggedTask && activeDraggedTask.status !== "WAITING" && (
+            <div
+              onDragOver={(e) => handleDragOver(e, "WAITING")}
+              onDrop={(e) => handleDrop(e, "WAITING")}
+              className={`w-full py-3.5 px-3 rounded-xl border-2 border-dashed flex items-center justify-center gap-2 text-xs font-bold transition-all duration-200 cursor-pointer ${
+                dragOverColumn === "WAITING"
+                  ? "border-[#4C0816] bg-[#FFEAE0] text-[#4C0816] scale-[1.02] shadow-sm animate-pulse"
+                  : "border-[#7A3E2D]/40 bg-white/60 text-[#71594D]"
+              }`}
+            >
+              <ArrowDown className="w-4 h-4 animate-bounce text-[#4C0816]" />
+              <span>Drop here to move back to &apos;To Bake&apos; stage</span>
+            </div>
+          )}
 
+          <div
+            onDragOver={(e) => handleDragOver(e, "WAITING")}
+            onDrop={(e) => handleDrop(e, "WAITING")}
+            className="flex flex-col gap-4 min-h-[120px]"
+          >
             {waitingTasks.map((task) => {
               const isThisCardDragged = draggedTaskId === task.id;
 
@@ -448,27 +506,32 @@ export default function KitchenBoardView() {
                   draggable={true}
                   onDragStart={(e) => handleDragStart(e, task)}
                   onDragEnd={handleDragEnd}
-                  className={`bg-white rounded-xl relative overflow-hidden p-4 sm:p-5 flex flex-col gap-3 transition-all duration-200 ${
+                  onDragOver={(e) => handleDragOver(e, "WAITING")}
+                  onDrop={(e) => handleDrop(e, "WAITING")}
+                  className={`bg-white rounded-xl relative overflow-hidden p-4 sm:p-5 flex flex-col gap-3 transition-all duration-200 cursor-grab active:cursor-grabbing select-none ${
                     isThisCardDragged
-                      ? "opacity-40 scale-[0.98] border-dashed border-2 border-[#4C0816] shadow-none rotate-1"
-                      : "border border-[#7A3E2D]/25 shadow-sm hover:shadow-md cursor-grab active:cursor-grabbing hover:-translate-y-0.5"
+                      ? "opacity-30 scale-[0.97] border-dashed border-2 border-[#4C0816] shadow-none rotate-1"
+                      : "border border-[#7A3E2D]/25 shadow-sm hover:shadow-md hover:-translate-y-0.5"
                   }`}
                 >
                   {/* Top ribbon */}
                   <div className="absolute top-0 left-0 right-0 h-1.5 bg-[#4C0816]"></div>
 
-                  {/* Card header with Drag Handle */}
+                  {/* Card header with tactile Drag Handle */}
                   <div className="flex items-center justify-between pt-1">
                     <div className="flex items-center gap-1.5">
                       <div
-                        className="text-[#71594D]/60 hover:text-[#4C0816] p-1 rounded hover:bg-gray-100 cursor-grab active:cursor-grabbing transition-colors"
-                        title="Drag card to move station"
+                        className="text-[#71594D] hover:text-[#4C0816] p-1.5 rounded-lg bg-gray-50 hover:bg-[#F3EDE9] border border-gray-200 transition-colors cursor-grab active:cursor-grabbing"
+                        title="Click and drag card across columns"
                       >
                         <GripVertical className="w-4 h-4" />
                       </div>
                       <button
                         type="button"
-                        onClick={() => handleOpenInspect(task)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenInspect(task);
+                        }}
                         className="bg-[#4C0816] text-[#FFDEA4] hover:bg-[#280006] text-xs font-mono font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 transition-colors"
                         title="Click code to inspect cake specs -> GD-34"
                       >
@@ -520,7 +583,10 @@ export default function KitchenBoardView() {
                   <div className="flex items-center gap-2 pt-1">
                     <button
                       type="button"
-                      onClick={() => handleStartBaking(task.id)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleStartBaking(task.id);
+                      }}
                       className="min-h-[54px] flex-1 bg-[#4C0816] hover:bg-[#280006] text-white rounded-xl font-bold text-xs shadow-sm active:translate-y-0.5 transition-all flex items-center justify-center gap-2"
                     >
                       <Flame className="w-4 h-4 text-[#FFDEA4]" />
@@ -528,7 +594,10 @@ export default function KitchenBoardView() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleOpenInspect(task)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleOpenInspect(task);
+                      }}
                       className="min-h-[54px] px-3 bg-[#F3EDE9] hover:bg-[#ebdcd4] text-[#4C0816] rounded-xl font-bold text-xs flex items-center justify-center gap-1 border border-[#7A3E2D]/20"
                       title="Inspect Specs (GD-34)"
                     >
@@ -541,7 +610,11 @@ export default function KitchenBoardView() {
             })}
 
             {waitingTasks.length === 0 && (
-              <div className="p-8 text-center text-xs text-[#71594D] font-medium bg-white rounded-xl border border-dashed border-[#7A3E2D]/30">
+              <div
+                onDragOver={(e) => handleDragOver(e, "WAITING")}
+                onDrop={(e) => handleDrop(e, "WAITING")}
+                className="p-8 text-center text-xs text-[#71594D] font-medium bg-white rounded-xl border border-dashed border-[#7A3E2D]/30"
+              >
                 No orders waiting for oven. All sponges are baking or completed!
               </div>
             )}
@@ -553,6 +626,7 @@ export default function KitchenBoardView() {
         {/* ========================================================= */}
         <section
           onDragOver={(e) => handleDragOver(e, "IN_OVEN")}
+          onDragEnter={(e) => handleDragEnter(e, "IN_OVEN")}
           onDragLeave={(e) => handleDragLeave(e, "IN_OVEN")}
           onDrop={(e) => handleDrop(e, "IN_OVEN")}
           className={`bg-[#FFF8F4] rounded-2xl p-4 sm:p-5 shadow-sm border-2 flex flex-col gap-4 transition-all duration-200 ${
@@ -576,15 +650,27 @@ export default function KitchenBoardView() {
             </div>
           </div>
 
-          <div className="flex flex-col gap-4">
-            {/* Visual Drop Target Hint */}
-            {dragOverColumn === "IN_OVEN" && (
-              <div className="w-full py-4 px-3 rounded-xl border-2 border-dashed border-amber-500 bg-amber-100/80 flex items-center justify-center gap-2 text-xs font-bold text-amber-950 animate-pulse">
-                <ArrowDown className="w-4 h-4 animate-bounce text-amber-700" />
-                <span>Drop order here to start baking in Oven</span>
-              </div>
-            )}
+          {/* Prominent Drop Target Indicator when dragging a card from another column */}
+          {activeDraggedTask && activeDraggedTask.status !== "IN_OVEN" && (
+            <div
+              onDragOver={(e) => handleDragOver(e, "IN_OVEN")}
+              onDrop={(e) => handleDrop(e, "IN_OVEN")}
+              className={`w-full py-3.5 px-3 rounded-xl border-2 border-dashed flex items-center justify-center gap-2 text-xs font-bold transition-all duration-200 cursor-pointer ${
+                dragOverColumn === "IN_OVEN"
+                  ? "border-amber-500 bg-amber-100 text-amber-950 scale-[1.02] shadow-sm animate-pulse"
+                  : "border-amber-300 bg-white/60 text-amber-800"
+              }`}
+            >
+              <ArrowDown className="w-4 h-4 animate-bounce text-amber-700" />
+              <span>Drop here to start baking in Oven Deck 1</span>
+            </div>
+          )}
 
+          <div
+            onDragOver={(e) => handleDragOver(e, "IN_OVEN")}
+            onDrop={(e) => handleDrop(e, "IN_OVEN")}
+            className="flex flex-col gap-4 min-h-[120px]"
+          >
             {inOvenTasks.map((task) => {
               const isThisCardDragged = draggedTaskId === task.id;
               const progressPct = Math.min(
@@ -601,23 +687,28 @@ export default function KitchenBoardView() {
                   draggable={true}
                   onDragStart={(e) => handleDragStart(e, task)}
                   onDragEnd={handleDragEnd}
-                  className={`bg-white rounded-xl relative overflow-hidden p-4 sm:p-5 flex flex-col gap-3 transition-all duration-200 ${
+                  onDragOver={(e) => handleDragOver(e, "IN_OVEN")}
+                  onDrop={(e) => handleDrop(e, "IN_OVEN")}
+                  className={`bg-white rounded-xl relative overflow-hidden p-4 sm:p-5 flex flex-col gap-3 transition-all duration-200 cursor-grab active:cursor-grabbing select-none ${
                     isThisCardDragged
-                      ? "opacity-40 scale-[0.98] border-dashed border-2 border-amber-500 shadow-none rotate-1"
-                      : "border-2 border-amber-300 shadow-md hover:shadow-lg cursor-grab active:cursor-grabbing hover:-translate-y-0.5"
+                      ? "opacity-30 scale-[0.97] border-dashed border-2 border-amber-500 shadow-none rotate-1"
+                      : "border-2 border-amber-300 shadow-md hover:shadow-lg hover:-translate-y-0.5"
                   }`}
                 >
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5">
                       <div
-                        className="text-[#71594D]/60 hover:text-amber-800 p-1 rounded hover:bg-amber-50 cursor-grab active:cursor-grabbing transition-colors"
-                        title="Drag card to move station"
+                        className="text-[#71594D] hover:text-amber-800 p-1.5 rounded-lg bg-amber-50 border border-amber-200 transition-colors cursor-grab active:cursor-grabbing"
+                        title="Click and drag card across columns"
                       >
                         <GripVertical className="w-4 h-4" />
                       </div>
                       <button
                         type="button"
-                        onClick={() => handleOpenInspect(task)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenInspect(task);
+                        }}
                         className="bg-[#4C0816] text-[#FFDEA4] hover:bg-[#280006] text-xs font-mono font-bold px-3 py-1.5 rounded-lg flex items-center gap-1"
                       >
                         <span>{task.orderCode}</span>
@@ -683,7 +774,10 @@ export default function KitchenBoardView() {
                   {/* Action button (min 54px touch target) */}
                   <button
                     type="button"
-                    onClick={() => handleFinishBaking(task.id)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleFinishBaking(task.id);
+                    }}
                     className="min-h-[54px] w-full bg-[#FFDEA4] hover:bg-[#ffd180] text-[#280006] rounded-xl font-bold text-xs shadow-sm active:translate-y-0.5 transition-all flex items-center justify-center gap-2 border border-amber-300"
                   >
                     <CheckCircle2 className="w-4 h-4 text-emerald-800" />
@@ -694,8 +788,12 @@ export default function KitchenBoardView() {
             })}
 
             {inOvenTasks.length === 0 && (
-              <div className="p-8 text-center text-xs text-[#71594D] font-medium bg-white rounded-xl border border-dashed border-amber-300">
-                All oven chambers are idle. Select an order from Column 1 to start baking!
+              <div
+                onDragOver={(e) => handleDragOver(e, "IN_OVEN")}
+                onDrop={(e) => handleDrop(e, "IN_OVEN")}
+                className="p-8 text-center text-xs text-[#71594D] font-medium bg-white rounded-xl border border-dashed border-amber-300"
+              >
+                All oven chambers are idle. Drag an order from Column 1 or click Start Baking!
               </div>
             )}
           </div>
@@ -703,7 +801,7 @@ export default function KitchenBoardView() {
           <div className="bg-white/80 rounded-xl p-3 border border-[#7A3E2D]/15 flex items-center gap-2 text-xs text-[#71594D]">
             <Info className="w-4 h-4 text-[#C9A45C] shrink-0" />
             <span>
-              Tapping <strong>&apos;Baking Done&apos;</strong> or dragging marks sponge completed and routes cake to Decorator Workbench (GD-35).
+              Tap <strong>&apos;Baking Done&apos;</strong> or drag card to Column 3 to transfer sponge to Decorator Workbench (GD-35).
             </span>
           </div>
         </section>
@@ -713,6 +811,7 @@ export default function KitchenBoardView() {
         {/* ========================================================= */}
         <section
           onDragOver={(e) => handleDragOver(e, "READY_FOR_DECOR")}
+          onDragEnter={(e) => handleDragEnter(e, "READY_FOR_DECOR")}
           onDragLeave={(e) => handleDragLeave(e, "READY_FOR_DECOR")}
           onDrop={(e) => handleDrop(e, "READY_FOR_DECOR")}
           className={`bg-[#FFF8F4] rounded-2xl p-4 sm:p-5 shadow-xs border-2 flex flex-col gap-4 transition-all duration-200 ${
@@ -736,15 +835,27 @@ export default function KitchenBoardView() {
             </div>
           </div>
 
-          <div className="flex flex-col gap-4">
-            {/* Visual Drop Target Hint */}
-            {dragOverColumn === "READY_FOR_DECOR" && (
-              <div className="w-full py-4 px-3 rounded-xl border-2 border-dashed border-emerald-600 bg-emerald-100/80 flex items-center justify-center gap-2 text-xs font-bold text-emerald-950 animate-pulse">
-                <ArrowDown className="w-4 h-4 animate-bounce text-emerald-700" />
-                <span>Drop order here to complete baking and transfer to Decorator</span>
-              </div>
-            )}
+          {/* Prominent Drop Target Indicator when dragging a card from another column */}
+          {activeDraggedTask && activeDraggedTask.status !== "READY_FOR_DECOR" && (
+            <div
+              onDragOver={(e) => handleDragOver(e, "READY_FOR_DECOR")}
+              onDrop={(e) => handleDrop(e, "READY_FOR_DECOR")}
+              className={`w-full py-3.5 px-3 rounded-xl border-2 border-dashed flex items-center justify-center gap-2 text-xs font-bold transition-all duration-200 cursor-pointer ${
+                dragOverColumn === "READY_FOR_DECOR"
+                  ? "border-emerald-600 bg-emerald-100 text-emerald-950 scale-[1.02] shadow-sm animate-pulse"
+                  : "border-emerald-300 bg-white/60 text-emerald-800"
+              }`}
+            >
+              <ArrowDown className="w-4 h-4 animate-bounce text-emerald-700" />
+              <span>Drop here to mark cooled and dispatch to Decorator</span>
+            </div>
+          )}
 
+          <div
+            onDragOver={(e) => handleDragOver(e, "READY_FOR_DECOR")}
+            onDrop={(e) => handleDrop(e, "READY_FOR_DECOR")}
+            className="flex flex-col gap-4 min-h-[120px]"
+          >
             {readyTasks.map((task) => {
               const isThisCardDragged = draggedTaskId === task.id;
 
@@ -754,10 +865,12 @@ export default function KitchenBoardView() {
                   draggable={true}
                   onDragStart={(e) => handleDragStart(e, task)}
                   onDragEnd={handleDragEnd}
-                  className={`bg-white rounded-xl relative overflow-hidden p-4 sm:p-5 flex flex-col gap-3 transition-all duration-200 ${
+                  onDragOver={(e) => handleDragOver(e, "READY_FOR_DECOR")}
+                  onDrop={(e) => handleDrop(e, "READY_FOR_DECOR")}
+                  className={`bg-white rounded-xl relative overflow-hidden p-4 sm:p-5 flex flex-col gap-3 transition-all duration-200 cursor-grab active:cursor-grabbing select-none ${
                     isThisCardDragged
-                      ? "opacity-40 scale-[0.98] border-dashed border-2 border-emerald-500 shadow-none rotate-1"
-                      : "border border-emerald-300 shadow-sm hover:shadow-md cursor-grab active:cursor-grabbing hover:-translate-y-0.5"
+                      ? "opacity-30 scale-[0.97] border-dashed border-2 border-emerald-500 shadow-none rotate-1"
+                      : "border border-emerald-300 shadow-sm hover:shadow-md hover:-translate-y-0.5"
                   }`}
                 >
                   <div className="absolute top-0 left-0 right-0 h-1.5 bg-emerald-500"></div>
@@ -765,14 +878,17 @@ export default function KitchenBoardView() {
                   <div className="flex items-center justify-between pt-1">
                     <div className="flex items-center gap-1.5">
                       <div
-                        className="text-[#71594D]/60 hover:text-emerald-800 p-1 rounded hover:bg-emerald-50 cursor-grab active:cursor-grabbing transition-colors"
-                        title="Drag card to move station"
+                        className="text-[#71594D] hover:text-emerald-800 p-1.5 rounded-lg bg-emerald-50 border border-emerald-200 transition-colors cursor-grab active:cursor-grabbing"
+                        title="Click and drag card across columns"
                       >
                         <GripVertical className="w-4 h-4" />
                       </div>
                       <button
                         type="button"
-                        onClick={() => handleOpenInspect(task)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenInspect(task);
+                        }}
                         className="bg-[#4C0816] text-[#FFDEA4] hover:bg-[#280006] text-xs font-mono font-bold px-3 py-1.5 rounded-lg flex items-center gap-1"
                       >
                         <span>{task.orderCode}</span>
@@ -802,7 +918,10 @@ export default function KitchenBoardView() {
                   {/* Action button: View handoff slip */}
                   <button
                     type="button"
-                    onClick={() => handleViewSlip(task)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleViewSlip(task);
+                    }}
                     className="min-h-[44px] w-full bg-[#F3EDE9] hover:bg-[#ebdcd4] text-[#4C0816] rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 border border-[#7A3E2D]/20 transition-colors"
                   >
                     <FileText className="w-4 h-4" />
@@ -813,7 +932,11 @@ export default function KitchenBoardView() {
             })}
 
             {readyTasks.length === 0 && (
-              <div className="p-8 text-center text-xs text-[#71594D] font-medium bg-white rounded-xl border border-dashed border-emerald-200">
+              <div
+                onDragOver={(e) => handleDragOver(e, "READY_FOR_DECOR")}
+                onDrop={(e) => handleDrop(e, "READY_FOR_DECOR")}
+                className="p-8 text-center text-xs text-[#71594D] font-medium bg-white rounded-xl border border-dashed border-emerald-200"
+              >
                 No baked sponges completed yet.
               </div>
             )}
@@ -932,7 +1055,7 @@ export default function KitchenBoardView() {
               <button
                 type="button"
                 onClick={handleCancelTransition}
-                className="min-h-[54px] w-full px-4 rounded-xl border-2 border-gray-300 hover:bg-gray-100 text-[#71594D] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all active:scale-95"
+                className="min-h-[54px] w-full px-4 rounded-xl border-2 border-gray-300 hover:bg-gray-100 text-[#71594D] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer"
               >
                 <X className="w-4 h-4 text-gray-500" />
                 <span>Disagree & Cancel</span>
@@ -942,7 +1065,7 @@ export default function KitchenBoardView() {
               <button
                 type="button"
                 onClick={handleConfirmTransition}
-                className="min-h-[54px] w-full px-4 rounded-xl bg-[#4C0816] hover:bg-[#280006] text-white font-bold text-xs sm:text-sm shadow-md flex items-center justify-center gap-2 transition-all active:scale-95"
+                className="min-h-[54px] w-full px-4 rounded-xl bg-[#4C0816] hover:bg-[#280006] text-white font-bold text-xs sm:text-sm shadow-md flex items-center justify-center gap-2 transition-all active:scale-95 cursor-pointer"
               >
                 <Check className="w-4 h-4 text-[#FFDEA4]" />
                 <span>Agree & Confirm Transition</span>
