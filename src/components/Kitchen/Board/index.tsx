@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import {
   Flame,
@@ -46,6 +46,12 @@ export default function KitchenBoardView() {
     sourceStatus: KitchenTaskStatus;
     targetStatus: KitchenTaskStatus;
   } | null>(null);
+
+  // Drag Refs for rock-solid event handling across child elements
+  const draggedTaskRef = useRef<KitchenTask | null>(null);
+  const dragCounterCol1 = useRef(0);
+  const dragCounterCol2 = useRef(0);
+  const dragCounterCol3 = useRef(0);
 
   // Real-time clock in control bar
   useEffect(() => {
@@ -128,22 +134,34 @@ export default function KitchenBoardView() {
   };
 
   // -------------------------------------------------------------
-  // Drag and Drop Logic (Exact Pattern from FE-decorate Board.tsx)
+  // Drag and Drop Logic (Universal Drop Target on All Layers)
   // -------------------------------------------------------------
   const handleDragStart = (e: React.DragEvent, task: KitchenTask) => {
-    e.dataTransfer.setData("text/plain", task.id);
-    e.dataTransfer.effectAllowed = "move";
+    draggedTaskRef.current = task;
     setDraggedTaskId(task.id);
+    e.dataTransfer.setData("text/plain", task.id);
+    e.dataTransfer.setData("application/x-task-id", task.id);
+    e.dataTransfer.effectAllowed = "move";
   };
 
   const handleDragEnd = () => {
     setDraggedTaskId(null);
+    draggedTaskRef.current = null;
+    dragCounterCol1.current = 0;
+    dragCounterCol2.current = 0;
+    dragCounterCol3.current = 0;
     setIsDraggingOverCol1(false);
     setIsDraggingOverCol2(false);
     setIsDraggingOverCol3(false);
   };
 
   // Drag over Column 1 (To Bake / Waiting)
+  const handleDragEnterWaiting = (e: React.DragEvent) => {
+    e.preventDefault();
+    dragCounterCol1.current++;
+    setIsDraggingOverCol1(true);
+  };
+
   const handleDragOverWaiting = (e: React.DragEvent) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
@@ -153,20 +171,35 @@ export default function KitchenBoardView() {
   };
 
   const handleDragLeaveWaiting = (e: React.DragEvent) => {
-    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+    e.preventDefault();
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (
+      e.clientX < rect.left ||
+      e.clientX >= rect.right ||
+      e.clientY < rect.top ||
+      e.clientY >= rect.bottom
+    ) {
+      dragCounterCol1.current = 0;
       setIsDraggingOverCol1(false);
     }
   };
 
   const handleDropOnWaiting = (e: React.DragEvent) => {
     e.preventDefault();
+    e.stopPropagation();
+    dragCounterCol1.current = 0;
     setIsDraggingOverCol1(false);
-    const taskId = e.dataTransfer.getData("text/plain") || draggedTaskId;
-    const found = tasks.find((t) => t.id === taskId);
+
+    const taskId =
+      e.dataTransfer.getData("application/x-task-id") ||
+      e.dataTransfer.getData("text/plain") ||
+      draggedTaskId ||
+      draggedTaskRef.current?.id;
+
+    const found = tasks.find((t) => t.id === taskId) || draggedTaskRef.current;
     if (!found) return;
 
     if (found.status !== "WAITING") {
-      // Open confirmation pop-up modal!
       setConfirmTransferTask({
         task: found,
         sourceStatus: found.status,
@@ -174,9 +207,16 @@ export default function KitchenBoardView() {
       });
     }
     setDraggedTaskId(null);
+    draggedTaskRef.current = null;
   };
 
   // Drag over Column 2 (In The Oven / Baking)
+  const handleDragEnterOven = (e: React.DragEvent) => {
+    e.preventDefault();
+    dragCounterCol2.current++;
+    setIsDraggingOverCol2(true);
+  };
+
   const handleDragOverOven = (e: React.DragEvent) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
@@ -186,20 +226,35 @@ export default function KitchenBoardView() {
   };
 
   const handleDragLeaveOven = (e: React.DragEvent) => {
-    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+    e.preventDefault();
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (
+      e.clientX < rect.left ||
+      e.clientX >= rect.right ||
+      e.clientY < rect.top ||
+      e.clientY >= rect.bottom
+    ) {
+      dragCounterCol2.current = 0;
       setIsDraggingOverCol2(false);
     }
   };
 
   const handleDropOnOven = (e: React.DragEvent) => {
     e.preventDefault();
+    e.stopPropagation();
+    dragCounterCol2.current = 0;
     setIsDraggingOverCol2(false);
-    const taskId = e.dataTransfer.getData("text/plain") || draggedTaskId;
-    const found = tasks.find((t) => t.id === taskId);
+
+    const taskId =
+      e.dataTransfer.getData("application/x-task-id") ||
+      e.dataTransfer.getData("text/plain") ||
+      draggedTaskId ||
+      draggedTaskRef.current?.id;
+
+    const found = tasks.find((t) => t.id === taskId) || draggedTaskRef.current;
     if (!found) return;
 
     if (found.status !== "IN_OVEN") {
-      // Open confirmation pop-up modal!
       setConfirmTransferTask({
         task: found,
         sourceStatus: found.status,
@@ -207,9 +262,16 @@ export default function KitchenBoardView() {
       });
     }
     setDraggedTaskId(null);
+    draggedTaskRef.current = null;
   };
 
   // Drag over Column 3 (Sponge Ready / Decor)
+  const handleDragEnterDecor = (e: React.DragEvent) => {
+    e.preventDefault();
+    dragCounterCol3.current++;
+    setIsDraggingOverCol3(true);
+  };
+
   const handleDragOverDecor = (e: React.DragEvent) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
@@ -219,20 +281,35 @@ export default function KitchenBoardView() {
   };
 
   const handleDragLeaveDecor = (e: React.DragEvent) => {
-    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+    e.preventDefault();
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (
+      e.clientX < rect.left ||
+      e.clientX >= rect.right ||
+      e.clientY < rect.top ||
+      e.clientY >= rect.bottom
+    ) {
+      dragCounterCol3.current = 0;
       setIsDraggingOverCol3(false);
     }
   };
 
   const handleDropOnDecor = (e: React.DragEvent) => {
     e.preventDefault();
+    e.stopPropagation();
+    dragCounterCol3.current = 0;
     setIsDraggingOverCol3(false);
-    const taskId = e.dataTransfer.getData("text/plain") || draggedTaskId;
-    const found = tasks.find((t) => t.id === taskId);
+
+    const taskId =
+      e.dataTransfer.getData("application/x-task-id") ||
+      e.dataTransfer.getData("text/plain") ||
+      draggedTaskId ||
+      draggedTaskRef.current?.id;
+
+    const found = tasks.find((t) => t.id === taskId) || draggedTaskRef.current;
     if (!found) return;
 
     if (found.status !== "READY_FOR_DECOR") {
-      // Open confirmation pop-up modal!
       setConfirmTransferTask({
         task: found,
         sourceStatus: found.status,
@@ -240,6 +317,7 @@ export default function KitchenBoardView() {
       });
     }
     setDraggedTaskId(null);
+    draggedTaskRef.current = null;
   };
 
   // -------------------------------------------------------------
@@ -453,6 +531,7 @@ export default function KitchenBoardView() {
         {/* COLUMN 1: TO BAKE (WAITING)                               */}
         {/* ========================================================= */}
         <section
+          onDragEnter={handleDragEnterWaiting}
           onDragOver={handleDragOverWaiting}
           onDragLeave={handleDragLeaveWaiting}
           onDrop={handleDropOnWaiting}
@@ -479,7 +558,9 @@ export default function KitchenBoardView() {
 
           {/* Dedicated Visual Drop Slot (Kanban Ghost Placeholder) */}
           {isDraggingOverCol1 && (
-            <div className="w-full min-h-[140px] rounded-2xl border-2 border-dashed border-[#C9A45C] bg-[#FFF8F4] flex flex-col items-center justify-center gap-2 p-4 animate-pulse shadow-md">
+            <div
+              className="w-full min-h-[140px] rounded-2xl border-2 border-dashed border-[#C9A45C] bg-[#FFF8F4] flex flex-col items-center justify-center gap-2 p-4 animate-pulse shadow-md pointer-events-none select-none"
+            >
               <div className="w-10 h-10 rounded-full bg-[#FFDEA4] flex items-center justify-center text-[#7A3E2D]">
                 <Layers className="w-5 h-5 text-[#4C0816]" />
               </div>
@@ -492,13 +573,19 @@ export default function KitchenBoardView() {
             </div>
           )}
 
-          <div className="flex flex-col gap-4">
+          <div
+            onDragOver={handleDragOverWaiting}
+            onDrop={handleDropOnWaiting}
+            className="flex flex-col gap-4 min-h-[140px]"
+          >
             {waitingTasks.map((task) => (
               <div
                 key={task.id}
                 draggable={true}
                 onDragStart={(e) => handleDragStart(e, task)}
                 onDragEnd={handleDragEnd}
+                onDragOver={handleDragOverWaiting}
+                onDrop={handleDropOnWaiting}
                 className={`w-full bg-[#FFFFFF] rounded-xl p-4 sm:p-5 shadow-sm border ${
                   draggedTaskId === task.id
                     ? "opacity-40 scale-95 border-2 border-dashed border-[#C9A45C] bg-[#FFF8F4]"
@@ -509,7 +596,7 @@ export default function KitchenBoardView() {
                 <div className="absolute top-0 left-0 right-0 h-1.5 bg-[#4C0816] rounded-t-xl"></div>
 
                 {/* Real Kanban Drag Grip Header (Adapted from Long's Decorator Board) */}
-                <div className="flex items-center justify-between text-xs text-[#71594D] bg-[#F9F2EE] px-2.5 py-1.5 rounded-lg border border-[#7A3E2D]/15 group-hover:bg-[#F3EDE9] transition-colors">
+                <div className="flex items-center justify-between text-xs text-[#71594D] bg-[#F9F2EE] px-2.5 py-1.5 rounded-lg border border-[#7A3E2D]/15 group-hover:bg-[#F3EDE9] transition-colors cursor-grab active:cursor-grabbing">
                   <div className="flex items-center gap-1.5 font-bold text-[#4C0816]">
                     <GripVertical className="w-4 h-4 text-[#C9A45C] group-hover:text-[#4C0816]" />
                     <span className="text-[11px]">Drag card to Column 2 to load in oven</span>
@@ -608,6 +695,7 @@ export default function KitchenBoardView() {
         {/* COLUMN 2: IN THE OVEN (BAKING)                            */}
         {/* ========================================================= */}
         <section
+          onDragEnter={handleDragEnterOven}
           onDragOver={handleDragOverOven}
           onDragLeave={handleDragLeaveOven}
           onDrop={handleDropOnOven}
@@ -634,7 +722,9 @@ export default function KitchenBoardView() {
 
           {/* Dedicated Visual Drop Slot (Kanban Ghost Placeholder) */}
           {isDraggingOverCol2 && (
-            <div className="w-full min-h-[140px] rounded-2xl border-2 border-dashed border-[#C9A45C] bg-[#FFF8F4] flex flex-col items-center justify-center gap-2 p-4 animate-pulse shadow-md">
+            <div
+              className="w-full min-h-[140px] rounded-2xl border-2 border-dashed border-[#C9A45C] bg-[#FFF8F4] flex flex-col items-center justify-center gap-2 p-4 animate-pulse shadow-md pointer-events-none select-none"
+            >
               <div className="w-10 h-10 rounded-full bg-[#FFDEA4] flex items-center justify-center text-[#7A3E2D]">
                 <Flame className="w-5 h-5 text-amber-800" />
               </div>
@@ -647,7 +737,11 @@ export default function KitchenBoardView() {
             </div>
           )}
 
-          <div className="flex flex-col gap-4">
+          <div
+            onDragOver={handleDragOverOven}
+            onDrop={handleDropOnOven}
+            className="flex flex-col gap-4 min-h-[140px]"
+          >
             {inOvenTasks.map((task) => {
               const progressPct = Math.min(
                 100,
@@ -663,6 +757,8 @@ export default function KitchenBoardView() {
                   draggable={true}
                   onDragStart={(e) => handleDragStart(e, task)}
                   onDragEnd={handleDragEnd}
+                  onDragOver={handleDragOverOven}
+                  onDrop={handleDropOnOven}
                   className={`w-full bg-[#FFFFFF] rounded-xl p-4 sm:p-5 shadow-md border-2 ${
                     draggedTaskId === task.id
                       ? "opacity-40 scale-95 border-dashed border-[#C9A45C] bg-[#FFF8F4]"
@@ -670,7 +766,7 @@ export default function KitchenBoardView() {
                   } cursor-grab active:cursor-grabbing flex flex-col gap-3 relative transition-all select-none group`}
                 >
                   {/* Real Kanban Drag Grip Header */}
-                  <div className="flex items-center justify-between text-xs text-[#71594D] bg-amber-50 px-2.5 py-1.5 rounded-lg border border-amber-200 group-hover:bg-amber-100/70 transition-colors">
+                  <div className="flex items-center justify-between text-xs text-[#71594D] bg-amber-50 px-2.5 py-1.5 rounded-lg border border-amber-200 group-hover:bg-amber-100/70 transition-colors cursor-grab active:cursor-grabbing">
                     <div className="flex items-center gap-1.5 font-bold text-amber-900">
                       <GripVertical className="w-4 h-4 text-amber-700 group-hover:text-amber-950" />
                       <span className="text-[11px]">Drag card to Column 3 to finish or Column 1 to reset</span>
@@ -779,6 +875,7 @@ export default function KitchenBoardView() {
         {/* COLUMN 3: SPONGE READY (DECOR)                            */}
         {/* ========================================================= */}
         <section
+          onDragEnter={handleDragEnterDecor}
           onDragOver={handleDragOverDecor}
           onDragLeave={handleDragLeaveDecor}
           onDrop={handleDropOnDecor}
@@ -805,7 +902,9 @@ export default function KitchenBoardView() {
 
           {/* Dedicated Visual Drop Slot (Kanban Ghost Placeholder) */}
           {isDraggingOverCol3 && (
-            <div className="w-full min-h-[140px] rounded-2xl border-2 border-dashed border-[#C9A45C] bg-[#FFF8F4] flex flex-col items-center justify-center gap-2 p-4 animate-pulse shadow-md">
+            <div
+              className="w-full min-h-[140px] rounded-2xl border-2 border-dashed border-[#C9A45C] bg-[#FFF8F4] flex flex-col items-center justify-center gap-2 p-4 animate-pulse shadow-md pointer-events-none select-none"
+            >
               <div className="w-10 h-10 rounded-full bg-[#D8F3DC] flex items-center justify-center text-[#2D6A4F]">
                 <CheckCircle2 className="w-5 h-5" />
               </div>
@@ -818,13 +917,19 @@ export default function KitchenBoardView() {
             </div>
           )}
 
-          <div className="flex flex-col gap-4">
+          <div
+            onDragOver={handleDragOverDecor}
+            onDrop={handleDropOnDecor}
+            className="flex flex-col gap-4 min-h-[140px]"
+          >
             {readyTasks.map((task) => (
               <div
                 key={task.id}
                 draggable={true}
                 onDragStart={(e) => handleDragStart(e, task)}
                 onDragEnd={handleDragEnd}
+                onDragOver={handleDragOverDecor}
+                onDrop={handleDropOnDecor}
                 className={`w-full bg-[#FFFFFF] rounded-xl p-4 sm:p-5 shadow-sm border ${
                   draggedTaskId === task.id
                     ? "opacity-40 scale-95 border-2 border-dashed border-[#C9A45C] bg-[#FFF8F4]"
@@ -834,7 +939,7 @@ export default function KitchenBoardView() {
                 <div className="absolute top-0 left-0 right-0 h-1.5 bg-emerald-500 rounded-t-xl"></div>
 
                 {/* Real Kanban Drag Grip Header */}
-                <div className="flex items-center justify-between text-xs text-[#71594D] bg-emerald-50 px-2.5 py-1.5 rounded-lg border border-emerald-200 group-hover:bg-emerald-100/70 transition-colors">
+                <div className="flex items-center justify-between text-xs text-[#71594D] bg-emerald-50 px-2.5 py-1.5 rounded-lg border border-emerald-200 group-hover:bg-emerald-100/70 transition-colors cursor-grab active:cursor-grabbing">
                   <div className="flex items-center gap-1.5 font-bold text-emerald-900">
                     <GripVertical className="w-4 h-4 text-emerald-700 group-hover:text-emerald-950" />
                     <span className="text-[11px]">Drag card to Column 2 to rebake or Column 1 to reset</span>
