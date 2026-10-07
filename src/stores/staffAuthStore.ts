@@ -7,8 +7,12 @@ interface StaffAuthState {
   switchRole: (role: UserRole) => void;
 }
 
+// Default to Kitchen Head Baker (Ta Quoc Thong) for Kitchen Station
+const defaultKitchenStaff =
+  mockStaffAccounts.find((s) => s.role === "KITCHEN_STAFF") || mockStaffAccounts[0];
+
 export const useStaffAuthStore = create<StaffAuthState>((set) => ({
-  currentStaff: mockStaffAccounts[0], // Default to Admin
+  currentStaff: defaultKitchenStaff,
   switchRole: (role) => {
     const found = mockStaffAccounts.find((s) => s.role === role);
     if (found) {
