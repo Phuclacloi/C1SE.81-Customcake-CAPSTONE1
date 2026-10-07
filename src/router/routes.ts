@@ -386,7 +386,7 @@ export const APP_ROUTES: AppRoute[] = [
     layout: "AdminLayout",
     requiresAuth: true,
     requiredRole: "ADMIN",
-    description: "Tamper-evident activity audit trail with SHA-256 integrity logs",
+    description: "Activity audit trail and operations log",
   },
 ];
 

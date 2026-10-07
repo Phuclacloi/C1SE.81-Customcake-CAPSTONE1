@@ -89,9 +89,6 @@ export default function AdminSidebar() {
           <span className="material-symbols-outlined text-[18px]">storefront</span>
           <span>View Client Store ↗</span>
         </Link>
-        <div className="text-[10px] text-center text-[#EDCDBE]/50 font-mono">
-          ENGINE V2.4 • DA NANG ATELIER
-        </div>
       </div>
     </aside>
   );
