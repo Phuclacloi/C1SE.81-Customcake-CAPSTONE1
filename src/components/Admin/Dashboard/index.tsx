@@ -52,20 +52,20 @@ export default function AdminDashboardView() {
           <div className="text-[11px] text-[#2D6A4F] font-bold">↑ +14.2% vs prior month</div>
         </div>
 
-        {/* Card B: Cash-in-Cake Escrow Handled */}
-        <div className="bg-white rounded-2xl p-5 border-2 border-[#C9A45C] shadow-sm space-y-2">
+        {/* Card B: Value Added Tax (10% VAT) */}
+        <div className="bg-white rounded-2xl p-5 border border-[#7A3E2D]/20 shadow-sm space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-[#71594D]">
-              Cash Gift Escrow
+              VAT Collections (10%)
             </span>
-            <span className="text-[10px] bg-[#FEF3C7] text-[#B45309] font-bold px-2 py-0.5 rounded border border-[#C9A45C]">
-              100% Passthrough
+            <span className="text-[10px] bg-[#F3EDE9] text-[#4C0816] font-bold px-2 py-0.5 rounded">
+              Compliant
             </span>
           </div>
-          <div className="text-2xl font-bold text-[#B45309] tabular-nums">
-            12,000,000 <span className="text-xs font-normal text-[#71594D]">₫</span>
+          <div className="text-2xl font-bold text-[#4C0816] tabular-nums">
+            8,650,000 <span className="text-xs font-normal text-[#71594D]">₫</span>
           </div>
-          <div className="text-[11px] text-[#71594D]">0 VND margin • 0% tax</div>
+          <div className="text-[11px] text-[#71594D]">Collected via official tax invoices</div>
         </div>
 
         {/* Card C: Average Order Value */}
@@ -76,32 +76,32 @@ export default function AdminDashboardView() {
           <div className="text-2xl font-bold text-[#1D1B19] tabular-nums">
             385,000 <span className="text-xs font-normal text-[#71594D]">₫</span>
           </div>
-          <div className="text-[11px] text-[#71594D]">Pure cake average (excludes cash gift)</div>
+          <div className="text-[11px] text-[#71594D]">Per celebration cake order</div>
         </div>
 
-        {/* Card D: Total Cash Inflow */}
+        {/* Card D: Total Gross Revenue */}
         <div className="bg-white rounded-2xl p-5 border border-[#7A3E2D]/20 shadow-sm space-y-2">
           <span className="text-[11px] font-bold uppercase tracking-wider text-[#71594D]">
-            Total Inflow (Combined)
+            Gross Revenue Inflow
           </span>
           <div className="text-2xl font-bold text-[#1D1B19] tabular-nums">
-            98,500,000 <span className="text-xs font-normal text-[#71594D]">₫</span>
+            95,150,000 <span className="text-xs font-normal text-[#71594D]">₫</span>
           </div>
           <div className="text-[11px] text-[#2D6A4F] font-bold flex items-center gap-1">
-            <span>✓</span> Reconciled via SePay & Counter
+            <span>✓</span> Reconciled via VietQR &amp; Counter
           </div>
         </div>
       </div>
 
-      {/* Escrow Notice Banner */}
+      {/* Assurance Notice Banner */}
       <div className="bg-[#FFF8EE] border-2 border-[#C9A45C] rounded-2xl p-5 shadow-sm flex items-start gap-4">
         <span className="text-3xl">🛡️</span>
         <div className="space-y-1">
           <h3 className="font-bold text-sm text-[#280006]">
-            Strict 100% Non-Dilution Financial Separation Standard
+            Executive Production &amp; Quality Assurance Standard
           </h3>
           <p className="text-xs text-[#5D4200] leading-relaxed">
-            Cash-in-Cake surprise funds are customer-owned passthrough escrow. Bakery pricing formulas (GD-40), promotional discounts (GD-41), and merchant tax liabilities strictly exclude gift money.
+            All custom celebration orders undergo 2 mandatory photographic QA inspections before dispatch, automated VietQR payment reconciliation, and transparent tax and delivery ledger breakdowns.
           </p>
         </div>
       </div>
@@ -143,7 +143,7 @@ export default function AdminDashboardView() {
             Bakery Revenue Reports (GD-43)
           </h4>
           <p className="text-xs text-[#71594D]">
-            Financial analytics separating cake operating earnings from customer cash gift escrow.
+            Comprehensive financial analytics for cake revenue, VAT collections, and fulfillment metrics.
           </p>
         </Link>
       </div>

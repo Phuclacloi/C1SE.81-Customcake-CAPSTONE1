@@ -72,3 +72,25 @@ h1, h2, h3, .font-headline {
 ::-webkit-scrollbar-thumb:hover {
   background: #4C0816;
 }
+
+/* Infinite Marquee Ticker Keyframes (Hardware Accelerated & 60fps Smooth) */
+@keyframes tickerLoop {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-ticker-loop {
+  display: flex;
+  width: max-content;
+  animation: tickerLoop 38s linear infinite;
+  will-change: transform;
+}
+
+.animate-ticker-loop.paused,
+.animate-ticker-loop:hover {
+  animation-play-state: paused !important;
+}

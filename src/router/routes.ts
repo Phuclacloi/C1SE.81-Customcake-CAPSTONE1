@@ -169,7 +169,7 @@ export const routes: AppRouteRecord[] = [
       title: "Shopping Cart",
       actor: "CUSTOMER",
       gdCode: "GD-16",
-      description: "Check Size & Transparent Price Breakdown with Cash Gift Escrow",
+      description: "Check Size & Transparent Price Breakdown with Real-Time VAT Ledger",
     },
   },
   {
@@ -233,7 +233,7 @@ export const routes: AppRouteRecord[] = [
       requiresAuth: true,
       requiredRole: "CUSTOMER",
       gdCode: "GD-23",
-      description: "Personal Account Profile, Security & Saved Delivery Addresses",
+      description: "Personal Account Profile, Contact Information & Fixed Delivery Address",
     },
   },
 
@@ -319,7 +319,7 @@ export const routes: AppRouteRecord[] = [
       requiresAuth: true,
       requiredRole: ["SALES_STAFF", "ADMIN"],
       gdCode: "GD-29",
-      description: "Printable A5 Box Delivery Slip (Cash Gift Secretly Concealed)",
+      description: "Printable A5 Box Delivery Slip with Order & Recipient Details",
     },
   },
   {
@@ -493,7 +493,7 @@ export const routes: AppRouteRecord[] = [
       requiresAuth: true,
       requiredRole: "ADMIN",
       gdCode: "GD-41",
-      description: "Promotion Vouchers (% Off Cake Only, Never Deduct Cash Gift)",
+      description: "Promotion Vouchers (% Off Cake Subtotal & Special Campaign Codes)",
     },
   },
   {
@@ -517,7 +517,7 @@ export const routes: AppRouteRecord[] = [
       requiresAuth: true,
       requiredRole: "ADMIN",
       gdCode: "GD-43",
-      description: "Bakery Revenue Reports (Strict 100% Cash Gift Passthrough Separation)",
+      description: "Bakery Revenue Reports with Itemized VAT and Delivery Breakdown",
     },
   },
   {

@@ -1,0 +1,602 @@
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
+import Icon from "@/components/Common/Icon";
+import { MenuCakeItem } from "./types";
+import { MENU_CAKES } from "./menuData";
+import { useCartStore } from "@/stores/cartStore";
+
+export interface CakeDetailViewProps {
+  readonly cakeId: string;
+}
+
+interface SizeOption {
+  cm: number;
+  label: string;
+  pax: string;
+  weight: string;
+  extraPrice: number;
+  badge?: string;
+}
+
+const SIZE_OPTIONS: SizeOption[] = [
+  {
+    cm: 16,
+    label: "Size 16cm (4–6 people)",
+    pax: "4–6 servings",
+    weight: "Standard 3-layer • 1.1 kg",
+    extraPrice: 0,
+    badge: "Base Tier",
+  },
+  {
+    cm: 20,
+    label: "Size 20cm (8–10 people)",
+    pax: "8–10 servings",
+    weight: "Large party tier • 1.6 kg",
+    extraPrice: 70000,
+    badge: "+70,000 VND",
+  },
+  {
+    cm: 24,
+    label: "Size 24cm (12–15 people)",
+    pax: "12–15 servings",
+    weight: "Celebration feast • 2.3 kg",
+    extraPrice: 170000,
+    badge: "+170,000 VND",
+  },
+];
+
+interface FrostingOption {
+  name: string;
+  label: string;
+  hex: string;
+  textColor?: string;
+}
+
+const FROSTING_OPTIONS: FrostingOption[] = [
+  { name: "Classic Cream White", label: "Cream White", hex: "#FCFBF7" },
+  { name: "Pastel Blush Pink", label: "Blush Pink", hex: "#F5D7D8" },
+  { name: "Rich Chocolate Ganache", label: "Rich Ganache", hex: "#3B1E12", textColor: "#ffffff" },
+];
+
+export default function CakeDetailView({ cakeId }: CakeDetailViewProps) {
+  const router = useRouter();
+  const addItem = useCartStore((s) => s.addItem);
+
+  // Look up cake from dataset; fallback to first item if not found
+  const cake: MenuCakeItem =
+    MENU_CAKES.find((c) => c.id.toLowerCase() === cakeId.toLowerCase()) ||
+    MENU_CAKES[0];
+
+  // Gallery images: main cake, slice cross-section, luxury packaging
+  const galleryImages = [
+    {
+      src: cake.img,
+      alt: `${cake.name} - Full artisan presentation`,
+      label: "Full Cake",
+    },
+    {
+      src: "https://lh3.googleusercontent.com/aida-public/AB6AXuDRwGbWuZNdiP0yWFisbGUHHP26yYQQruTUc9_ggGp95ZNymxbnHnzbU5lRci_RONy8fq9r0zurAkVJp5fUoP_2wMkzxIwpHaGoxWdLiXjrNsjm546PBvTl6ou7x2xGsElQn3f-9BLx_4UknDewqle95BMmTpMfN208oc0LztvijDxmHd0v4-bKEnEmezqMKbSieFLaqgz-aAa7BTefWZal75reM2NxfOVUlcudW69GJ7M9YB3_sGU",
+      alt: `${cake.name} - Luscious layered slice cross section`,
+      label: "Layer Slice",
+    },
+    {
+      src: "https://lh3.googleusercontent.com/aida-public/AB6AXuAdpxVFf_hxnH37uYDS05QGH2iS7AxOTvRIQuttc2kMkAnW57y1dcZu500mG0f3dEh7x2MVLW6M_CKuXUusSLJ5CwyytuYYKsXBNjTOuH737JSE8opFi_jTlL38xlqFhJvlSziUvV0zfAShDUfGblZmBO07W4rPM6hIkE7pW3cvwr4Onq9dVsRnJMuUQuZi7zJxdwNyKadI3LF70uBjgKmiRMRXS2SIEbfsWMui7wt2B8zFj7HOS6w",
+      alt: `${cake.name} - Luxury transparent gift presentation box`,
+      label: "Gift Packaging",
+    },
+  ];
+
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [selectedSizeIndex, setSelectedSizeIndex] = useState(0);
+  const [selectedFrosting, setSelectedFrosting] = useState<FrostingOption>(FROSTING_OPTIONS[2]);
+  const [lettering, setLettering] = useState("");
+  const [quantity, setQuantity] = useState(1);
+  const [isAddedSuccess, setIsAddedSuccess] = useState(false);
+
+  const selectedSize = SIZE_OPTIONS[selectedSizeIndex];
+  const unitPrice = cake.price + selectedSize.extraPrice;
+  const totalPrice = unitPrice * quantity;
+
+  const handleAddToCart = (redirectAfter = false) => {
+    const orderItemId = `${cake.id}-${selectedSize.cm}-${Date.now()}`;
+    addItem({
+      id: orderItemId,
+      cakeId: cake.id,
+      category: cake.mainCategory,
+      cakeName: `${cake.name} (${selectedSize.cm}cm)`,
+      cakeImage: cake.img,
+      price: unitPrice,
+      quantity,
+      customization: {
+        size: selectedSize.cm,
+        tiers: cake.mainCategory === "Wedding Cakes" ? 2 : 1,
+        spongeFlavor: "Signature Atelier Sponge",
+        frostingColor: selectedFrosting.name,
+        letteringText: lettering.trim(),
+        letteringColor: "#4C0816",
+        toppers: [],
+        accessories: [
+          "Transparent Gift Box",
+          "Burgundy Silk Ribbon Bow",
+          "Stainless Cake Knife & 5 Candles",
+        ],
+      },
+    });
+
+    setIsAddedSuccess(true);
+    if (redirectAfter) {
+      setTimeout(() => {
+        router.push("/cart");
+      }, 300);
+    } else {
+      setTimeout(() => {
+        setIsAddedSuccess(false);
+      }, 1500);
+    }
+  };
+
+  return (
+    <div className="w-full bg-[#FFF8F4] min-h-screen py-6 sm:py-10 px-4 sm:px-6 lg:px-12">
+      <div className="max-w-[1440px] mx-auto space-y-8">
+        {/* 1. Breadcrumb Bar */}
+        <nav
+          aria-label="Breadcrumb"
+          className="flex items-center gap-2 text-xs sm:text-sm text-[#71594D] font-medium"
+        >
+          <Link href="/home" className="hover:text-[#4C0816] transition-colors">
+            Home
+          </Link>
+          <Icon name="chevron_right" className="text-[16px] text-[#dac1c1]" />
+          <Link href="/menu" className="hover:text-[#4C0816] transition-colors">
+            Cake Menu
+          </Link>
+          <Icon name="chevron_right" className="text-[16px] text-[#dac1c1]" />
+          <span className="text-[#4C0816] font-bold truncate max-w-xs sm:max-w-md">
+            {cake.name}
+          </span>
+        </nav>
+
+        {/* 2. Main Card Container */}
+        <div className="w-full bg-white rounded-3xl border-[1.5px] border-[#7A3E2D]/20 shadow-xl overflow-hidden p-6 sm:p-8 lg:p-12 space-y-10">
+          {/* 2-Column Responsive Layout */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+            {/* Left Column: Cake Gallery Showcase (7 Cols desktop) */}
+            <div className="lg:col-span-7 flex flex-col gap-6">
+              {/* Primary Showcase Visual */}
+              <div className="relative w-full aspect-[4/3] rounded-2xl overflow-hidden bg-[#F3EDE9] shadow-md group">
+                <Image
+                  src={galleryImages[activeImageIndex].src}
+                  alt={galleryImages[activeImageIndex].alt}
+                  fill
+                  sizes="(max-width: 1024px) 100vw, 60vw"
+                  className="object-cover transition-transform duration-500 group-hover:scale-105"
+                  priority
+                />
+                {/* Verified Quality Badge */}
+                <div className="absolute top-4 left-4 bg-white/95 backdrop-blur-md px-3.5 py-1.5 rounded-full shadow-sm flex items-center gap-1.5 border border-[#7A3E2D]/15">
+                  <Icon name="auto_awesome" className="text-[#C9A45C] text-[18px]" />
+                  <span className="text-xs font-bold text-[#4C0816] tracking-wide whitespace-nowrap">
+                    100% Real Bakery Photo • Baked Fresh Daily
+                  </span>
+                </div>
+              </div>
+
+              {/* Interactive 3-Angle Thumbnails */}
+              <div className="grid grid-cols-3 gap-3 sm:gap-4">
+                {galleryImages.map((img, idx) => {
+                  const isActive = activeImageIndex === idx;
+                  return (
+                    <button
+                      key={img.label}
+                      type="button"
+                      onClick={() => setActiveImageIndex(idx)}
+                      className={`relative aspect-[4/3] rounded-xl overflow-hidden bg-[#F3EDE9] transition-all cursor-pointer ${
+                        isActive
+                          ? "ring-2 ring-[#4C0816] shadow-md scale-[1.02]"
+                          : "opacity-75 hover:opacity-100 border border-[#7A3E2D]/20"
+                      }`}
+                    >
+                      <Image
+                        src={img.src}
+                        alt={img.alt}
+                        fill
+                        sizes="(max-width: 640px) 33vw, 160px"
+                        className="object-cover"
+                      />
+                      <span className="absolute bottom-1.5 right-1.5 bg-[#280006]/85 text-white text-[10px] font-bold px-2 py-0.5 rounded shadow-sm">
+                        {img.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Trust Pillars Mini-Bar */}
+              <div className="bg-[#FFF8F4] rounded-2xl p-5 border border-[#7A3E2D]/15 space-y-3.5">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-[#fddccc] flex items-center justify-center shrink-0">
+                    <Icon name="nest_clock_farsight_analog" className="text-[#4C0816] text-[18px]" />
+                  </div>
+                  <span className="text-xs sm:text-sm text-[#1D1B19] font-medium">
+                    Baked fresh the morning of pickup or metro courier dispatch
+                  </span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-[#fddccc] flex items-center justify-center shrink-0">
+                    <Icon name="verified" className="text-[#4C0816] text-[18px]" />
+                  </div>
+                  <span className="text-xs sm:text-sm text-[#1D1B19] font-medium">
+                    2 high-resolution studio QA photos sent to you before departure
+                  </span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-[#fddccc] flex items-center justify-center shrink-0">
+                    <Icon name="celebration" className="text-[#4C0816] text-[18px]" />
+                  </div>
+                  <span className="text-xs sm:text-sm text-[#1D1B19] font-medium">
+                    Free celebration bundle: stainless cake knife, matches, and 5 gold taper candles
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Right Column: Specs, Size & Color Selection (5 Cols desktop) */}
+            <div className="lg:col-span-5 flex flex-col justify-between space-y-6">
+              <div className="space-y-6">
+                {/* Category & Title */}
+                <div className="space-y-2">
+                  <span className="text-xs font-bold text-[#71594D] tracking-widest uppercase">
+                    {cake.mainCategory.toUpperCase()} • DA NANG ATELIER
+                  </span>
+                  <h1 className="font-headline text-2xl sm:text-3xl font-extrabold text-[#280006] leading-tight">
+                    {cake.name}
+                  </h1>
+
+                  {/* Dynamic Price Block */}
+                  <div className="flex items-baseline gap-2 pt-1">
+                    <span className="font-headline text-2xl sm:text-3xl font-extrabold text-[#4C0816] tabular-nums">
+                      {unitPrice.toLocaleString("vi-VN")} ₫
+                    </span>
+                    <span className="text-xs text-[#71594D]">
+                      (Includes transparent gift box &amp; silk ribbon)
+                    </span>
+                  </div>
+
+                  {/* Sensory Summary */}
+                  <p className="text-xs sm:text-sm text-[#544243] leading-relaxed pt-1">
+                    {cake.desc}
+                  </p>
+                </div>
+
+                {/* Section 1: Choose Size & Servings */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-bold text-[#280006]">1. Select Cake Size</span>
+                    <span className="text-[11px] font-bold text-[#71594D] uppercase tracking-wider">
+                      Atelier Scale
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col gap-2.5">
+                    {SIZE_OPTIONS.map((sz, idx) => {
+                      const isSelected = selectedSizeIndex === idx;
+                      const szPrice = cake.price + sz.extraPrice;
+                      return (
+                        <button
+                          key={sz.cm}
+                          type="button"
+                          onClick={() => setSelectedSizeIndex(idx)}
+                          className={`flex items-center justify-between p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                            isSelected
+                              ? "bg-[#fddccc]/80 border-[#7A3E2D] shadow-sm"
+                              : "bg-[#FFF8F4]/50 border-[#7A3E2D]/20 hover:border-[#4C0816]"
+                          }`}
+                        >
+                          <div className="flex items-center gap-3">
+                            <div
+                              className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
+                                isSelected ? "bg-[#4C0816]" : "bg-[#EDCDBE]"
+                              }`}
+                            >
+                              <Icon
+                                name="check"
+                                className={`text-[14px] ${
+                                  isSelected ? "text-white" : "text-transparent"
+                                }`}
+                              />
+                            </div>
+                            <div>
+                              <span className="font-bold text-sm text-[#280006] block">
+                                {sz.label}
+                              </span>
+                              <span className="text-xs text-[#71594D] block mt-0.5">
+                                {sz.weight}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="text-right">
+                            <span className="font-bold text-sm text-[#4C0816] tabular-nums block">
+                              {szPrice.toLocaleString("vi-VN")} ₫
+                            </span>
+                            <span className="text-[10px] font-semibold text-[#71594D] uppercase block">
+                              {sz.badge}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <p className="text-xs text-[#71594D] flex items-center gap-1.5 pt-1">
+                    <Icon name="info" className="text-[16px] text-[#C9A45C]" />
+                    <span>
+                      Recommended: Size 16cm is ideal for intimate family gatherings of 4 to 6 people.
+                    </span>
+                  </p>
+                </div>
+
+                {/* Section 2: Frosting Color Tone */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="text-sm font-bold text-[#280006] block">
+                        2. Frosting Color Tone
+                      </span>
+                      <span className="text-[11px] text-[#71594D] block">
+                        Choose artisanal outer cream aesthetic
+                      </span>
+                    </div>
+                    <span className="text-xs font-bold text-[#4C0816]">
+                      {selectedFrosting.name}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-3">
+                    {FROSTING_OPTIONS.map((f) => {
+                      const isSelected = selectedFrosting.name === f.name;
+                      return (
+                        <button
+                          key={f.name}
+                          type="button"
+                          onClick={() => setSelectedFrosting(f)}
+                          className={`flex flex-col items-center gap-2 p-3 rounded-2xl border text-center transition-all cursor-pointer ${
+                            isSelected
+                              ? "bg-[#fddccc]/80 border-[#7A3E2D] shadow-sm"
+                              : "bg-[#FFF8F4]/50 border-[#7A3E2D]/20 hover:border-[#4C0816]"
+                          }`}
+                        >
+                          <div
+                            className="w-8 h-8 rounded-full shadow-sm flex items-center justify-center border border-[#7A3E2D]/20"
+                            style={{ backgroundColor: f.hex }}
+                          >
+                            {isSelected && (
+                              <Icon
+                                name="done"
+                                className={`text-[16px] ${
+                                  f.textColor === "#ffffff" ? "text-white" : "text-[#4C0816]"
+                                }`}
+                              />
+                            )}
+                          </div>
+                          <span className="text-xs font-bold text-[#280006] leading-tight">
+                            {f.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Section 3: Complimentary Board Lettering */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label
+                      htmlFor="cake-lettering-input"
+                      className="text-sm font-bold text-[#280006]"
+                    >
+                      3. Board Lettering (Free)
+                    </label>
+                    <span className="text-[11px] font-bold text-[#C9A45C] uppercase tracking-wide">
+                      Included
+                    </span>
+                  </div>
+                  <input
+                    id="cake-lettering-input"
+                    type="text"
+                    maxLength={35}
+                    value={lettering}
+                    onChange={(e) => setLettering(e.target.value)}
+                    placeholder="e.g., Happy Birthday Minh"
+                    className="w-full h-11 px-4 rounded-xl border border-[#7A3E2D]/25 text-xs text-[#1D1B19] placeholder:text-[#877273] focus:outline-none focus:border-[#4C0816] focus:ring-1 focus:ring-[#C9A45C]"
+                  />
+                  <div className="flex justify-between items-center text-[#71594D] text-[11px] px-1">
+                    <span>Piped with white chocolate cream</span>
+                    <span>{lettering.length}/35 characters</span>
+                  </div>
+                </div>
+
+                {/* Section 4: Included Celebration Kit */}
+                <div className="space-y-2 pt-1">
+                  <span className="text-sm font-bold text-[#280006] block">
+                    4. Celebration Kit Included
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    <span className="px-3 py-1.5 rounded-full bg-[#F3EDE9] text-[#280006] text-xs font-semibold flex items-center gap-1.5 border border-[#7A3E2D]/10">
+                      <Icon name="inventory_2" className="text-[16px] text-[#71594D]" />
+                      1x Transparent Gift Box
+                    </span>
+                    <span className="px-3 py-1.5 rounded-full bg-[#F3EDE9] text-[#280006] text-xs font-semibold flex items-center gap-1.5 border border-[#7A3E2D]/10">
+                      <Icon name="featured_seasonal_and_gifts" className="text-[16px] text-[#71594D]" />
+                      1x Burgundy Silk Ribbon Bow
+                    </span>
+                    <span className="px-3 py-1.5 rounded-full bg-[#F3EDE9] text-[#280006] text-xs font-semibold flex items-center gap-1.5 border border-[#7A3E2D]/10">
+                      <Icon name="cake" className="text-[16px] text-[#71594D]" />
+                      1x Cake Knife &amp; 5 Candles
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Quantity selector & price summary */}
+              <div className="pt-4 border-t border-[#7A3E2D]/15 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-[#71594D]">Quantity:</span>
+                  <div className="inline-flex items-center border border-[#7A3E2D]/30 rounded-full bg-[#FFF8F4]">
+                    <button
+                      type="button"
+                      onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                      disabled={quantity <= 1}
+                      className="w-9 h-9 rounded-full flex items-center justify-center text-[#4C0816] hover:bg-[#EDCDBE]/40 disabled:opacity-30 cursor-pointer"
+                    >
+                      <Icon name="remove" className="text-[16px]" />
+                    </button>
+                    <span className="w-8 text-center text-xs font-bold text-[#280006] tabular-nums">
+                      {quantity}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setQuantity((q) => Math.min(10, q + 1))}
+                      disabled={quantity >= 10}
+                      className="w-9 h-9 rounded-full flex items-center justify-center text-[#4C0816] hover:bg-[#EDCDBE]/40 disabled:opacity-30 cursor-pointer"
+                    >
+                      <Icon name="add" className="text-[16px]" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="text-right">
+                  <span className="text-[10px] uppercase tracking-wider text-[#71594D] font-bold block">
+                    Calculated Total
+                  </span>
+                  <span className="font-headline text-xl sm:text-2xl font-extrabold text-[#4C0816] tabular-nums block">
+                    {totalPrice.toLocaleString("vi-VN")} ₫
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Sticky Bottom Action Ribbon & Price Bar */}
+          <div className="w-full bg-[#FFF8F4] rounded-2xl p-5 sm:p-6 border border-[#7A3E2D]/20 flex flex-col md:flex-row items-center justify-between gap-4 shadow-sm">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-6 w-full md:w-auto">
+              <Link
+                href="/menu"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#71594D] hover:text-[#4C0816] transition-colors whitespace-nowrap"
+              >
+                <Icon name="arrow_back" className="text-[18px]" />
+                <span>Back to Cake Menu</span>
+              </Link>
+              <div className="hidden sm:block w-px h-6 bg-[#dac1c1]" />
+              <div>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-[11px] font-bold text-[#71594D] uppercase tracking-wider">
+                    Total Amount:
+                  </span>
+                  <span className="font-headline text-lg sm:text-xl font-extrabold text-[#4C0816] tabular-nums">
+                    {totalPrice.toLocaleString("vi-VN")} ₫
+                  </span>
+                </div>
+                <span className="text-xs text-[#71594D] block mt-0.5">
+                  Standard Metro Delivery: 25,000 VND • Or Free In-Store Pickup
+                </span>
+              </div>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="w-full md:w-auto flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => handleAddToCart(false)}
+                disabled={isAddedSuccess}
+                className={`h-12 px-6 rounded-full font-bold text-xs sm:text-sm border border-[#4C0816] transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                  isAddedSuccess
+                    ? "bg-[#2E7D32] border-[#2E7D32] text-white"
+                    : "bg-white text-[#4C0816] hover:bg-[#FFF8F4]"
+                }`}
+              >
+                <Icon
+                  name={isAddedSuccess ? "check_circle" : "shopping_cart"}
+                  className="text-[18px]"
+                />
+                <span>{isAddedSuccess ? "Added to Cart!" : "Add to Cart"}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleAddToCart(true)}
+                className="h-12 px-8 rounded-full bg-[#4C0816] text-white font-bold text-xs sm:text-sm shadow-[0_2px_0_#280006] hover:bg-[#280006] active:translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+              >
+                <span>Proceed to Checkout</span>
+                <Icon name="arrow_forward" className="text-[18px]" />
+              </button>
+            </div>
+          </div>
+
+          {/* 3. Defensive Atelier Ordering Specs Grid */}
+          <div className="pt-4 space-y-4 border-t border-[#7A3E2D]/15">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2">
+              <div className="flex items-center gap-2">
+                <Icon name="verified_user" className="text-[#4C0816] text-[22px]" />
+                <h3 className="font-headline text-lg font-bold text-[#4C0816]">
+                  Atelier Master Specifications &amp; Quality Guarantee
+                </h3>
+              </div>
+              <span className="px-3 py-1 rounded-full bg-[#fddccc] text-[#4C0816] text-xs font-bold w-fit">
+                Central Vietnam Kitchen Atelier
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="p-4 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/10 space-y-1">
+                <span className="text-[10px] font-bold text-[#71594D] uppercase tracking-wider block">
+                  Baking Protocol
+                </span>
+                <span className="font-bold text-sm text-[#280006] block">Made to Order Only</span>
+                <span className="text-xs text-[#544243] block">
+                  Zero frozen inventory. Baked fresh on courier dispatch morning.
+                </span>
+              </div>
+
+              <div className="p-4 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/10 space-y-1">
+                <span className="text-[10px] font-bold text-[#71594D] uppercase tracking-wider block">
+                  Pure Ingredients
+                </span>
+                <span className="font-bold text-sm text-[#280006] block">
+                  70% Callebaut &amp; French Butter
+                </span>
+                <span className="text-xs text-[#544243] block">
+                  Imported whipping cream and fresh seasonal Da Lat fruits.
+                </span>
+              </div>
+
+              <div className="p-4 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/10 space-y-1">
+                <span className="text-[10px] font-bold text-[#71594D] uppercase tracking-wider block">
+                  Courier Safety
+                </span>
+                <span className="font-bold text-sm text-[#280006] block">Shockproof Protective Box</span>
+                <span className="text-xs text-[#544243] block">
+                  Reinforced cake base ring prevents sliding in transit.
+                </span>
+              </div>
+
+              <div className="p-4 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/10 space-y-1">
+                <span className="text-[10px] font-bold text-[#71594D] uppercase tracking-wider block">
+                  Settlement &amp; QA
+                </span>
+                <span className="font-bold text-sm text-[#280006] block">VietQR or Cash COD</span>
+                <span className="text-xs text-[#544243] block">
+                  Full refund warranty if delivery doesn&apos;t match approved QA photo.
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

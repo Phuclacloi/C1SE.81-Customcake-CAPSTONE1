@@ -19,6 +19,7 @@ export type FulfillmentType = "HOME_DELIVERY" | "SELF_PICKUP";
 export interface OrderItem {
   id: string;
   cakeId?: string;
+  category?: string; // e.g. "Snacks & Beverages", "Birthday Cakes", "Wedding Cakes", "Anniversary Cakes"
   cakeName: string;
   cakeImage: string;
   price: number;
@@ -40,12 +41,11 @@ export interface Order {
   paymentStatus: "PAID" | "UNPAID" | "REFUNDED";
   status: OrderStatus;
   
-  // Strict Financial Separation Invariants
+  // Financial Invariants
   cakeRevenue: number;       // Taxable bakery operating revenue
-  cashGiftAmount: number;    // 100% Passthrough customer cash roll (0 VND margin, 0% tax)
   shippingFee: number;       // Inner-city chilled delivery fee
-  discountAmount: number;    // Discount on cake only (never on cash gift)
-  totalAmount: number;       // Gross amount received = cakeRevenue + cashGiftAmount + shippingFee - discountAmount
+  discountAmount: number;    // Applied discount amount
+  totalAmount: number;       // Gross order amount = cakeRevenue + shippingFee - discountAmount
   
   // Production Station Notes & Artifacts
   feasibilityScore?: number;

@@ -65,18 +65,18 @@ export const OCCASIONS: OccasionItem[] = [
     href: "/menu?category=anniversary",
   },
   {
-    title: "Korean Vintage Cakes",
-    desc: "Clean pastel frosting, aesthetic minimalism & cursive lettering.",
-    img: "https://lh3.googleusercontent.com/aida-public/AB6AXuDUUKFSK5jbLdgYfKAeLiAH6bm1qS31h2tZHQ9bR10L7gZyuNwOESs4ylpJSgSM_n0mi_31qQpl7o7eKZ1KDSTjojNqt3WFQy62xAtoKIuORZBBf8YtFZm0vOzHGk3p7SR7vJ0YHQMAU2NkXxO2zmK-0k7vhObaAW35M6cX1F3OTcqERDBg__G9NKEGoI3TtcX8V4MZBJfjnCTMlgaoE266lBEzyPLueXrtYlTMxu7Upm0cAIzJIgg",
-    alt: "Aesthetic Korean vintage bento cake with clean pastel icing and cursive hand-lettering",
-    href: "/menu?category=korean",
+    title: "Artisan Snacks & Confections",
+    desc: "French butter macarons, Valrhona chocolate sable cookies & almond financiers.",
+    img: "https://images.unsplash.com/photo-1569864321398-3486e9276d1e?w=1000&auto=format&fit=crop&q=80",
+    alt: "French artisan macarons and freshly baked cookies for celebration treats",
+    href: "/menu?category=snacks",
   },
   {
-    title: "Artisan Chocolate Cakes",
-    desc: "Rich Belgian ganache, dark cocoa fudge & gourmet truffles.",
-    img: "https://lh3.googleusercontent.com/aida-public/AB6AXuAosVT8nyNTDVvD8SoleSeUnID-UQGSxiVtm-xIEfwG7ZgAf8M9YXxhqj_tLdWzuCIhd8o95l_nwVmnwqbbNSxIRGwklAjTX5wTLPG-EcVuVXPpt9vX0NIdp5YcPOZMHtXZgvSn0iIcAgtaadHEUItlM_03ELg004Kha1zWj8vt62LU1yjwgkHB5wescj4-hVZpSuDKPzdkI1OAzLX0faPlbFySqWCSY5BxVaNVpBug2SqW40v64gQ",
-    alt: "Decadent dark Belgian chocolate fudge cake topped with cocoa truffles and chocolate curls",
-    href: "/menu?category=chocolate",
+    title: "Custom 2D AI Studio",
+    desc: "Design your personalized dream celebration cake with smart 2D AI generation tools.",
+    img: "https://lh3.googleusercontent.com/aida-public/AB6AXuDUUKFSK5jbLdgYfKAeLiAH6bm1qS31h2tZHQ9bR10L7gZyuNwOESs4ylpJSgSM_n0mi_31qQpl7o7eKZ1KDSTjojNqt3WFQy62xAtoKIuORZBBf8YtFZm0vOzHGk3p7SR7vJ0YHQMAU2NkXxO2zmK-0k7vhObaAW35M6cX1F3OTcqERDBg__G9NKEGoI3TtcX8V4MZBJfjnCTMlgaoE266lBEzyPLueXrtYlTMxu7Upm0cAIzJIgg",
+    alt: "Smart custom cake 2D AI design studio preview",
+    href: "/studio",
   },
 ];
 
@@ -101,7 +101,7 @@ export const WORKFLOW_STEPS: WorkflowStepItem[] = [
     step: "03",
     icon: "palette",
     title: "Decorate on Canvas & Freshly Baked",
-    desc: "Drag and drop real in-stock candles, toppers, and cash-roll surprises in our 2D Canvas. Approved by master bakers and delivered fresh in Da Nang.",
+    desc: "Drag and drop real in-stock candles, decorative toppers, and custom lettering in our 2D Canvas. Approved by master bakers and delivered fresh in Da Nang.",
     badgeIcon: "local_shipping",
     badgeText: "Freshly baked morning of delivery",
   },
@@ -164,7 +164,7 @@ export const TRUST_PILLARS: TrustPillarItem[] = [
   {
     icon: "verified",
     title: "100% Transparent Pricing",
-    desc: "Zero surprise fees. Cash-roll surprises are 100% passthrough money.",
+    desc: "Zero surprise fees. Complete itemized transparency with real-time VAT and courier delivery calculation.",
   },
   {
     icon: "qr_code_2",

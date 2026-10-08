@@ -1,161 +1,4920 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
+import Icon from "@/components/Common/Icon";
 import { useCakeStudioStore } from "@/stores/cakeStudioStore";
+import { useCartStore } from "@/stores/cartStore";
+
+// =============================================================================
+// TYPES & CONSTANTS
+// =============================================================================
+
+type StudioStep =
+  | "QUICK_FORM_VOICE_TEXT" // Screen 1: GD-10 [27784d9678bc42b0b1bf91b349aa31d8]
+  | "CONFIRM_SPECS"         // Screen 2: GD-11 [c76e3d98ea094c1fa4c4e39abea0abd1]
+  | "GENERATING_CONCEPTS"   // Screen 3: GD-12 [058c9736aa3d4eb2912bc4abea6b934e]
+  | "CHOOSE_CONCEPT"        // Screen 4: GD-13 [a1e3eb3aa3d142649dab11c959d9242a]
+  | "DECORATING_CANVAS"     // Screen 5: GD-14 [3f60afe1d3d840ada24019aacd2a7e20]
+  | "SIZE_CHECK_PRICING"    // Screen 6: GD-16 [a89f3ad0df204cba94cd143b0c46e994]
+  | "DELIVERY_ORDER_CONFIRM"// Screen 7: GD-18 [77296c7d4d084c30b3fe69ae09a593a1]
+  | "VIETQR_PAYMENT"        // Dynamic VietQR Screen [f218bd48f44e43bba0f1a06cbab806ef]
+  | "PAYMENT_SUCCESS";      // Order Success Screen [fe0a4bd569bb4fe39de9ede0e54beef1]
+
+interface OccasionOption {
+  id: string;
+  name: string;
+}
+
+const OCCASIONS: OccasionOption[] = [
+  { id: "kids", name: "Kids Birthday" },
+  { id: "romantic", name: "Romantic / Anniversary" },
+  { id: "family", name: "Family Celebration" },
+  { id: "cute", name: "Cute & Fun" },
+];
+
+interface SizeOption {
+  cm: number;
+  servings: string;
+  basePrice: number;
+  paxLabel: string;
+}
+
+const SIZE_OPTIONS: SizeOption[] = [
+  { cm: 16, servings: "4–6 servings", basePrice: 250000, paxLabel: "4–6 people" },
+  { cm: 20, servings: "8–10 servings", basePrice: 320000, paxLabel: "8–10 people (Standard)" },
+  { cm: 24, servings: "12–15 servings", basePrice: 420000, paxLabel: "12–15 people" },
+  { cm: 28, servings: "16–20 servings", basePrice: 560000, paxLabel: "16–20 people" },
+];
+
+interface ColorSwatch {
+  name: string;
+  hex: string;
+  dotColor: string;
+  textColor?: string;
+  border?: string;
+}
+
+const PASTEL_PALETTE: ColorSwatch[] = [
+  { name: "Blush Pink", hex: "#F8BBD0", dotColor: "#F8BBD0" },
+  { name: "Pastel Rose", hex: "#F4C2C2", dotColor: "#F4C2C2" },
+  { name: "Peach Apricot", hex: "#FFCCBC", dotColor: "#FFCCBC" },
+  { name: "Butter Cream", hex: "#FFF8E7", dotColor: "#FFF8E7" },
+  { name: "Pastel Lemon", hex: "#FFF9C4", dotColor: "#FFF9C4" },
+  { name: "Fresh Mint", hex: "#C8E6C9", dotColor: "#C8E6C9" },
+  { name: "Sage Green", hex: "#D7E3D3", dotColor: "#D7E3D3" },
+  { name: "Sky Blue", hex: "#BBDEFB", dotColor: "#BBDEFB" },
+  { name: "Baby Lavender", hex: "#E1BEE7", dotColor: "#E1BEE7" },
+  { name: "Dusty Lilac", hex: "#D1C4E9", dotColor: "#D1C4E9" },
+  { name: "Pure White", hex: "#FFFFFF", dotColor: "#FFFFFF", border: "#E0E0E0" },
+  { name: "Soft Ganache", hex: "#8D6E63", dotColor: "#8D6E63", textColor: "#ffffff" },
+];
+
+const DRAWING_PASTEL_PALETTE: ColorSwatch[] = [
+  ...PASTEL_PALETTE,
+  { name: "Royal Burgundy", hex: "#4C0816", dotColor: "#4C0816", textColor: "#ffffff" },
+  { name: "Gold Leaf Dust", hex: "#C9A45C", dotColor: "#C9A45C", textColor: "#ffffff" },
+];
+
+
+const INSPIRATION_TAGS = [
+  "+ Princess Crown",
+  "+ Vintage Buttercream Ruffles",
+  "+ Silk Bows",
+  "+ Gold Leaf Flakes",
+  "+ Fresh Strawberries",
+];
+
+interface AiConceptDraft {
+  id: number;
+  title: string;
+  structure: string;
+  frostingStyle: string;
+  topper: string;
+  imgUrl: string;
+  cakePrice: number;
+  tag: string;
+}
+
+const AI_CONCEPTS: AiConceptDraft[] = [
+  {
+    id: 1,
+    title: "Concept 1: Princess Crown & Pink Bows",
+    structure: "1 Tier 20cm (8–10 servings)",
+    frostingStyle: "Pastel Blush Buttercream with Shell Border",
+    topper: "Golden Royal Crown & Silk Ribbon Bows",
+    imgUrl:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuDROPxGQY8B-FVP5MtiSgYbVASIqKnfMuB-T1Iaj0qjNA9kIh4pm-67DK7fRA3bSRrWobTHdaw5NcScWv4YVY0e_GSjiPEbrSxUeo_nkc3N3WeGDuUS333N-rXQc56T7mq2_72erP8xkrPrXWwIxQ4bFHaruWy8QtOKSiySFxXnWJfciaSJb07_zip23QNMHbMNTG4tuBawgVkyx4QdWUq0CQGQ10YM9dH6bNQg1gMAGp5k4Fepig4",
+    cakePrice: 370000,
+    tag: "Recommended Match ✦",
+  },
+  {
+    id: 2,
+    title: "Concept 2: Vintage Pastel Floral & Pearls",
+    structure: "1 Tier 20cm (8–10 servings)",
+    frostingStyle: "Vintage Buttercream Rosettes & Pearl Border",
+    topper: "Acrylic “Happy Birthday” Script",
+    imgUrl:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuDCludTahikv0phlTqjUxHuxu6lRERwRhlrjzzRhxL_90N5c33Q-Z-OR22LoRmaFwvMwhSSzWP_MjFt98Y4XzdlJ1yq_Wm1IOOrbWrl96Wp73jlxirR9ZPMCPwhw4pfYWOtFdt9nJ9mo1Mf536e9CRzZsUhw4VMqSnOd5utVmYe4z-qXBBgbCZPj0TEn3HEtmp1X4YmE20Fpg4O4GEdu7toCFGioItn5uC2Gf3oqU9h4dae2feJB5U",
+    cakePrice: 355000,
+    tag: "Artisanal Classic",
+  },
+  {
+    id: 3,
+    title: "Concept 3: Modern Minimalist Sweet Heart",
+    structure: "1 Tier 20cm (8–10 servings)",
+    frostingStyle: "Ultra-Smooth Satin Finish",
+    topper: "5 Pastel Taper Candles + Number 5 Candle",
+    imgUrl:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuCJJ-6XBrTm2MIfc_BaOlHKEsTosAyfs-PDv7ySBxGgCSIVPdzly3qPd-8-juzIQERxBQwxAsxSiBZN_hJoWjOuWU9x7rdvUj_IuOZP08aW53EAQRtXepdCVJHivJxEbp86JmL5gzFcWPtteFlV7rdVJrl01DRLKAc5Qx0K2gheozgeWt6r9IXFRFgdvInHMhwksgJLADWhCrSB45o0zgsvEfiGG6B6lSYpCPWLQAvsR9vZP6Xarz4",
+    cakePrice: 340000,
+    tag: "Minimalist Chic",
+  },
+];
+
+export type AccessoryCategory =
+  | "All"
+  | "Jams & Raisins"
+  | "Fresh Fruits"
+  | "Candies & Sweets"
+  | "Stickers"
+  | "Ribbons"
+  | "Candles"
+  | "Toppers";
+
+export interface RibbonColorChoice {
+  name: string;
+  hex: string;
+}
+
+export const RIBBON_COLOR_OPTIONS: RibbonColorChoice[] = [
+  { name: "Blush Pink", hex: "#F8BBD0" },
+  { name: "Champagne Gold", hex: "#C9A45C" },
+  { name: "Bordeaux Burgundy", hex: "#4C0816" },
+  { name: "Sky Baby Blue", hex: "#BBDEFB" },
+  { name: "Ivory Cream", hex: "#FFF8E7" },
+  { name: "Emerald Green", hex: "#2D6A4F" },
+  { name: "Lilac Lavender", hex: "#E1BEE7" },
+];
+
+interface AccessoryItem {
+  id: string;
+  name: string;
+  price: number;
+  category: Exclude<AccessoryCategory, "All">;
+  stockText: string;
+  imgUrl: string;
+  iconVisual?: string;
+  description?: string;
+}
+
+const ACCESSORY_CATALOG: AccessoryItem[] = [
+  // 1. Jams & Raisins (Mứt/Nho khô)
+  {
+    id: "acc-golden-raisins",
+    name: "Golden Sun-Dried Raisins",
+    price: 15000,
+    category: "Jams & Raisins",
+    stockText: "45 in stock",
+    iconVisual: "🍇",
+    description: "Sun-ripened raisins tossed with artisanal cinnamon glaze.",
+    imgUrl:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuB5KQGuIiA84W-ihmVBnCtVQMDRAQMikKw4hqyjqYMaF0OJekZQqHSz8trXXMNfeh3pcdnNJCSct2athCmOYRhPGbsuZL2xxmzfSgqbIlmda41ZwwGiJpBUqLAdd8GqWvhxSOpFTXBbPBZVY_XhAXwlAKyMHWR_0ZqxdIV1eOcAy35gRNWR4ovKs_vLenFkARM7tkv7SpfKx514iRgx7W1h7F9qdvpGV-c5UlQjp14jyqPjCVXdHHg",
+  },
+  {
+    id: "acc-wild-berry-jam",
+    name: "Wild Mountain Berry Compote",
+    price: 20000,
+    category: "Jams & Raisins",
+    stockText: "32 jars in stock",
+    iconVisual: "🫐",
+    description: "Artisanal slow-cooked raspberry & blackberry preserve.",
+    imgUrl:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuB5KQGuIiA84W-ihmVBnCtVQMDRAQMikKw4hqyjqYMaF0OJekZQqHSz8trXXMNfeh3pcdnNJCSct2athCmOYRhPGbsuZL2xxmzfSgqbIlmda41ZwwGiJpBUqLAdd8GqWvhxSOpFTXBbPBZVY_XhAXwlAKyMHWR_0ZqxdIV1eOcAy35gRNWR4ovKs_vLenFkARM7tkv7SpfKx514iRgx7W1h7F9qdvpGV-c5UlQjp14jyqPjCVXdHHg",
+  },
+  {
+    id: "acc-candied-citrus",
+    name: "French Candied Orange Peel",
+    price: 18000,
+    category: "Jams & Raisins",
+    stockText: "24 in stock",
+    iconVisual: "🍊",
+    description: "Candied organic citrus peel imported from Provence.",
+    imgUrl:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuB5KQGuIiA84W-ihmVBnCtVQMDRAQMikKw4hqyjqYMaF0OJekZQqHSz8trXXMNfeh3pcdnNJCSct2athCmOYRhPGbsuZL2xxmzfSgqbIlmda41ZwwGiJpBUqLAdd8GqWvhxSOpFTXBbPBZVY_XhAXwlAKyMHWR_0ZqxdIV1eOcAy35gRNWR4ovKs_vLenFkARM7tkv7SpfKx514iRgx7W1h7F9qdvpGV-c5UlQjp14jyqPjCVXdHHg",
+  },
+
+  // 2. Fresh Fruits (Trái cây)
+  {
+    id: "acc-strawberries",
+    name: "Da Lat Fresh Strawberries",
+    price: 25000,
+    category: "Fresh Fruits",
+    stockText: "Fresh morning harvest",
+    iconVisual: "🍓",
+    description: "Hand-picked plump Da Lat highland strawberries.",
+    imgUrl:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuB5KQGuIiA84W-ihmVBnCtVQMDRAQMikKw4hqyjqYMaF0OJekZQqHSz8trXXMNfeh3pcdnNJCSct2athCmOYRhPGbsuZL2xxmzfSgqbIlmda41ZwwGiJpBUqLAdd8GqWvhxSOpFTXBbPBZVY_XhAXwlAKyMHWR_0ZqxdIV1eOcAy35gRNWR4ovKs_vLenFkARM7tkv7SpfKx514iRgx7W1h7F9qdvpGV-c5UlQjp14jyqPjCVXdHHg",
+  },
+  {
+    id: "acc-blueberries",
+    name: "Sweet Organic Blueberries",
+    price: 30000,
+    category: "Fresh Fruits",
+    stockText: "28 packs in stock",
+    iconVisual: "🫐",
+    description: "Plump, antioxidant-rich dark blueberries garnish.",
+    imgUrl:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuB5KQGuIiA84W-ihmVBnCtVQMDRAQMikKw4hqyjqYMaF0OJekZQqHSz8trXXMNfeh3pcdnNJCSct2athCmOYRhPGbsuZL2xxmzfSgqbIlmda41ZwwGiJpBUqLAdd8GqWvhxSOpFTXBbPBZVY_XhAXwlAKyMHWR_0ZqxdIV1eOcAy35gRNWR4ovKs_vLenFkARM7tkv7SpfKx514iRgx7W1h7F9qdvpGV-c5UlQjp14jyqPjCVXdHHg",
+  },
+  {
+    id: "acc-kiwi-slices",
+    name: "Golden Kiwi Fruit Rosettes",
+    price: 22000,
+    category: "Fresh Fruits",
+    stockText: "16 portions in stock",
+    iconVisual: "🥝",
+    description: "Artfully carved fresh golden kiwi slices.",
+    imgUrl:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuB5KQGuIiA84W-ihmVBnCtVQMDRAQMikKw4hqyjqYMaF0OJekZQqHSz8trXXMNfeh3pcdnNJCSct2athCmOYRhPGbsuZL2xxmzfSgqbIlmda41ZwwGiJpBUqLAdd8GqWvhxSOpFTXBbPBZVY_XhAXwlAKyMHWR_0ZqxdIV1eOcAy35gRNWR4ovKs_vLenFkARM7tkv7SpfKx514iRgx7W1h7F9qdvpGV-c5UlQjp14jyqPjCVXdHHg",
+  },
+
+  // 3. Candies & Sweets (Bánh kẹo)
+  {
+    id: "acc-macarons",
+    name: "Pastel Macaron Trio",
+    price: 35000,
+    category: "Candies & Sweets",
+    stockText: "22 sets in stock",
+    iconVisual: "🧁",
+    description: "French almond macarons in vanilla, pistachio & rose.",
+    imgUrl:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuBG5yhOLuRBSljChzeek7qurLZHNlU581R51iBZ_4nWUMZTic-PmWAk-MG5rVSIM2yjcVk07LHdsQSwJPklZGjMtZdBdag7_Qro4GBp9yqNcr-k3rFUollHSn2d2ttb2-mUK3nXyWYNMysnS6IJxgtvrrMIYsYo0FVjBr0_5tIV1ke4Whf07A40emJQ3KVWWgYxQWh9nEYpG7wKWAST3ZRYuOmELwOBsJ6djFs3CCM80pH5xtE2GOw",
+  },
+  {
+    id: "acc-gold-chocolate",
+    name: "Gold Leaf Rocher Chocolates",
+    price: 30000,
+    category: "Candies & Sweets",
+    stockText: "35 in stock",
+    iconVisual: "🍫",
+    description: "Crispy hazelnut chocolate truffles dusted in 24k gold leaf.",
+    imgUrl:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuBG5yhOLuRBSljChzeek7qurLZHNlU581R51iBZ_4nWUMZTic-PmWAk-MG5rVSIM2yjcVk07LHdsQSwJPklZGjMtZdBdag7_Qro4GBp9yqNcr-k3rFUollHSn2d2ttb2-mUK3nXyWYNMysnS6IJxgtvrrMIYsYo0FVjBr0_5tIV1ke4Whf07A40emJQ3KVWWgYxQWh9nEYpG7wKWAST3ZRYuOmELwOBsJ6djFs3CCM80pH5xtE2GOw",
+  },
+  {
+    id: "acc-marshmallows",
+    name: "Pastel Fluffy Marshmallows",
+    price: 15000,
+    category: "Candies & Sweets",
+    stockText: "50 in stock",
+    iconVisual: "🍬",
+    description: "Pillowy vanilla & strawberry sugar cubes.",
+    imgUrl:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuBG5yhOLuRBSljChzeek7qurLZHNlU581R51iBZ_4nWUMZTic-PmWAk-MG5rVSIM2yjcVk07LHdsQSwJPklZGjMtZdBdag7_Qro4GBp9yqNcr-k3rFUollHSn2d2ttb2-mUK3nXyWYNMysnS6IJxgtvrrMIYsYo0FVjBr0_5tIV1ke4Whf07A40emJQ3KVWWgYxQWh9nEYpG7wKWAST3ZRYuOmELwOBsJ6djFs3CCM80pH5xtE2GOw",
+  },
+
+  // 4. Stickers (Sticker)
+  {
+    id: "acc-wafer-butterflies",
+    name: "Edible Wafer Paper Butterflies",
+    price: 18000,
+    category: "Stickers",
+    stockText: "48 sheets in stock",
+    iconVisual: "🦋",
+    description: "Delicate 3D fluttering rice-wafer butterflies garnish.",
+    imgUrl:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuDlwD6iijEi4bqrDUVIFiTtykJQ_GMfliWYsD6E34jFv5EuejWp3qX_ll2zSJaQXTUHBqOf3JiwMKSQn2QF32b_ZP0Uc4nbI6j4-566DRuI8Dy5CFDON8HgxhLccG1A4bwsEE1sl8mZm950eUW-wLOBQeBQr6alcVRvfoYSOA1dQjvsymAUET74keEwvnchwlmQDAGcqBI2kFZkqeADM-gGsH6CTdxEf-y3kCqs5D6STJOZxrSmN5M",
+  },
+  {
+    id: "acc-gold-decals",
+    name: "Metallic Gold Birthday Decals",
+    price: 20000,
+    category: "Stickers",
+    stockText: "36 in stock",
+    iconVisual: "⭐",
+    description: "Shimmering food-grade metallic stars & celebratory decals.",
+    imgUrl:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuDlwD6iijEi4bqrDUVIFiTtykJQ_GMfliWYsD6E34jFv5EuejWp3qX_ll2zSJaQXTUHBqOf3JiwMKSQn2QF32b_ZP0Uc4nbI6j4-566DRuI8Dy5CFDON8HgxhLccG1A4bwsEE1sl8mZm950eUW-wLOBQeBQr6alcVRvfoYSOA1dQjvsymAUET74keEwvnchwlmQDAGcqBI2kFZkqeADM-gGsH6CTdxEf-y3kCqs5D6STJOZxrSmN5M",
+  },
+  {
+    id: "acc-kawaii-stickers",
+    name: "Cute Heart & Smile Decal Set",
+    price: 15000,
+    category: "Stickers",
+    stockText: "42 in stock",
+    iconVisual: "💖",
+    description: "Whimsical edible sugar paper hearts and festive smiles.",
+    imgUrl:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuDlwD6iijEi4bqrDUVIFiTtykJQ_GMfliWYsD6E34jFv5EuejWp3qX_ll2zSJaQXTUHBqOf3JiwMKSQn2QF32b_ZP0Uc4nbI6j4-566DRuI8Dy5CFDON8HgxhLccG1A4bwsEE1sl8mZm950eUW-wLOBQeBQr6alcVRvfoYSOA1dQjvsymAUET74keEwvnchwlmQDAGcqBI2kFZkqeADM-gGsH6CTdxEf-y3kCqs5D6STJOZxrSmN5M",
+  },
+
+  // 5. Ribbons (ri băng - cho khách chọn màu)
+  {
+    id: "acc-silk-bow",
+    name: "Double Satin Silk Ribbon",
+    price: 20000,
+    category: "Ribbons",
+    stockText: "7 custom shades available",
+    iconVisual: "🎀",
+    description: "Lustrous double-faced French satin ribbon with tailored knot.",
+    imgUrl:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuBG5yhOLuRBSljChzeek7qurLZHNlU581R51iBZ_4nWUMZTic-PmWAk-MG5rVSIM2yjcVk07LHdsQSwJPklZGjMtZdBdag7_Qro4GBp9yqNcr-k3rFUollHSn2d2ttb2-mUK3nXyWYNMysnS6IJxgtvrrMIYsYo0FVjBr0_5tIV1ke4Whf07A40emJQ3KVWWgYxQWh9nEYpG7wKWAST3ZRYuOmELwOBsJ6djFs3CCM80pH5xtE2GOw",
+  },
+
+  // 6. Candles (Nến)
+  {
+    id: "acc-candle-5",
+    name: "Sculpted Number 5 Candle",
+    price: 15000,
+    category: "Candles",
+    stockText: "42 in stock",
+    iconVisual: "🕯️",
+    description: "Hand-poured beeswax number candle with gold leaf wick.",
+    imgUrl:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuBzsQEmcGYTCT0kJWNFPXIJe3Bp7SGRxyk7PyNZ9Onbn-x3JdWLCGl-gIH2lqXw4ABXCKr1qRXZ7qC9CqOAQvTwd3F6c5ub2v6sOchIUU9G9Eh2TbVi5Lz8vgvuowPIpcJ1hmYLkCXVz2AxK3RLMpqokY2uT-yMcqLAK-G9k83M6uNttcpOVWYDQHQbb4N4hcaYI8f4wSsNGTsOITzNI_Vwndef-aRRjJEqDr_TYqjG2mzBFJmkwHM",
+  },
+  {
+    id: "acc-sparkler",
+    name: "Mini Celebration Sparkler (x2)",
+    price: 10000,
+    category: "Candles",
+    stockText: "55 in stock",
+    iconVisual: "✨",
+    description: "Smokeless gold indoor sparklers for photo moments.",
+    imgUrl:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuD5bYUKymG_LASlODUCV2-BtyJ0pxdNlHIzJERSa73GWI_bdYnHanOBE-2C5eiv84cA34HF778Ud3sppDE_JYTEfYIJy-9Gx0oD36wnx0_WKS9aa1D1s7aYjmGmZmPRlqHl5d5nFy9AwZEmlU5SS8FPna70VVCUUEhvcVKob237NN4f1KUEUeqsqJeDlyLwNcAaNdf5SvNowKoMQD7QiZFiqOQ4KE7fMQ0k3v_6zzjGISydKkAq0eE",
+  },
+  {
+    id: "acc-spiral-candles",
+    name: "Tall Spiral Pastel Candles (x6)",
+    price: 22000,
+    category: "Candles",
+    stockText: "30 sets in stock",
+    iconVisual: "🕯️",
+    description: "Slender twisted beeswax tapers in assorted pastel hues.",
+    imgUrl:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuBzsQEmcGYTCT0kJWNFPXIJe3Bp7SGRxyk7PyNZ9Onbn-x3JdWLCGl-gIH2lqXw4ABXCKr1qRXZ7qC9CqOAQvTwd3F6c5ub2v6sOchIUU9G9Eh2TbVi5Lz8vgvuowPIpcJ1hmYLkCXVz2AxK3RLMpqokY2uT-yMcqLAK-G9k83M6uNttcpOVWYDQHQbb4N4hcaYI8f4wSsNGTsOITzNI_Vwndef-aRRjJEqDr_TYqjG2mzBFJmkwHM",
+  },
+
+  // 7. Toppers (Topers)
+  {
+    id: "acc-gold-script",
+    name: "Gold Acrylic “Happy Birthday” Script",
+    price: 35000,
+    category: "Toppers",
+    stockText: "18 in stock",
+    iconVisual: "👑",
+    description: "Mirror-polished gold laser-cut calligraphy topper.",
+    imgUrl:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuDlwD6iijEi4bqrDUVIFiTtykJQ_GMfliWYsD6E34jFv5EuejWp3qX_ll2zSJaQXTUHBqOf3JiwMKSQn2QF32b_ZP0Uc4nbI6j4-566DRuI8Dy5CFDON8HgxhLccG1A4bwsEE1sl8mZm950eUW-wLOBQeBQr6alcVRvfoYSOA1dQjvsymAUET74keEwvnchwlmQDAGcqBI2kFZkqeADM-gGsH6CTdxEf-y3kCqs5D6STJOZxrSmN5M",
+  },
+  {
+    id: "acc-tiara-crown",
+    name: "Royal Princess Tiara Crown",
+    price: 45000,
+    category: "Toppers",
+    stockText: "14 in stock",
+    iconVisual: "👑",
+    description: "Rhinestone-studded miniature royal crown topper.",
+    imgUrl:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuDlwD6iijEi4bqrDUVIFiTtykJQ_GMfliWYsD6E34jFv5EuejWp3qX_ll2zSJaQXTUHBqOf3JiwMKSQn2QF32b_ZP0Uc4nbI6j4-566DRuI8Dy5CFDON8HgxhLccG1A4bwsEE1sl8mZm950eUW-wLOBQeBQr6alcVRvfoYSOA1dQjvsymAUET74keEwvnchwlmQDAGcqBI2kFZkqeADM-gGsH6CTdxEf-y3kCqs5D6STJOZxrSmN5M",
+  },
+  {
+    id: "acc-laser-plaque",
+    name: "Custom Laser-Cut Monogram Plaque",
+    price: 40000,
+    category: "Toppers",
+    stockText: "Made to order (24h)",
+    iconVisual: "🏷️",
+    description: "Personalized engraved acrylic badge with recipient name.",
+    imgUrl:
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuDlwD6iijEi4bqrDUVIFiTtykJQ_GMfliWYsD6E34jFv5EuejWp3qX_ll2zSJaQXTUHBqOf3JiwMKSQn2QF32b_ZP0Uc4nbI6j4-566DRuI8Dy5CFDON8HgxhLccG1A4bwsEE1sl8mZm950eUW-wLOBQeBQr6alcVRvfoYSOA1dQjvsymAUET74keEwvnchwlmQDAGcqBI2kFZkqeADM-gGsH6CTdxEf-y3kCqs5D6STJOZxrSmN5M",
+  },
+];
 
 export default function StudioView() {
-  const { spec, setSize, setTiers, setFlavor, setFrostingColor, setLettering, setCashGift } =
-    useCakeStudioStore();
+  const router = useRouter();
+  const addItem = useCartStore((s) => s.addItem);
+  const { spec, setSize, setTiers, setFrostingColor, setLettering } = useCakeStudioStore();
 
-  return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-      {/* Studio Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#7A3E2D]/20">
-        <div>
-          <span className="text-[11px] font-bold text-[#C9A45C] uppercase tracking-wider">
-            Bespoke 2D Canvas Studio • GD-10–14
-          </span>
-          <h1 className="font-headline text-3xl sm:text-4xl font-bold text-[#4C0816]">
-            Personalize Your Celebration Cake
-          </h1>
-        </div>
+  // Workflow Progression Stage
+  const [stage, setStage] = useState<StudioStep>("QUICK_FORM_VOICE_TEXT");
 
-        <Link
-          href="/cart"
-          className="px-6 py-3 rounded-full bg-[#4C0816] text-white text-xs font-bold hover:bg-[#280006] transition-all shadow self-start sm:self-auto"
-        >
-          Add to Cart & Checkout ➔
-        </Link>
-      </div>
+  // Form selections (Screen 1 state)
+  const [selectedOccasion, setSelectedOccasion] = useState("Kids Birthday");
+  const [customOccasionNote, setCustomOccasionNote] = useState("");
+  const [isCustomOccasionActive, setIsCustomOccasionActive] = useState(false);
+  const [selectedTiers, setSelectedTiers] = useState<1 | 2>(1);
+  const [selectedSizeCm, setSelectedSizeCm] = useState(20);
+  const [selectedColor, setSelectedColor] = useState<ColorSwatch>(PASTEL_PALETTE[0]);
+  const [letteringText, setLetteringTextInput] = useState("Happy 5th Birthday An");
 
-      {/* 2-Column Split: Canvas Simulator & Customization Controls */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left Column: 2D Interactive Canvas Preview (7 cols) */}
-        <div className="lg:col-span-7 bg-white rounded-3xl p-8 border-2 border-[#7A3E2D]/20 shadow-sm flex flex-col items-center justify-center min-h-[500px] relative overflow-hidden">
-          <div className="absolute top-4 left-4 bg-[#F3EDE9] text-[#71594D] text-xs font-bold px-3 py-1 rounded-full">
-            Real-Scale 2D Canvas Engine (Konva.js)
-          </div>
+  // Computed active occasion label
+  const effectiveOccasion =
+    isCustomOccasionActive && customOccasionNote.trim()
+      ? customOccasionNote.trim()
+      : selectedOccasion;
 
-          {/* Cake Visual Representation */}
-          <div className="flex flex-col items-center justify-center gap-3 my-8">
-            {spec.tiers === 2 && (
-              <div
-                className="w-40 h-24 rounded-2xl border-4 border-[#7A3E2D]/30 shadow-md flex items-center justify-center text-xs font-bold text-[#4C0816] transition-all"
-                style={{ backgroundColor: spec.frostingColor }}
-              >
-                Top Tier (16cm)
+  // AI Voice & Prompt states
+  const [promptText, setPromptText] = useState(
+    "Pink celebration cake with vintage buttercream ruffles, pearl beading and gold accents"
+  );
+  const [isRecording, setIsRecording] = useState(false);
+  const [voiceTranscript, setVoiceTranscript] = useState<string | null>(null);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+
+  // Generation loading states (GD-12)
+  const [loadingProgress, setLoadingProgress] = useState(25);
+  const [loadingStatusText, setLoadingStatusText] = useState("Shaping cake sponge & measuring tiers...");
+
+  // Concept variations & toast notification (GD-13)
+  const [concepts, setConcepts] = useState<AiConceptDraft[]>(AI_CONCEPTS);
+  const [isRegenerating, setIsRegenerating] = useState(false);
+  const [toastNotification, setToastNotification] = useState<{ title: string; detail: string } | null>(null);
+
+  // Decorating Canvas Interactive Stage (GD-14 [3f60afe1d3d840ada24019aacd2a7e20])
+  const [chosenConcept, setChosenConcept] = useState<AiConceptDraft>(AI_CONCEPTS[0]);
+  const [activeAccessoryCategory, setActiveAccessoryCategory] = useState<AccessoryCategory>("All");
+  const [ribbonColor, setRibbonColor] = useState<string>("#F8BBD0");
+  const [ribbonColorName, setRibbonColorName] = useState<string>("Blush Pink");
+  const [attachedAccessories, setAttachedAccessories] = useState<string[]>([
+    "acc-candle-5",
+    "acc-gold-script",
+  ]);
+  const [zoomLevel, setZoomLevel] = useState(100);
+  const [canvasViewMode, setCanvasViewMode] = useState<"Front" | "BirdsEye">("Front");
+  const [selectedTopperId, setSelectedTopperId] = useState<string | null>("acrylic");
+
+  // Hand-Drawn Sketch & Pastel Coloring Studio (GD-14 Extension)
+  const [isDrawMode, setIsDrawMode] = useState<boolean>(false);
+  const [drawTool, setDrawTool] = useState<"pencil" | "eraser">("pencil");
+  const [drawColor, setDrawColor] = useState<string>("#F8BBD0");
+  const [drawSize, setDrawSize] = useState<number>(5);
+  const [hasDrawings, setHasDrawings] = useState<boolean>(false);
+
+  const drawingCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const isDrawingRef = useRef<boolean>(false);
+  const lastPointRef = useRef<{ x: number; y: number } | null>(null);
+  const historyStackRef = useRef<ImageData[]>([]);
+  const redoStackRef = useRef<ImageData[]>([]);
+
+  // Calculations
+  const currentSizeObj =
+    SIZE_OPTIONS.find((s) => s.cm === selectedSizeCm) || SIZE_OPTIONS[1];
+  const tierExtraFee = selectedTiers === 2 ? 80000 : 0;
+  const baseCakeTotal = currentSizeObj.basePrice + tierExtraFee;
+  const grandTotalEstimate = baseCakeTotal;
+
+  // Dynamic decorations calculations for GD-14 Canvas
+  const attachedItemsList = ACCESSORY_CATALOG.filter((acc) =>
+    attachedAccessories.includes(acc.id)
+  );
+  const decorationsTotal = attachedItemsList.reduce((sum, item) => sum + item.price, 0);
+  const canvasBakeryTotal = chosenConcept.cakePrice + decorationsTotal;
+
+  // GD-16 & GD-18 Checkout & Delivery States
+  const [fulfillmentType, setFulfillmentType] = useState<"delivery" | "pickup">("delivery");
+  const [recipientName, setRecipientName] = useState("Thach Hoai Trang");
+  const [recipientPhone, setRecipientPhone] = useState("0905 123 456");
+  const [recipientEmail, setRecipientEmail] = useState("thach.hoaitrang@gmail.com");
+  const [deliveryStreet, setDeliveryStreet] = useState("123 Tran Phu Street, Hai Chau Ward, Da Nang");
+  const [deliveryDistrict, setDeliveryDistrict] = useState("Hai Chau District, Da Nang City");
+  const [deliveryDate, setDeliveryDate] = useState("Tomorrow (Oct 10, 2026)");
+  const [deliveryTimeSlot, setDeliveryTimeSlot] = useState("14:00 - 15:00 (Afternoon Celebration)");
+  const [deliveryNotes, setDeliveryNotes] = useState("Please call 15 minutes before arrival. Ring doorbell twice.");
+  const [isPackagingChecked, setIsPackagingChecked] = useState(true);
+  const [isEmailUpdatesChecked, setIsEmailUpdatesChecked] = useState(true);
+  const [voucherCode, setVoucherCode] = useState("BANHNGOT10");
+  const [isVoucherApplied, setIsVoucherApplied] = useState(true);
+  const [paymentMethod, setPaymentMethod] = useState<"VIETQR" | "COD">("VIETQR");
+  const [copiedSpecId, setCopiedSpecId] = useState(false);
+  const [vietQrCountdown, setVietQrCountdown] = useState(15 * 60);
+
+  // Financial Computations for Checkout & Delivery (Clean Atelier Confectionery Revenue, Zero Cash-Pull)
+  const deliveryFee = fulfillmentType === "delivery" ? 25000 : 0;
+  const voucherDiscount = isVoucherApplied ? Math.round(canvasBakeryTotal * 0.1) : 0;
+  const finalDue = canvasBakeryTotal - voucherDiscount + deliveryFee;
+  const gd16PreviewTotal = canvasBakeryTotal + 25000;
+
+  // 15-minute countdown timer for VietQR Screen
+  useEffect(() => {
+    if (stage !== "VIETQR_PAYMENT") return;
+    const timer = setInterval(() => {
+      setVietQrCountdown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [stage]);
+
+  const formatCountdown = (secs: number) => {
+    const mins = Math.floor(secs / 60);
+    const remainingSecs = secs % 60;
+    return `${mins.toString().padStart(2, "0")}:${remainingSecs.toString().padStart(2, "0")}`;
+  };
+
+  const handleCopySpecId = () => {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText("#DA-89241");
+    }
+    setCopiedSpecId(true);
+    setToastNotification({
+      title: "Spec ID Copied",
+      detail: "#DA-89241 copied to clipboard.",
+    });
+    setTimeout(() => {
+      setCopiedSpecId(false);
+      setToastNotification(null);
+    }, 2000);
+  };
+
+  const handleCopyClipboardText = (text: string, label: string) => {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(text);
+    }
+    setToastNotification({
+      title: "Copied to Clipboard",
+      detail: label,
+    });
+    setTimeout(() => setToastNotification(null), 2000);
+  };
+
+
+  // Sync with global studio store
+  useEffect(() => {
+    setSize(selectedSizeCm);
+    setTiers(selectedTiers);
+    setFrostingColor(selectedColor.hex);
+    setLettering(letteringText);
+  }, [selectedSizeCm, selectedTiers, selectedColor, letteringText, setSize, setTiers, setFrostingColor, setLettering]);
+
+  // Voice recording simulation effect
+  useEffect(() => {
+    let interval: NodeJS.Timeout;
+    if (isRecording) {
+      interval = setInterval(() => {
+        setRecordingSeconds((prev) => {
+          if (prev >= 4) {
+            setIsRecording(false);
+            setVoiceTranscript("Bánh kem sinh nhật công chúa màu hồng có nơ ruy băng và vương miện");
+            setPromptText(
+              "Bánh kem sinh nhật công chúa màu hồng pastel, viền kem cổ điển ruffles, có nơ ruy băng satin và vương miện hoàng gia"
+            );
+            return 0;
+          }
+          return prev + 1;
+        });
+      }, 1000);
+    }
+    return () => clearInterval(interval);
+  }, [isRecording]);
+
+  const handleToggleVoice = () => {
+    if (isRecording) {
+      setIsRecording(false);
+      setRecordingSeconds(0);
+    } else {
+      setIsRecording(true);
+      setRecordingSeconds(0);
+      setVoiceTranscript(null);
+    }
+  };
+
+  const handleAddInspirationTag = (tag: string) => {
+    const clean = tag.replace("+ ", "");
+    if (!promptText.includes(clean)) {
+      setPromptText((prev) => (prev ? `${prev}, ${clean}` : clean));
+    }
+  };
+
+  // Transition from Screen 1 (GD-10) to Screen 2 (GD-11)
+  const handleProceedToConfirmSpecs = () => {
+    setStage("CONFIRM_SPECS");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  // Transition from Screen 2 (GD-11) to Generation (GD-12) & 3 Drafts (GD-13)
+  const handleGenerateDrafts = () => {
+    setStage("GENERATING_CONCEPTS");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+
+    // Simulate multi-step GenAI pipeline matching GD-12 status ticker
+    setLoadingProgress(25);
+    setLoadingStatusText("Shaping cake sponge & measuring tiers...");
+
+    setTimeout(() => {
+      setLoadingProgress(52);
+      setLoadingStatusText("Mixing pastel cream & piping frills...");
+    }, 700);
+
+    setTimeout(() => {
+      setLoadingProgress(78);
+      setLoadingStatusText("Rendering custom acrylic topper typography...");
+    }, 1400);
+
+    setTimeout(() => {
+      setLoadingProgress(92);
+      setLoadingStatusText("Polishing 3 bespoke 2D atelier sketches...");
+    }, 2100);
+
+    setTimeout(() => {
+      setLoadingProgress(100);
+      setStage("CHOOSE_CONCEPT");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }, 2800);
+  };
+
+  // Regenerate 3 variations (GD-13 interaction)
+  const handleRegenerateVariations = () => {
+    setIsRegenerating(true);
+    setTimeout(() => {
+      setIsRegenerating(false);
+      setToastNotification({
+        title: "Fresh Sketches Crafted",
+        detail: "Generated 3 fresh architectural concept sketches with identical pastry metrics.",
+      });
+      // Cycle variation order
+      setConcepts((prev) => [...prev.slice(1), prev[0]]);
+      setTimeout(() => {
+        setToastNotification(null);
+      }, 3000);
+    }, 800);
+  };
+
+  // Handle selecting a 2D concept draft to open on the interactive 2D canvas (GD-13 -> GD-14)
+  const handleSelectAndDecorate = (concept: AiConceptDraft) => {
+    setChosenConcept(concept);
+    setToastNotification({
+      title: "Sketch Loaded",
+      detail: `Opening ${concept.title} onto your interactive 2D canvas...`,
+    });
+
+    setTimeout(() => {
+      setToastNotification(null);
+      setStage("DECORATING_CANVAS");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }, 600);
+  };
+
+  // Toggle accessories on canvas stage (GD-14)
+  const handleToggleAccessory = (accId: string) => {
+    setAttachedAccessories((prev) =>
+      prev.includes(accId) ? prev.filter((id) => id !== accId) : [...prev, accId]
+    );
+  };
+
+  const handleClearAccessories = () => {
+    setAttachedAccessories([]);
+    setToastNotification({
+      title: "Toppers Cleared",
+      detail: "All attached accessories have been removed from the canvas table.",
+    });
+    setTimeout(() => setToastNotification(null), 2000);
+  };
+
+  const handleSaveBlueprintDraft = () => {
+    setToastNotification({
+      title: "Draft Blueprint Saved",
+      detail: `Saved ${chosenConcept.title} with custom accessories to your Atelier Blueprints.`,
+    });
+    setTimeout(() => setToastNotification(null), 3000);
+  };
+
+  // Drawing Canvas Handlers & History Tracking (GD-14 Extension)
+  const saveCanvasHistory = () => {
+    const canvas = drawingCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const currentImg = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    historyStackRef.current.push(currentImg);
+    if (historyStackRef.current.length > 25) {
+      historyStackRef.current.shift();
+    }
+    redoStackRef.current = [];
+  };
+
+  const getCanvasCoordinates = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = drawingCanvasRef.current;
+    if (!canvas) return { x: 0, y: 0 };
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY,
+    };
+  };
+
+  const handleStartDrawing = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!isDrawMode) return;
+    const canvas = drawingCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    saveCanvasHistory();
+    isDrawingRef.current = true;
+    const coords = getCanvasCoordinates(e);
+    lastPointRef.current = coords;
+
+    ctx.beginPath();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    if (drawTool === "eraser") {
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.lineWidth = drawSize * 3;
+    } else {
+      ctx.globalCompositeOperation = "source-over";
+      ctx.strokeStyle = drawColor;
+      ctx.lineWidth = drawSize;
+    }
+
+    ctx.moveTo(coords.x, coords.y);
+    ctx.lineTo(coords.x, coords.y);
+    ctx.stroke();
+
+    setHasDrawings(true);
+    try {
+      (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleDraw = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!isDrawingRef.current || !isDrawMode) return;
+    const canvas = drawingCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const coords = getCanvasCoordinates(e);
+    if (!lastPointRef.current) {
+      lastPointRef.current = coords;
+      return;
+    }
+
+    ctx.beginPath();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    if (drawTool === "eraser") {
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.lineWidth = drawSize * 3;
+    } else {
+      ctx.globalCompositeOperation = "source-over";
+      ctx.strokeStyle = drawColor;
+      ctx.lineWidth = drawSize;
+    }
+
+    ctx.moveTo(lastPointRef.current.x, lastPointRef.current.y);
+    ctx.lineTo(coords.x, coords.y);
+    ctx.stroke();
+
+    lastPointRef.current = coords;
+  };
+
+  const handleEndDrawing = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (isDrawingRef.current) {
+      isDrawingRef.current = false;
+      lastPointRef.current = null;
+      try {
+        (e.target as HTMLElement).releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const handleUndoDraw = () => {
+    const canvas = drawingCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    if (historyStackRef.current.length > 0) {
+      const currentState = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      redoStackRef.current.push(currentState);
+      const prevState = historyStackRef.current.pop()!;
+      ctx.putImageData(prevState, 0, 0);
+      setToastNotification({
+        title: "Undo Drawing",
+        detail: "Reverted previous drawing stroke.",
+      });
+      setTimeout(() => setToastNotification(null), 1500);
+    } else {
+      setToastNotification({
+        title: "Undo",
+        detail: "No previous strokes to revert.",
+      });
+      setTimeout(() => setToastNotification(null), 1500);
+    }
+  };
+
+  const handleRedoDraw = () => {
+    const canvas = drawingCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    if (redoStackRef.current.length > 0) {
+      const currentState = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      historyStackRef.current.push(currentState);
+      const nextState = redoStackRef.current.pop()!;
+      ctx.putImageData(nextState, 0, 0);
+      setToastNotification({
+        title: "Redo Drawing",
+        detail: "Restored drawing stroke.",
+      });
+      setTimeout(() => setToastNotification(null), 1500);
+    } else {
+      setToastNotification({
+        title: "Redo",
+        detail: "No forward strokes to restore.",
+      });
+      setTimeout(() => setToastNotification(null), 1500);
+    }
+  };
+
+  const handleClearDrawings = () => {
+    const canvas = drawingCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    saveCanvasHistory();
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    setHasDrawings(false);
+    setToastNotification({
+      title: "Drawings Cleared",
+      detail: "Hand-drawn sketch layers have been cleared.",
+    });
+    setTimeout(() => setToastNotification(null), 2000);
+  };
+
+  // Advance from GD-14 Canvas to GD-16 (Size Check & Transparent Price Breakdown)
+  const handleFinalOrderFromCanvas = () => {
+    setStage("SIZE_CHECK_PRICING");
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
+  // Confirm and submit order from GD-18
+  const handleConfirmOrder = () => {
+    addItem({
+      id: `bespoke-canvas-${chosenConcept.id}-${Date.now()}`,
+      cakeId: `BESPOKE-CANVAS-${chosenConcept.id}`,
+      cakeName: `${chosenConcept.title} (Personalized 2D Canvas)`,
+      cakeImage: chosenConcept.imgUrl,
+      price: finalDue,
+      quantity: 1,
+      category: "Bespoke 2D AI Studio",
+      customization: {
+        size: selectedSizeCm,
+        tiers: selectedTiers,
+        spongeFlavor: "Soft Vanilla Chiffon (Diplomat Cream)",
+        frostingColor: selectedColor.hex,
+        letteringText: letteringText,
+        letteringColor: "#4C0816",
+        toppers: [
+          chosenConcept.topper,
+          ...(hasDrawings ? ["Hand-Drawn Pastel Sketch & Piping"] : []),
+          ...attachedItemsList.map((a) => a.name),
+        ],
+        accessories: attachedItemsList.map((a) =>
+          a.id === "acc-silk-bow"
+            ? `${a.name} (${ribbonColorName}) (+${a.price.toLocaleString("vi-VN")} VND)`
+            : `${a.name} (+${a.price.toLocaleString("vi-VN")} VND)`
+        ),
+        customConceptImageUrl: chosenConcept.imgUrl,
+      },
+    });
+
+    if (paymentMethod === "VIETQR") {
+      setStage("VIETQR_PAYMENT");
+    } else {
+      setStage("PAYMENT_SUCCESS");
+    }
+
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
+  // ===========================================================================
+  // VIEW 1: [GD-10] Design Your Cake (Quick Form with Voice & Text Input)
+  // Screen ID: 27784d9678bc42b0b1bf91b349aa31d8
+  // ===========================================================================
+  if (stage === "QUICK_FORM_VOICE_TEXT") {
+    return (
+      <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
+        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-12 flex flex-col items-center">
+          {/* Breadcrumb & Step Navigation */}
+          <div className="w-full max-w-5xl mb-6">
+            <nav
+              aria-label="Breadcrumb"
+              className="flex items-center gap-2 text-xs font-semibold text-[#71594D] mb-4"
+            >
+              <Link href="/home" className="hover:text-[#4C0816] transition-colors">
+                Home
+              </Link>
+              <span>/</span>
+              <span className="text-[#544243]">Custom Design Studio</span>
+              <span>/</span>
+              <span className="text-[#4C0816] font-bold">1. Describe Your Cake</span>
+            </nav>
+
+            {/* 4-Step Visual Tracker */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2 bg-[#F3EDE9] p-1.5 rounded-2xl border border-[#7A3E2D]/20 shadow-xs mb-6">
+              <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#4C0816] text-[#FFF8F4] shadow-sm">
+                <span className="w-5 h-5 rounded-full bg-[#C9A45C] text-[#280006] flex items-center justify-center font-bold text-xs">
+                  1
+                </span>
+                <span className="text-xs font-bold whitespace-nowrap truncate">
+                  1. Concept &amp; Details
+                </span>
               </div>
-            )}
-            <div
-              className="w-64 h-32 rounded-2xl border-4 border-[#7A3E2D]/30 shadow-lg flex flex-col items-center justify-center text-sm font-bold text-[#4C0816] transition-all relative"
-              style={{ backgroundColor: spec.frostingColor }}
-            >
-              <span>Base Tier ({spec.size}cm)</span>
-              <span className="text-xs font-medium text-[#71594D] italic mt-1">
-                &ldquo;{spec.letteringText}&rdquo;
-              </span>
+              <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/70 text-[#71594D]">
+                <span className="w-5 h-5 rounded-full bg-[#E5D7D0] text-[#71594D] flex items-center justify-center font-bold text-xs">
+                  2
+                </span>
+                <span className="text-xs font-semibold whitespace-nowrap truncate">
+                  2. Confirm Specs
+                </span>
+              </div>
+              <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/70 text-[#71594D]">
+                <span className="w-5 h-5 rounded-full bg-[#E5D7D0] text-[#71594D] flex items-center justify-center font-bold text-xs">
+                  3
+                </span>
+                <span className="text-xs font-semibold whitespace-nowrap truncate">
+                  3. Choose 2D Sketch
+                </span>
+              </div>
+              <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/70 text-[#71594D]">
+                <span className="w-5 h-5 rounded-full bg-[#E5D7D0] text-[#71594D] flex items-center justify-center font-bold text-xs">
+                  4
+                </span>
+                <span className="text-xs font-semibold whitespace-nowrap truncate">
+                  4. Decorating Canvas
+                </span>
+              </div>
             </div>
-            {/* Cake Stand */}
-            <div className="w-72 h-4 bg-[#EDCDBE] rounded-full shadow-sm -mt-1"></div>
+
+            {/* Studio Eyebrow & Headline */}
+            <div className="space-y-1.5 text-left">
+              <div className="inline-flex items-center gap-2">
+                <span className="px-3 py-1 rounded-full bg-[#EDCDBE] text-[#4C0816] text-[10px] font-bold uppercase tracking-wider border border-[#7A3E2D]/20">
+                  Bespoke 2D AI Atelier • Da Nang Kitchen
+                </span>
+                <span className="inline-flex items-center gap-1 text-[#C9A45C] text-xs font-bold">
+                  <Icon name="auto_awesome" className="text-[14px]" />
+                  Direct Generative Studio
+                </span>
+              </div>
+              <h1 className="font-headline text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#4C0816] tracking-tight">
+                Design Your Dream Birthday Cake
+              </h1>
+              <p className="text-xs sm:text-sm text-[#71594D] max-w-3xl leading-relaxed">
+                Choose your structural options on the left or speak/describe your vision in natural
+                language on the right. CustomCakeAI will craft 3 clean 2D concept sketches instantly.
+              </p>
+            </div>
           </div>
 
-          <div className="text-center text-xs text-[#71594D]">
-            Interactive piping, topper rotation & drag-and-drop powered by Konva.js layer isolation.
+          {/* Main 2-Column Workbench */}
+          <div className="w-full max-w-5xl bg-white rounded-3xl border-[1.5px] border-[#7A3E2D]/20 shadow-xl p-6 sm:p-8 lg:p-10 space-y-8">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+              {/* LEFT COLUMN: Quick Helper Form (7 cols) */}
+              <div className="lg:col-span-7 space-y-6">
+                <div className="flex items-center justify-between pb-3 border-b border-[#7A3E2D]/15">
+                  <h2 className="font-headline font-bold text-lg text-[#4C0816] flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-lg bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
+                      <Icon name="tune" className="text-[18px]" />
+                    </div>
+                    <span>1. Quick Cake Basics</span>
+                  </h2>
+                  <span className="text-xs text-[#71594D]">Step-by-step guidance</span>
+                </div>
+
+                {/* 1.1 Celebration Occasion */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
+                      Celebration Occasion
+                    </label>
+                    {effectiveOccasion && (
+                      <span className="text-[11px] font-semibold text-[#4C0816] truncate max-w-[200px]">
+                        {effectiveOccasion}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {OCCASIONS.map((occ) => {
+                      const isSelected = selectedOccasion === occ.name && !isCustomOccasionActive;
+                      return (
+                        <button
+                          key={occ.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedOccasion(occ.name);
+                            setIsCustomOccasionActive(false);
+                          }}
+                          className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                            isSelected
+                              ? "bg-[#4C0816] text-white shadow-sm"
+                              : "bg-[#FFF8F4] text-[#544243] border border-[#7A3E2D]/20 hover:border-[#4C0816]"
+                          }`}
+                        >
+                          {isSelected && <Icon name="check_circle" className="text-[14px]" />}
+                          <span>{occ.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Custom Occasion / Note Field */}
+                  <div className="relative pt-1">
+                    <input
+                      type="text"
+                      value={customOccasionNote}
+                      onChange={(e) => {
+                        setCustomOccasionNote(e.target.value);
+                        if (e.target.value.trim()) {
+                          setIsCustomOccasionActive(true);
+                        }
+                      }}
+                      onFocus={() => {
+                        if (customOccasionNote.trim()) {
+                          setIsCustomOccasionActive(true);
+                        }
+                      }}
+                      placeholder="Or specify custom occasion / note (e.g. Baby Shower, Graduation, Farewell)..."
+                      className={`w-full h-10 px-3.5 pr-9 rounded-xl bg-[#FFF8F4] border text-xs text-[#1D1B19] placeholder:text-[#877273] focus:outline-none transition-all ${
+                        isCustomOccasionActive && customOccasionNote.trim()
+                          ? "border-[#4C0816] ring-1 ring-[#C9A45C]"
+                          : "border-[#7A3E2D]/25 focus:border-[#4C0816]"
+                      }`}
+                    />
+                    <Icon
+                      name="edit_note"
+                      className="absolute right-3 top-3 text-[#71594D] text-[18px]"
+                    />
+                  </div>
+                </div>
+
+                {/* 1.2 Cake Structure & Tiers */}
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
+                    Cake Structure &amp; Tiers
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedTiers(1)}
+                      className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                        selectedTiers === 1
+                          ? "bg-[#fddccc]/80 border-2 border-[#4C0816] shadow-sm"
+                          : "bg-[#FFF8F4] border border-[#7A3E2D]/20 hover:border-[#4C0816]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="font-headline font-bold text-sm text-[#4C0816] flex items-center gap-1.5">
+                          <Icon name="layers" className="text-[18px]" />
+                          1 Tier Cake
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-white text-[#4C0816] text-[10px] font-bold">
+                          Default
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#71594D]">
+                        Standard celebration cake. Ideal for centerpieces and family birthdays.
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSelectedTiers(2)}
+                      className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                        selectedTiers === 2
+                          ? "bg-[#fddccc]/80 border-2 border-[#4C0816] shadow-sm"
+                          : "bg-[#FFF8F4] border border-[#7A3E2D]/20 hover:border-[#4C0816]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="font-headline font-bold text-sm text-[#280006] flex items-center gap-1.5">
+                          <Icon name="dynamic_feed" className="text-[18px]" />
+                          2 Tiers Cake
+                        </span>
+                        <span className="font-bold text-xs text-[#4C0816]">+80,000 VND</span>
+                      </div>
+                      <p className="text-xs text-[#71594D]">
+                        Artisanal double-layer architecture (16cm top + 22cm base tier).
+                      </p>
+                    </button>
+                  </div>
+                </div>
+
+                {/* 1.3 Cake Diameter & Size (Single Source of Truth) */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
+                      Cake Diameter &amp; Serving Size
+                    </label>
+                    <span className="text-[10px] font-bold text-[#C9A45C] bg-[#FFF8F4] px-2 py-0.5 rounded border border-[#7A3E2D]/20">
+                      Standard Recipe Matrix
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    {SIZE_OPTIONS.map((sz) => {
+                      const isSelected = selectedSizeCm === sz.cm;
+                      return (
+                        <button
+                          key={sz.cm}
+                          type="button"
+                          onClick={() => setSelectedSizeCm(sz.cm)}
+                          className={`p-3 rounded-2xl border text-center transition-all cursor-pointer ${
+                            isSelected
+                              ? "bg-[#4C0816] text-white border-[#4C0816] shadow-md"
+                              : "bg-[#FFF8F4] border-[#7A3E2D]/20 text-[#280006] hover:border-[#4C0816]"
+                          }`}
+                        >
+                          <span className="font-headline font-extrabold text-base block">
+                            {sz.cm} cm
+                          </span>
+                          <span
+                            className={`text-[10px] block mt-0.5 ${
+                              isSelected ? "text-[#EDCDBE]" : "text-[#71594D]"
+                            }`}
+                          >
+                            {sz.servings}
+                          </span>
+                          <span
+                            className={`text-xs font-bold block mt-1 ${
+                              isSelected ? "text-[#C9A45C]" : "text-[#4C0816]"
+                            }`}
+                          >
+                            {sz.basePrice.toLocaleString("vi-VN")} ₫
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 1.4 Artisanal Pastel Color Palette */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
+                      Pastel Color Palette
+                    </label>
+                    <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/20">
+                      <span
+                        className="w-3.5 h-3.5 rounded-full border border-[#7A3E2D]/30 shadow-xs"
+                        style={{ backgroundColor: selectedColor.hex }}
+                      />
+                      <span className="text-[11px] font-bold text-[#4C0816]">
+                        {selectedColor.name}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Compact Swatches Grid Bar */}
+                  <div className="p-3 rounded-2xl bg-[#FFF8F4] border border-[#7A3E2D]/20 flex flex-wrap items-center gap-2">
+                    {PASTEL_PALETTE.map((swatch) => {
+                      const isSelected = selectedColor.hex.toLowerCase() === swatch.hex.toLowerCase();
+                      return (
+                        <button
+                          key={swatch.name}
+                          type="button"
+                          onClick={() => setSelectedColor(swatch)}
+                          title={`${swatch.name} (${swatch.hex})`}
+                          className={`relative w-8 h-8 rounded-full transition-all flex items-center justify-center cursor-pointer ${
+                            swatch.border ? "border border-[#7A3E2D]/30" : "border border-black/5"
+                          } ${
+                            isSelected
+                              ? "ring-2 ring-[#4C0816] ring-offset-2 scale-110 shadow-sm z-10"
+                              : "hover:scale-105 hover:shadow-xs opacity-90 hover:opacity-100"
+                          }`}
+                          style={{ backgroundColor: swatch.hex }}
+                        >
+                          {isSelected && (
+                            <Icon
+                              name="check"
+                              className={`text-[15px] font-bold ${
+                                swatch.textColor === "#ffffff" ? "text-white" : "text-[#4C0816]"
+                              }`}
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+
+                    {/* Native Custom Pastel Color Picker Button */}
+                    <label
+                      title="Custom shade picker..."
+                      className="relative w-8 h-8 rounded-full border border-dashed border-[#7A3E2D]/40 bg-white hover:border-[#4C0816] hover:bg-[#F3EDE9] flex items-center justify-center cursor-pointer transition-all hover:scale-105"
+                    >
+                      <input
+                        type="color"
+                        value={selectedColor.hex}
+                        onChange={(e) =>
+                          setSelectedColor({
+                            name: "Custom Pastel",
+                            hex: e.target.value,
+                            dotColor: e.target.value,
+                          })
+                        }
+                        className="sr-only"
+                      />
+                      <Icon name="palette" className="text-[16px] text-[#4C0816]" />
+                    </label>
+                  </div>
+                </div>
+
+                {/* 1.5 Lettering on Cake Board (Free) */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label
+                      htmlFor="board-lettering-input"
+                      className="text-xs font-bold text-[#280006] uppercase tracking-wider block"
+                    >
+                      Lettering on Cake Board (Free Piped Message)
+                    </label>
+                    <span className="text-[11px] text-[#71594D]">
+                      {letteringText.length}/35 characters
+                    </span>
+                  </div>
+                  <div className="relative">
+                    <input
+                      id="board-lettering-input"
+                      type="text"
+                      maxLength={35}
+                      value={letteringText}
+                      onChange={(e) => setLetteringTextInput(e.target.value)}
+                      placeholder="e.g. Happy 5th Birthday An"
+                      className="w-full h-11 px-4 pr-10 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/30 text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816] focus:ring-1 focus:ring-[#C9A45C]"
+                    />
+                    <Icon
+                      name="edit_note"
+                      className="absolute right-3 top-2.5 text-[#71594D] text-[20px]"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* RIGHT COLUMN: AI Voice & Prompt Studio (5 cols) */}
+              <div className="lg:col-span-5 space-y-6">
+                <div className="flex items-center justify-between pb-3 border-b border-[#7A3E2D]/15">
+                  <h2 className="font-headline font-bold text-lg text-[#4C0816] flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-lg bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
+                      <Icon name="mic" className="text-[18px]" />
+                    </div>
+                    <span>2. Describe Your Vision</span>
+                  </h2>
+                  <span className="text-[10px] font-bold text-[#C9A45C] uppercase tracking-wider">
+                    AI Voice Studio
+                  </span>
+                </div>
+
+                {/* Vietnamese Voice Recording Hub Card */}
+                <div className="relative rounded-2xl bg-gradient-to-b from-[#FFF8F4] to-[#F9F2EE] border-[1.5px] border-[#7A3E2D]/25 p-6 flex flex-col items-center text-center shadow-sm overflow-hidden">
+                  <span className="px-3 py-0.5 rounded-full bg-white text-[#4C0816] text-[10px] font-bold border border-[#7A3E2D]/15 mb-4 shadow-xs">
+                    Vietnamese Natural Voice Supported
+                  </span>
+
+                  {/* Pulsing Mic Circle Button */}
+                  <div className="relative mb-3">
+                    {isRecording && (
+                      <div className="absolute -inset-3 rounded-full bg-[#BA1A1A]/20 animate-ping pointer-events-none" />
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleToggleVoice}
+                      className={`relative w-16 h-16 rounded-full flex items-center justify-center transition-all cursor-pointer shadow-lg active:scale-95 ${
+                        isRecording
+                          ? "bg-[#BA1A1A] text-white animate-pulse"
+                          : "bg-[#4C0816] text-[#FFF8F4] hover:bg-[#280006]"
+                      }`}
+                      title={isRecording ? "Stop recording" : "Start speaking"}
+                    >
+                      <Icon
+                        name={isRecording ? "stop" : "mic"}
+                        className="text-[32px] text-[#C9A45C]"
+                      />
+                    </button>
+                  </div>
+
+                  {/* Status Label */}
+                  <p className="text-xs font-bold text-[#4C0816]">
+                    {isRecording
+                      ? `Listening in Vietnamese... (${recordingSeconds}s)`
+                      : "Tap microphone to speak"}
+                  </p>
+                  <p className="text-[11px] text-[#71594D] mt-0.5">
+                    (e.g. &ldquo;Bánh kem sinh nhật công chúa màu hồng có nơ ruy băng&rdquo;)
+                  </p>
+
+                  {/* Animated Waveform Visualizer */}
+                  <div className="flex items-center justify-center gap-1.5 h-8 w-full mt-3 px-4">
+                    {[12, 28, 40, 32, 40, 24, 12].map((height, i) => (
+                      <div
+                        key={i}
+                        className={`w-1 rounded-full transition-all duration-300 ${
+                          isRecording ? "bg-[#BA1A1A] animate-bounce" : "bg-[#C9A45C]/60"
+                        }`}
+                        style={{
+                          height: isRecording ? `${height}px` : "12px",
+                          animationDelay: `${i * 0.1}s`,
+                        }}
+                      />
+                    ))}
+                  </div>
+
+                  {voiceTranscript && (
+                    <div className="w-full mt-3 p-2.5 rounded-xl bg-white border border-[#2D6A4F]/30 text-left text-xs text-[#2D6A4F] animate-in fade-in flex items-start gap-1.5">
+                      <Icon name="check" className="text-[16px] shrink-0 mt-0.5" />
+                      <span>
+                        <strong>Voice captured:</strong> &ldquo;{voiceTranscript}&rdquo;
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Free Text Description Area */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
+                      Free-Form Cake Prompt (Text &amp; Voice)
+                    </label>
+                    {promptText && (
+                      <button
+                        type="button"
+                        onClick={() => setPromptText("")}
+                        className="text-[11px] text-[#BA1A1A] hover:underline cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                  <textarea
+                    rows={4}
+                    value={promptText}
+                    onChange={(e) => setPromptText(e.target.value)}
+                    placeholder="Describe cake theme, colors, frosting piping or toppers in detail (e.g., Pink crown cake with satin ribbons and strawberry slices)..."
+                    className="w-full p-3.5 rounded-2xl bg-[#FFF8F4] border border-[#7A3E2D]/30 text-xs text-[#1D1B19] placeholder:text-[#877273] focus:outline-none focus:border-[#4C0816] focus:ring-1 focus:ring-[#C9A45C] leading-relaxed"
+                  />
+                </div>
+
+                {/* Quick Inspiration Clickable Tags */}
+                <div className="space-y-1.5">
+                  <span className="text-[11px] uppercase tracking-wider text-[#71594D] font-bold block">
+                    Quick Atelier Inspiration Elements:
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {INSPIRATION_TAGS.map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => handleAddInspirationTag(tag)}
+                        className="px-3 py-1 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/20 text-[#280006] text-xs font-semibold hover:bg-[#EDCDBE]/50 transition-colors cursor-pointer"
+                      >
+                        {tag}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Sticky Bottom Action Ribbon (Within Card) */}
+            <div className="pt-6 border-t-[1.5px] border-[#7A3E2D]/20 flex flex-col md:flex-row items-center justify-between gap-4 bg-[#F9F2EE] -mx-6 sm:-mx-8 lg:-mx-10 -mb-6 sm:-mb-8 lg:-mb-10 p-6 sm:p-8 rounded-b-3xl">
+              {/* Live Configuration Summary */}
+              <div className="space-y-1 w-full md:w-auto text-left">
+                <div className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#2D6A4F] animate-pulse" />
+                  <span className="text-[10px] uppercase font-bold text-[#71594D] tracking-wider">
+                    Real-Time Config Ledger
+                  </span>
+                </div>
+                <p className="font-headline font-bold text-sm text-[#4C0816]">
+                  Selected: {selectedTiers} Tier {selectedSizeCm}cm • {selectedColor.name}
+                </p>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-xs text-[#544243]">Estimated Cake Total:</span>
+                  <span className="font-headline font-extrabold text-lg text-[#4C0816] tabular-nums">
+                    {baseCakeTotal.toLocaleString("vi-VN")} VND
+                  </span>
+                </div>
+              </div>
+
+              {/* Primary CTA Action -> Screen 2 */}
+              <div className="flex flex-col items-center md:items-end w-full md:w-auto gap-1">
+                <button
+                  type="button"
+                  onClick={handleProceedToConfirmSpecs}
+                  className="w-full md:w-auto h-12 px-8 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white font-headline font-bold text-sm shadow-lg hover:shadow-xl active:translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Icon name="auto_awesome" className="text-[18px] text-[#C9A45C]" />
+                  <span>Create 2D Cake Sketches →</span>
+                </button>
+                <span className="text-[10px] text-[#71594D] flex items-center gap-1">
+                  <Icon name="check" className="text-[14px] text-[#2D6A4F]" />
+                  Free instant generation • 3 clean sketches crafted by CustomCakeAI
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  // ===========================================================================
+  // VIEW 2: [GD-11] Confirm Cake Specifications
+  // Screen ID: c76e3d98ea094c1fa4c4e39abea0abd1
+  // ===========================================================================
+  if (stage === "CONFIRM_SPECS") {
+    return (
+      <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
+        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-12 flex flex-col items-center">
+          {/* Breadcrumb & Kitchen Chip */}
+          <div className="w-full max-w-2xl mb-6 flex items-center justify-between text-xs font-semibold text-[#71594D]">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-2">
+              <Link href="/home" className="hover:text-[#4C0816] transition-colors">
+                Home
+              </Link>
+              <span>/</span>
+              <button
+                type="button"
+                onClick={() => setStage("QUICK_FORM_VOICE_TEXT")}
+                className="hover:text-[#4C0816] transition-colors cursor-pointer"
+              >
+                Custom Design Studio
+              </button>
+              <span>/</span>
+              <span className="text-[#4C0816] font-bold">2. Confirm Specs</span>
+            </nav>
+            <div className="hidden sm:flex items-center gap-1.5 text-[#2D6A4F]">
+              <Icon name="verified" className="text-[16px]" />
+              <span>Da Nang Central Kitchen #09</span>
+            </div>
+          </div>
+
+          {/* 4-Step Stepper Bar */}
+          <div className="w-full max-w-2xl mb-8">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2 bg-[#F3EDE9] p-1.5 rounded-2xl border border-[#7A3E2D]/20 shadow-xs">
+              <button
+                type="button"
+                onClick={() => setStage("QUICK_FORM_VOICE_TEXT")}
+                className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-[#71594D] hover:text-[#4C0816] transition-colors cursor-pointer"
+              >
+                <div className="w-5 h-5 rounded-full bg-[#D8F3DC] text-[#2D6A4F] flex items-center justify-center">
+                  <Icon name="check" className="text-[14px]" />
+                </div>
+                <span className="text-xs font-semibold truncate">1. Concept</span>
+              </button>
+              <div className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-[#4C0816] text-white shadow-sm">
+                <div className="w-5 h-5 rounded-full bg-[#C9A45C] text-[#280006] flex items-center justify-center font-bold text-xs">
+                  2
+                </div>
+                <span className="text-xs font-bold truncate">2. Confirm Specs</span>
+              </div>
+              <div className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-[#877273] opacity-60">
+                <div className="w-5 h-5 rounded-full bg-[#E5D7D0] flex items-center justify-center font-bold text-xs">
+                  3
+                </div>
+                <span className="text-xs truncate">3. 2D Sketch</span>
+              </div>
+              <div className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-[#877273] opacity-60">
+                <div className="w-5 h-5 rounded-full bg-[#E5D7D0] flex items-center justify-center font-bold text-xs">
+                  4
+                </div>
+                <span className="text-xs truncate">4. Decorate</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Centered Modal Confirmation Card */}
+          <div className="w-full max-w-2xl bg-white rounded-3xl shadow-2xl p-6 sm:p-10 border-[1.5px] border-[#7A3E2D]/20 relative overflow-hidden space-y-6">
+            {/* Header Section */}
+            <div className="flex flex-col items-center text-center space-y-2">
+              <div className="inline-flex items-center gap-1.5 bg-[#FFF8F4] px-4 py-1.5 rounded-full border border-[#7A3E2D]/20 shadow-xs">
+                <Icon name="rule" className="text-[#4C0816] text-[16px]" />
+                <span className="text-xs font-bold text-[#4C0816] uppercase tracking-wider">
+                  Step 2 of 4 • Specification Check
+                </span>
+              </div>
+              <h1 className="font-headline font-extrabold text-2xl sm:text-3xl text-[#4C0816] tracking-tight">
+                Confirm Your Cake Design Details
+              </h1>
+              <p className="text-xs sm:text-sm text-[#71594D] max-w-lg leading-relaxed">
+                Review your custom selections before our AI crafts 3 clean 2D concept sketches tailored
+                for your Da Nang celebration.
+              </p>
+            </div>
+
+            {/* Parameter Checklist Ledger */}
+            <div className="w-full rounded-2xl bg-[#F9F2EE] p-2 flex flex-col gap-2">
+              {/* Row 1: Occasion */}
+              <div className="flex items-center justify-between p-3.5 bg-white rounded-xl shadow-xs">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
+                    <Icon name="celebration" className="text-[18px]" />
+                  </div>
+                  <span className="text-xs font-semibold text-[#71594D]">Celebration Occasion</span>
+                </div>
+                <span className="px-3 py-1 rounded-full bg-[#4C0816] text-white text-xs font-bold shadow-xs">
+                  {effectiveOccasion}
+                </span>
+              </div>
+
+              {/* Row 2: Cake Size & Tiers */}
+              <div className="flex items-center justify-between p-3.5 bg-white rounded-xl shadow-xs">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
+                    <Icon name="cake" className="text-[18px]" />
+                  </div>
+                  <span className="text-xs font-semibold text-[#71594D]">Size &amp; Architecture</span>
+                </div>
+                <div className="text-right">
+                  <span className="font-headline font-bold text-xs sm:text-sm text-[#280006] block">
+                    {selectedTiers} Tier • Size {selectedSizeCm}cm
+                  </span>
+                  <span className="text-[11px] text-[#71594D] block">
+                    {currentSizeObj.servings}{" "}
+                    <strong className="text-[#4C0816]">
+                      ({baseCakeTotal.toLocaleString("vi-VN")} VND Base)
+                    </strong>
+                  </span>
+                </div>
+              </div>
+
+              {/* Row 3: Sponge Flavor */}
+              <div className="flex items-center justify-between p-3.5 bg-white rounded-xl shadow-xs">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
+                    <Icon name="bakery_dining" className="text-[18px]" />
+                  </div>
+                  <span className="text-xs font-semibold text-[#71594D]">Sponge Flavor</span>
+                </div>
+                <span className="text-xs font-bold text-[#280006]">
+                  Soft Vanilla Chiffon <span className="text-[11px] font-normal text-[#71594D]">(Airy &amp; Light)</span>
+                </span>
+              </div>
+
+              {/* Row 4: Artisanal Frosting Palette */}
+              <div className="flex items-center justify-between p-3.5 bg-white rounded-xl shadow-xs">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
+                    <Icon name="palette" className="text-[18px]" />
+                  </div>
+                  <span className="text-xs font-semibold text-[#71594D]">Artisanal Frosting</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span
+                    className="w-4 h-4 rounded-full border border-[#7A3E2D]/30 shadow-xs"
+                    style={{ backgroundColor: selectedColor.dotColor }}
+                  />
+                  <span className="text-xs font-bold text-[#280006]">{selectedColor.name}</span>
+                </div>
+              </div>
+
+              {/* Row 5: Lettering on Board */}
+              <div className="flex items-center justify-between p-3.5 bg-white rounded-xl shadow-xs">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
+                    <Icon name="draw" className="text-[18px]" />
+                  </div>
+                  <span className="text-xs font-semibold text-[#71594D]">Lettering on Board</span>
+                </div>
+                <span className="font-headline italic text-xs sm:text-sm text-[#4C0816] font-bold">
+                  &ldquo;{letteringText}&rdquo;
+                </span>
+              </div>
+            </div>
+
+            {/* Estimated Total Card */}
+            <div className="p-4 rounded-2xl bg-[#FFF8F4] border border-[#7A3E2D]/20 space-y-2">
+              <div className="flex justify-between text-xs text-[#544243]">
+                <span>Base Handcrafted Cake:</span>
+                <span className="font-bold tabular-nums">
+                  {currentSizeObj.basePrice.toLocaleString("vi-VN")} VND
+                </span>
+              </div>
+              {tierExtraFee > 0 && (
+                <div className="flex justify-between text-xs text-[#544243]">
+                  <span>Structural Tiers Upgrade (2 Tiers):</span>
+                  <span className="font-bold tabular-nums">
+                    +{tierExtraFee.toLocaleString("vi-VN")} VND
+                  </span>
+                </div>
+              )}
+              <div className="pt-2 border-t border-[#7A3E2D]/15 flex items-baseline justify-between">
+                <span className="font-headline font-bold text-sm text-[#4C0816]">
+                  Total Estimated Amount:
+                </span>
+                <span className="font-headline font-extrabold text-xl text-[#4C0816] tabular-nums">
+                  {grandTotalEstimate.toLocaleString("vi-VN")} VND
+                </span>
+              </div>
+              <p className="text-[10px] text-[#71594D] pt-1">
+                * Free instant 2D sketch generation. You can freely customize candles, artisanal
+                toppers, and satin ribbons in the subsequent decorating studio.
+              </p>
+            </div>
+
+            {/* Dual Action Velvet Button Architecture */}
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setStage("QUICK_FORM_VOICE_TEXT")}
+                className="w-full sm:w-auto h-12 px-6 rounded-full border border-[#7A3E2D]/30 text-[#71594D] hover:text-[#4C0816] hover:bg-[#FFF8F4] text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Icon name="arrow_back" className="text-[16px]" />
+                <span>Edit Details</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleGenerateDrafts}
+                className="w-full sm:w-auto h-12 px-8 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-xs sm:text-sm font-headline font-bold shadow-lg hover:shadow-xl active:translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Icon name="auto_awesome" className="text-[18px] text-[#C9A45C]" />
+                <span>Generate 2D Cake Drafts</span>
+                <Icon name="arrow_forward" className="text-[16px]" />
+              </button>
+            </div>
+          </div>
+
+          {/* Bottom Trust Badges */}
+          <div className="w-full max-w-2xl mt-8 grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
+            <div className="flex items-center justify-center gap-2 p-3 bg-white rounded-xl border border-[#7A3E2D]/15 shadow-xs">
+              <Icon name="palette" className="text-[#4C0816] text-[18px]" />
+              <span className="text-xs font-bold text-[#280006]">Zero Cost for Sketches</span>
+            </div>
+            <div className="flex items-center justify-center gap-2 p-3 bg-white rounded-xl border border-[#7A3E2D]/15 shadow-xs">
+              <Icon name="verified_user" className="text-[#4C0816] text-[18px]" />
+              <span className="text-xs font-bold text-[#280006]">Baker Feasibility Checked</span>
+            </div>
+            <div className="flex items-center justify-center gap-2 p-3 bg-white rounded-xl border border-[#7A3E2D]/15 shadow-xs">
+              <Icon name="qr_code_2" className="text-[#4C0816] text-[18px]" />
+              <span className="text-xs font-bold text-[#280006]">Verified VietQR Deposit</span>
+            </div>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  // ===========================================================================
+  // VIEW 3: [GD-12] Sketching Your Sweet Idea... (Baking Animation Screen)
+  // Screen ID: 058c9736aa3d4eb2912bc4abea6b934e
+  // ===========================================================================
+  if (stage === "GENERATING_CONCEPTS") {
+    return (
+      <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
+        {/* Subtle Flour Dust & Bakery Particles Overlay (Atmospheric) */}
+        <div className="relative w-full overflow-hidden py-6 md:py-10">
+          {/* Ambient Baking Mood Glyphs (Vector Floating) */}
+          <div className="absolute inset-0 pointer-events-none select-none overflow-hidden opacity-30">
+            <svg
+              className="absolute top-12 left-10 text-[#71594D] w-8 h-8 animate-pulse"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              viewBox="0 0 24 24"
+            >
+              <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z" />
+            </svg>
+            <svg
+              className="absolute top-44 right-16 text-[#C9A45C] w-10 h-10 animate-bounce"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.2"
+              style={{ animationDuration: "4s" }}
+              viewBox="0 0 24 24"
+            >
+              <circle cx="12" cy="12" r="3" />
+              <path d="M12 2V6M12 18V22M2 12H6M18 12H22M4.93 4.93L7.76 7.76M16.24 16.24L19.07 19.07M4.93 19.07L7.76 16.24M16.24 7.76L19.07 4.93" />
+            </svg>
+            <svg
+              className="absolute bottom-24 left-1/4 text-[#71594D] w-7 h-7"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.2"
+              viewBox="0 0 24 24"
+            >
+              <path d="M5 12h14M12 5v14M7 7l10 10M7 17L17 7" strokeLinecap="round" />
+            </svg>
+            <svg
+              className="absolute top-1/3 right-1/4 text-[#4C0816] opacity-30 w-6 h-6 animate-pulse"
+              fill="currentColor"
+              style={{ animationDuration: "3s" }}
+              viewBox="0 0 24 24"
+            >
+              <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+            </svg>
+          </div>
+
+          <div className="relative w-full max-w-5xl mx-auto px-4 sm:px-6">
+            {/* Bespoke Stepper Navigation Header */}
+            <div className="w-full max-w-3xl mx-auto mb-8">
+              <div className="flex items-center justify-between gap-2 relative">
+                {/* Connector Track */}
+                <div className="absolute left-6 right-6 top-1/2 -translate-y-1/2 h-1 bg-[#E8E1DD] -z-0" />
+
+                {/* Step 1: Concept & Details (Completed) */}
+                <div className="relative z-10 flex flex-col items-center">
+                  <div className="w-9 h-9 rounded-full bg-[#E8E1DD] text-[#71594D] flex items-center justify-center shadow-xs">
+                    <Icon name="check" className="text-[18px] text-[#2D6A4F] font-bold" />
+                  </div>
+                  <span className="text-xs font-semibold text-[#544243] whitespace-nowrap mt-1.5 hidden sm:block">
+                    1. Concept &amp; Details
+                  </span>
+                </div>
+
+                {/* Step 2: Confirm Specs (Completed) */}
+                <div className="relative z-10 flex flex-col items-center">
+                  <div className="w-9 h-9 rounded-full bg-[#E8E1DD] text-[#71594D] flex items-center justify-center shadow-xs">
+                    <Icon name="check" className="text-[18px] text-[#2D6A4F] font-bold" />
+                  </div>
+                  <span className="text-xs font-semibold text-[#544243] whitespace-nowrap mt-1.5 hidden sm:block">
+                    2. Confirm Specs
+                  </span>
+                </div>
+
+                {/* Step 3: 2D Sketch Drafts (Active) */}
+                <div className="relative z-10 flex flex-col items-center">
+                  <div className="px-4 py-1.5 rounded-full bg-[#4C0816] text-[#FFF8F4] flex items-center gap-1.5 shadow-md">
+                    <Icon
+                      name="auto_awesome"
+                      className="text-[18px] text-[#C9A45C] animate-spin"
+                      style={{ animationDuration: "6s" }}
+                    />
+                    <span className="text-xs font-bold tracking-wide">Step 3: 2D Sketch Drafts</span>
+                  </div>
+                  <span className="text-xs font-bold text-[#4C0816] whitespace-nowrap mt-1.5 sm:hidden">
+                    Drafting
+                  </span>
+                </div>
+
+                {/* Step 4: Decorating Canvas (Pending) */}
+                <div className="relative z-10 flex flex-col items-center">
+                  <div className="w-9 h-9 rounded-full bg-[#F9F2EE] text-[#877273] flex items-center justify-center border border-[#7A3E2D]/15">
+                    <span className="text-xs font-bold text-[#544243]">4</span>
+                  </div>
+                  <span className="text-xs text-[#877273] whitespace-nowrap mt-1.5 hidden sm:block">
+                    4. Decorating Canvas
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Main Stage Container: Pure White Elevated Card */}
+            <div className="w-full max-w-lg mx-auto bg-white p-6 sm:p-10 text-center rounded-3xl shadow-xl border border-[#7A3E2D]/15 relative overflow-hidden">
+              {/* Oven Light Glow Ambiance */}
+              <div className="absolute -top-12 left-1/2 -translate-x-1/2 w-64 h-64 bg-[#C9A45C]/15 rounded-full blur-3xl pointer-events-none" />
+
+              {/* 1. Illustrated Bakery Vintage Oven & Rising 2D Cake Mascot */}
+              <div className="relative w-56 h-48 mx-auto flex items-center justify-center mb-4">
+                {/* Sparkles & Shimmer particles */}
+                <span className="absolute -top-1 right-6 text-[#C9A45C] text-lg animate-pulse">✦</span>
+                <span
+                  className="absolute top-10 left-4 text-[#fddccc] text-sm animate-bounce"
+                  style={{ animationDuration: "2.2s" }}
+                >
+                  ✧
+                </span>
+                <span className="absolute -bottom-2 right-10 text-[#7A3E2D] text-base">✦</span>
+                <span className="absolute top-2 left-12 text-[#C9A45C] text-xs">✦</span>
+
+                {/* Vintage Oven SVG Illustration with Rising Cake Animation */}
+                <svg
+                  className="w-full h-full drop-shadow-md"
+                  fill="none"
+                  viewBox="0 0 240 200"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  {/* Oven Outer Body */}
+                  <rect
+                    fill="#F3EDE9"
+                    height="156"
+                    rx="20"
+                    stroke="#7A3E2D"
+                    strokeWidth="3"
+                    width="200"
+                    x="20"
+                    y="24"
+                  />
+                  {/* Top Vent Grill Slots */}
+                  <line
+                    stroke="#7A3E2D"
+                    strokeLinecap="round"
+                    strokeWidth="2.5"
+                    x1="45"
+                    x2="65"
+                    y1="36"
+                    y2="36"
+                  />
+                  <line
+                    stroke="#7A3E2D"
+                    strokeLinecap="round"
+                    strokeWidth="2.5"
+                    x1="75"
+                    x2="95"
+                    y1="36"
+                    y2="36"
+                  />
+                  {/* Cute Dial Clock with Warm Gold Hand */}
+                  <circle cx="185" cy="38" fill="#FFF8F4" r="10" stroke="#7A3E2D" strokeWidth="2" />
+                  <circle cx="185" cy="38" fill="#4C0816" r="2.5" />
+                  <line
+                    stroke="#C9A45C"
+                    strokeLinecap="round"
+                    strokeWidth="2"
+                    x1="185"
+                    x2="190"
+                    y1="38"
+                    y2="34"
+                  />
+                  <line
+                    stroke="#7A3E2D"
+                    strokeLinecap="round"
+                    strokeWidth="2"
+                    x1="156"
+                    x2="164"
+                    y1="38"
+                    y2="38"
+                  />
+                  {/* Oven Glass Window Chamber */}
+                  <rect fill="#280006" height="106" rx="14" width="156" x="42" y="58" />
+                  {/* Warm Oven Inner Heat Glow */}
+                  <rect fill="url(#ovenWarmth)" height="100" rx="11" width="150" x="45" y="61" />
+                  {/* Oven Internal Wire Rack */}
+                  <line
+                    stroke="#EDCDBE"
+                    strokeOpacity="0.4"
+                    strokeWidth="2"
+                    x1="46"
+                    x2="194"
+                    y1="138"
+                    y2="138"
+                  />
+                  {/* Rising 2D Cake Sketch with Gentle Bobbing / Rising Motion */}
+                  <g
+                    className="animate-bounce"
+                    style={{ animationDuration: "2.8s", transformOrigin: "center bottom" }}
+                  >
+                    {/* Cake Stand */}
+                    <path
+                      d="M102 142H138L124 150H116L102 142Z"
+                      fill="#FFF8F4"
+                      stroke="#7A3E2D"
+                      strokeWidth="1.5"
+                    />
+                    <ellipse
+                      cx="120"
+                      cy="142"
+                      fill="#FFF8F4"
+                      rx="34"
+                      ry="5"
+                      stroke="#7A3E2D"
+                      strokeWidth="1.5"
+                    />
+                    {/* Tier 1 Base Sponge */}
+                    <path
+                      d="M92 116H148V139C148 141.5 142 143.5 120 143.5C98 143.5 92 141.5 92 139V116Z"
+                      fill="#EDCDBE"
+                      stroke="#7A3E2D"
+                      strokeWidth="2"
+                    />
+                    {/* Cream Frills on Base Tier */}
+                    <path
+                      d="M92 124C96 126 100 126 104 124C108 126 112 126 116 124C120 126 124 126 128 124C132 126 136 126 140 124C144 126 148 124 148 124"
+                      stroke="#FFF8F4"
+                      strokeLinecap="round"
+                      strokeWidth="2"
+                    />
+                    {/* Tier 2 Mini Sponge */}
+                    <path
+                      d="M100 98H140V116C140 118 134 119.5 120 119.5C106 119.5 100 118 100 116V98Z"
+                      fill="#FFF8F4"
+                      stroke="#7A3E2D"
+                      strokeWidth="2"
+                    />
+                    {/* Strawberry / Gold Star Topper */}
+                    <path
+                      d="M120 84L123 91H130L124.5 95L126.5 102L120 98L113.5 102L115.5 95L110 91H117L120 84Z"
+                      fill="#C9A45C"
+                      stroke="#7A3E2D"
+                      strokeWidth="1.2"
+                    />
+                    {/* Birthday Sparkle Candle Wick */}
+                    <line
+                      stroke="#BA1A1A"
+                      strokeLinecap="round"
+                      strokeWidth="1.5"
+                      x1="120"
+                      x2="120"
+                      y1="84"
+                      y2="78"
+                    />
+                    <circle cx="120" cy="75" fill="#FFDEA4" r="2.5" />
+                  </g>
+                  {/* Oven Window Glass Glare Reflection */}
+                  <path d="M50 64L105 64L62 154H46L50 64Z" fill="#FFF8F4" fillOpacity="0.12" />
+                  {/* Oven Feet */}
+                  <rect fill="#7A3E2D" height="8" rx="3" width="18" x="36" y="180" />
+                  <rect fill="#7A3E2D" height="8" rx="3" width="18" x="186" y="180" />
+                  {/* Oven Shading Gradients */}
+                  <defs>
+                    <radialGradient cx="50%" cy="65%" id="ovenWarmth" r="60%">
+                      <stop offset="0%" stopColor="#FFDEA4" stopOpacity="0.95" />
+                      <stop offset="55%" stopColor="#C9A45C" stopOpacity="0.45" />
+                      <stop offset="100%" stopColor="#4C0816" stopOpacity="0.95" />
+                    </radialGradient>
+                  </defs>
+                </svg>
+              </div>
+
+              {/* 2. Main Status Headline & Context Description */}
+              <h2 className="font-headline text-2xl font-bold text-[#4C0816] tracking-tight">
+                Sketching Your Sweet Idea...
+              </h2>
+              <p className="text-xs sm:text-sm text-[#544243] max-w-sm mx-auto mt-1.5 leading-relaxed">
+                Our digital bakery team is preparing 3 custom 2D concept drafts for your celebration.
+              </p>
+
+              {/* 3. Smooth Tactile Progress Bar */}
+              <div className="w-[280px] h-2.5 rounded-full mx-auto my-4 bg-[#fddccc] overflow-hidden relative shadow-inner">
+                <div
+                  className="h-full bg-[#4C0816] rounded-full relative transition-all duration-700 ease-out"
+                  style={{ width: `${loadingProgress}%` }}
+                >
+                  {/* Shimmering Warm Gold leading glow pulse */}
+                  <span className="absolute right-0 top-0 bottom-0 w-4 bg-[#C9A45C]/90 blur-[1px] animate-pulse" />
+                </div>
+              </div>
+
+              {/* Dynamic Baking Status Ticker */}
+              <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#f3ede9] text-[#1D1B19] shadow-xs mb-4">
+                <Icon
+                  name="skillet"
+                  className="text-[18px] text-[#C9A45C] animate-spin"
+                  style={{ animationDuration: "3s" }}
+                />
+                <span className="text-xs font-bold text-[#4C0816] transition-opacity duration-300">
+                  {loadingStatusText}
+                </span>
+              </div>
+
+              {/* 4. Parameter Summary Pill */}
+              <div className="bg-[#FFF8F4] rounded-xl p-3.5 mx-auto max-w-md border border-[#7A3E2D]/15 shadow-xs mb-4">
+                <div className="flex items-center justify-center gap-2 flex-wrap text-xs">
+                  <span className="text-[#4C0816] font-bold">{selectedColor.name} Theme</span>
+                  <span className="text-[#71594D]">•</span>
+                  <span className="text-[#1D1B19] font-semibold">
+                    {selectedTiers} Tier {selectedSizeCm}cm
+                  </span>
+                  <span className="text-[#71594D]">•</span>
+                  <span className="text-[#1D1B19] font-semibold">{effectiveOccasion}</span>
+                </div>
+              </div>
+
+              {/* 5. Edit Safety Action Link */}
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => setStage("CONFIRM_SPECS")}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#71594D] hover:text-[#4C0816] transition-colors hover:underline cursor-pointer"
+                >
+                  <Icon name="edit_note" className="text-[16px]" />
+                  <span>Need to change something? Edit Specifications</span>
+                </button>
+              </div>
+            </div>
+
+            {/* 6. Atelier Trust Footnote */}
+            <div className="w-full max-w-lg mx-auto mt-4 mb-6">
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-6 text-xs text-[#544243] text-center">
+                <div className="flex items-center gap-1">
+                  <Icon name="check_circle" className="text-[16px] text-[#2D6A4F]" />
+                  <span>Zero Upfront Cost for Sketches</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <Icon name="check_circle" className="text-[16px] text-[#2D6A4F]" />
+                  <span>Real Baker Feasibility Checked</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <Icon name="check_circle" className="text-[16px] text-[#2D6A4F]" />
+                  <span>Ready in Seconds</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  // ===========================================================================
+  // VIEW 4: [GD-13] Choose Your 2D Cake Concept (3 Clean Drafts)
+  // Screen ID: a1e3eb3aa3d142649dab11c959d9242a
+  // ===========================================================================
+  if (stage === "CHOOSE_CONCEPT") {
+    return (
+      <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
+        {/* Floating Selection Notification Toast */}
+        {toastNotification && (
+          <div className="fixed bottom-6 right-6 max-w-sm bg-[#4C0816] text-[#FFF8F4] p-4 rounded-2xl shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-3 duration-300 flex items-start gap-3">
+            <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center shrink-0">
+              <Icon name="check" className="text-[18px]" />
+            </div>
+            <div className="flex flex-col">
+              <span className="text-xs font-bold">{toastNotification.title}</span>
+              <span className="text-[11px] text-[#EDCDBE] mt-0.5">{toastNotification.detail}</span>
+            </div>
+          </div>
+        )}
+
+        <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col items-center">
+          {/* Breadcrumbs Navigation */}
+          <nav aria-label="Breadcrumb" className="w-full mb-4">
+            <ol className="flex items-center gap-2 text-xs font-semibold text-[#71594D]">
+              <li>
+                <Link href="/home" className="hover:text-[#4C0816] transition-colors flex items-center gap-1">
+                  <Icon name="home" className="text-[16px]" />
+                  <span>Home</span>
+                </Link>
+              </li>
+              <li className="opacity-50">/</li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setStage("CONFIRM_SPECS")}
+                  className="hover:text-[#4C0816] transition-colors cursor-pointer"
+                >
+                  Custom Design Studio
+                </button>
+              </li>
+              <li className="opacity-50">/</li>
+              <li className="text-[#4C0816] font-bold">3. Choose 2D Sketch</li>
+            </ol>
+          </nav>
+
+          {/* 4-Step Progress Indicator Bar */}
+          <div className="w-full mb-8">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
+              {/* Step 1: Checked */}
+              <div className="flex items-center gap-2 px-3 py-2 rounded-full bg-[#f3ede9] text-[#544243]">
+                <div className="w-5 h-5 rounded-full bg-[#D8F3DC] text-[#2D6A4F] flex items-center justify-center shrink-0">
+                  <Icon name="check" className="text-[14px] font-bold" />
+                </div>
+                <span className="text-xs font-medium truncate">1. Concept &amp; Details</span>
+              </div>
+
+              {/* Step 2: Checked */}
+              <div className="flex items-center gap-2 px-3 py-2 rounded-full bg-[#f3ede9] text-[#544243]">
+                <div className="w-5 h-5 rounded-full bg-[#D8F3DC] text-[#2D6A4F] flex items-center justify-center shrink-0">
+                  <Icon name="check" className="text-[14px] font-bold" />
+                </div>
+                <span className="text-xs font-medium truncate">2. Confirm Specs</span>
+              </div>
+
+              {/* Step 3: Active */}
+              <div className="flex items-center gap-2 px-3 py-2 rounded-full bg-[#4C0816] text-[#FFF8F4] shadow-sm">
+                <div className="w-5 h-5 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center shrink-0">
+                  <Icon name="auto_awesome" className="text-[14px]" />
+                </div>
+                <span className="text-xs font-bold truncate">3. Choose 2D Sketch</span>
+              </div>
+
+              {/* Step 4: Pending */}
+              <div className="flex items-center gap-2 px-3 py-2 rounded-full bg-[#f3ede9]/60 text-[#71594D] opacity-60">
+                <div className="w-5 h-5 rounded-full bg-[#dfd9d5] text-[#71594D] flex items-center justify-center shrink-0 text-[11px] font-bold">
+                  4
+                </div>
+                <span className="text-xs font-medium truncate">4. Decorating Canvas</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Header Section */}
+          <header className="flex flex-col items-center text-center max-w-3xl mx-auto mb-6">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#fddccc] text-[#4C0816] text-xs font-bold mb-2">
+              <Icon name="auto_awesome" className="text-[15px] text-[#C9A45C]" />
+              <span className="whitespace-nowrap uppercase tracking-wider">
+                AI 2D ATELIER • 3 Bespoke Concepts Ready
+              </span>
+            </div>
+            <h1 className="font-headline text-2xl sm:text-4xl font-extrabold text-[#4C0816] mb-2">
+              Choose Your Favorite Sketch
+            </h1>
+            <p className="text-xs sm:text-base text-[#71594D] mb-4">
+              Pick one design to open on our 2D decorating table and add candles, toppers, or adjust details.
+            </p>
+
+            {/* Selected Parameters Tag */}
+            <div className="inline-flex flex-wrap items-center justify-center gap-2 px-4 py-1.5 bg-[#f3ede9] rounded-full text-[#544243] text-xs">
+              <span className="flex items-center gap-1 text-[#4C0816] font-semibold">
+                <Icon name="palette" className="text-[16px] text-[#C9A45C]" />
+                Theme: {selectedColor.name} &amp; {effectiveOccasion}
+              </span>
+              <span className="hidden sm:inline text-[#71594D]">•</span>
+              <span className="flex items-center gap-1">
+                <Icon name="straighten" className="text-[16px] text-[#71594D]" />
+                {selectedTiers} Tier {selectedSizeCm}cm
+              </span>
+            </div>
+          </header>
+
+          {/* 3-Column Concept Cards Grid */}
+          <div className="w-full grid grid-cols-1 md:grid-cols-3 gap-6 my-6">
+            {concepts.map((concept, idx) => {
+              const isRecommended = idx === 0;
+              return (
+                <article
+                  key={concept.id}
+                  className="relative flex flex-col bg-white rounded-3xl transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl overflow-hidden group"
+                  style={{
+                    border: isRecommended ? "2px solid #C9A45C" : "1.5px solid rgba(122, 62, 45, 0.18)",
+                    boxShadow: isRecommended
+                      ? "0 0 0 2px #C9A45C, 0 12px 32px -4px rgba(76, 8, 22, 0.12)"
+                      : "0 4px 20px -2px rgba(76, 8, 22, 0.06)",
+                  }}
+                >
+                  {/* Recommended Badge Overlay */}
+                  {isRecommended && (
+                    <div className="absolute top-4 right-4 z-10">
+                      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#C9A45C] text-white text-[11px] font-bold whitespace-nowrap shadow-sm">
+                        Recommended Match ✦
+                      </span>
+                    </div>
+                  )}
+
+                  {/* 2D Architectural Concept Sketch Display */}
+                  <div className="relative w-full aspect-square bg-[#FFF8F4] overflow-hidden flex items-center justify-center p-3">
+                    <Image
+                      src={concept.imgUrl}
+                      alt={concept.title}
+                      fill
+                      className="object-contain rounded-2xl transition-transform duration-500 group-hover:scale-105"
+                    />
+                    <div className="absolute bottom-3 left-3 bg-white/90 backdrop-blur-sm px-2.5 py-1 rounded-lg text-[#71594D] text-[11px] font-semibold flex items-center gap-1 border border-[#7A3E2D]/15">
+                      <Icon name="architecture" className="text-[14px]" />
+                      <span>Concept sketch</span>
+                    </div>
+                  </div>
+
+                  {/* Content Area */}
+                  <div className="flex flex-col flex-1 p-5 sm:p-6 bg-white justify-between">
+                    <div className="space-y-3">
+                      <h2 className="font-headline font-bold text-base sm:text-lg text-[#280006]">
+                        {concept.title}
+                      </h2>
+
+                      {/* Specs List */}
+                      <ul className="flex flex-col gap-2 text-xs text-[#544243]">
+                        <li className="flex items-start gap-2">
+                          <Icon name="cake" className="text-[18px] text-[#71594D] shrink-0 mt-0.5" />
+                          <span>
+                            <strong>Structure:</strong> {selectedTiers} Tier {selectedSizeCm}cm (8–10 servings)
+                          </span>
+                        </li>
+                        <li className="flex items-start gap-2">
+                          <Icon name="brush" className="text-[18px] text-[#71594D] shrink-0 mt-0.5" />
+                          <span>
+                            <strong>Frosting Style:</strong> {concept.frostingStyle}
+                          </span>
+                        </li>
+                        <li className="flex items-start gap-2">
+                          <Icon name="draw" className="text-[18px] text-[#71594D] shrink-0 mt-0.5" />
+                          <span>
+                            <strong>Topper:</strong> {concept.topper}
+                          </span>
+                        </li>
+                      </ul>
+                    </div>
+
+                    {/* Price Engine Display & Button */}
+                    <div className="pt-4 mt-4 border-t border-[#7A3E2D]/15 space-y-3">
+                      <div className="bg-[#F9F2EE] p-3 rounded-xl flex items-baseline justify-between">
+                        <span className="text-xs font-semibold text-[#71594D]">Atelier Base Cake</span>
+                        <span className="font-headline font-extrabold text-base text-[#4C0816] tabular-nums">
+                          {concept.cakePrice.toLocaleString("vi-VN")} VND
+                        </span>
+                      </div>
+
+                      {/* Primary CTA Button -> Move to 2D Decorating Canvas */}
+                      <button
+                        type="button"
+                        onClick={() => handleSelectAndDecorate(concept)}
+                        className="w-full h-11 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition-all active:translate-y-0.5 cursor-pointer whitespace-nowrap"
+                      >
+                        <span>Select &amp; Decorate</span>
+                        <Icon name="arrow_forward" className="text-[18px]" />
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          {/* Bottom Utility & Navigation Links */}
+          <div className="flex flex-col items-center justify-center gap-4 mt-4 mb-10 w-full">
+            <div className="flex flex-col sm:flex-row items-center gap-4">
+              {/* Regenerate Variations Action */}
+              <button
+                type="button"
+                onClick={handleRegenerateVariations}
+                disabled={isRegenerating}
+                className="h-11 px-6 rounded-full bg-[#fddccc] hover:bg-[#EDCDBE] text-[#4C0816] text-xs font-bold inline-flex items-center gap-2 transition-all active:scale-95 whitespace-nowrap shadow-xs cursor-pointer disabled:opacity-70"
+              >
+                <Icon
+                  name="autorenew"
+                  className={`text-[18px] text-[#C9A45C] ${isRegenerating ? "animate-spin" : ""}`}
+                />
+                <span>✦ Generate 3 New Variations</span>
+              </button>
+
+              {/* Back to Specifications */}
+              <button
+                type="button"
+                onClick={() => setStage("CONFIRM_SPECS")}
+                className="inline-flex items-center gap-1.5 text-[#4C0816] hover:text-[#280006] hover:underline text-xs font-bold transition-colors py-2 cursor-pointer"
+              >
+                <Icon name="arrow_back" className="text-[18px]" />
+                <span>Change Specifications or Theme</span>
+              </button>
+            </div>
+
+            {/* Atelier Feasibility Reassurance Strip */}
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2 text-[#71594D] text-xs">
+              <div className="flex items-center gap-1.5 bg-[#f3ede9] px-3 py-1.5 rounded-full whitespace-nowrap">
+                <Icon name="verified" className="text-[#2D6A4F] text-[16px]" />
+                <span>Zero Commitment Until Final Order</span>
+              </div>
+              <div className="flex items-center gap-1.5 bg-[#f3ede9] px-3 py-1.5 rounded-full whitespace-nowrap">
+                <Icon name="task_alt" className="text-[#2D6A4F] text-[16px]" />
+                <span>Real Baker Feasibility Approved</span>
+              </div>
+              <div className="flex items-center gap-1.5 bg-[#f3ede9] px-3 py-1.5 rounded-full whitespace-nowrap">
+                <Icon name="tune" className="text-[#2D6A4F] text-[16px]" />
+                <span>Adjust Anything on Next Canvas</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  // ===========================================================================
+  // VIEW 5: [GD-14] 2D Cake Decorating Studio & In-Stock Accessories
+  // Screen ID: 3f60afe1d3d840ada24019aacd2a7e20
+  // ===========================================================================
+  const filteredAccessories =
+    activeAccessoryCategory === "All"
+      ? ACCESSORY_CATALOG
+      : ACCESSORY_CATALOG.filter((acc) => acc.category === activeAccessoryCategory);
+
+  if (stage === "DECORATING_CANVAS") {
+    return (
+    <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
+      {/* Floating Selection Notification Toast */}
+      {toastNotification && (
+        <div className="fixed bottom-6 right-6 max-w-sm bg-[#4C0816] text-[#FFF8F4] p-4 rounded-2xl shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-3 duration-300 flex items-start gap-3">
+          <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center shrink-0">
+            <Icon name="check" className="text-[18px]" />
+          </div>
+          <div className="flex flex-col">
+            <span className="text-xs font-bold">{toastNotification.title}</span>
+            <span className="text-[11px] text-[#EDCDBE] mt-0.5">{toastNotification.detail}</span>
+          </div>
+        </div>
+      )}
+
+      <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-6">
+        {/* Stepper Navigation Bar */}
+        <div className="w-full bg-[#f3ede9] rounded-2xl p-3 sm:p-4 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {/* Breadcrumb */}
+            <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs font-semibold text-[#71594D]">
+              <Link href="/home" className="hover:text-[#4C0816] transition-colors">
+                Home
+              </Link>
+              <Icon name="chevron_right" className="text-[14px]" />
+              <button
+                type="button"
+                onClick={() => setStage("CHOOSE_CONCEPT")}
+                className="hover:text-[#4C0816] transition-colors cursor-pointer"
+              >
+                Custom Design Studio
+              </button>
+              <Icon name="chevron_right" className="text-[14px]" />
+              <span className="text-[#4C0816] font-bold">4. Decorating Canvas</span>
+            </nav>
+
+            {/* 4-Step Progress Indicator */}
+            <div className="flex items-center gap-2 sm:gap-3">
+              {/* Step 1 */}
+              <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#eee7e3] text-[#1D1B19]">
+                <span className="w-4 h-4 rounded-full bg-[#2D6A4F] text-white flex items-center justify-center text-[10px] font-bold">
+                  ✓
+                </span>
+                <span className="text-xs font-semibold hidden sm:inline text-[#544243]">1. Concept</span>
+              </div>
+              {/* Step 2 */}
+              <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#eee7e3] text-[#1D1B19]">
+                <span className="w-4 h-4 rounded-full bg-[#2D6A4F] text-white flex items-center justify-center text-[10px] font-bold">
+                  ✓
+                </span>
+                <span className="text-xs font-semibold hidden sm:inline text-[#544243]">2. Specs</span>
+              </div>
+              {/* Step 3 */}
+              <button
+                type="button"
+                onClick={() => setStage("CHOOSE_CONCEPT")}
+                className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#eee7e3] text-[#1D1B19] hover:bg-[#EDCDBE] transition-colors cursor-pointer"
+              >
+                <span className="w-4 h-4 rounded-full bg-[#2D6A4F] text-white flex items-center justify-center text-[10px] font-bold">
+                  ✓
+                </span>
+                <span className="text-xs font-semibold hidden sm:inline text-[#544243]">3. 2D Sketch</span>
+              </button>
+              {/* Step 4: Active */}
+              <div className="flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#4C0816] text-[#FFF8F4] shadow-sm">
+                <Icon name="auto_awesome" className="text-[15px] text-[#C9A45C]" />
+                <span className="text-xs font-bold tracking-wide">4. Decorating Canvas</span>
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* Right Column: Customization Controls (5 cols) */}
-        <div className="lg:col-span-5 bg-white rounded-3xl p-6 border border-[#7A3E2D]/20 shadow-sm space-y-6">
-          <h2 className="font-bold text-base text-[#4C0816]">Cake Blueprint Options</h2>
-
-          {/* Size Select */}
-          <div className="space-y-2">
-            <label className="text-xs font-bold text-[#71594D] uppercase">Diameter Size</label>
-            <div className="grid grid-cols-4 gap-2">
-              {[16, 18, 20, 24].map((s) => (
-                <button
-                  key={s}
-                  onClick={() => setSize(s)}
-                  className={`py-2 rounded-xl text-xs font-bold transition-all ${
-                    spec.size === s
-                      ? "bg-[#4C0816] text-white shadow-sm"
-                      : "bg-[#F3EDE9] text-[#71594D] hover:bg-[#EDCDBE]"
-                  }`}
-                >
-                  {s} cm
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Tiers Select */}
-          <div className="space-y-2">
-            <label className="text-xs font-bold text-[#71594D] uppercase">Tiers Architecture</label>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                onClick={() => setTiers(1)}
-                className={`py-2.5 rounded-xl text-xs font-bold transition-all ${
-                  spec.tiers === 1
-                    ? "bg-[#4C0816] text-white shadow-sm"
-                    : "bg-[#F3EDE9] text-[#71594D]"
-                }`}
-              >
-                1 Tier (Classic)
-              </button>
-              <button
-                onClick={() => setTiers(2)}
-                className={`py-2.5 rounded-xl text-xs font-bold transition-all ${
-                  spec.tiers === 2
-                    ? "bg-[#4C0816] text-white shadow-sm"
-                    : "bg-[#F3EDE9] text-[#71594D]"
-                }`}
-              >
-                2 Tiers (+80,000 ₫)
-              </button>
-            </div>
-          </div>
-
-          {/* Lettering Text */}
-          <div className="space-y-2">
-            <label className="text-xs font-bold text-[#71594D] uppercase">
-              Cake Board Lettering
-            </label>
-            <input
-              type="text"
-              value={spec.letteringText}
-              onChange={(e) => setLettering(e.target.value)}
-              placeholder="e.g. Happy Birthday An"
-              className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 bg-[#FFF8F4] text-xs font-medium text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
-            />
-          </div>
-
-          {/* Cash Gift Escrow */}
-          <div className="space-y-2 bg-[#FFF8EE] p-4 rounded-2xl border border-[#C9A45C]">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-[#B45309] uppercase">
-                Surprise Cash Gift Roll (Escrow)
-              </label>
-              <span className="text-[10px] bg-[#FEF3C7] text-[#B45309] font-bold px-2 py-0.5 rounded">
-                100% Passthrough
+        {/* Editorial Header Section */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 bg-white p-6 sm:p-8 rounded-3xl border border-[#7A3E2D]/15 shadow-sm">
+          <div className="flex flex-col gap-1.5 max-w-2xl">
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#4C0816]" />
+              <span className="text-xs uppercase tracking-widest text-[#71594D] font-bold">
+                AI 2D Atelier • Interactive Decorating Table
               </span>
             </div>
-            <select
-              value={spec.cashGiftAmount}
-              onChange={(e) => setCashGift(Number(e.target.value))}
-              className="w-full px-3 py-2 rounded-xl border border-[#C9A45C]/50 bg-white text-xs font-bold text-[#B45309]"
-            >
-              <option value={0}>No Cash Roll (0 ₫)</option>
-              <option value={500000}>500,000 ₫ (5x 100k polymer)</option>
-              <option value={1000000}>1,000,000 ₫ (10x 100k polymer)</option>
-              <option value={2000000}>2,000,000 ₫ (10x 200k polymer)</option>
-            </select>
-            <p className="text-[11px] text-[#71594D]">
-              Cash is placed inside cake core safely. Separated 100% from bakery income.
+            <h1 className="font-headline text-2xl sm:text-4xl font-extrabold text-[#4C0816] leading-tight">
+              Personalize Your 2D Birthday Cake
+            </h1>
+            <p className="text-xs sm:text-sm text-[#544243]">
+              Drag and drop in-stock candles, toppers, and fresh accents onto your cake canvas. Atelier pricing calculates in real time.
             </p>
           </div>
         </div>
+
+        {/* Main 3-Panel Studio Layout */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* LEFT SIDEBAR: In-Stock Bakery Accessories (Col 1-3) */}
+          <aside className="lg:col-span-3 flex flex-col gap-4 bg-white rounded-3xl p-4 sm:p-5 border border-[#7A3E2D]/15 shadow-sm">
+            <div className="flex flex-col gap-1 pb-2 bg-[#F9F2EE] p-3 rounded-2xl">
+              <div className="flex items-center justify-between">
+                <span className="font-headline font-bold text-base text-[#4C0816]">In-Stock Toppings</span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#D8F3DC] text-[#2D6A4F]">
+                  Fresh &amp; Ready
+                </span>
+              </div>
+              <p className="text-[11px] text-[#71594D]">Physical atelier accessories &amp; toppings ready for attachment.</p>
+            </div>
+
+            {/* Category Horizontal Filter Pills */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 scrollbar-thin">
+              {([
+                "All",
+                "Jams & Raisins",
+                "Fresh Fruits",
+                "Candies & Sweets",
+                "Stickers",
+                "Ribbons",
+                "Candles",
+                "Toppers",
+              ] as const).map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setActiveAccessoryCategory(cat)}
+                  className={`px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                    activeAccessoryCategory === cat
+                      ? "bg-[#4C0816] text-white shadow-xs"
+                      : "bg-[#f3ede9] text-[#544243] hover:bg-[#EDCDBE]"
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+
+            {/* Accessory Items List */}
+            <div className="flex flex-col gap-2.5 max-h-[560px] overflow-y-auto pr-1 scrollbar-thin">
+              {filteredAccessories.map((item) => {
+                const isPlaced = attachedAccessories.includes(item.id);
+                return (
+                  <div
+                    key={item.id}
+                    className={`p-3 rounded-2xl flex flex-col gap-2 transition-all ${
+                      isPlaced
+                        ? "bg-[#EDCDBE]/35 border border-[#7A3E2D]/20 shadow-xs"
+                        : "bg-[#F9F2EE] hover:bg-[#f3ede9] border border-transparent"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-3 w-full">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-12 h-12 rounded-xl bg-white overflow-hidden flex items-center justify-center relative shadow-inner shrink-0 border border-[#7A3E2D]/10">
+                          {item.iconVisual ? (
+                            <span className="text-2xl select-none">{item.iconVisual}</span>
+                          ) : (
+                            <Image src={item.imgUrl} alt={item.name} fill className="object-cover" />
+                          )}
+                        </div>
+                        <div className="flex flex-col text-left">
+                          <span className="text-xs font-bold text-[#1D1B19] leading-snug">{item.name}</span>
+                          <span className="text-xs font-semibold text-[#4C0816] mt-0.5">
+                            +{item.price.toLocaleString("vi-VN")} VND
+                          </span>
+                          <span className="text-[10px] text-[#2D6A4F] font-medium">{item.stockText}</span>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleAccessory(item.id)}
+                        className={`h-8 px-2.5 rounded-full text-xs font-bold flex items-center gap-1 transition-all cursor-pointer shrink-0 ${
+                          isPlaced
+                            ? "bg-[#4C0816] text-white shadow-xs"
+                            : "bg-white text-[#4C0816] border border-[#7A3E2D]/20 hover:bg-[#4C0816] hover:text-white"
+                        }`}
+                        title={isPlaced ? "Remove from cake" : "Add to cake"}
+                      >
+                        {isPlaced ? (
+                          <>
+                            <Icon name="check" className="text-[14px]" />
+                            <span>Placed</span>
+                          </>
+                        ) : (
+                          <>
+                            <Icon name="add" className="text-[16px]" />
+                            <span>Add</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    {/* Ribbon Color Picker (if Ribbons category) */}
+                    {item.category === "Ribbons" && (
+                      <div className="pt-2 border-t border-[#7A3E2D]/15 flex flex-col gap-1.5 w-full">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-bold text-[#71594D]">Select Ribbon Color:</span>
+                          <span className="font-semibold text-[#4C0816]">{ribbonColorName}</span>
+                        </div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {RIBBON_COLOR_OPTIONS.map((rc) => (
+                            <button
+                              key={rc.name}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setRibbonColor(rc.hex);
+                                setRibbonColorName(rc.name);
+                              }}
+                              title={rc.name}
+                              className={`w-5 h-5 rounded-full border transition-all cursor-pointer ${
+                                ribbonColor === rc.hex
+                                  ? "ring-2 ring-offset-1 ring-[#4C0816] scale-110 border-white"
+                                  : "border-black/15 hover:scale-105"
+                              }`}
+                              style={{ backgroundColor: rc.hex }}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Atelier Laser-Cut Notice */}
+            <div className="p-3 bg-[#F9F2EE] rounded-2xl flex items-start gap-2 mt-2 border border-[#7A3E2D]/15">
+              <Icon name="construction" className="text-[#71594D] text-[18px] shrink-0 mt-0.5" />
+              <p className="text-[11px] text-[#71594D] leading-snug">
+                Need a custom acrylic name topper? Our team crafts custom laser-cut toppers with 24h advance notice.
+              </p>
+            </div>
+          </aside>
+
+          {/* CENTER STAGE: 2D Interactive Canvas (Col 4-8) */}
+          <section className="lg:col-span-5 flex flex-col gap-3 bg-white rounded-3xl p-4 sm:p-5 border border-[#7A3E2D]/15 shadow-sm relative min-h-[580px]">
+            {/* Canvas Floating Controls Toolbar */}
+            <div className="w-full flex flex-wrap items-center justify-between gap-2 bg-[#f3ede9] p-1.5 rounded-2xl shadow-xs">
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={handleUndoDraw}
+                  className="w-8 h-8 rounded-xl bg-white text-[#1D1B19] flex items-center justify-center hover:bg-[#eee7e3] transition-colors shadow-xs cursor-pointer"
+                  title="Undo Stroke"
+                >
+                  <Icon name="undo" className="text-[18px]" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRedoDraw}
+                  className="w-8 h-8 rounded-xl bg-white text-[#1D1B19] flex items-center justify-center hover:bg-[#eee7e3] transition-colors shadow-xs cursor-pointer"
+                  title="Redo Stroke"
+                >
+                  <Icon name="redo" className="text-[18px]" />
+                </button>
+                <div className="w-px h-5 bg-[#7A3E2D]/20 mx-1" />
+                <button
+                  type="button"
+                  onClick={() => setZoomLevel((prev) => Math.max(prev - 10, 70))}
+                  className="w-8 h-8 rounded-xl bg-white text-[#1D1B19] flex items-center justify-center hover:bg-[#eee7e3] transition-colors text-xs font-bold shadow-xs cursor-pointer"
+                  title="Zoom Out"
+                >
+                  -
+                </button>
+                <span className="text-xs font-bold px-1.5 text-[#71594D]">{zoomLevel}%</span>
+                <button
+                  type="button"
+                  onClick={() => setZoomLevel((prev) => Math.min(prev + 10, 130))}
+                  className="w-8 h-8 rounded-xl bg-white text-[#1D1B19] flex items-center justify-center hover:bg-[#eee7e3] transition-colors text-xs font-bold shadow-xs cursor-pointer"
+                  title="Zoom In"
+                >
+                  +
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setZoomLevel(100)}
+                  className="w-8 h-8 rounded-xl bg-white text-[#1D1B19] flex items-center justify-center hover:bg-[#eee7e3] transition-colors shadow-xs cursor-pointer"
+                  title="Snap to Center"
+                >
+                  <Icon name="filter_center_focus" className="text-[18px]" />
+                </button>
+
+                {/* Hand-Drawn Pastel Sketch & Pencil Studio Button */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsDrawMode((prev) => !prev);
+                    if (!isDrawMode) {
+                      setToastNotification({
+                        title: "Pastel Sketch Studio Active",
+                        detail: "Draw & color on the cake with our recommended pastel palette.",
+                      });
+                      setTimeout(() => setToastNotification(null), 2500);
+                    }
+                  }}
+                  className={`w-8 h-8 rounded-xl flex items-center justify-center transition-all shadow-xs cursor-pointer ${
+                    isDrawMode
+                      ? "bg-[#4C0816] text-[#FFF8F4] ring-2 ring-[#C9A45C] shadow-md"
+                      : "bg-white text-[#1D1B19] hover:bg-[#eee7e3]"
+                  }`}
+                  title="Draw & Color with Recommended Pastel Palette"
+                >
+                  <Icon name="palette" className="text-[18px]" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleClearAccessories}
+                  className="w-8 h-8 rounded-xl bg-white text-[#ba1a1a] flex items-center justify-center hover:bg-[#ffdad6] transition-colors shadow-xs cursor-pointer"
+                  title="Clear Toppings"
+                >
+                  <Icon name="delete" className="text-[18px]" />
+                </button>
+                <div className="w-px h-5 bg-[#7A3E2D]/20 mx-1" />
+                {/* View Mode Switch */}
+                <div className="flex bg-[#eee7e3] p-0.5 rounded-xl">
+                  <button
+                    type="button"
+                    onClick={() => setCanvasViewMode("Front")}
+                    className={`px-2.5 py-0.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      canvasViewMode === "Front"
+                        ? "bg-[#4C0816] text-white shadow-xs"
+                        : "text-[#544243] hover:text-[#1D1B19]"
+                    }`}
+                  >
+                    Front
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCanvasViewMode("BirdsEye")}
+                    className={`px-2.5 py-0.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      canvasViewMode === "BirdsEye"
+                        ? "bg-[#4C0816] text-white shadow-xs"
+                        : "text-[#544243] hover:text-[#1D1B19]"
+                    }`}
+                  >
+                    Bird&apos;s-Eye
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Interactive Pastel Pencil & Palette Sub-Bar (Active when isDrawMode is true) */}
+            {isDrawMode && (
+              <div className="w-full bg-white rounded-2xl p-3 border-2 border-[#C9A45C]/60 shadow-md flex flex-col gap-2.5 animate-in fade-in slide-in-from-top-2 duration-200">
+                {/* Top Row: Tool selector, brush size, eraser, clear strokes */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#7A3E2D]/10">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-[#4C0816] flex items-center gap-1.5 uppercase tracking-wider font-headline">
+                      <Icon name="draw" className="text-[18px] text-[#C9A45C]" />
+                      Pastel Pencil &amp; Piping
+                    </span>
+                    <span className="text-[11px] text-[#71594D] hidden md:inline">
+                      (Draw directly on the cake surface with curated pastel shades)
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    {/* Pencil Tool */}
+                    <button
+                      type="button"
+                      onClick={() => setDrawTool("pencil")}
+                      className={`h-7 px-2.5 rounded-lg flex items-center gap-1 text-xs font-bold transition-all cursor-pointer ${
+                        drawTool === "pencil"
+                          ? "bg-[#4C0816] text-white shadow-xs"
+                          : "bg-[#F9F2EE] text-[#544243] hover:bg-[#eee7e3]"
+                      }`}
+                    >
+                      <Icon name="edit" className="text-[15px]" />
+                      <span>Pencil</span>
+                    </button>
+
+                    {/* Eraser Tool */}
+                    <button
+                      type="button"
+                      onClick={() => setDrawTool("eraser")}
+                      className={`h-7 px-2.5 rounded-lg flex items-center gap-1 text-xs font-bold transition-all cursor-pointer ${
+                        drawTool === "eraser"
+                          ? "bg-[#4C0816] text-white shadow-xs"
+                          : "bg-[#F9F2EE] text-[#544243] hover:bg-[#eee7e3]"
+                      }`}
+                    >
+                      <Icon name="ink_eraser" className="text-[15px]" />
+                      <span>Eraser</span>
+                    </button>
+
+                    <div className="w-px h-4 bg-[#7A3E2D]/20 mx-1" />
+
+                    {/* Stroke Size Selector */}
+                    <div className="flex items-center gap-1 bg-[#F9F2EE] p-0.5 rounded-lg">
+                      <button
+                        type="button"
+                        onClick={() => setDrawSize(2)}
+                        className={`w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold transition-all cursor-pointer ${
+                          drawSize === 2 ? "bg-white text-[#4C0816] shadow-xs" : "text-[#71594D]"
+                        }`}
+                        title="Fine Pencil (2px)"
+                      >
+                        <div className="w-1 h-1 rounded-full bg-current" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDrawSize(5)}
+                        className={`w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold transition-all cursor-pointer ${
+                          drawSize === 5 ? "bg-white text-[#4C0816] shadow-xs" : "text-[#71594D]"
+                        }`}
+                        title="Medium Piping (5px)"
+                      >
+                        <div className="w-2 h-2 rounded-full bg-current" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDrawSize(12)}
+                        className={`w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold transition-all cursor-pointer ${
+                          drawSize === 12 ? "bg-white text-[#4C0816] shadow-xs" : "text-[#71594D]"
+                        }`}
+                        title="Cream Swirl (12px)"
+                      >
+                        <div className="w-3 h-3 rounded-full bg-current" />
+                      </button>
+                    </div>
+
+                    <div className="w-px h-4 bg-[#7A3E2D]/20 mx-1" />
+
+                    {/* Clear Drawing Strokes */}
+                    <button
+                      type="button"
+                      onClick={handleClearDrawings}
+                      className="h-7 px-2 rounded-lg bg-[#fff0ed] text-[#ba1a1a] hover:bg-[#ffd9d4] flex items-center gap-1 text-[11px] font-bold transition-all cursor-pointer"
+                      title="Clear all hand-drawn sketch strokes"
+                    >
+                      <Icon name="delete_sweep" className="text-[16px]" />
+                      <span className="hidden sm:inline">Clear Lines</span>
+                    </button>
+
+                    {/* Close/Done button */}
+                    <button
+                      type="button"
+                      onClick={() => setIsDrawMode(false)}
+                      className="h-7 px-2.5 rounded-lg bg-[#2D6A4F] text-white hover:bg-[#1E4D38] flex items-center gap-1 text-[11px] font-bold transition-all cursor-pointer ml-1"
+                    >
+                      <Icon name="check" className="text-[15px]" />
+                      <span>Done</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Bottom Row: Curated Pastel Palette Swatches */}
+                <div className="flex items-center gap-2 overflow-x-auto py-1 scrollbar-thin">
+                  <span className="text-[11px] font-bold text-[#71594D] uppercase tracking-wider shrink-0 mr-1 flex items-center gap-1">
+                    <Icon name="palette" className="text-[14px]" />
+                    Pastel Palette:
+                  </span>
+                  <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                    {DRAWING_PASTEL_PALETTE.map((swatch) => {
+                      const isSelected = drawColor === swatch.hex && drawTool === "pencil";
+                      return (
+                        <button
+                          key={swatch.name}
+                          type="button"
+                          onClick={() => {
+                            setDrawColor(swatch.hex);
+                            setDrawTool("pencil");
+                          }}
+                          title={`${swatch.name} (${swatch.hex})`}
+                          className={`group relative flex items-center justify-center transition-all cursor-pointer shrink-0 ${
+                            isSelected ? "scale-110" : "hover:scale-105"
+                          }`}
+                        >
+                          <div
+                            className={`w-7 h-7 rounded-full shadow-xs border transition-all ${
+                              isSelected
+                                ? "ring-2 ring-offset-2 ring-[#4C0816] border-white"
+                                : "border-black/10 group-hover:border-black/25"
+                            }`}
+                            style={{ backgroundColor: swatch.hex }}
+                          />
+                          {isSelected && (
+                            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                              <Icon
+                                name="check"
+                                className={`text-[14px] font-bold ${
+                                  swatch.hex === "#FFFFFF" || swatch.hex === "#FFF8E7" || swatch.hex === "#FFF9C4"
+                                    ? "text-[#4C0816]"
+                                    : "text-white"
+                                }`}
+                              />
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Blueprint / Drafting Canvas Grid Area */}
+            <div
+              className="relative w-full flex-1 rounded-2xl bg-[#FFF8F4] overflow-hidden flex flex-col items-center justify-center p-6 min-h-[460px] shadow-inner select-none border border-[#7A3E2D]/10"
+              style={{
+                backgroundImage: "radial-gradient(#dac1c1 0.85px, transparent 0.85px)",
+                backgroundSize: "16px 16px",
+              }}
+            >
+              {/* Vertical Elevation Measurement Guide (Left) */}
+              <div className="absolute left-4 top-20 bottom-24 flex flex-col items-center justify-between text-[#71594D]">
+                <div className="w-2 h-0.5 bg-[#7A3E2D]/30" />
+                <span className="[writing-mode:vertical-rl] text-[10px] font-mono font-bold tracking-wider opacity-75">
+                  HEIGHT: 120mm
+                </span>
+                <div className="w-2 h-0.5 bg-[#7A3E2D]/30" />
+              </div>
+
+              {/* Interactive Cake Assembler Stage */}
+              <div
+                className="relative w-full max-w-[420px] flex flex-col items-center justify-center mt-4 transition-transform duration-200"
+                style={{ transform: `scale(${zoomLevel / 100})` }}
+              >
+                {/* Active Drawing Hint Badge */}
+                {isDrawMode && (
+                  <div className="absolute -top-10 left-1/2 -translate-x-1/2 z-40 bg-[#4C0816]/90 backdrop-blur-md text-white text-[11px] font-bold px-3.5 py-1 rounded-full shadow-lg flex items-center gap-1.5 pointer-events-none border border-[#C9A45C]/50 whitespace-nowrap animate-pulse">
+                    <div
+                      className="w-2.5 h-2.5 rounded-full border border-white shrink-0"
+                      style={{ backgroundColor: drawColor }}
+                    />
+                    <span>
+                      {drawTool === "eraser"
+                        ? "Eraser Active — drag on lines to erase"
+                        : `Drawing with ${DRAWING_PASTEL_PALETTE.find((p) => p.hex === drawColor)?.name || "Pastel"}`}
+                    </span>
+                  </div>
+                )}
+
+                {/* Freehand Pencil & Pastel Drawing Canvas Layer */}
+                <canvas
+                  ref={drawingCanvasRef}
+                  width={480}
+                  height={520}
+                  onPointerDown={handleStartDrawing}
+                  onPointerMove={handleDraw}
+                  onPointerUp={handleEndDrawing}
+                  onPointerLeave={handleEndDrawing}
+                  className={`absolute inset-0 w-full h-full z-30 touch-none select-none ${
+                    isDrawMode ? "cursor-crosshair pointer-events-auto" : "pointer-events-none"
+                  }`}
+                />
+                {canvasViewMode === "Front" ? (
+                  <>
+                    {/* Dynamic Toppers Container Layer */}
+                    <div className="relative w-72 h-36 flex items-end justify-center pointer-events-none z-20 -mb-4">
+                      {/* Topper 1: Gold Acrylic Script (Active Bounding Box) */}
+                      {attachedAccessories.includes("acc-gold-script") && (
+                        <div
+                          className="absolute left-14 bottom-2 cursor-move pointer-events-auto group"
+                          id="acrylic-topper"
+                        >
+                          <div className="relative p-2 rounded-lg border border-dashed border-[#C9A45C] bg-white/70 backdrop-blur-xs shadow-xs">
+                            {/* Resize Corner Handles */}
+                            <div className="absolute -top-1 -left-1 w-2 h-2 bg-[#C9A45C] rounded-full shadow" />
+                            <div className="absolute -top-1 -right-1 w-2 h-2 bg-[#C9A45C] rounded-full shadow" />
+                            <div className="absolute -bottom-1 -left-1 w-2 h-2 bg-[#C9A45C] rounded-full shadow" />
+                            <div className="absolute -bottom-1 -right-1 w-2 h-2 bg-[#C9A45C] rounded-full shadow" />
+                            {/* Graphic Asset: Gold Acrylic Topper */}
+                            <div className="flex flex-col items-center">
+                              <span
+                                className="font-headline text-sm font-extrabold tracking-tight text-[#91681E] drop-shadow-xs select-none"
+                                style={{ fontFamily: "var(--font-playfair), serif" }}
+                              >
+                                Happy Birthday
+                              </span>
+                              <div className="w-1 h-5 bg-[#C9A45C]/80 rounded-b" />
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Tiara Crown Topper */}
+                      {attachedAccessories.includes("acc-tiara-crown") && (
+                        <div className="absolute left-20 bottom-8 pointer-events-auto filter drop-shadow">
+                          <span className="text-3xl animate-pulse">👑</span>
+                        </div>
+                      )}
+
+                      {/* Bespoke Laser Plaque */}
+                      {attachedAccessories.includes("acc-laser-plaque") && (
+                        <div className="absolute right-20 bottom-6 pointer-events-auto p-1.5 rounded-lg bg-white/90 border border-[#C9A45C] text-[10px] font-bold text-[#91681E] shadow-xs select-none">
+                          ✧ Atelier Bespoke ✧
+                        </div>
+                      )}
+
+                      {/* Topper 2: Number 5 Candle with Glowing Flame */}
+                      {attachedAccessories.includes("acc-candle-5") && (
+                        <div
+                          className="absolute right-14 bottom-2 cursor-move pointer-events-auto"
+                          id="candle-topper"
+                        >
+                          <div className="relative flex flex-col items-center group">
+                            {/* Flame Animation */}
+                            <div className="w-3 h-5 rounded-full bg-gradient-to-t from-amber-400 via-yellow-200 to-white shadow-[0_0_12px_#F59E0B] animate-pulse" />
+                            <div className="w-0.5 h-1.5 bg-neutral-800" />
+                            {/* Candle Body */}
+                            <div className="w-7 h-10 bg-[#fddccc] rounded-t-md flex items-center justify-center shadow-md border border-[#7A3E2D]/20">
+                              <span className="font-headline font-extrabold text-sm text-[#4C0816]">5</span>
+                            </div>
+                            <div className="w-1.5 h-3 bg-[#e8c176] rounded-b" />
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Tall Spiral Candles */}
+                      {attachedAccessories.includes("acc-spiral-candles") && (
+                        <div className="absolute right-24 bottom-3 flex items-center gap-1 pointer-events-auto">
+                          <span className="text-xl filter drop-shadow">🕯️</span>
+                          <span className="text-lg filter drop-shadow">🕯️</span>
+                        </div>
+                      )}
+
+                      {/* Mini Sparkler */}
+                      {attachedAccessories.includes("acc-sparkler") && (
+                        <div className="absolute left-28 bottom-4 pointer-events-auto animate-bounce">
+                          <span className="text-lg">✨</span>
+                        </div>
+                      )}
+
+                      {/* Fresh Fruits (Strawberries, Blueberries, Kiwi) */}
+                      {attachedAccessories.includes("acc-strawberries") && (
+                        <div className="absolute left-6 bottom-1 flex items-center gap-1 pointer-events-auto">
+                          <span className="text-xl filter drop-shadow">🍓</span>
+                          <span className="text-lg filter drop-shadow">🍓</span>
+                        </div>
+                      )}
+
+                      {attachedAccessories.includes("acc-blueberries") && (
+                        <div className="absolute left-16 bottom-1 flex items-center gap-0.5 pointer-events-auto">
+                          <span className="text-sm filter drop-shadow">🫐</span>
+                          <span className="text-xs filter drop-shadow">🫐</span>
+                        </div>
+                      )}
+
+                      {attachedAccessories.includes("acc-kiwi-slices") && (
+                        <div className="absolute left-24 bottom-1 pointer-events-auto">
+                          <span className="text-base filter drop-shadow">🥝</span>
+                        </div>
+                      )}
+
+                      {/* Jams & Raisins (Golden Raisins, Wild Berry Jam, Candied Citrus) */}
+                      {attachedAccessories.includes("acc-golden-raisins") && (
+                        <div className="absolute right-20 bottom-1 flex items-center gap-0.5 pointer-events-auto">
+                          <span className="text-xs filter drop-shadow">🍇</span>
+                          <span className="text-xs filter drop-shadow">🍇</span>
+                        </div>
+                      )}
+
+                      {attachedAccessories.includes("acc-wild-berry-jam") && (
+                        <div className="absolute right-28 bottom-1 pointer-events-auto bg-[#BA1A1A]/20 px-2 py-0.5 rounded-full text-[9px] font-bold text-[#4C0816] border border-[#BA1A1A]/30">
+                          Berry Glaze
+                        </div>
+                      )}
+
+                      {attachedAccessories.includes("acc-candied-citrus") && (
+                        <div className="absolute left-12 bottom-2 pointer-events-auto">
+                          <span className="text-sm filter drop-shadow">🍊</span>
+                        </div>
+                      )}
+
+                      {/* Candies & Sweets (Macarons, Gold Chocolates, Marshmallows) */}
+                      {attachedAccessories.includes("acc-macarons") && (
+                        <div className="absolute right-14 bottom-1 flex items-center gap-0.5 pointer-events-auto">
+                          <span className="text-sm filter drop-shadow">🧁</span>
+                          <span className="text-xs filter drop-shadow">🧁</span>
+                        </div>
+                      )}
+
+                      {attachedAccessories.includes("acc-gold-chocolate") && (
+                        <div className="absolute right-10 bottom-2 pointer-events-auto">
+                          <span className="text-base filter drop-shadow">🍫</span>
+                        </div>
+                      )}
+
+                      {attachedAccessories.includes("acc-marshmallows") && (
+                        <div className="absolute left-20 bottom-1 flex items-center gap-0.5 pointer-events-auto">
+                          <span className="text-xs filter drop-shadow">🍬</span>
+                          <span className="text-xs filter drop-shadow">🍬</span>
+                        </div>
+                      )}
+
+                      {/* Stickers (Butterflies, Gold Decals, Kawaii Stickers) */}
+                      {attachedAccessories.includes("acc-wafer-butterflies") && (
+                        <div className="absolute right-4 bottom-8 pointer-events-auto animate-pulse">
+                          <span className="text-lg filter drop-shadow">🦋</span>
+                        </div>
+                      )}
+
+                      {attachedAccessories.includes("acc-gold-decals") && (
+                        <div className="absolute left-4 bottom-6 pointer-events-auto">
+                          <span className="text-sm filter drop-shadow text-amber-500">⭐</span>
+                        </div>
+                      )}
+
+                      {attachedAccessories.includes("acc-kawaii-stickers") && (
+                        <div className="absolute left-10 bottom-5 pointer-events-auto">
+                          <span className="text-sm filter drop-shadow text-rose-400">💖</span>
+                        </div>
+                      )}
+
+                      {/* Double Silk Bow with Customer-Selected Ribbon Color */}
+                      {attachedAccessories.includes("acc-silk-bow") && (
+                        <div
+                          className="absolute right-6 bottom-1 pointer-events-auto filter drop-shadow-md"
+                          title={`Silk Ribbon in ${ribbonColorName}`}
+                        >
+                          <svg width="36" height="30" viewBox="0 0 24 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M12 9C9 4 3 4 3 8C3 12 9 11 12 10" fill={ribbonColor} stroke="#7A3E2D" strokeWidth="0.8" />
+                            <path d="M12 9C15 4 21 4 21 8C21 12 15 11 12 10" fill={ribbonColor} stroke="#7A3E2D" strokeWidth="0.8" />
+                            <circle cx="12" cy="9.5" r="3" fill={ribbonColor} stroke="#7A3E2D" strokeWidth="0.8" />
+                            <path d="M11 11L7 19L10 17L12 12" fill={ribbonColor} stroke="#7A3E2D" strokeWidth="0.6" />
+                            <path d="M13 11L17 19L14 17L12 12" fill={ribbonColor} stroke="#7A3E2D" strokeWidth="0.6" />
+                          </svg>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Cake Tier Structure: 20cm Chiffon Body */}
+                    <div className="relative z-10 flex flex-col items-center">
+                      {/* Top Cream Rim Scallop Piping */}
+                      <div className="w-64 h-5 bg-[#FBD7CE] rounded-t-2xl shadow-inner flex items-center justify-around px-2 border-t border-x border-[#7A3E2D]/15">
+                        {[...Array(8)].map((_, i) => (
+                          <div key={i} className="w-3 h-3 rounded-full bg-[#FFF1EB] shadow-xs" />
+                        ))}
+                      </div>
+
+                      {/* Main Cylinder Cake Body with selected color tint */}
+                      <div
+                        className="w-64 h-32 shadow-lg flex flex-col justify-center items-center relative overflow-hidden border-x border-[#7A3E2D]/20"
+                        style={{
+                          background: `linear-gradient(to bottom, ${selectedColor.hex}dd, ${selectedColor.hex}, #E9A797)`,
+                        }}
+                      >
+                        {/* Fluffy Cream Texture Layer */}
+                        <div className="absolute inset-0 opacity-20 bg-[radial-gradient(circle_at_50%_50%,#ffffff_2px,transparent_3px)] bg-[length:12px_12px]" />
+                        <div className="text-center z-10 px-4">
+                          <span className="text-[10px] uppercase tracking-widest text-[#7A3E2D]/80 font-bold block">
+                            Artisanal {selectedSizeCm}cm
+                          </span>
+                          <span className="font-headline text-base text-[#4C0816] font-bold italic">
+                            Velvet {selectedColor.name} Buttercream
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Bottom Scalloped Border */}
+                      <div className="w-68 h-4 bg-[#E29888] rounded-b-md shadow flex items-center justify-around px-4 -mt-0.5 border-b border-x border-[#7A3E2D]/20">
+                        {[...Array(6)].map((_, i) => (
+                          <div key={i} className="w-2.5 h-2.5 rounded-full bg-[#FFF1EB]/80 shadow-xs" />
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Hand-piped Chocolate Board Lettering */}
+                    <div className="relative w-80 bg-[#eee7e3] rounded-full py-2 px-6 shadow-md flex items-center justify-center mt-1 border border-[#7A3E2D]/15">
+                      <span className="font-headline text-xs sm:text-sm text-[#4C0816] tracking-wider font-bold italic">
+                        &ldquo;{letteringText}&rdquo;
+                      </span>
+                    </div>
+
+                    {/* Speckled Ceramic Pedestal Stand */}
+                    <div className="flex flex-col items-center">
+                      <div className="w-84 h-3 bg-[#E5DCD6] rounded-full shadow-md" />
+                      <div className="w-20 h-8 bg-gradient-to-b from-[#D9CCC4] to-[#C9B9AF] rounded-b-lg shadow-inner" />
+                      <div className="w-36 h-3 bg-[#BFADA2] rounded-full shadow-lg" />
+                    </div>
+                  </>
+                ) : (
+                  /* Bird's-Eye View Top-Down */
+                  <div className="relative w-64 h-64 rounded-full bg-[#FAD2C7] border-4 border-[#E29888] shadow-2xl flex items-center justify-center p-4">
+                    <div className="absolute inset-2 rounded-full border border-dashed border-[#4C0816]/30" />
+                    <div className="text-center z-10 space-y-1">
+                      <span className="text-[11px] font-bold text-[#4C0816] block uppercase tracking-wider">
+                        Top-Down View ({selectedSizeCm}cm)
+                      </span>
+                      <p className="font-headline italic text-xs text-[#280006] font-bold">
+                        &ldquo;{letteringText}&rdquo;
+                      </p>
+                      <div className="flex justify-center gap-1 text-sm pt-1">
+                        {attachedAccessories.map((id) => (
+                          <span key={id} className="text-base">✦</span>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Horizontal Width Measurement Tick Marks */}
+                <div className="w-64 flex items-center justify-between text-[#71594D] mt-3">
+                  <div className="h-2 w-0.5 bg-[#7A3E2D]/30" />
+                  <div className="h-px bg-[#7A3E2D]/30 flex-1 mx-2 relative flex items-center justify-center">
+                    <span className="bg-[#FFF8F4] px-2 text-[10px] font-mono font-bold text-[#71594D]">
+                      DIAMETER: {selectedSizeCm * 10}mm ({selectedSizeCm}cm)
+                    </span>
+                  </div>
+                  <div className="h-2 w-0.5 bg-[#7A3E2D]/30" />
+                </div>
+              </div>
+
+              {/* Bottom Micro-Helper Technical Tag */}
+              <div className="absolute bottom-2 inset-x-0 flex justify-center pointer-events-none">
+                <span className="text-[10px] bg-white/90 backdrop-blur-md px-4 py-1 rounded-full text-[#71594D] shadow-xs border border-[#7A3E2D]/10">
+                  Interactive 2D Canvas • Click toppers to attach or detach • Live real-time pricing
+                </span>
+              </div>
+            </div>
+          </section>
+
+          {/* RIGHT SIDEBAR: Cake Ledger & Live Price Calculator (Col 9-12) */}
+          <aside className="lg:col-span-4 flex flex-col gap-4 bg-white rounded-3xl p-5 sm:p-6 border border-[#7A3E2D]/15 shadow-sm">
+            {/* Active Base Specifications Card */}
+            <div className="flex flex-col gap-2 bg-[#F9F2EE] p-4 rounded-2xl border border-[#7A3E2D]/10">
+              <div className="flex items-center justify-between pb-1">
+                <span className="font-headline font-bold text-base text-[#4C0816]">Selected Specifications</span>
+                <Icon name="layers" className="text-[#71594D] text-[20px]" />
+              </div>
+              <div className="space-y-1.5 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-[#71594D]">Structure:</span>
+                  <span className="font-semibold text-[#1D1B19]">
+                    {selectedTiers} Tier • {selectedSizeCm}cm (8–10 pax)
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#71594D]">Sponge Core:</span>
+                  <span className="font-semibold text-[#1D1B19]">Vanilla Chiffon (Airy)</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#71594D]">Frosting:</span>
+                  <span className="font-semibold text-[#1D1B19]">{selectedColor.name} Buttercream</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#71594D]">Board Piping:</span>
+                  <span className="font-semibold text-[#2D6A4F]">Free (Included)</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Attached Accessories Ledger */}
+            <div className="flex flex-col gap-2">
+              <span className="text-[11px] uppercase tracking-wider text-[#71594D] font-bold">
+                Attached Accessories ({attachedItemsList.length})
+              </span>
+              <div className="flex flex-col gap-2">
+                {attachedItemsList.length > 0 ? (
+                  attachedItemsList.map((acc) => (
+                    <div
+                      key={acc.id}
+                      className="flex items-center justify-between p-2.5 rounded-xl bg-[#F9F2EE] text-xs border border-[#7A3E2D]/10"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="w-2 h-2 rounded-full bg-[#4C0816]" />
+                        <span className="font-semibold text-[#1D1B19]">
+                          {acc.id === "acc-silk-bow" ? `${acc.name} (${ribbonColorName})` : acc.name}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-[#4C0816]">
+                          +{acc.price.toLocaleString("vi-VN")} VND
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleAccessory(acc.id)}
+                          className="text-[#71594D] hover:text-[#ba1a1a] transition-colors cursor-pointer"
+                          title="Remove accessory"
+                        >
+                          <Icon name="close" className="text-[16px]" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <p className="text-xs text-[#71594D] italic py-2">
+                    None attached. Click any topping on the left table to place it.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Live Price Breakdown Engine */}
+            <div className="pt-2 flex flex-col gap-2 border-t border-[#7A3E2D]/15">
+              <span className="text-[11px] uppercase tracking-wider text-[#71594D] font-bold">
+                Live Atelier Calculation
+              </span>
+              <div className="flex justify-between text-xs text-[#544243]">
+                <span>{selectedSizeCm}cm Custom Chiffon Cake:</span>
+                <span className="font-semibold text-[#1D1B19]">
+                  {chosenConcept.cakePrice.toLocaleString("vi-VN")} VND
+                </span>
+              </div>
+              <div className="flex justify-between text-xs text-[#544243]">
+                <span>Decorations Subtotal ({attachedItemsList.length} items):</span>
+                <span className="font-semibold text-[#1D1B19]">
+                  +{decorationsTotal.toLocaleString("vi-VN")} VND
+                </span>
+              </div>
+              {/* Bakery Product Total */}
+              <div className="flex justify-between items-center py-2 px-3 rounded-xl bg-[#f3ede9] text-xs">
+                <span className="font-bold text-[#4C0816]">Bakery Product Total:</span>
+                <span className="font-headline font-extrabold text-sm text-[#4C0816]">
+                  {canvasBakeryTotal.toLocaleString("vi-VN")} VND
+                </span>
+              </div>
+
+              {/* Grand Total Settlement Card */}
+              <div className="mt-2 p-4 rounded-2xl bg-[#4C0816] text-[#FFF8F4] flex flex-col gap-1.5 shadow-md">
+                <div className="flex justify-between items-baseline">
+                  <span className="text-xs uppercase tracking-wider opacity-85 font-semibold">Checkout Total</span>
+                  <span className="font-headline text-2xl font-extrabold text-white tabular-nums">
+                    {canvasBakeryTotal.toLocaleString("vi-VN")} VND
+                  </span>
+                </div>
+                <span className="text-[11px] text-[#C9A45C] flex items-center gap-1 font-medium">
+                  <Icon name="store" className="text-[14px]" />
+                  Free pickup at 09 Le Duan, Da Nang
+                </span>
+              </div>
+            </div>
+          </aside>
+        </div>
+
+        {/* Bottom Action Ribbon */}
+        <div className="w-full bg-white rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row items-center justify-between gap-4 border border-[#7A3E2D]/15 shadow-sm">
+          <div className="flex flex-wrap items-center gap-4 sm:gap-6">
+            <Link
+              href="/menu"
+              className="text-xs font-bold text-[#71594D] hover:text-[#4C0816] transition-colors flex items-center gap-1 group"
+            >
+              <Icon name="arrow_back" className="text-[16px] group-hover:-translate-x-1 transition-transform" />
+              <span>See Similar Cakes We&apos;ve Baked</span>
+            </Link>
+            <div className="hidden md:block w-px h-4 bg-[#7A3E2D]/20" />
+            <button
+              type="button"
+              onClick={handleSaveBlueprintDraft}
+              className="text-xs font-bold text-[#71594D] hover:text-[#4C0816] transition-colors flex items-center gap-1 cursor-pointer"
+            >
+              <Icon name="bookmark_border" className="text-[16px]" />
+              <span>Save Draft to Atelier Blueprints</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-3 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={handleFinalOrderFromCanvas}
+              className="w-full sm:w-auto h-12 px-8 bg-[#4C0816] hover:bg-[#280006] text-white text-xs sm:text-sm font-headline font-bold rounded-full shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer group active:translate-y-0.5"
+            >
+              <span>Check Size &amp; Continue to Order ({canvasBakeryTotal.toLocaleString("vi-VN")} VND)</span>
+              <Icon name="arrow_forward" className="text-[18px] group-hover:translate-x-1 transition-transform" />
+            </button>
+          </div>
+        </div>
       </div>
-    </div>
-  );
+    </main>
+    );
+  }
+
+  // ===========================================================================
+  // VIEW 6: [GD-16] Size Check & Transparent Price Breakdown
+  // Screen ID: a89f3ad0df204cba94cd143b0c46e994
+  // ===========================================================================
+  if (stage === "SIZE_CHECK_PRICING") {
+    return (
+      <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
+        {/* Floating Toast Notification */}
+        {toastNotification && (
+          <div className="fixed bottom-6 right-6 max-w-sm bg-[#4C0816] text-[#FFF8F4] p-4 rounded-2xl shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-3 duration-300 flex items-start gap-3">
+            <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center shrink-0">
+              <Icon name="check" className="text-[18px]" />
+            </div>
+            <div className="flex flex-col">
+              <span className="text-xs font-bold">{toastNotification.title}</span>
+              <span className="text-[11px] text-[#EDCDBE] mt-0.5">{toastNotification.detail}</span>
+            </div>
+          </div>
+        )}
+
+        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-6">
+          {/* BREADCRUMB & STUDIO RETURN LINK */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#7a3e2d]/15 pb-3">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#71594D] flex-wrap">
+              <Link href="/home" className="hover:text-[#4C0816] transition-colors">
+                Home
+              </Link>
+              <span className="select-none">/</span>
+              <button
+                type="button"
+                onClick={() => setStage("DECORATING_CANVAS")}
+                className="hover:text-[#4C0816] transition-colors cursor-pointer"
+              >
+                Custom Design Studio
+              </button>
+              <span className="select-none">/</span>
+              <button
+                type="button"
+                onClick={() => setStage("DECORATING_CANVAS")}
+                className="hover:text-[#4C0816] transition-colors cursor-pointer"
+              >
+                4. Decorating Canvas
+              </button>
+              <span className="select-none">/</span>
+              <span className="text-[#4C0816] font-bold">Size Check &amp; Price Breakdown</span>
+            </nav>
+            <button
+              type="button"
+              onClick={() => {
+                setStage("DECORATING_CANVAS");
+                if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              className="inline-flex items-center gap-1.5 text-[#71594D] hover:text-[#4C0816] text-xs font-semibold transition-colors whitespace-nowrap self-start sm:self-auto cursor-pointer"
+            >
+              <Icon name="arrow_back" className="text-[16px]" />
+              Return to 2D Decorating Studio (GD-14)
+            </button>
+          </div>
+
+          {/* PRE-CHECKOUT STEPPER PIPELINE */}
+          <div className="w-full bg-[#f3ede9] rounded-2xl p-4 shadow-xs border border-[#7a3e2d]/20 overflow-x-auto">
+            <div className="min-w-[640px] flex items-center justify-between relative px-6">
+              {/* Connecting line track */}
+              <div className="absolute left-10 right-10 top-1/2 -translate-y-1/2 h-[2px] bg-[#dac1c1] z-0" />
+              <div className="absolute left-10 w-[75%] top-1/2 -translate-y-1/2 h-[2px] bg-[#4C0816] z-0" />
+
+              {/* Step 1 */}
+              <div className="relative z-10 flex flex-col items-center gap-1">
+                <div className="w-9 h-9 rounded-full bg-[#4C0816] text-[#FFF8F4] flex items-center justify-center font-bold text-xs shadow-sm">
+                  <Icon name="check" className="text-[18px]" />
+                </div>
+                <span className="text-xs text-[#4C0816] font-bold whitespace-nowrap">1. Concept</span>
+              </div>
+              {/* Step 2 */}
+              <div className="relative z-10 flex flex-col items-center gap-1">
+                <div className="w-9 h-9 rounded-full bg-[#4C0816] text-[#FFF8F4] flex items-center justify-center font-bold text-xs shadow-sm">
+                  <Icon name="check" className="text-[18px]" />
+                </div>
+                <span className="text-xs text-[#4C0816] font-bold whitespace-nowrap">2. Confirm Specs</span>
+              </div>
+              {/* Step 3 */}
+              <div className="relative z-10 flex flex-col items-center gap-1">
+                <div className="w-9 h-9 rounded-full bg-[#4C0816] text-[#FFF8F4] flex items-center justify-center font-bold text-xs shadow-sm">
+                  <Icon name="check" className="text-[18px]" />
+                </div>
+                <span className="text-xs text-[#4C0816] font-bold whitespace-nowrap">3. 2D Sketch</span>
+              </div>
+              {/* Step 4 (Current) */}
+              <div className="relative z-10 flex flex-col items-center gap-1">
+                <div className="w-9 h-9 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center font-bold text-xs border-2 border-[#4C0816] shadow-sm ring-4 ring-[#fddccc]/40">
+                  <Icon name="straighten" className="text-[18px]" />
+                </div>
+                <span className="text-xs text-[#4C0816] font-bold whitespace-nowrap">4. Size &amp; Pricing</span>
+              </div>
+              {/* Step 5 (Upcoming) */}
+              <div className="relative z-10 flex flex-col items-center gap-1">
+                <div className="w-9 h-9 rounded-full bg-[#e8e1dd] text-[#544243] flex items-center justify-center font-bold text-xs border border-[#7a3e2d]/20">
+                  <Icon name="verified" className="text-[18px]" />
+                </div>
+                <span className="text-xs text-[#544243] whitespace-nowrap">5. Order Verification</span>
+              </div>
+            </div>
+          </div>
+
+          {/* PAGE HERO HEADLINE SECTION */}
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#fddccc] text-[#785f53] font-bold whitespace-nowrap">
+                Stage 04 Pre-Flight Audit
+              </span>
+              <span className="text-xs text-[#71594D]">• Da Nang Atelier Kitchen</span>
+            </div>
+            <h1 className="font-headline text-2xl sm:text-3xl font-bold text-[#4C0816] tracking-tight">
+              Verify Dimensions &amp; Transparent Price Breakdown
+            </h1>
+            <p className="text-sm text-[#544243] max-w-3xl leading-relaxed">
+              Review real-time cake serving proportions, confirmed accessories, and 100% itemized pricing before entering final delivery credentials.
+            </p>
+          </div>
+
+          {/* 2-COLUMN MASTER INSPECTION LAYOUT */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* LEFT COLUMN: DESIGN SUMMARY & 2D TECHNICAL SNAPSHOT (7 COLUMNS) */}
+            <section className="lg:col-span-7 flex flex-col gap-6">
+              {/* Blueprint Container Card */}
+              <div className="w-full bg-white rounded-3xl border border-[#7a3e2d]/25 shadow-sm p-5 sm:p-6 flex flex-col gap-5">
+                {/* Blueprint Card Header */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#7a3e2d]/15">
+                  <div className="flex flex-col">
+                    <span className="text-[11px] uppercase tracking-wider text-[#71594D] font-bold">Atelier Spec ID</span>
+                    <button
+                      type="button"
+                      onClick={handleCopySpecId}
+                      className="flex items-center gap-2 text-left hover:opacity-80 transition-opacity cursor-pointer group"
+                      title="Click to copy Spec ID"
+                    >
+                      <h2 className="font-headline text-xl text-[#4C0816] font-bold">#DA-89241</h2>
+                      <Icon
+                        name={copiedSpecId ? "check" : "content_copy"}
+                        className={`text-[16px] ${copiedSpecId ? "text-[#2D6A4F]" : "text-[#71594D] group-hover:text-[#4C0816]"}`}
+                      />
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs px-3 py-1 rounded-full bg-[#fddccc] text-[#785f53] font-semibold whitespace-nowrap border border-[#7a3e2d]/20">
+                      {selectedTiers === 1 ? "Single-Tier" : "Double-Tier"} {selectedSizeCm}cm Architecture
+                    </span>
+                    <span className="text-xs px-2.5 py-1 rounded-full bg-[#d8f3dc] text-[#2d6a4f] border border-[#b7e4c7] font-semibold whitespace-nowrap">
+                      Vector Rendered
+                    </span>
+                  </div>
+                </div>
+
+                {/* 2D Canvas Snapshot Vector Illustration Display */}
+                <div className="w-full bg-[#f9f2ee] rounded-2xl p-4 sm:p-6 border border-[#7a3e2d]/15 relative overflow-hidden flex flex-col items-center justify-center">
+                  {/* Blueprint Dimension Overlays */}
+                  <div className="w-full flex items-center justify-between text-xs text-[#71594D] border-b border-[#7a3e2d]/15 pb-2 mb-3">
+                    <span className="flex items-center gap-1 font-semibold text-[#4C0816]">
+                      <Icon name="architecture" className="text-[16px]" />
+                      Scale 1:5 • Elevation Vector
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-[#e8e1dd] font-mono text-[#1d1b19] font-bold text-xs">
+                      Ø {selectedSizeCm * 10}mm × H {selectedTiers === 1 ? "120mm" : "200mm"}
+                    </span>
+                  </div>
+
+                  {/* Technical 2D Cake Vector Canvas */}
+                  <div className="w-full max-w-[420px] aspect-[4/3] relative flex items-center justify-center py-2">
+                    <svg className="w-full h-full drop-shadow-md select-none" viewBox="0 0 400 320" xmlns="http://www.w3.org/2000/svg">
+                      <defs>
+                        <path id="specBoardTextPath" d="M 80 234 Q 200 248 320 234" fill="none" />
+                      </defs>
+                      {/* Stand shadow */}
+                      <ellipse cx="200" cy="290" fill="#000000" opacity="0.08" rx="140" ry="14" />
+                      {/* Stand base & pillar */}
+                      <path d="M165 285 L235 285 L220 230 L180 230 Z" fill="#F3EDE9" stroke="#7A3E2D" strokeWidth="1.5" />
+                      <ellipse cx="200" cy="285" fill="#E8E1DD" rx="45" ry="8" stroke="#7A3E2D" strokeWidth="1.5" />
+                      {/* Top platter plate */}
+                      <ellipse cx="200" cy="230" fill="#FFFFFF" rx="160" ry="24" stroke="#7A3E2D" strokeWidth="2" />
+                      <ellipse cx="200" cy="226" fill="#F9F2EE" rx="150" ry="20" />
+                      {/* Board Calligraphy on Cake Baseboard */}
+                      <text fill="#7A3E2D" fontFamily="'Playfair Display', serif" fontSize="11" fontWeight="600" textAnchor="middle">
+                        <textPath href="#specBoardTextPath" startOffset="50%">
+                          ✦ {letteringText} ✦
+                        </textPath>
+                      </text>
+                      {/* Cylinder Shadow Base */}
+                      <ellipse cx="200" cy="205" fill="#4C0816" opacity="0.12" rx="115" ry="24" />
+                      {/* Cake Body: Frosting tone from selected color */}
+                      <path
+                        d="M 85 130 C 85 150 85 190 85 205 C 85 220 135 232 200 232 C 265 232 315 220 315 205 C 315 190 315 150 315 130 Z"
+                        fill={selectedColor.hex}
+                        stroke="#7A3E2D"
+                        strokeWidth="1.5"
+                      />
+                      {/* Vertical Frosted Texture Lines */}
+                      <path d="M 120 142 L 120 216" opacity="0.5" stroke="#7A3E2D" strokeDasharray="3 3" strokeWidth="1.5" />
+                      <path d="M 160 148 L 160 224" opacity="0.5" stroke="#7A3E2D" strokeDasharray="3 3" strokeWidth="1.5" />
+                      <path d="M 240 148 L 240 224" opacity="0.5" stroke="#7A3E2D" strokeDasharray="3 3" strokeWidth="1.5" />
+                      <path d="M 280 142 L 280 216" opacity="0.5" stroke="#7A3E2D" strokeDasharray="3 3" strokeWidth="1.5" />
+                      {/* Bottom Decorative Shell Beading */}
+                      <g fill="#FAD4D4" stroke="#7A3E2D" strokeWidth="0.8">
+                        <circle cx="95" cy="214" r="5" />
+                        <circle cx="112" cy="220" r="5" />
+                        <circle cx="132" cy="225" r="5" />
+                        <circle cx="154" cy="229" r="5" />
+                        <circle cx="177" cy="231" r="5" />
+                        <circle cx="200" cy="232" r="5" />
+                        <circle cx="223" cy="231" r="5" />
+                        <circle cx="246" cy="229" r="5" />
+                        <circle cx="268" cy="225" r="5" />
+                        <circle cx="288" cy="220" r="5" />
+                        <circle cx="305" cy="214" r="5" />
+                      </g>
+                      {/* Top Face Ellipse */}
+                      <ellipse cx="200" cy="130" fill={selectedColor.hex} rx="115" ry="24" stroke="#7A3E2D" strokeWidth="1.5" />
+
+                      {/* Double Satin Silk Ribbon wrap & bow if attached */}
+                      {attachedAccessories.includes("acc-silk-bow") && (
+                        <g>
+                          <path
+                            d="M 85 190 Q 200 205 315 190 L 315 197 Q 200 212 85 197 Z"
+                            fill={ribbonColor}
+                            opacity="0.9"
+                            stroke="#7A3E2D"
+                            strokeWidth="1"
+                          />
+                          <g transform="translate(182, 190)">
+                            <ellipse cx="8" cy="4" rx="7" ry="5" fill={ribbonColor} stroke="#7A3E2D" strokeWidth="1" />
+                            <ellipse cx="28" cy="4" rx="7" ry="5" fill={ribbonColor} stroke="#7A3E2D" strokeWidth="1" />
+                            <circle cx="18" cy="5" r="4.5" fill={ribbonColor} stroke="#7A3E2D" strokeWidth="1" />
+                          </g>
+                        </g>
+                      )}
+
+                      {/* Number 5 Birthday Candle if attached */}
+                      {attachedAccessories.some((a) => a.includes("candle")) && (
+                        <g transform="translate(150, 62)">
+                          <rect fill="#DFD9D5" height="20" width="4" x="12" y="38" />
+                          <path
+                            d="M 8 20 C 8 10, 20 10, 20 18 C 20 26, 6 30, 6 42 L 24 42"
+                            fill="none"
+                            stroke="#EDCDBE"
+                            strokeLinecap="round"
+                            strokeWidth="5"
+                          />
+                          <line stroke="#33302D" strokeWidth="1.5" x1="14" x2="14" y1="12" y2="8" />
+                          <path d="M 14 0 C 10 4, 11 8, 14 8 C 17 8, 18 4, 14 0 Z" fill="#FFAA00" />
+                          <circle cx="14" cy="5" fill="#FFEE55" r="2" />
+                        </g>
+                      )}
+
+                      {/* Gold Acrylic Topper Script if attached */}
+                      {attachedAccessories.some((a) => a.includes("topper") || a.includes("script")) && (
+                        <g transform="translate(195, 35)">
+                          <line stroke="#7A3E2D" strokeWidth="2.5" x1="30" x2="30" y1="50" y2="85" />
+                          <circle cx="30" cy="85" fill="#2D6A4F" r="3" />
+                          <circle cx="30" cy="30" fill="#E8C176" fillOpacity="0.25" r="32" stroke="#C9A45C" strokeWidth="2.5" />
+                          <text fill="#5D4200" fontFamily="'Playfair Display', serif" fontSize="12" fontStyle="italic" fontWeight="700" textAnchor="middle" x="30" y="26">
+                            Happy
+                          </text>
+                          <text fill="#5D4200" fontFamily="'Playfair Display', serif" fontSize="11" fontWeight="700" textAnchor="middle" x="30" y="40">
+                            Birthday
+                          </text>
+                        </g>
+                      )}
+
+                      {/* Dimension Marker Lines (Height and Width) */}
+                      <line stroke="#7A3E2D" strokeDasharray="2 2" strokeWidth="1" x1="60" x2="60" y1="130" y2="225" />
+                      <line stroke="#7A3E2D" strokeWidth="1" x1="56" x2="64" y1="130" y2="130" />
+                      <line stroke="#7A3E2D" strokeWidth="1" x1="56" x2="64" y1="225" y2="225" />
+                      <text fill="#7A3E2D" fontFamily="'Plus Jakarta Sans', sans-serif" fontSize="9" fontWeight="700" textAnchor="middle" transform="rotate(-90 50 180)" x="50" y="180">
+                        120 mm
+                      </text>
+                      <line stroke="#7A3E2D" strokeDasharray="2 2" strokeWidth="1" x1="85" x2="315" y1="250" y2="250" />
+                      <line stroke="#7A3E2D" strokeWidth="1" x1="85" x2="85" y1="246" y2="254" />
+                      <line stroke="#7A3E2D" strokeWidth="1" x1="315" x2="315" y1="246" y2="254" />
+                      <text fill="#7A3E2D" fontFamily="'Plus Jakarta Sans', sans-serif" fontSize="9" fontWeight="700" textAnchor="middle" x="200" y="264">
+                        Ø {selectedSizeCm * 10} mm ({selectedSizeCm} cm)
+                      </text>
+                    </svg>
+                  </div>
+
+                  {/* Blueprint Footer Annotations */}
+                  <div className="grid grid-cols-2 gap-3 w-full mt-3 pt-3 border-t border-[#7a3e2d]/15 text-center">
+                    <div className="p-2.5 rounded-xl bg-white border border-[#7a3e2d]/10 flex flex-col items-center">
+                      <span className="text-[11px] text-[#71594D]">Proportion Guidance</span>
+                      <span className="text-xs sm:text-sm font-bold text-[#4C0816]">
+                        {currentSizeObj.servings} ({currentSizeObj.paxLabel})
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-white border border-[#7a3e2d]/10 flex flex-col items-center">
+                      <span className="text-[11px] text-[#71594D]">Atelier Standard</span>
+                      <span className="text-xs sm:text-sm font-bold text-[#2d6a4f]">Food-Grade Confectionery</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Blueprint Technical Specifications Details */}
+                <div className="flex flex-col gap-3">
+                  <h3 className="font-headline text-base text-[#4C0816] font-bold flex items-center gap-2">
+                    <Icon name="tune" className="text-[#71594D] text-[18px]" />
+                    Confirmed Culinary Specifications
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7a3e2d]/15 flex flex-col">
+                      <span className="text-[11px] text-[#71594D]">Tier &amp; Size Structure</span>
+                      <span className="text-xs font-semibold text-[#1d1b19] mt-0.5">
+                        {selectedTiers} Tier • {selectedSizeCm}cm ({currentSizeObj.servings})
+                      </span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7a3e2d]/15 flex flex-col">
+                      <span className="text-[11px] text-[#71594D]">Sponge &amp; Crumb Filling</span>
+                      <span className="text-xs font-semibold text-[#1d1b19] mt-0.5">
+                        Classic Vanilla Chiffon (Diplomat Cream)
+                      </span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7a3e2d]/15 flex flex-col">
+                      <span className="text-[11px] text-[#71594D]">Frosting Tone Palette</span>
+                      <div className="flex items-center gap-2 mt-0.5">
+                        <div
+                          className="w-4 h-4 rounded-full border border-[#7a3e2d]/30 shadow-xs"
+                          style={{ backgroundColor: selectedColor.hex }}
+                        />
+                        <span className="text-xs font-semibold text-[#1d1b19]">
+                          {selectedColor.name} Buttercream
+                        </span>
+                      </div>
+                    </div>
+                    <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7a3e2d]/15 flex flex-col">
+                      <span className="text-[11px] text-[#71594D]">Board Calligraphy Script</span>
+                      <span className="text-xs font-semibold text-[#4C0816] italic mt-0.5">
+                        &quot;{letteringText}&quot;
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Installed Add-ons Summary Row */}
+                  <div className="p-3 rounded-xl bg-[#f3ede9] border border-[#7a3e2d]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Icon name="extension" className="text-[#71594D] text-[18px]" />
+                      <span className="text-xs font-semibold text-[#1d1b19]">Installed Decor Accents:</span>
+                      <span className="text-xs text-[#544243] truncate max-w-xs">
+                        {attachedItemsList.length > 0
+                          ? attachedItemsList.map((a) => (a.id === "acc-silk-bow" ? `${a.name} (${ribbonColorName})` : a.name)).join(", ")
+                          : "None attached"}
+                      </span>
+                    </div>
+                    <span className="text-xs font-bold text-[#4C0816] whitespace-nowrap">
+                      +{decorationsTotal.toLocaleString("vi-VN")} VND
+                    </span>
+                  </div>
+                </div>
+
+                {/* Edit Blueprint Back Button */}
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStage("DECORATING_CANVAS");
+                      if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                    className="inline-flex items-center justify-center gap-2 w-full sm:w-auto px-6 h-11 rounded-full border-2 border-[#7a3e2d] text-[#4C0816] text-xs font-bold hover:bg-[#7a3e2d]/10 transition-colors cursor-pointer"
+                  >
+                    <Icon name="edit_note" className="text-[18px]" />
+                    Modify Decorations on Canvas (GD-14)
+                  </button>
+                </div>
+              </div>
+
+              {/* Visual Atelier Bakery Showcase (Contextual Photography) */}
+              <div className="w-full bg-white rounded-3xl border border-[#7a3e2d]/25 p-5 sm:p-6 flex flex-col gap-3 shadow-sm">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-headline text-base text-[#4C0816] font-bold">Atelier Quality Assurance</h3>
+                  <span className="text-xs text-[#71594D] font-medium">Da Nang Metro Kitchen</span>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="relative rounded-2xl overflow-hidden aspect-[4/3] border border-[#7a3e2d]/15 shadow-xs">
+                    <img
+                      className="w-full h-full object-cover"
+                      alt="Pastry chef assembling cake with diplomat cream"
+                      src="https://lh3.googleusercontent.com/aida-public/AB6AXuAHSHbHfwnmow_O7t7K58HBHRCLQHT87JELowBdpW6-qd9ltP7STcZYZYMDgREvghGuoTHazDGdDFEM29rj5v8z-t5F0c86keVk7djRsgXB3VmFBYWvYQsqVnlV2aSsoCf-NLfVj_TrBfZNl8_BJ73l_xMd45Rns9vuNICRghr55hK3poPmHY8crd55mBLqCFYxt5lqIfBP7KoOjWYmTt5qm06aWkx45jfjPARnMP2SRhMGhew-WiY"
+                    />
+                    <div className="absolute bottom-2 left-2 right-2 px-2.5 py-1 rounded-lg bg-white/90 backdrop-blur-xs text-[#4C0816] text-[11px] font-bold shadow-xs">
+                      Diplomat Cream Assembly
+                    </div>
+                  </div>
+                  <div className="relative rounded-2xl overflow-hidden aspect-[4/3] border border-[#7a3e2d]/15 shadow-xs">
+                    <img
+                      className="w-full h-full object-cover"
+                      alt="Artisan cake box with ribbons and packaging rig"
+                      src="https://lh3.googleusercontent.com/aida-public/AB6AXuAPCc5vDDX4vAu64xd4BfGv0z-Yvlv6z3knTorWgQC12ljK-yznh7eh8XK4hRvulh2hxLp3ugxvrwFHK71Aqi1QiZRSyAXfwNagGKhUjmxOm6gjB2bJYmzNZ2_3TComd8QAb91cezGaSewkoyEISWDniynpW2LjAJNCDus5Sko5kj-Gnp_RrgoKWOPliLlwgp3VBD2EnN9p2hxh-wmfcP8bYSdgWXbbUwKv1XD6WZYFzg0c4Y_fF8Q"
+                    />
+                    <div className="absolute bottom-2 left-2 right-2 px-2.5 py-1 rounded-lg bg-white/90 backdrop-blur-xs text-[#4C0816] text-[11px] font-bold shadow-xs">
+                      Insulated Courier Rig
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* RIGHT COLUMN: FEASIBILITY & TRANSPARENT PRICE BREAKDOWN (5 COLUMNS) */}
+            <section className="lg:col-span-5 flex flex-col gap-6 lg:sticky lg:top-24">
+              {/* Master Baker Feasibility Check Box */}
+              <div className="w-full bg-[#d8f3dc]/70 rounded-2xl p-4 sm:p-5 border-[1.5px] border-[#2d6a4f] flex flex-col gap-3 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Icon name="verified_user" className="text-[#2d6a4f] text-[22px]" />
+                    <h3 className="font-headline text-base text-[#2d6a4f] font-bold">Kitchen Feasibility Pass</h3>
+                  </div>
+                  <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#2d6a4f] text-white font-bold whitespace-nowrap">
+                    Audit Clear
+                  </span>
+                </div>
+                <ul className="flex flex-col gap-2 text-xs text-[#1d1b19]">
+                  <li className="flex items-start gap-2">
+                    <Icon name="check_circle" className="text-[#2d6a4f] text-[16px] mt-0.5 shrink-0" />
+                    <span>
+                      <strong>Portion Feasibility:</strong> {selectedSizeCm}cm architecture comfortably serves {currentSizeObj.servings} with generous 3-layer portions.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Icon name="check_circle" className="text-[#2d6a4f] text-[16px] mt-0.5 shrink-0" />
+                    <span>
+                      <strong>Kitchen Scheduling:</strong> Master ovens scheduled for morning bake; prompt dispatch ready in 24 hours.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Icon name="check_circle" className="text-[#2d6a4f] text-[16px] mt-0.5 shrink-0" />
+                    <span>
+                      <strong>Hygiene Barrier:</strong> Food-safe stems installed for acrylic toppers and sanitized food-grade accessories.
+                    </span>
+                  </li>
+                </ul>
+              </div>
+
+              {/* Transparent Cost Itemization Table Ledger */}
+              <div className="w-full bg-white rounded-3xl border border-[#7a3e2d]/25 shadow-md p-5 sm:p-6 flex flex-col gap-4">
+                <div className="flex items-center justify-between border-b border-[#7a3e2d]/15 pb-3">
+                  <div>
+                    <h3 className="font-headline text-lg text-[#4C0816] font-bold">Transparent Ledger</h3>
+                    <p className="text-[11px] text-[#71594D]">Immutable VND Atelier Rates</p>
+                  </div>
+                  <span className="text-[11px] px-2.5 py-1 rounded-full bg-[#fddccc] text-[#785f53] font-bold whitespace-nowrap">
+                    Fixed Schedule
+                  </span>
+                </div>
+
+                {/* Table Container */}
+                <div className="w-full overflow-x-auto min-w-0">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-[#7a3e2d]/20 text-[#71594D] text-[11px]">
+                        <th className="py-2 pr-3 font-semibold">ITEM DESCRIPTION</th>
+                        <th className="py-2 px-2 font-semibold text-center whitespace-nowrap">QTY</th>
+                        <th className="py-2 pl-3 font-semibold text-right whitespace-nowrap">SUBTOTAL</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#7a3e2d]/10">
+                      {/* Item 1: Base Cake */}
+                      <tr>
+                        <td className="py-3 pr-3">
+                          <span className="font-semibold text-[#1d1b19] block">
+                            Size {selectedSizeCm}cm Vanilla Chiffon Cake
+                          </span>
+                          <span className="text-[11px] text-[#71594D] block">
+                            Three-layer sponge • Diplomat cream • {selectedColor.name} frosting
+                          </span>
+                        </td>
+                        <td className="py-3 px-2 text-center text-[#544243] font-mono">1</td>
+                        <td className="py-3 pl-3 text-right font-bold text-[#1d1b19] whitespace-nowrap font-mono">
+                          {chosenConcept.cakePrice.toLocaleString("vi-VN")} VND
+                        </td>
+                      </tr>
+
+                      {/* Attached Accessories */}
+                      {attachedItemsList.map((item) => (
+                        <tr key={item.id}>
+                          <td className="py-3 pr-3">
+                            <span className="font-semibold text-[#1d1b19] block">
+                              {item.id === "acc-silk-bow" ? `${item.name} (${ribbonColorName})` : item.name}
+                            </span>
+                            <span className="text-[11px] text-[#71594D] block truncate max-w-[200px]">
+                              {item.description}
+                            </span>
+                          </td>
+                          <td className="py-3 px-2 text-center text-[#544243] font-mono">1</td>
+                          <td className="py-3 pl-3 text-right font-bold text-[#1d1b19] whitespace-nowrap font-mono">
+                            +{item.price.toLocaleString("vi-VN")} VND
+                          </td>
+                        </tr>
+                      ))}
+
+                      {/* Delivery Dispatch Preview */}
+                      <tr>
+                        <td className="py-3 pr-3">
+                          <span className="font-semibold text-[#1d1b19] block">
+                            Refrigerated Express Dispatch
+                          </span>
+                          <span className="text-[11px] text-[#71594D] block">
+                            Da Nang Metro: Hai Chau / Son Tra cold-chain
+                          </span>
+                        </td>
+                        <td className="py-3 px-2 text-center text-[#544243] font-mono">1</td>
+                        <td className="py-3 pl-3 text-right font-bold text-[#1d1b19] whitespace-nowrap font-mono">
+                          25,000 VND
+                        </td>
+                      </tr>
+
+                      {/* Board Calligraphy */}
+                      <tr>
+                        <td className="py-3 pr-3">
+                          <span className="font-semibold text-[#1d1b19] block">
+                            Artisan Board Calligraphy Script
+                          </span>
+                          <span className="text-[11px] text-[#71594D] block">
+                            White chocolate piped by hand
+                          </span>
+                        </td>
+                        <td className="py-3 px-2 text-center text-[#544243] font-mono">1</td>
+                        <td className="py-3 pl-3 text-right text-xs font-bold text-[#2d6a4f] whitespace-nowrap">
+                          COMPLIMENTARY
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Subtotal Divider */}
+                <div className="p-3 rounded-xl bg-[#f3ede9] flex items-center justify-between border border-[#7a3e2d]/15">
+                  <span className="text-xs font-bold text-[#4C0816]">Subtotal Culinary Confection:</span>
+                  <span className="text-sm font-bold text-[#4C0816] whitespace-nowrap font-mono">
+                    {gd16PreviewTotal.toLocaleString("vi-VN")} VND
+                  </span>
+                </div>
+
+                {/* Hero Total Amount Due Card */}
+                <div className="rounded-2xl p-4 sm:p-5 bg-[#4C0816] text-[#FFF8F4] flex flex-col gap-2 shadow-lg">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] tracking-wider uppercase text-[#dac1c1] font-semibold">
+                      Total Amount Due
+                    </span>
+                    <span className="text-[10px] px-2 py-0.5 rounded bg-white/15 text-white font-mono">
+                      VIETNAM DONG (VND)
+                    </span>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-headline text-3xl sm:text-4xl text-white font-bold tracking-tight">
+                      {gd16PreviewTotal.toLocaleString("vi-VN")}{" "}
+                      <span className="text-sm font-normal">VND</span>
+                    </span>
+                  </div>
+                  <div className="pt-2 border-t border-white/20 flex flex-col gap-1 text-[#dac1c1] text-xs">
+                    <div className="flex justify-between">
+                      <span>Atelier Culinary Bake:</span>
+                      <span className="font-mono text-white">
+                        {canvasBakeryTotal.toLocaleString("vi-VN")} VND
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Refrigerated Courier Dispatch:</span>
+                      <span className="font-mono text-white">25,000 VND</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Checkout Navigation Trigger */}
+                <div className="flex flex-col gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStage("DELIVERY_ORDER_CONFIRM");
+                      if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                    className="inline-flex items-center justify-center gap-2 w-full h-12 px-6 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-xs sm:text-sm font-headline font-bold shadow-md hover:shadow-lg active:translate-y-0.5 transition-all cursor-pointer"
+                  >
+                    <span>Proceed to Delivery &amp; Payment ({gd16PreviewTotal.toLocaleString("vi-VN")} VND)</span>
+                    <Icon name="arrow_forward" className="text-[18px]" />
+                  </button>
+
+                  {/* Guarantee Badges */}
+                  <div className="grid grid-cols-3 gap-2 text-center text-[#71594D] text-[11px] pt-1">
+                    <span className="flex items-center justify-center gap-1 font-medium">
+                      <Icon name="verified" className="text-[14px] text-[#2d6a4f]" /> Zero Hidden Fees
+                    </span>
+                    <span className="flex items-center justify-center gap-1 font-medium">
+                      <Icon name="oven_gen" className="text-[14px] text-[#2d6a4f]" /> Fresh Baked Daily
+                    </span>
+                    <span className="flex items-center justify-center gap-1 font-medium">
+                      <Icon name="ac_unit" className="text-[14px] text-[#2d6a4f]" /> Cold-Chain Metro
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          {/* BOTTOM ATELIER TRUST & FEASIBILITY FAQ ACCORDION */}
+          <div className="w-full bg-[#f3ede9] rounded-3xl p-5 sm:p-6 border border-[#7a3e2d]/20 flex flex-col gap-4 mt-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="font-headline text-lg text-[#4C0816] font-bold">Frequently Asked Size &amp; Pricing Questions</h3>
+                <p className="text-xs text-[#544243]">Clear transparency regarding ingredients, food safety standards, and refrigerated metro delivery.</p>
+              </div>
+              <Link
+                href="/menu"
+                className="inline-flex items-center gap-1 text-xs font-bold text-[#71594D] hover:text-[#4C0816] transition-colors whitespace-nowrap"
+              >
+                <span>Read Allergen Standards</span>
+                <Icon name="chevron_right" className="text-[16px]" />
+              </Link>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="p-4 rounded-2xl bg-white border border-[#7a3e2d]/15 flex flex-col gap-2">
+                <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
+                  <Icon name="lock" className="text-[18px]" />
+                </div>
+                <h4 className="font-headline text-sm text-[#4C0816] font-bold">Food-Grade Decor Standards</h4>
+                <p className="text-xs text-[#544243] leading-relaxed">
+                  All toppers, candles, and ribbons adhere to HACCP confectionery standards with food-safe insulation sleeves before insertion.
+                </p>
+              </div>
+              <div className="p-4 rounded-2xl bg-white border border-[#7a3e2d]/15 flex flex-col gap-2">
+                <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
+                  <Icon name="severe_cold" className="text-[18px]" />
+                </div>
+                <h4 className="font-headline text-sm text-[#4C0816] font-bold">Refrigerated Metro Dispatch</h4>
+                <p className="text-xs text-[#544243] leading-relaxed">
+                  All cakes travel in air-conditioned thermo-lock storage cubes to keep delicate Italian meringue and Swiss buttercreams structurally stable in Da Nang warmth.
+                </p>
+              </div>
+              <div className="p-4 rounded-2xl bg-white border border-[#7a3e2d]/15 flex flex-col gap-2">
+                <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
+                  <Icon name="restart_alt" className="text-[18px]" />
+                </div>
+                <h4 className="font-headline text-sm text-[#4C0816] font-bold">Reschedule &amp; Cancellation</h4>
+                <p className="text-xs text-[#544243] leading-relaxed">
+                  Full refund guaranteed if order cancelled prior to oven preparation (12 hours before scheduled bake). Minor adjustments to calligraphy are free of charge.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  // ===========================================================================
+  // VIEW 7: [GD-18] Delivery Details & Order Confirmation
+  // Screen ID: 77296c7d4d084c30b3fe69ae09a593a1
+  // ===========================================================================
+  if (stage === "DELIVERY_ORDER_CONFIRM") {
+    return (
+      <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
+        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-6">
+          {/* 1. Breadcrumbs & Security Bar */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-[#7a3e2d]/15 pb-3">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#71594D] overflow-x-auto whitespace-nowrap">
+              <Link href="/home" className="hover:text-[#4C0816] transition-colors">
+                Home
+              </Link>
+              <span>/</span>
+              <button
+                type="button"
+                onClick={() => setStage("DECORATING_CANVAS")}
+                className="hover:text-[#4C0816] transition-colors cursor-pointer"
+              >
+                Custom Design Studio
+              </button>
+              <span>/</span>
+              <button
+                type="button"
+                onClick={() => setStage("SIZE_CHECK_PRICING")}
+                className="hover:text-[#4C0816] transition-colors cursor-pointer"
+              >
+                Size Check &amp; Price Breakdown
+              </button>
+              <span>/</span>
+              <span className="text-[#4C0816] font-bold">Checkout</span>
+            </nav>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-xs font-semibold whitespace-nowrap self-start md:self-auto shadow-xs">
+              <Icon name="verified_user" className="text-[16px]" />
+              <span>Encrypted 256-Bit SSL Checkout • Guest &amp; Member Friendly</span>
+            </div>
+          </div>
+
+          {/* 2. Pre-checkout 5-Stage Stepper */}
+          <div className="w-full bg-[#f8f2ee] border border-[#ecd8ce] rounded-2xl shadow-xs px-4 sm:px-10 py-5">
+            <div className="relative w-full max-w-[1200px] mx-auto">
+              <div className="absolute top-5 left-[5%] right-[5%] h-[2.5px] -translate-y-1/2 z-0 pointer-events-none">
+                <div className="absolute left-0 top-0 h-full w-full bg-[#4C0816]" />
+              </div>
+              <div className="relative z-10 grid grid-cols-5 text-center">
+                {/* Step 1 */}
+                <div className="flex flex-col items-center">
+                  <div className="w-10 h-10 rounded-full bg-[#4C0816] text-white flex items-center justify-center shadow-sm ring-4 ring-[#f8f2ee]">
+                    <Icon name="check" className="text-[19px] font-bold" />
+                  </div>
+                  <span className="text-xs sm:text-[13px] text-[#280006] font-semibold mt-2.5 whitespace-nowrap">
+                    1. Concept
+                  </span>
+                </div>
+                {/* Step 2 */}
+                <div className="flex flex-col items-center">
+                  <div className="w-10 h-10 rounded-full bg-[#4C0816] text-white flex items-center justify-center shadow-sm ring-4 ring-[#f8f2ee]">
+                    <Icon name="check" className="text-[19px] font-bold" />
+                  </div>
+                  <span className="text-xs sm:text-[13px] text-[#280006] font-semibold mt-2.5 whitespace-nowrap">
+                    2. Confirm Specs
+                  </span>
+                </div>
+                {/* Step 3 */}
+                <div className="flex flex-col items-center">
+                  <div className="w-10 h-10 rounded-full bg-[#4C0816] text-white flex items-center justify-center shadow-sm ring-4 ring-[#f8f2ee]">
+                    <Icon name="check" className="text-[19px] font-bold" />
+                  </div>
+                  <span className="text-xs sm:text-[13px] text-[#280006] font-semibold mt-2.5 whitespace-nowrap">
+                    3. 2D Sketch
+                  </span>
+                </div>
+                {/* Step 4 */}
+                <div className="flex flex-col items-center">
+                  <div className="w-10 h-10 rounded-full bg-[#4C0816] text-white flex items-center justify-center shadow-sm ring-4 ring-[#f8f2ee]">
+                    <Icon name="check" className="text-[19px] font-bold" />
+                  </div>
+                  <span className="text-xs sm:text-[13px] text-[#280006] font-semibold mt-2.5 whitespace-nowrap">
+                    4. Size &amp; Pricing
+                  </span>
+                </div>
+                {/* Step 5 (Active) */}
+                <div className="flex flex-col items-center">
+                  <div className="w-10 h-10 rounded-full bg-[#fde8e1] border-[1.5px] border-[#4C0816] text-[#4C0816] flex items-center justify-center shadow-sm ring-4 ring-[#f8f2ee]">
+                    <Icon name="verified" className="text-[20px]" />
+                  </div>
+                  <span className="text-xs sm:text-[13px] text-[#4C0816] font-bold mt-2.5 whitespace-nowrap">
+                    5. Order Verification
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 3. Fresh Daily Bake Kitchen Note */}
+          <div className="w-full bg-[#ffeed9] border border-[#f5c79e] rounded-2xl p-3.5 sm:p-4 flex items-center gap-3 shadow-xs">
+            <div className="w-8 h-8 rounded-full bg-[#8f4900]/10 flex items-center justify-center shrink-0 text-[#8f4900]">
+              <Icon name="oven_gen" className="text-[20px]" />
+            </div>
+            <p className="text-xs sm:text-sm text-[#523300] leading-snug">
+              <strong className="font-semibold text-[#8f4900]">Fresh Daily Bake Note:</strong> Kitchen ovens operating normally for Da Nang deliveries from 439 Phan Chau Trinh. Same-day orders cut off at 11:00 AM.
+            </p>
+          </div>
+
+          {/* 4. Dual-Column Checkout Workbench (Left 58% / Right 42%) */}
+          <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* LEFT COLUMN: Fulfillment Method & Recipient Form */}
+            <div className="lg:col-span-7 flex flex-col gap-6">
+              <div className="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-[#7a3e2d]/20 flex flex-col gap-5">
+                <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#f3ede9]">
+                  <div>
+                    <span className="text-[11px] uppercase tracking-wider text-[#71594D] font-bold">Step 1 of 2</span>
+                    <h2 className="font-headline text-xl text-[#4C0816] font-bold mt-0.5">
+                      1. Fulfillment Method &amp; Recipient
+                    </h2>
+                  </div>
+                  <div className="w-10 h-10 rounded-full bg-[#f3ede9] flex items-center justify-center text-[#4C0816] shrink-0">
+                    <Icon name="local_shipping" className="text-[22px]" />
+                  </div>
+                </div>
+
+                {/* Fulfillment Selector Cards */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {/* Home Delivery Card */}
+                  <label
+                    onClick={() => setFulfillmentType("delivery")}
+                    className={`relative flex flex-col justify-between p-4 rounded-2xl cursor-pointer shadow-xs transition-all border-2 ${
+                      fulfillmentType === "delivery"
+                        ? "border-[#4C0816] bg-[#FFF8F4]"
+                        : "border-[#7A3E2D]/30 bg-white hover:bg-[#FFF8F4]"
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2 mb-3">
+                        <div className="w-11 h-11 rounded-xl bg-[#4C0816]/10 flex items-center justify-center shrink-0">
+                          <Icon name="local_shipping" className="text-[#4C0816] text-[24px]" />
+                        </div>
+                        <div
+                          className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
+                            fulfillmentType === "delivery"
+                              ? "bg-[#4C0816] text-white"
+                              : "border border-[#dac1c1] bg-[#f3ede9]"
+                          }`}
+                        >
+                          {fulfillmentType === "delivery" && <Icon name="check" className="text-[14px]" />}
+                        </div>
+                      </div>
+                      <h3 className="font-headline text-base text-[#4C0816] font-bold mb-1">Home Delivery</h3>
+                      <p className="text-xs text-[#544243] leading-tight mb-3">
+                        Fresh delivery to your door • Free within 2 km
+                      </p>
+                    </div>
+                    <div className="pt-2 flex items-center justify-between border-t border-[#dac1c1]/40">
+                      <span className="px-2.5 py-1 rounded-full bg-[#4C0816] text-white text-[11px] font-semibold whitespace-nowrap shadow-xs">
+                        +25,000 VND (4.5 km)
+                      </span>
+                      <span className="text-[11px] text-[#71594D] font-medium whitespace-nowrap">Van Dispatch</span>
+                    </div>
+                  </label>
+
+                  {/* Self Pickup Card */}
+                  <label
+                    onClick={() => setFulfillmentType("pickup")}
+                    className={`relative flex flex-col justify-between p-4 rounded-2xl cursor-pointer shadow-xs transition-all border-2 ${
+                      fulfillmentType === "pickup"
+                        ? "border-[#4C0816] bg-[#FFF8F4]"
+                        : "border-[#7A3E2D]/30 bg-white hover:bg-[#FFF8F4]"
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2 mb-3">
+                        <div className="w-11 h-11 rounded-xl bg-[#f3ede9] flex items-center justify-center shrink-0">
+                          <Icon name="storefront" className="text-[#7A3E2D] text-[24px]" />
+                        </div>
+                        <div
+                          className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
+                            fulfillmentType === "pickup"
+                              ? "bg-[#4C0816] text-white"
+                              : "border border-[#dac1c1] bg-[#f3ede9]"
+                          }`}
+                        >
+                          {fulfillmentType === "pickup" && <Icon name="check" className="text-[14px]" />}
+                        </div>
+                      </div>
+                      <h3 className="font-headline text-base text-[#1D1B19] font-bold mb-1">Self Pickup</h3>
+                      <p className="text-xs text-[#544243] leading-tight mb-3">
+                        Collect at 439 Phan Chau Trinh • Free (0 VND)
+                      </p>
+                    </div>
+                    <div className="pt-2 flex items-center justify-between border-t border-[#dac1c1]/40">
+                      <span className="px-2.5 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-[11px] font-bold whitespace-nowrap">
+                        Free Pickup
+                      </span>
+                      <span className="text-[11px] text-[#71594D] font-medium whitespace-nowrap">Hai Chau Atelier</span>
+                    </div>
+                  </label>
+                </div>
+
+                {/* Recipient Contact Inputs */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="flex flex-col">
+                    <label className="text-xs font-semibold text-[#1d1b19] mb-1.5 flex items-center justify-between">
+                      <span>Recipient Full Name <span className="text-[#ba1a1a]">*</span></span>
+                      <span className="text-[#71594D] font-normal text-[11px]">For verification</span>
+                    </label>
+                    <input
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFF8F4] text-xs sm:text-sm text-[#1d1b19] border-[1.5px] border-[#7A3E2D]/40 focus:outline-none focus:border-[#4C0816]"
+                      placeholder="Recipient's full name"
+                      type="text"
+                      value={recipientName}
+                      onChange={(e) => setRecipientName(e.target.value)}
+                    />
+                  </div>
+                  <div className="flex flex-col">
+                    <label className="text-xs font-semibold text-[#1d1b19] mb-1.5 flex items-center justify-between">
+                      <span>Phone Number (10 digits) <span className="text-[#ba1a1a]">*</span></span>
+                      <span className="text-[#71594D] font-normal text-[11px]">10-digit format</span>
+                    </label>
+                    <input
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFF8F4] text-xs sm:text-sm text-[#1d1b19] border-[1.5px] border-[#7A3E2D]/40 focus:outline-none focus:border-[#4C0816]"
+                      placeholder="090X XXX XXX"
+                      type="tel"
+                      value={recipientPhone}
+                      onChange={(e) => setRecipientPhone(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                {/* Email Address Input */}
+                <div className="flex flex-col">
+                  <label className="text-xs font-semibold text-[#1d1b19] mb-1.5 flex items-center justify-between">
+                    <span>Email Address <span className="text-[#ba1a1a]">*</span></span>
+                    <span className="text-[#71594D] font-normal text-[11px]">For order receipt</span>
+                  </label>
+                  <div className="relative flex items-center">
+                    <Icon name="mail" className="text-[18px] text-[#71594D] absolute left-3 pointer-events-none" />
+                    <input
+                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#FFF8F4] text-xs sm:text-sm text-[#1d1b19] border-[1.5px] border-[#7A3E2D]/40 focus:outline-none focus:border-[#4C0816]"
+                      placeholder="your.name@domain.com"
+                      type="email"
+                      value={recipientEmail}
+                      onChange={(e) => setRecipientEmail(e.target.value)}
+                    />
+                  </div>
+                  <span className="text-[11px] text-[#544243] mt-1.5">
+                    Automated invoice receipt and baking updates will be sent to this email.
+                  </span>
+                </div>
+
+                {/* Delivery Street Address & District if Home Delivery */}
+                {fulfillmentType === "delivery" ? (
+                  <div className="flex flex-col gap-4">
+                    <div className="flex flex-col">
+                      <label className="text-xs font-semibold text-[#1d1b19] mb-1.5 flex items-center justify-between">
+                        <span>Delivery Street Address in Da Nang <span className="text-[#ba1a1a]">*</span></span>
+                        <span className="text-[#2D6A4F] font-medium text-[11px] flex items-center gap-1">
+                          <Icon name="check_circle" className="text-[14px]" /> Verified Zone
+                        </span>
+                      </label>
+                      <div className="relative flex items-center">
+                        <Icon name="pin_drop" className="text-[20px] text-[#71594D] absolute left-3 pointer-events-none" />
+                        <input
+                          className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#FFF8F4] text-xs sm:text-sm text-[#1d1b19] border-[1.5px] border-[#7A3E2D]/40 focus:outline-none focus:border-[#4C0816]"
+                          placeholder="Specific house number and street name"
+                          type="text"
+                          value={deliveryStreet}
+                          onChange={(e) => setDeliveryStreet(e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col">
+                      <label className="text-xs font-semibold text-[#1d1b19] mb-1.5">
+                        District / City <span className="text-[#ba1a1a]">*</span>
+                      </label>
+                      <div className="relative">
+                        <select
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFF8F4] text-xs sm:text-sm text-[#1d1b19] border-[1.5px] border-[#7A3E2D]/40 focus:outline-none focus:border-[#4C0816] appearance-none pr-10 cursor-pointer"
+                          value={deliveryDistrict}
+                          onChange={(e) => setDeliveryDistrict(e.target.value)}
+                        >
+                          <option>Hai Chau District, Da Nang City</option>
+                          <option>Thanh Khe District, Da Nang City</option>
+                          <option>Son Tra District, Da Nang City</option>
+                          <option>Ngu Hanh Son District, Da Nang City</option>
+                          <option>Cam Le District, Da Nang City</option>
+                          <option>Lien Chieu District, Da Nang City</option>
+                        </select>
+                        <Icon name="expand_more" className="text-[20px] text-[#71594D] absolute right-3 top-2.5 pointer-events-none" />
+                      </div>
+                    </div>
+
+                    {/* Live Distance Calculation Banner */}
+                    <div className="rounded-2xl p-4 bg-[#f3ede9] border border-[#dac1c1]/40 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-start gap-3">
+                        <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center shrink-0 mt-0.5">
+                          <Icon name="route" className="text-[18px]" />
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs sm:text-sm font-bold text-[#4C0816]">
+                              Distance: 4.5 km from bakery (439 Phan Chau Trinh) • Fee: +25,000 VND
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-[#fddccc] text-[#785f53] text-[10px] font-bold whitespace-nowrap">
+                              Hai Chau Hub
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#544243] leading-relaxed mt-1">
+                            Distance Policy: &lt;= 2 km FREE (0 VND) • Over 2 km: +10,000 VND / km<br />
+                            <span className="text-[#1d1b19] font-medium">
+                              (First 2 km Free + 2.5 km x 10,000 VND = 25,000 VND)
+                            </span>
+                          </p>
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right sm:border-l sm:pl-4 sm:border-[#dac1c1]/50">
+                        <span className="text-[10px] text-[#71594D] uppercase font-semibold block">Calculated Fee</span>
+                        <span className="text-sm font-bold text-[#4C0816] font-mono">+25,000 VND</span>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  /* Pickup Instructions Box */
+                  <div className="rounded-2xl p-4 bg-[#f3ede9] border border-[#dac1c1]/40 shadow-xs">
+                    <div className="flex items-start gap-3">
+                      <Icon name="storefront" className="text-[22px] text-[#4C0816] shrink-0 mt-0.5" />
+                      <div>
+                        <h4 className="font-headline text-sm font-bold text-[#4C0816] mb-1">
+                          Pick up directly at our Da Nang Atelier
+                        </h4>
+                        <p className="text-xs text-[#544243] mb-2 leading-relaxed">
+                          439 Phan Chau Trinh, Hai Chau District, Da Nang City (Near Nguyen Van Troi Bridge roundabout)
+                        </p>
+                        <div className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-lg bg-[#D8F3DC] text-[#2D6A4F]">
+                          <Icon name="schedule" className="text-[14px]" />
+                          Ready in safe refrigeration chiller 30 mins prior to selected time slot
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Schedule Pickers */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="flex flex-col">
+                    <label className="text-xs font-semibold text-[#1d1b19] mb-1.5 flex items-center justify-between">
+                      <span>Delivery Date <span className="text-[#ba1a1a]">*</span></span>
+                      <span className="text-[#71594D] font-normal text-[11px]">Fresh Morning Batch</span>
+                    </label>
+                    <div className="relative flex items-center">
+                      <Icon name="calendar_today" className="text-[18px] text-[#71594D] absolute left-3 pointer-events-none" />
+                      <input
+                        className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#FFF8F4] text-xs sm:text-sm text-[#1d1b19] border border-[#dac1c1]/60 focus:outline-none"
+                        type="text"
+                        value={deliveryDate}
+                        onChange={(e) => setDeliveryDate(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col">
+                    <label className="text-xs font-semibold text-[#1d1b19] mb-1.5 flex items-center justify-between">
+                      <span>Preferred Time Slot <span className="text-[#ba1a1a]">*</span></span>
+                      <span className="text-[#71594D] font-normal text-[11px]">Cold-chain guarantee</span>
+                    </label>
+                    <div className="relative">
+                      <select
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFF8F4] text-xs sm:text-sm text-[#1d1b19] border border-[#dac1c1]/60 focus:outline-none appearance-none pr-10 cursor-pointer"
+                        value={deliveryTimeSlot}
+                        onChange={(e) => setDeliveryTimeSlot(e.target.value)}
+                      >
+                        <option>09:00 - 10:30 (Morning Batch)</option>
+                        <option>10:30 - 12:00 (Lunch Celebrations)</option>
+                        <option>14:00 - 15:00 (Afternoon Celebration)</option>
+                        <option>16:00 - 17:30 (Tea &amp; Gathering)</option>
+                        <option>18:00 - 19:30 (Evening Dinner)</option>
+                      </select>
+                      <Icon name="schedule" className="text-[20px] text-[#71594D] absolute right-3 top-2.5 pointer-events-none" />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Special Delivery Notes */}
+                <div className="flex flex-col">
+                  <label className="text-xs font-semibold text-[#1d1b19] mb-1.5">
+                    Special Delivery Notes (Optional)
+                  </label>
+                  <textarea
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFF8F4] text-xs sm:text-sm text-[#1d1b19] border border-[#dac1c1]/60 focus:outline-none"
+                    placeholder="Gate codes, delivery recipient instructions, or surprise notes..."
+                    rows={2}
+                    value={deliveryNotes}
+                    onChange={(e) => setDeliveryNotes(e.target.value)}
+                  />
+                </div>
+
+                {/* Privileges Checkboxes */}
+                <div className="space-y-2 pt-1">
+                  <label className="flex items-start gap-3 p-3 rounded-2xl bg-[#FFF8F4] border border-[#dac1c1]/30 cursor-pointer select-none">
+                    <input
+                      checked={isPackagingChecked}
+                      onChange={(e) => setIsPackagingChecked(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 rounded text-[#4c0816] accent-[#4c0816] cursor-pointer"
+                      type="checkbox"
+                    />
+                    <div className="text-xs text-[#1d1b19] leading-relaxed">
+                      <span className="font-semibold text-[#4C0816]">Complimentary Presentation Packaging:</span> Includes luxury transparent keepsake box with silk ribbon, matchbox, and cake knife.
+                    </div>
+                  </label>
+
+                  <label className="flex items-start gap-3 p-3 rounded-2xl bg-[#FFF8F4] border border-[#dac1c1]/30 cursor-pointer select-none">
+                    <input
+                      checked={isEmailUpdatesChecked}
+                      onChange={(e) => setIsEmailUpdatesChecked(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 rounded text-[#4c0816] accent-[#4c0816] cursor-pointer"
+                      type="checkbox"
+                    />
+                    <div className="text-xs text-[#1d1b19] leading-relaxed">
+                      <span className="font-semibold text-[#4C0816]">Email Order Invoice &amp; Baking Updates:</span> Receive real-time baking stage updates and tax receipt directly via email.
+                    </div>
+                  </label>
+                </div>
+
+                {/* Culinary Fulfilment Guarantee */}
+                <div className="p-3.5 rounded-2xl bg-[#f3ede9] border border-[#dac1c1]/40 flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-[#4C0816]/10 flex items-center justify-center text-[#4C0816] shrink-0">
+                    <Icon name="verified" className="text-[18px]" />
+                  </div>
+                  <p className="text-xs text-[#544243] leading-snug">
+                    <strong className="text-[#1d1b19] font-semibold">100% Culinary Fulfilment Guarantee:</strong> If our kitchen cannot fulfill your custom design after atelier review, 100% is refunded to your account within the day.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* RIGHT COLUMN: Order Review & Transparent Ledger */}
+            <div className="lg:col-span-5 flex flex-col gap-6 lg:sticky lg:top-24">
+              <div className="bg-white rounded-3xl p-5 sm:p-6 shadow-md border border-[#7a3e2d]/20 flex flex-col gap-4">
+                <div className="flex items-center justify-between gap-3 pb-2 border-b border-[#f3ede9]">
+                  <div>
+                    <span className="text-[11px] uppercase tracking-wider text-[#71594D] font-bold">Step 2 of 2</span>
+                    <h2 className="font-headline text-xl text-[#4C0816] font-bold mt-0.5">2. Order Review &amp; Ledger</h2>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-[#fddccc] text-[#785f53] text-xs font-bold whitespace-nowrap">
+                    ID: #CC-2609-881
+                  </span>
+                </div>
+
+                {/* Cake Preview Card */}
+                <div className="p-3.5 rounded-2xl bg-[#FFF8F4] border border-[#dac1c1]/30 flex gap-3.5 items-start">
+                  <div className="relative w-20 h-20 rounded-xl overflow-hidden shrink-0 shadow-xs bg-[#f3ede9]">
+                    <img
+                      className="w-full h-full object-cover"
+                      alt={chosenConcept.title}
+                      src={chosenConcept.imgUrl}
+                    />
+                    <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-[#4C0816]/90 text-white text-[10px] font-bold">
+                      {selectedSizeCm}cm
+                    </span>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h4 className="font-headline text-sm font-bold text-[#4C0816] truncate leading-tight">
+                      {chosenConcept.title}
+                    </h4>
+                    <p className="text-xs text-[#544243] leading-snug mt-1">
+                      {selectedColor.name} • {selectedTiers} Tier ({currentSizeObj.servings})<br />
+                      Vanilla Chiffon &amp; Diplomat Cream
+                    </p>
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {attachedItemsList.slice(0, 2).map((item) => (
+                        <span key={item.id} className="px-2 py-0.5 rounded-md bg-[#f3ede9] text-[10px] text-[#71594D] font-medium">
+                          {item.name}
+                        </span>
+                      ))}
+                      {hasDrawings && (
+                        <span className="px-2 py-0.5 rounded-md bg-[#f3ede9] text-[10px] text-[#71594D] font-medium">
+                          Custom Drawing
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Promotion Voucher Applied Block */}
+                <div className="p-3.5 rounded-2xl bg-[#f9f2ee] border border-[#dac1c1]/40 flex flex-col gap-1.5">
+                  <div className="flex items-center gap-2">
+                    <div className="relative flex-1">
+                      <Icon name="confirmation_number" className="text-[18px] text-[#71594D] absolute left-2.5 top-2" />
+                      <input
+                        className="w-full pl-8 pr-2 py-1.5 rounded-xl bg-white text-xs font-bold text-[#4C0816] uppercase tracking-wider focus:outline-none border border-[#dac1c1]/40"
+                        readOnly
+                        type="text"
+                        value={voucherCode}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsVoucherApplied(!isVoucherApplied)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap shadow-xs cursor-pointer transition-colors ${
+                        isVoucherApplied
+                          ? "bg-[#D8F3DC] text-[#2D6A4F]"
+                          : "bg-[#4C0816] text-white"
+                      }`}
+                    >
+                      {isVoucherApplied ? "Applied (10% OFF)" : "Apply Code"}
+                    </button>
+                  </div>
+                  {isVoucherApplied && (
+                    <p className="text-xs text-[#2D6A4F] font-medium flex items-center gap-1 mt-0.5">
+                      <Icon name="check_circle" className="text-[14px]" />
+                      Code &apos;BANHNGOT10&apos; applied: 10% off cake value (-{voucherDiscount.toLocaleString("vi-VN")} VND).
+                    </p>
+                  )}
+                </div>
+
+                {/* Itemized Transparent Atelier Ledger */}
+                <div className="space-y-2 py-2 text-xs text-[#1d1b19] border-t border-b border-[#f3ede9]">
+                  <div className="flex items-center justify-between text-[#544243]">
+                    <span>Size {selectedSizeCm}cm Vanilla Chiffon Cake</span>
+                    <span className="font-semibold text-[#1d1b19] font-mono">
+                      {chosenConcept.cakePrice.toLocaleString("vi-VN")} VND
+                    </span>
+                  </div>
+
+                  {attachedItemsList.map((item) => (
+                    <div key={item.id} className="flex items-center justify-between text-[#544243]">
+                      <span>{item.id === "acc-silk-bow" ? `${item.name} (${ribbonColorName})` : item.name}</span>
+                      <span className="font-semibold text-[#1d1b19] font-mono">
+                        +{item.price.toLocaleString("vi-VN")} VND
+                      </span>
+                    </div>
+                  ))}
+
+                  <div className="flex items-center justify-between pt-1 text-[#1d1b19] font-semibold">
+                    <span>Subtotal Cake &amp; Accents</span>
+                    <span className="font-mono">{canvasBakeryTotal.toLocaleString("vi-VN")} VND</span>
+                  </div>
+
+                  {isVoucherApplied && (
+                    <div className="flex items-center justify-between text-[#2D6A4F] font-medium">
+                      <span>Voucher Discount (10% off Cake)</span>
+                      <span className="font-bold font-mono">-{voucherDiscount.toLocaleString("vi-VN")} VND</span>
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between text-[#544243]">
+                    <span className="flex items-center gap-1">
+                      {fulfillmentType === "delivery" ? "Refrigerated Van Delivery (4.5 km)" : "Self Pickup at Atelier"}
+                    </span>
+                    <span className={`font-semibold font-mono ${deliveryFee === 0 ? "text-[#2D6A4F]" : "text-[#1d1b19]"}`}>
+                      {deliveryFee === 0 ? "0 VND (Free Pickup)" : `+${deliveryFee.toLocaleString("vi-VN")} VND`}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Highlight Total Box: Velvet Burgundy Container */}
+                <div className="p-4 rounded-2xl bg-[#4C0816] text-white shadow-md flex items-center justify-between">
+                  <div>
+                    <span className="text-[11px] uppercase tracking-wider text-[#ffdadb] opacity-90 block">
+                      Total Due
+                    </span>
+                    <span className="text-[11px] text-white opacity-80">
+                      Includes 8% VAT &amp; Cold-chain courier
+                    </span>
+                  </div>
+                  <div className="text-right">
+                    <span className="font-headline text-2xl sm:text-3xl font-bold text-white tracking-tight font-mono">
+                      {finalDue.toLocaleString("vi-VN")}
+                    </span>
+                    <span className="text-xs font-bold text-[#ffdadb] ml-1">VND</span>
+                  </div>
+                </div>
+
+                {/* Payment Gateway Selection (Strictly VietQR & Cash Only) */}
+                <div className="space-y-3">
+                  <span className="text-xs font-bold text-[#4C0816] block">Payment Method</span>
+
+                  {/* Option 1: VietQR Bank Transfer */}
+                  <label
+                    onClick={() => setPaymentMethod("VIETQR")}
+                    className={`p-3.5 rounded-2xl flex flex-col gap-2 cursor-pointer shadow-xs transition-all border-2 ${
+                      paymentMethod === "VIETQR"
+                        ? "border-[#4C0816] bg-[#FFF8F4]"
+                        : "border-[#dac1c1]/40 bg-white"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <div className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${paymentMethod === "VIETQR" ? "bg-[#4C0816]" : "border border-[#dac1c1]"}`}>
+                          {paymentMethod === "VIETQR" && <span className="w-2 h-2 rounded-full bg-white" />}
+                        </div>
+                        <span className="font-headline text-sm font-bold text-[#4C0816] flex items-center gap-1.5">
+                          <Icon name="qr_code_2" className="text-[18px] text-[#4C0816]" />
+                          VietQR Bank Transfer (Instant Webhook Verification)
+                        </span>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-[10px] font-bold whitespace-nowrap">
+                        Instant Webhook
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#544243] leading-relaxed pl-7">
+                      Generates dynamic VietQR code with zero transaction fees and instant automated verification.
+                    </p>
+                    <div className="pl-7 flex items-center gap-1.5 flex-wrap pt-1">
+                      {["Vietcombank", "MB Bank", "Techcombank", "MoMo", "Napas 247"].map((bank) => (
+                        <span key={bank} className="px-2 py-0.5 rounded bg-[#f3ede9] text-[10px] font-semibold text-[#71594D]">
+                          {bank}
+                        </span>
+                      ))}
+                    </div>
+                  </label>
+
+                  {/* Option 2: Cash on Delivery / Counter Pickup (COD) */}
+                  <label
+                    onClick={() => setPaymentMethod("COD")}
+                    className={`p-3.5 rounded-2xl flex flex-col gap-2 cursor-pointer shadow-xs transition-all border-2 ${
+                      paymentMethod === "COD"
+                        ? "border-[#4C0816] bg-[#FFF8F4]"
+                        : "border-[#dac1c1]/40 bg-white"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <div className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${paymentMethod === "COD" ? "bg-[#4C0816]" : "border border-[#dac1c1]"}`}>
+                          {paymentMethod === "COD" && <span className="w-2 h-2 rounded-full bg-white" />}
+                        </div>
+                        <span className="font-headline text-sm font-bold text-[#1D1B19] flex items-center gap-1.5">
+                          <Icon name="payments" className="text-[18px] text-[#71594D]" />
+                          Cash on Delivery (COD) / Pay at Atelier Counter
+                        </span>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full bg-[#fddccc] text-[#785f53] text-[10px] font-bold whitespace-nowrap">
+                        Pay upon receipt
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#544243] leading-relaxed pl-7">
+                      Pay cash upon delivery after inspecting cake condition, or settle at atelier counter during pickup.
+                    </p>
+                  </label>
+                </div>
+
+                {/* Primary CTA Button */}
+                <button
+                  type="button"
+                  onClick={handleConfirmOrder}
+                  className="w-full h-12 rounded-full bg-[#4C0816] hover:bg-[#38040f] text-white font-headline text-xs sm:text-sm font-bold shadow-lg hover:shadow-xl transition-all duration-200 flex items-center justify-center gap-2 group active:translate-y-0.5 cursor-pointer"
+                >
+                  <span>Confirm Order &amp; Pay ({finalDue.toLocaleString("vi-VN")} VND)</span>
+                  <Icon name="arrow_forward" className="text-[20px] group-hover:translate-x-1 transition-transform" />
+                </button>
+
+                {/* Micro Security Guarantees Footer */}
+                <div className="pt-2 text-center">
+                  <p className="text-[11px] text-[#71594D] flex items-center justify-center gap-2 flex-wrap">
+                    <span className="flex items-center gap-1">
+                      <Icon name="lock" className="text-[14px] text-[#2D6A4F]" /> 256-Bit TLS Bank Encryption
+                    </span>
+                    <span>•</span>
+                    <span>Zero Hidden Fees</span>
+                    <span>•</span>
+                    <span>Direct Cold-Chain Dispatch</span>
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  // ===========================================================================
+  // VIEW 8: [GD-19] Dynamic VietQR Bank Transfer Payment
+  // Screen ID: f218bd48f44e43bba0f1a06cbab806ef
+  // ===========================================================================
+  if (stage === "VIETQR_PAYMENT") {
+    const qrUrl = `https://api.vietqr.io/image/970436-103888999999-compact2.png?amount=${finalDue}&addInfo=CAKEAI%20CC881&accountName=CONG%20TY%20CP%20CUSTOMCAKEAI`;
+
+    return (
+      <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
+        {/* Floating Toast Notification */}
+        {toastNotification && (
+          <div className="fixed bottom-6 right-6 max-w-sm bg-[#4C0816] text-[#FFF8F4] p-4 rounded-2xl shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-3 duration-300 flex items-start gap-3">
+            <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center shrink-0">
+              <Icon name="check" className="text-[18px]" />
+            </div>
+            <div className="flex flex-col">
+              <span className="text-xs font-bold">{toastNotification.title}</span>
+              <span className="text-[11px] text-[#EDCDBE] mt-0.5">{toastNotification.detail}</span>
+            </div>
+          </div>
+        )}
+
+        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-6">
+          {/* Breadcrumbs */}
+          <div className="flex items-center justify-between border-b border-[#7a3e2d]/15 pb-3">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#71594D]">
+              <Link href="/home" className="hover:text-[#4C0816] transition-colors">
+                Home
+              </Link>
+              <span>/</span>
+              <button
+                type="button"
+                onClick={() => setStage("DELIVERY_ORDER_CONFIRM")}
+                className="hover:text-[#4C0816] transition-colors cursor-pointer"
+              >
+                Checkout
+              </button>
+              <span>/</span>
+              <span className="text-[#4C0816] font-bold">VietQR Payment</span>
+            </nav>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-xs font-semibold shadow-xs">
+              <Icon name="verified_user" className="text-[16px]" />
+              <span>NAPAS 24/7 Fast Transfer</span>
+            </div>
+          </div>
+
+          {/* Stepper */}
+          <div className="w-full bg-[#f8f2ee] border border-[#ecd8ce] rounded-2xl shadow-xs px-4 sm:px-10 py-5">
+            <div className="relative w-full max-w-[1200px] mx-auto">
+              <div className="absolute top-5 left-[5%] right-[5%] h-[2.5px] -translate-y-1/2 z-0 pointer-events-none">
+                <div className="absolute left-0 top-0 h-full w-full bg-[#4C0816]" />
+              </div>
+              <div className="relative z-10 grid grid-cols-5 text-center">
+                {["1. Concept", "2. Confirm Specs", "3. 2D Sketch", "4. Size & Pricing"].map((stepTitle) => (
+                  <div key={stepTitle} className="flex flex-col items-center">
+                    <div className="w-10 h-10 rounded-full bg-[#4C0816] text-white flex items-center justify-center shadow-sm ring-4 ring-[#f8f2ee]">
+                      <Icon name="check" className="text-[19px] font-bold" />
+                    </div>
+                    <span className="text-xs sm:text-[13px] text-[#280006] font-semibold mt-2.5 whitespace-nowrap">
+                      {stepTitle}
+                    </span>
+                  </div>
+                ))}
+                <div className="flex flex-col items-center">
+                  <div className="w-10 h-10 rounded-full bg-[#fde8e1] border-[1.5px] border-[#4C0816] text-[#4C0816] flex items-center justify-center shadow-sm ring-4 ring-[#f8f2ee]">
+                    <Icon name="qr_code_2" className="text-[20px]" />
+                  </div>
+                  <span className="text-xs sm:text-[13px] text-[#4C0816] font-bold mt-2.5 whitespace-nowrap">
+                    5. VietQR Payment
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Page Hero */}
+          <div className="flex flex-col gap-1.5 text-center max-w-2xl mx-auto">
+            <span className="text-[11px] uppercase tracking-wider px-3 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] font-bold inline-block mx-auto">
+              Automated Bank Verification
+            </span>
+            <h1 className="font-headline text-2xl sm:text-3xl font-bold text-[#4C0816] tracking-tight">
+              Scan Dynamic VietQR to Confirm Cake Order
+            </h1>
+            <p className="text-xs sm:text-sm text-[#544243] leading-relaxed">
+              Open your banking app or e-wallet (Vietcombank, MB Bank, Techcombank, MoMo, etc.) and scan the QR below. System verifies payment automatically via NAPAS 24/7 webhook.
+            </p>
+          </div>
+
+          {/* Main 2-Panel VietQR Container */}
+          <div className="max-w-4xl mx-auto w-full grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+            {/* Left: QR Code Box */}
+            <div className="md:col-span-6 bg-white rounded-3xl p-6 border border-[#7a3e2d]/20 shadow-md flex flex-col items-center gap-4 text-center">
+              <div className="flex items-center justify-between w-full pb-2 border-b border-[#f3ede9]">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-[#4C0816]">
+                  <Icon name="timer" className="text-[18px] text-[#ba1a1a]" />
+                  <span>Expires in:</span>
+                  <span className="font-mono text-sm text-[#ba1a1a] font-bold">{formatCountdown(vietQrCountdown)}</span>
+                </div>
+                <span className="text-[10px] px-2 py-0.5 rounded bg-[#fddccc] text-[#785f53] font-bold">
+                  Order #CC-2609-881
+                </span>
+              </div>
+
+              {/* Dynamic QR Image */}
+              <div className="p-3 bg-white rounded-2xl border-2 border-[#4C0816] shadow-sm max-w-[280px] w-full aspect-square flex items-center justify-center">
+                <img
+                  src={qrUrl}
+                  alt="Dynamic VietQR Code"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+
+              <div className="flex items-center gap-2 text-xs text-[#2D6A4F] font-semibold bg-[#D8F3DC] px-3 py-1.5 rounded-full animate-pulse">
+                <span className="w-2 h-2 rounded-full bg-[#2D6A4F]" />
+                <span>Listening for bank webhook confirmation...</span>
+              </div>
+            </div>
+
+            {/* Right: Bank Transfer Credentials */}
+            <div className="md:col-span-6 bg-white rounded-3xl p-6 border border-[#7a3e2d]/20 shadow-md flex flex-col gap-4">
+              <h3 className="font-headline text-lg font-bold text-[#4C0816] pb-2 border-b border-[#f3ede9]">
+                Bank Transfer Information
+              </h3>
+
+              <div className="space-y-3 text-xs">
+                {/* Bank */}
+                <div className="flex items-center justify-between p-3 rounded-xl bg-[#FFF8F4] border border-[#7a3e2d]/10">
+                  <span className="text-[#71594D]">Beneficiary Bank:</span>
+                  <span className="font-bold text-[#1d1b19]">Vietcombank (Da Nang)</span>
+                </div>
+
+                {/* Account Number */}
+                <div className="flex items-center justify-between p-3 rounded-xl bg-[#FFF8F4] border border-[#7a3e2d]/10">
+                  <div>
+                    <span className="text-[#71594D] block">Account Number:</span>
+                    <span className="font-mono font-bold text-sm text-[#4C0816]">1038 8899 9999</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyClipboardText("103888999999", "Account number copied!")}
+                    className="px-2.5 py-1 rounded-lg bg-[#f3ede9] hover:bg-[#EDCDBE] text-[#4C0816] text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                  >
+                    <Icon name="content_copy" className="text-[14px]" /> Copy
+                  </button>
+                </div>
+
+                {/* Account Holder */}
+                <div className="flex items-center justify-between p-3 rounded-xl bg-[#FFF8F4] border border-[#7a3e2d]/10">
+                  <span className="text-[#71594D]">Account Name:</span>
+                  <span className="font-bold text-[#1d1b19]">CONG TY CP CUSTOMCAKEAI</span>
+                </div>
+
+                {/* Amount */}
+                <div className="flex items-center justify-between p-3 rounded-xl bg-[#FFF8F4] border border-[#7a3e2d]/10">
+                  <div>
+                    <span className="text-[#71594D] block">Amount to Transfer:</span>
+                    <span className="font-mono font-bold text-base text-[#4C0816]">
+                      {finalDue.toLocaleString("vi-VN")} VND
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyClipboardText(String(finalDue), "Amount copied!")}
+                    className="px-2.5 py-1 rounded-lg bg-[#f3ede9] hover:bg-[#EDCDBE] text-[#4C0816] text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                  >
+                    <Icon name="content_copy" className="text-[14px]" /> Copy
+                  </button>
+                </div>
+
+                {/* Transfer Content */}
+                <div className="flex items-center justify-between p-3 rounded-xl bg-[#fddccc]/40 border border-[#7a3e2d]/20">
+                  <div>
+                    <span className="text-[#785f53] font-semibold block">Transfer Memo / Content:</span>
+                    <span className="font-mono font-bold text-sm text-[#4C0816]">CAKEAI CC881</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyClipboardText("CAKEAI CC881", "Transfer memo copied!")}
+                    className="px-2.5 py-1 rounded-lg bg-[#4C0816] text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer hover:bg-[#280006] transition-colors"
+                  >
+                    <Icon name="content_copy" className="text-[14px]" /> Copy
+                  </button>
+                </div>
+              </div>
+
+              <p className="text-[11px] text-[#71594D] italic leading-tight">
+                * Please do not modify the transfer content so that our SePay system can instantly verify your order in 3 seconds.
+              </p>
+
+              {/* Action Buttons */}
+              <div className="flex flex-col gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStage("PAYMENT_SUCCESS");
+                    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                  className="w-full h-12 rounded-full bg-[#2D6A4F] hover:bg-[#245740] text-white font-headline text-xs sm:text-sm font-bold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Icon name="check_circle" className="text-[20px]" />
+                  <span>I Have Completed Bank Transfer (Confirm Order)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStage("DELIVERY_ORDER_CONFIRM");
+                    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                  className="w-full h-10 rounded-full border border-[#7a3e2d]/30 text-[#71594D] hover:text-[#4C0816] text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Icon name="arrow_back" className="text-[16px]" />
+                  <span>Change Payment Method or Edit Details</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  // ===========================================================================
+  // VIEW 9: [GD-19-1] Order Payment Success & Electronic Receipt
+  // Screen ID: fe0a4bd569bb4fe39de9ede0e54beef1
+  // ===========================================================================
+  if (stage === "PAYMENT_SUCCESS") {
+    return (
+      <main className="w-full pt-8 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
+        <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 flex flex-col gap-6 items-center text-center">
+          {/* Success Check Icon */}
+          <div className="w-20 h-20 rounded-full bg-[#D8F3DC] border-4 border-[#2D6A4F] text-[#2D6A4F] flex items-center justify-center shadow-lg animate-in zoom-in-75 duration-300">
+            <Icon name="check" className="text-[44px] font-bold" />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <span className="text-xs uppercase tracking-widest text-[#2D6A4F] font-bold">
+              Order Verified &amp; Kitchen Notified
+            </span>
+            <h1 className="font-headline text-3xl sm:text-4xl font-bold text-[#4C0816] tracking-tight">
+              Thank You! Your Celebration Cake is Scheduled
+            </h1>
+            <p className="text-xs sm:text-sm text-[#544243] max-w-lg mx-auto leading-relaxed">
+              Our master bakers at Da Nang Atelier (439 Phan Chau Trinh) have received your bespoke specifications and started temperature prep.
+            </p>
+          </div>
+
+          {/* Order Details Card */}
+          <div className="w-full bg-white rounded-3xl p-6 border border-[#7a3e2d]/20 shadow-md text-left flex flex-col gap-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#f3ede9]">
+              <div>
+                <span className="text-[11px] text-[#71594D] uppercase font-bold">Order Reference</span>
+                <h3 className="font-headline text-xl font-bold text-[#4C0816]">#CC-2609-881</h3>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="px-3 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-xs font-bold">
+                  {paymentMethod === "VIETQR" ? "Paid via VietQR Napas 24/7" : "Payment: Cash on Delivery (COD)"}
+                </span>
+              </div>
+            </div>
+
+            {/* Recipient & Logistics Summary */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+              <div className="p-3.5 rounded-2xl bg-[#FFF8F4] border border-[#7a3e2d]/10 flex flex-col gap-1">
+                <span className="text-[11px] text-[#71594D] font-bold">Recipient &amp; Contact:</span>
+                <span className="font-bold text-[#1d1b19]">{recipientName}</span>
+                <span className="text-[#544243]">{recipientPhone} • {recipientEmail}</span>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-[#FFF8F4] border border-[#7a3e2d]/10 flex flex-col gap-1">
+                <span className="text-[11px] text-[#71594D] font-bold">Delivery Slot &amp; Dispatch:</span>
+                <span className="font-bold text-[#1d1b19]">{deliveryDate}</span>
+                <span className="text-[#544243]">{deliveryTimeSlot}</span>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-[#FFF8F4] border border-[#7a3e2d]/10 flex flex-col gap-1 text-xs">
+              <span className="text-[11px] text-[#71594D] font-bold">
+                {fulfillmentType === "delivery" ? "Delivery Address:" : "Self Pickup Atelier:"}
+              </span>
+              <span className="font-semibold text-[#1d1b19]">
+                {fulfillmentType === "delivery"
+                  ? `${deliveryStreet}, ${deliveryDistrict}`
+                  : "439 Phan Chau Trinh, Hai Chau District, Da Nang City"}
+              </span>
+              {deliveryNotes && (
+                <span className="text-[11px] text-[#71594D] italic mt-1">Note: {deliveryNotes}</span>
+              )}
+            </div>
+
+            {/* Cake Summary Row */}
+            <div className="p-3.5 rounded-2xl bg-[#f3ede9] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="relative w-14 h-14 rounded-xl overflow-hidden shrink-0 bg-white shadow-xs">
+                  <img
+                    src={chosenConcept.imgUrl}
+                    alt={chosenConcept.title}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <div className="flex flex-col text-xs">
+                  <span className="font-bold text-[#4C0816] truncate max-w-[240px] sm:max-w-sm">
+                    {chosenConcept.title}
+                  </span>
+                  <span className="text-[#71594D]">
+                    {selectedSizeCm}cm • {selectedColor.name} • &quot;{letteringText}&quot;
+                  </span>
+                </div>
+              </div>
+              <div className="text-right">
+                <span className="text-xs text-[#71594D] block">Total Settled</span>
+                <span className="font-headline font-bold text-base text-[#4C0816] font-mono">
+                  {finalDue.toLocaleString("vi-VN")} VND
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Action CTAs */}
+          <div className="flex flex-wrap items-center justify-center gap-3 w-full">
+            <Link
+              href="/track"
+              className="h-12 px-8 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-xs sm:text-sm font-headline font-bold shadow-md hover:shadow-lg transition-all flex items-center gap-2"
+            >
+              <Icon name="local_shipping" className="text-[20px]" />
+              <span>Track Live Order Status</span>
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => {
+                setStage("QUICK_FORM_VOICE_TEXT");
+                if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              className="h-12 px-6 rounded-full border-2 border-[#7a3e2d] text-[#4C0816] hover:bg-[#7a3e2d]/10 text-xs sm:text-sm font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
+            >
+              <Icon name="palette" className="text-[18px]" />
+              <span>Design Another Bespoke Cake</span>
+            </button>
+
+            <Link
+              href="/home"
+              className="h-12 px-6 rounded-full bg-[#f3ede9] hover:bg-[#EDCDBE] text-[#71594D] text-xs sm:text-sm font-bold transition-colors flex items-center gap-1.5"
+            >
+              <span>Return to Home</span>
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  return null;
 }

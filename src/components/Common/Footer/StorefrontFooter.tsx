@@ -29,7 +29,20 @@ export default function StorefrontFooter() {
                 aria-label="Instagram"
                 className="w-9 h-9 rounded-full bg-white flex items-center justify-center border border-[#7A3E2D]/20 hover:bg-[#4C0816] hover:text-white transition-all shadow-sm"
               >
-                <Icon name="photo_camera" className="text-[18px]" />
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="w-4 h-4"
+                  aria-hidden="true"
+                >
+                  <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
+                  <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                  <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+                </svg>
               </a>
               <a
                 href="https://facebook.com"
@@ -38,7 +51,14 @@ export default function StorefrontFooter() {
                 aria-label="Facebook"
                 className="w-9 h-9 rounded-full bg-white flex items-center justify-center border border-[#7A3E2D]/20 hover:bg-[#4C0816] hover:text-white transition-all shadow-sm"
               >
-                <Icon name="public" className="text-[18px]" />
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  className="w-4 h-4"
+                  aria-hidden="true"
+                >
+                  <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
+                </svg>
               </a>
               <a
                 href="tel:0774568612"
@@ -121,25 +141,7 @@ export default function StorefrontFooter() {
               </span>
             </div>
 
-            {/* Internal Operation Staff Shortcuts */}
-            <div className="pt-2 flex items-center gap-2 text-[11px] text-[#71594D]">
-              <span className="opacity-60">Staff:</span>
-              <Link href="/sales/dashboard" className="hover:text-[#4C0816] underline">
-                Sales
-              </Link>
-              <span>•</span>
-              <Link href="/kitchen/board" className="hover:text-[#4C0816] underline">
-                Kitchen
-              </Link>
-              <span>•</span>
-              <Link href="/decorator/board" className="hover:text-[#4C0816] underline">
-                Decor
-              </Link>
-              <span>•</span>
-              <Link href="/admin/dashboard" className="hover:text-[#4C0816] underline">
-                Admin
-              </Link>
-            </div>
+
           </div>
         </div>
 

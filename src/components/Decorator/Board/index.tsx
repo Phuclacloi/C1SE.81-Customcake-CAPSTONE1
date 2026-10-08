@@ -78,8 +78,8 @@ export default function DecorBoardView() {
                   <span className="font-mono font-bold text-[#4C0816] text-sm">
                     {ord.orderCode}
                   </span>
-                  <span className="bg-[#FEF3C7] text-[#B45309] font-bold text-[10px] px-2 py-0.5 rounded-full">
-                    Cash Gift Included: 1M ₫
+                  <span className="bg-[#EDCDBE]/50 text-[#4C0816] font-bold text-[10px] px-2 py-0.5 rounded-full">
+                    Custom Bespoke
                   </span>
                 </div>
                 <div>
