@@ -3,9 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -p 3000",
+    "clean:port": "node scripts/clean-port.js 3000",
+    "dev": "node scripts/clean-port.js 3000 && next dev -p 3000",
     "build": "next build",
-    "start": "next start -p 3000",
+    "start": "node scripts/clean-port.js 3000 && next start -p 3000",
     "lint": "next lint"
   },
   "dependencies": {
