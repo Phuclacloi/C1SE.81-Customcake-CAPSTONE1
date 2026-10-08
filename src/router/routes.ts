@@ -92,7 +92,7 @@ export const APP_ROUTES: AppRoute[] = [
     actor: "CUSTOMER",
     componentPath: "src/components/Client/Checkout/index.tsx",
     layout: "ClientLayout",
-    description: "Delivery details, VietQR SePay payment & cash gift escrow",
+    description: "Delivery details, VietQR SePay payment & electronic invoice",
   },
   {
     path: "/track",
@@ -364,7 +364,7 @@ export const APP_ROUTES: AppRoute[] = [
     layout: "AdminLayout",
     requiresAuth: true,
     requiredRole: "ADMIN",
-    description: "Strict 100% financial separation between cake revenue and gift escrow",
+    description: "Atelier revenue analytics, cake margin breakdown and daily turnover",
   },
   {
     path: "/admin/settlement",

@@ -5,10 +5,9 @@ import Link from "next/link";
 import { useCartStore } from "@/stores/cartStore";
 
 export default function CartView() {
-  const { items, removeItem, getCakeTotal, getCashGiftTotal, getGrandTotal } = useCartStore();
+  const { items, removeItem, getCakeTotal, getGrandTotal } = useCartStore();
 
   const cakeTotal = getCakeTotal();
-  const cashGiftTotal = getCashGiftTotal();
   const grandTotal = getGrandTotal();
 
   return (
@@ -66,25 +65,16 @@ export default function CartView() {
                     <div className="text-xs text-[#71594D]">
                       Quantity: {item.quantity} • Cake Price: {item.price.toLocaleString("vi-VN")} ₫
                     </div>
-                    {item.customization?.cashGiftAmount ? (
-                      <div className="text-[11px] text-[#B45309] font-bold">
-                        + Cash Roll Escrow: {item.customization.cashGiftAmount.toLocaleString("vi-VN")} ₫
-                      </div>
-                    ) : null}
                   </div>
                 </div>
 
                 <div className="flex items-center gap-4">
                   <span className="font-bold text-[#4C0816] text-sm tabular-nums">
-                    {(
-                      item.price * item.quantity +
-                      (item.customization?.cashGiftAmount || 0) * item.quantity
-                    ).toLocaleString("vi-VN")}{" "}
-                    ₫
+                    {(item.price * item.quantity).toLocaleString("vi-VN")} ₫
                   </span>
                   <button
                     onClick={() => removeItem(item.id)}
-                    className="text-xs text-[#BA1A1A] hover:underline"
+                    className="text-xs text-[#BA1A1A] hover:underline cursor-pointer"
                   >
                     Remove
                   </button>
@@ -93,22 +83,16 @@ export default function CartView() {
             ))}
           </div>
 
-          {/* Pricing Breakdown Summary (Strict Separation) */}
+          {/* Pricing Breakdown Summary */}
           <div className="bg-white rounded-2xl p-6 border border-[#7A3E2D]/20 shadow-sm space-y-4">
             <h2 className="font-bold text-sm text-[#4C0816] uppercase tracking-wider">
-              Transparent Price Summary
+              Order Pricing Summary
             </h2>
             <div className="space-y-2 text-xs divide-y divide-[#7A3E2D]/10">
               <div className="flex justify-between py-1.5 text-[#1D1B19]">
-                <span>Net Bakery Cake Subtotal</span>
+                <span>Cake Items Subtotal</span>
                 <span className="font-bold tabular-nums">
                   {cakeTotal.toLocaleString("vi-VN")} ₫
-                </span>
-              </div>
-              <div className="flex justify-between py-1.5 text-[#B45309]">
-                <span>Customer Cash-in-Cake Gift (100% Escrow)</span>
-                <span className="font-bold tabular-nums">
-                  {cashGiftTotal.toLocaleString("vi-VN")} ₫
                 </span>
               </div>
               <div className="flex justify-between py-2 text-base font-bold text-[#4C0816]">

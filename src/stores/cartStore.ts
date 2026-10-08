@@ -7,7 +7,6 @@ interface CartState {
   removeItem: (id: string) => void;
   clearCart: () => void;
   getCakeTotal: () => number;
-  getCashGiftTotal: () => number;
   getGrandTotal: () => number;
 }
 
@@ -19,10 +18,7 @@ export const useCartStore = create<CartState>((set, get) => ({
   getCakeTotal: () => {
     return get().items.reduce((sum, item) => sum + item.price * item.quantity, 0);
   },
-  getCashGiftTotal: () => {
-    return get().items.reduce((sum, item) => sum + (item.customization?.cashGiftAmount || 0) * item.quantity, 0);
-  },
   getGrandTotal: () => {
-    return get().getCakeTotal() + get().getCashGiftTotal();
+    return get().getCakeTotal();
   },
 }));

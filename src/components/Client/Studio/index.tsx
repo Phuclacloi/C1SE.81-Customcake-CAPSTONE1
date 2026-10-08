@@ -1,12 +1,26 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { useCakeStudioStore } from "@/stores/cakeStudioStore";
+import { checkCashPullKeyword } from "@/services/aiGuardrails";
 
 export default function StudioView() {
-  const { spec, setSize, setTiers, setFlavor, setFrostingColor, setLettering, setCashGift } =
+  const { spec, setSize, setTiers, setFlavor, setFrostingColor, setLettering } =
     useCakeStudioStore();
+
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [guardrailRejection, setGuardrailRejection] = useState<string | null>(null);
+
+  const handlePromptChange = (text: string) => {
+    setAiPrompt(text);
+    const check = checkCashPullKeyword(text);
+    if (check.isForbidden) {
+      setGuardrailRejection(check.rejectionMessage || null);
+    } else {
+      setGuardrailRejection(null);
+    }
+  };
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
@@ -14,7 +28,7 @@ export default function StudioView() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#7A3E2D]/20">
         <div>
           <span className="text-[11px] font-bold text-[#C9A45C] uppercase tracking-wider">
-            Bespoke 2D Canvas Studio • GD-10–14
+            Bespoke 2D Canvas Studio • Custom Cake Personalization
           </span>
           <h1 className="font-headline text-3xl sm:text-4xl font-bold text-[#4C0816]">
             Personalize Your Celebration Cake
@@ -27,6 +41,44 @@ export default function StudioView() {
         >
           Add to Cart & Checkout ➔
         </Link>
+      </div>
+
+      {/* AI Concept Prompt Input with Real-time Content Guardrails */}
+      <div className="bg-white rounded-3xl p-6 border border-[#7A3E2D]/20 shadow-sm space-y-3">
+        <div className="flex items-center justify-between">
+          <label className="text-xs font-bold text-[#4C0816] uppercase tracking-wider flex items-center gap-2">
+            <span className="material-symbols-outlined text-[18px] text-[#C9A45C]">auto_awesome</span>
+            <span>AI Cake Concept Assistant (Voice or Text Description)</span>
+          </label>
+          <span className="text-[10px] text-[#71594D] bg-[#F3EDE9] px-2.5 py-0.5 rounded-full font-bold">
+            Haute Pâtisserie Guardrails Active
+          </span>
+        </div>
+
+        <div className="relative">
+          <textarea
+            rows={2}
+            value={aiPrompt}
+            onChange={(e) => handlePromptChange(e.target.value)}
+            placeholder="Describe your celebration theme (e.g., 'Bánh sinh nhật 2 tầng tone pastel hoa cúc cho bé gái 5 tuổi, vị socola Bỉ')..."
+            className="w-full px-4 py-3 rounded-2xl border border-[#7A3E2D]/30 bg-[#FFF8F4] text-xs font-medium text-[#1D1B19] focus:outline-none focus:border-[#4C0816] focus:ring-1 focus:ring-[#C9A45C]"
+          />
+        </div>
+
+        {/* Rejection Alert if user inputs cash-pull keywords */}
+        {guardrailRejection && (
+          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-xs flex items-start gap-3 animate-fade-in shadow-xs">
+            <span className="material-symbols-outlined text-[20px] text-amber-700 shrink-0 mt-0.5">
+              shield_lock
+            </span>
+            <div className="space-y-1">
+              <strong className="font-bold text-amber-900 block">
+                Chính sách tiệm bánh: Từ chối yêu cầu bánh rút tiền
+              </strong>
+              <p className="leading-relaxed">{guardrailRejection}</p>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 2-Column Split: Canvas Simulator & Customization Controls */}
@@ -128,31 +180,6 @@ export default function StudioView() {
               placeholder="e.g. Happy Birthday An"
               className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 bg-[#FFF8F4] text-xs font-medium text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
             />
-          </div>
-
-          {/* Cash Gift Escrow */}
-          <div className="space-y-2 bg-[#FFF8EE] p-4 rounded-2xl border border-[#C9A45C]">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-[#B45309] uppercase">
-                Surprise Cash Gift Roll (Escrow)
-              </label>
-              <span className="text-[10px] bg-[#FEF3C7] text-[#B45309] font-bold px-2 py-0.5 rounded">
-                100% Passthrough
-              </span>
-            </div>
-            <select
-              value={spec.cashGiftAmount}
-              onChange={(e) => setCashGift(Number(e.target.value))}
-              className="w-full px-3 py-2 rounded-xl border border-[#C9A45C]/50 bg-white text-xs font-bold text-[#B45309]"
-            >
-              <option value={0}>No Cash Roll (0 ₫)</option>
-              <option value={500000}>500,000 ₫ (5x 100k polymer)</option>
-              <option value={1000000}>1,000,000 ₫ (10x 100k polymer)</option>
-              <option value={2000000}>2,000,000 ₫ (10x 200k polymer)</option>
-            </select>
-            <p className="text-[11px] text-[#71594D]">
-              Cash is placed inside cake core safely. Separated 100% from bakery income.
-            </p>
           </div>
         </div>
       </div>

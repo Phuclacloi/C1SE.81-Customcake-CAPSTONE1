@@ -10,7 +10,6 @@ interface CakeStudioState {
   setLettering: (text: string, color?: string) => void;
   addTopper: (topper: string) => void;
   removeTopper: (topper: string) => void;
-  setCashGift: (amount: number) => void;
   resetStudio: () => void;
 }
 
@@ -23,7 +22,6 @@ const defaultSpec: CakeCustomizationSpec = {
   letteringColor: "#4C0816",
   toppers: ["ACC-01"],
   accessories: [],
-  cashGiftAmount: 0,
 };
 
 export const useCakeStudioStore = create<CakeStudioState>((set) => ({
@@ -44,6 +42,5 @@ export const useCakeStudioStore = create<CakeStudioState>((set) => ({
     set((s) => ({
       spec: { ...s.spec, toppers: s.spec.toppers.filter((t) => t !== topper) },
     })),
-  setCashGift: (cashGiftAmount) => set((s) => ({ spec: { ...s.spec, cashGiftAmount } })),
   resetStudio: () => set({ spec: defaultSpec }),
 }));

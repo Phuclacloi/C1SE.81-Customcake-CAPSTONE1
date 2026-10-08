@@ -20,7 +20,6 @@ interface TierRule {
   description: string;
   surcharge: number;
   icon: string;
-  isEscrow?: boolean;
   isActive: boolean;
 }
 
@@ -48,7 +47,6 @@ interface AccessoryRule {
   category: string;
   price: number;
   inStock: boolean;
-  isEscrow?: boolean;
   isActive: boolean;
 }
 
@@ -111,15 +109,6 @@ export default function AdminPricingView() {
       icon: "account_tree",
       isActive: true,
     },
-    {
-      id: "tr-escrow",
-      name: "Cash-in-Cake Escrow Mechanism Fee",
-      description: "Sanitized sealed food-safe acrylic roll cylinder + high-torque spring pull mechanism. Passthrough cash escrow is strictly zero-margin.",
-      surcharge: 45000,
-      icon: "lock",
-      isEscrow: true,
-      isActive: true,
-    },
   ]);
 
   // 3. Sponge Flavors & Fillings
@@ -147,7 +136,6 @@ export default function AdminPricingView() {
     { id: "acc-1", name: "Custom Gold Acrylic Topper", category: "Topper", price: 35000, inStock: true, isActive: true },
     { id: "acc-2", name: "Luxury Slim Gold Candles (6-Pack)", category: "Candle", price: 20000, inStock: true, isActive: true },
     { id: "acc-3", name: "24K Edible Gold Leaf Rim", category: "Embellishment", price: 45000, inStock: true, isActive: true },
-    { id: "acc-4", name: "Cash-Pull Spring Cylinder", category: "Hardware", price: 45000, inStock: true, isEscrow: true, isActive: true },
     { id: "acc-5", name: "Burgundy Silk Satin Ribbon", category: "Packaging", price: 20000, inStock: true, isActive: true },
     { id: "acc-6", name: "Crystal Clear Showcase Gift Box", category: "Packaging", price: 45000, inStock: true, isActive: true },
   ]);
@@ -384,7 +372,6 @@ export default function AdminPricingView() {
     "acc-1": true, // Topper
     "acc-2": true, // Candles
     "acc-3": true, // Gold leaf
-    "acc-4": true, // Cash pull cylinder
   });
 
   const toggleAddon = (id: string) => {
@@ -619,15 +606,15 @@ export default function AdminPricingView() {
           </div>
         </div>
 
-        {/* Card 4: Escrow Separation */}
+        {/* Card 4: Margin Protection Floor */}
         <div className="bg-white p-5 rounded-2xl border-2 border-[#C9A45C] shadow-xs flex items-center justify-between">
           <div className="flex flex-col gap-1">
-            <span className="text-[11px] uppercase tracking-wider text-[#71594D] font-bold">Cash Gift Escrow</span>
-            <span className="font-headline text-lg sm:text-xl font-bold text-[#B45309]">Zero-Tax Passthrough</span>
-            <span className="text-xs text-[#71594D] font-medium">0% Markup • Non-Profit</span>
+            <span className="text-[11px] uppercase tracking-wider text-[#71594D] font-bold">Safety Margin Floor</span>
+            <span className="font-headline text-lg sm:text-xl font-bold text-[#2D6A4F]">70% Target Floor</span>
+            <span className="text-xs text-[#71594D] font-medium">Guaranteed Gross Margin</span>
           </div>
-          <div className="w-11 h-11 rounded-xl bg-[#FEF3C7] flex items-center justify-center text-[#B45309]">
-            <span className="material-symbols-outlined text-[22px]">lock</span>
+          <div className="w-11 h-11 rounded-xl bg-[#D8F3DC] flex items-center justify-center text-[#2D6A4F]">
+            <span className="material-symbols-outlined text-[22px]">verified_user</span>
           </div>
         </div>
       </section>
@@ -873,11 +860,6 @@ export default function AdminPricingView() {
                         <div className="flex flex-col gap-0.5">
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="font-bold text-xs sm:text-sm text-[#1D1B19]">{rule.name}</span>
-                            {rule.isEscrow && (
-                              <span className="bg-[#FEF3C7] text-[#92400E] text-[10px] font-bold px-2 py-0.5 rounded-md border border-[#FDE68A]">
-                                🔒 Passthrough Escrow (Non-Taxable)
-                              </span>
-                            )}
                           </div>
                           <span className="text-xs text-[#71594D] leading-relaxed">{rule.description}</span>
                         </div>
@@ -930,16 +912,14 @@ export default function AdminPricingView() {
                         </button>
 
                         {/* Delete */}
-                        {!rule.isEscrow && (
-                          <button
-                            onClick={() => handleDeleteTier(rule.id, rule.name)}
-                            className="w-7 h-7 rounded-lg hover:bg-red-50 flex items-center justify-center text-red-600 transition-colors"
-                            title="Remove Tier Rule"
-                            type="button"
-                          >
-                            <span className="material-symbols-outlined text-[16px]">delete</span>
-                          </button>
-                        )}
+                        <button
+                          onClick={() => handleDeleteTier(rule.id, rule.name)}
+                          className="w-7 h-7 rounded-lg hover:bg-red-50 flex items-center justify-center text-red-600 transition-colors cursor-pointer"
+                          title="Remove Tier Rule"
+                          type="button"
+                        >
+                          <span className="material-symbols-outlined text-[16px]">delete</span>
+                        </button>
                       </div>
                     </div>
                   ))}
@@ -1109,7 +1089,7 @@ export default function AdminPricingView() {
                     Accessories, Toppers &amp; Packaging
                   </h2>
                   <p className="text-xs text-[#71594D] mt-0.5">
-                    Acrylic toppers, artisan candles, satin ribbons, showcase boxes, and cash-pull mechanisms.
+                    Acrylic toppers, artisan candles, satin ribbons, and luxury showcase gift boxes.
                   </p>
                 </div>
                 <button
@@ -1131,11 +1111,6 @@ export default function AdminPricingView() {
                     <div className="flex flex-col min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className="font-bold text-xs text-[#1D1B19] truncate">{acc.name}</span>
-                        {acc.isEscrow && (
-                          <span className="bg-[#FEF3C7] text-[#92400E] text-[9px] font-bold px-1.5 py-0.2 rounded border border-[#FDE68A]">
-                            Escrow
-                          </span>
-                        )}
                       </div>
                       <span className="text-[11px] text-[#71594D]">{acc.category}</span>
                     </div>

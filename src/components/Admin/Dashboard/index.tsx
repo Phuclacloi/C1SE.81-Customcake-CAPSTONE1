@@ -262,30 +262,30 @@ export default function AdminDashboardView() {
           </div>
         </div>
 
-        {/* Card 2: Cash Gift Money (100% Passthrough Escrow) */}
+        {/* Card 2: Average Order Value (AOV) */}
         <div className="bg-white rounded-2xl p-6 shadow-xs border-2 border-[#C9A45C] flex flex-col justify-between gap-3 relative overflow-hidden group hover:shadow-md transition-all">
           <div className="absolute -right-4 -bottom-4 w-28 h-28 rounded-full bg-[#FEF3C7]/40 pointer-events-none"></div>
           <div className="flex items-center justify-between gap-2">
             <div className="flex flex-col">
               <span className="text-xs text-[#71594D] uppercase tracking-wider font-bold">
-                Cash-in-Cake Gift Money Handled
+                Average Order Value (AOV)
               </span>
               <div>
-                <span className="bg-[#FEF3C7] text-[#92400E] text-[11px] font-bold px-2.5 py-0.5 rounded-md inline-flex items-center gap-1 whitespace-nowrap mt-1 border border-[#FDE68A]">
-                  <span className="material-symbols-outlined text-[13px]">lock</span> Passthrough Escrow Money
+                <span className="bg-[#D8F3DC] text-[#2D6A4F] text-[11px] font-bold px-2.5 py-0.5 rounded-md inline-flex items-center gap-1 whitespace-nowrap mt-1 border border-[#B7E4C7]">
+                  <span className="material-symbols-outlined text-[13px]">trending_up</span> +8.2% vs target
                 </span>
               </div>
             </div>
-            <div className="w-8 h-8 rounded-lg bg-[#FEF3C7] flex items-center justify-center text-[#B45309] shrink-0 font-bold">
-              <span className="material-symbols-outlined text-[20px]">featured_seasonal_and_gifts</span>
+            <div className="w-8 h-8 rounded-lg bg-[#FFF8EE] border border-[#C9A45C]/40 flex items-center justify-center text-[#4C0816] shrink-0 font-bold">
+              <span className="material-symbols-outlined text-[20px]">payments</span>
             </div>
           </div>
           <div className="flex flex-col gap-1">
-            <span className="text-2xl sm:text-[26px] font-bold font-mono text-[#B45309] tabular-nums tracking-tight">
-              12,000,000 VND
+            <span className="text-2xl sm:text-[26px] font-bold font-mono text-[#4C0816] tabular-nums tracking-tight">
+              486,000 VND
             </span>
             <p className="text-xs text-[#71594D] mt-1 leading-relaxed">
-              100% Passthrough customer cash rolled in cakes. Strictly separated from bakery income and untaxed.
+              Average turnover per bespoke celebration cake including size tiers, sponge upgrades &amp; custom embellishments.
             </p>
           </div>
         </div>

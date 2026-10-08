@@ -40,12 +40,11 @@ export interface Order {
   paymentStatus: "PAID" | "UNPAID" | "REFUNDED";
   status: OrderStatus;
   
-  // Strict Financial Separation Invariants
-  cakeRevenue: number;       // Taxable bakery operating revenue
-  cashGiftAmount: number;    // 100% Passthrough customer cash roll (0 VND margin, 0% tax)
+  // Financial Accounting Invariants
+  cakeRevenue: number;       // Bakery operating revenue
   shippingFee: number;       // Inner-city chilled delivery fee
-  discountAmount: number;    // Discount on cake only (never on cash gift)
-  totalAmount: number;       // Gross amount received = cakeRevenue + cashGiftAmount + shippingFee - discountAmount
+  discountAmount: number;    // Promotional voucher discount on cake
+  totalAmount: number;       // Gross amount received = cakeRevenue + shippingFee - discountAmount
   
   // Production Station Notes & Artifacts
   feasibilityScore?: number;

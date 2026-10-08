@@ -33,7 +33,6 @@ export interface CakeCustomizationSpec {
   letteringColor: string;
   toppers: string[];
   accessories: string[];
-  cashGiftAmount: number; // strictly escrow passthrough
   customConceptImageUrl?: string;
   canvasJson?: any;
 }

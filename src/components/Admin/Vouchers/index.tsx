@@ -218,7 +218,7 @@ export default function AdminVouchersView() {
       };
 
       setVouchers((prev) => [newVoucher, ...prev]);
-      showToast(`✓ Voucher "${cleanCode}" published with Cash-in-Cake Escrow Protection!`);
+      showToast(`✓ Voucher "${cleanCode}" published with Margin Protection active!`);
       handleCloseFormModal();
     }
   };
@@ -327,15 +327,15 @@ export default function AdminVouchersView() {
           </div>
         </div>
 
-        {/* Card 3: Cash Gift Separation Compliance */}
+        {/* Card 3: Promotion Margin Protection */}
         <div className="bg-white rounded-2xl border-[1.5px] border-[#7A3E2D] p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition-shadow">
           <div className="flex items-start justify-between">
             <div className="flex flex-col">
               <span className="text-xs font-bold uppercase tracking-wider text-[#7A3E2D]">
-                Cash Gift Separation Compliance
+                Promotion Margin Protection
               </span>
               <span className="font-headline text-2xl sm:text-3xl text-[#2D6A4F] mt-1 font-bold tracking-tight">
-                100% Protected
+                72.4% Floor
               </span>
             </div>
             <div className="w-10 h-10 rounded-xl bg-[#D8F3DC] border border-[#B7E4C7] flex items-center justify-center text-[#2D6A4F]">
@@ -343,7 +343,7 @@ export default function AdminVouchersView() {
             </div>
           </div>
           <div className="mt-4 pt-3 border-t border-[#7A3E2D]/15 flex items-center justify-between text-[11px] font-medium text-[#71594D] gap-2">
-            <span className="text-[#71594D] leading-tight">Zero discounts on cash-in-cake escrow</span>
+            <span className="text-[#71594D] leading-tight">Discounts apply strictly to cake &amp; toppings</span>
             <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-[#D8F3DC] text-[#2D6A4F] whitespace-nowrap shrink-0">
               AUDITED
             </span>
@@ -766,7 +766,7 @@ export default function AdminVouchersView() {
                     </div>
                   </div>
                   <p className="text-[11px] text-[#71594D]">
-                    Configure any custom percentage discount. Cash-in-cake escrow is strictly excluded.
+                    Configure any custom percentage discount. Discounts apply exclusively to cake sponges &amp; toppings.
                   </p>
                 </div>
 
@@ -819,9 +819,8 @@ export default function AdminVouchersView() {
                   <span className="material-symbols-outlined text-[18px]">verified</span>
                 </div>
                 <div className="flex-1 text-[11px] text-[#544243] leading-relaxed">
-                  <strong className="font-bold text-[#4C0816]">Mandatory Financial Rule Note:</strong>{" "}
-                  Percentage discount applies strictly to cake and accessory bill. Discount is never deducted from
-                  cash-in-cake gift money (tiền rút ruột).
+                  <strong className="font-bold text-[#4C0816]">Mandatory Financial Policy:</strong>{" "}
+                  Percentage discounts apply strictly to celebration cake sponges and decorative accessories. All custom formulas are audited against the Atelier margin floor (70%+).
                 </div>
               </div>
               </div>
