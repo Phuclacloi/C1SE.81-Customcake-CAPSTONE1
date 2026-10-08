@@ -62,19 +62,22 @@ export default function AdminVouchersView() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "EXPIRED" | "INACTIVE">("ALL");
 
-  // 3. Form / Editing states
+  // 3. Modal States
+  // A. Voucher Form Modal (Create / Edit)
+  const [isFormModalOpen, setIsFormModalOpen] = useState(false);
   const [editingVoucherId, setEditingVoucherId] = useState<string | null>(null);
   const [formCode, setFormCode] = useState("");
   const [formDiscountRate, setFormDiscountRate] = useState<number>(15);
   const [formExpiryDate, setFormExpiryDate] = useState("2026-12-31");
   const [formMaxRedemptions, setFormMaxRedemptions] = useState<string>("unlimited");
-  const [isFormHighlighted, setIsFormHighlighted] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  // B. Delete Confirmation Modal
+  const [deleteTarget, setDeleteTarget] = useState<VoucherItem | null>(null);
 
   // 4. Toast notification state
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-
-  const formSectionRef = useRef<HTMLElement | null>(null);
 
   const showToast = (msg: string) => {
     if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
@@ -84,16 +87,7 @@ export default function AdminVouchersView() {
     }, 3500);
   };
 
-  // 5. Scroll to form with smooth effect and highlight
-  const scrollToForm = () => {
-    if (formSectionRef.current) {
-      formSectionRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
-      setIsFormHighlighted(true);
-      setTimeout(() => setIsFormHighlighted(false), 2000);
-    }
-  };
-
-  // 6. Copy code to clipboard
+  // 5. Copy code to clipboard
   const handleCopyCode = (code: string) => {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
       navigator.clipboard.writeText(code);
@@ -103,7 +97,7 @@ export default function AdminVouchersView() {
     }
   };
 
-  // 7. Toggle Activate / Deactivate
+  // 6. Toggle Activate / Deactivate
   const handleToggleStatus = (id: string) => {
     setVouchers((prev) =>
       prev.map((v) => {
@@ -112,7 +106,7 @@ export default function AdminVouchersView() {
           showToast(
             newStatus === "ACTIVE"
               ? `✓ Voucher ${v.code} is now ACTIVE.`
-              : `⚠ Voucher ${v.code} has been DEACTIVATED.`
+              : `⚠ Voucher ${v.code} has been PAUSED.`
           );
           return { ...v, status: newStatus };
         }
@@ -121,54 +115,68 @@ export default function AdminVouchersView() {
     );
   };
 
-  // 8. Delete voucher
-  const handleDeleteVoucher = (id: string, code: string) => {
-    if (window.confirm(`Are you sure you want to permanently delete voucher "${code}"?`)) {
-      setVouchers((prev) => prev.filter((v) => v.id !== id));
-      if (editingVoucherId === id) {
-        handleResetForm();
-      }
-      showToast(`✓ Voucher "${code}" was deleted.`);
-    }
-  };
-
-  // 9. Load into form for editing
-  const handleEditVoucher = (v: VoucherItem) => {
-    setEditingVoucherId(v.id);
-    setFormCode(v.code);
-    setFormDiscountRate(v.discountRate);
-    setFormExpiryDate(v.expiryDate);
-    setFormMaxRedemptions(v.maxRedemptions.toString());
-    scrollToForm();
-    showToast(`Editing voucher "${v.code}". Make your adjustments below.`);
-  };
-
-  // 10. Reset form to default blank
-  const handleResetForm = () => {
+  // 7. Open Create Modal
+  const handleOpenCreateModal = () => {
     setEditingVoucherId(null);
     setFormCode("");
     setFormDiscountRate(15);
     setFormExpiryDate("2026-12-31");
     setFormMaxRedemptions("unlimited");
+    setFormError(null);
+    setIsFormModalOpen(true);
   };
 
-  // 11. Handle Publish / Save
+  // 8. Open Edit Modal
+  const handleOpenEditModal = (v: VoucherItem) => {
+    setEditingVoucherId(v.id);
+    setFormCode(v.code);
+    setFormDiscountRate(v.discountRate);
+    setFormExpiryDate(v.expiryDate);
+    setFormMaxRedemptions(v.maxRedemptions.toString());
+    setFormError(null);
+    setIsFormModalOpen(true);
+  };
+
+  // 9. Close Form Modal
+  const handleCloseFormModal = () => {
+    setIsFormModalOpen(false);
+    setEditingVoucherId(null);
+    setFormError(null);
+  };
+
+  // 10. Open Delete Confirmation Modal
+  const handleRequestDelete = (v: VoucherItem) => {
+    setDeleteTarget(v);
+  };
+
+  // 11. Confirm Delete Action
+  const handleConfirmDelete = () => {
+    if (!deleteTarget) return;
+    const deletedCode = deleteTarget.code;
+    setVouchers((prev) => prev.filter((v) => v.id !== deleteTarget.id));
+    setDeleteTarget(null);
+    showToast(`✓ Successfully removed voucher "${deletedCode}".`);
+  };
+
+  // 12. Handle Submit Voucher Form
   const handleSubmitForm = (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
+
     const cleanCode = formCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
 
     if (!cleanCode) {
-      alert("Please enter a valid voucher code (letters and numbers).");
+      setFormError("Please enter a valid voucher code (letters and numbers only).");
       return;
     }
 
     if (formDiscountRate < 1 || formDiscountRate > 100) {
-      alert("Discount percentage must be between 1% and 100%.");
+      setFormError("Discount percentage must be between 1% and 100%.");
       return;
     }
 
     if (!formExpiryDate) {
-      alert("Please select a valid expiry date.");
+      setFormError("Please select a valid expiration date.");
       return;
     }
 
@@ -190,10 +198,11 @@ export default function AdminVouchersView() {
         )
       );
       showToast(`✓ Voucher "${cleanCode}" successfully updated!`);
+      handleCloseFormModal();
     } else {
       // Check duplicate code
       if (vouchers.some((v) => v.code === cleanCode)) {
-        alert(`A voucher with code "${cleanCode}" already exists. Please choose a different code.`);
+        setFormError(`A voucher with code "${cleanCode}" already exists. Please choose another code.`);
         return;
       }
 
@@ -209,10 +218,9 @@ export default function AdminVouchersView() {
       };
 
       setVouchers((prev) => [newVoucher, ...prev]);
-      showToast(`✓ Voucher "${cleanCode}" published with Cash-in-Cake Escrow Protection active!`);
+      showToast(`✓ Voucher "${cleanCode}" published with Cash-in-Cake Escrow Protection!`);
+      handleCloseFormModal();
     }
-
-    handleResetForm();
   };
 
   // KPI Calculations
@@ -235,11 +243,12 @@ export default function AdminVouchersView() {
   });
 
   return (
-    <div className="w-full flex flex-col gap-6 text-[#1D1B19] animate-fade-in">
-      {/* =========================================================================
-          1. TOP ACTION & NAVIGATION HEADER
-         ========================================================================= */}
-      <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-3 border-b border-[#7A3E2D]/20">
+    <>
+      <div className="w-full flex flex-col gap-6 text-[#1D1B19]">
+        {/* =========================================================================
+            1. TOP ACTION & NAVIGATION HEADER
+           ========================================================================= */}
+        <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-3 border-b border-[#7A3E2D]/20">
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#7A3E2D] uppercase">
             <span>ADMIN WORKBENCH</span>
@@ -260,10 +269,7 @@ export default function AdminVouchersView() {
 
         <div className="flex items-center gap-3 shrink-0 self-start md:self-end">
           <button
-            onClick={() => {
-              handleResetForm();
-              scrollToForm();
-            }}
+            onClick={handleOpenCreateModal}
             type="button"
             className="h-11 px-6 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-xs sm:text-sm font-bold shadow-md hover:shadow-lg transition-all duration-200 flex items-center gap-2 cursor-pointer active:scale-95 border border-[#280006]"
           >
@@ -578,7 +584,7 @@ export default function AdminVouchersView() {
                         <div className="inline-flex items-center justify-end gap-2 text-xs font-bold">
                           <button
                             type="button"
-                            onClick={() => handleEditVoucher(v)}
+                            onClick={() => handleOpenEditModal(v)}
                             className="text-[#4C0816] hover:underline cursor-pointer"
                           >
                             [Edit]
@@ -589,9 +595,9 @@ export default function AdminVouchersView() {
                             <button
                               type="button"
                               onClick={() => handleToggleStatus(v.id)}
-                              className="text-red-700 hover:underline cursor-pointer"
+                              className="text-amber-700 hover:underline cursor-pointer"
                             >
-                              [Deactivate]
+                              [Pause]
                             </button>
                           ) : v.status === "INACTIVE" ? (
                             <button
@@ -599,12 +605,12 @@ export default function AdminVouchersView() {
                               onClick={() => handleToggleStatus(v.id)}
                               className="text-emerald-700 hover:underline cursor-pointer"
                             >
-                              [Activate]
+                              [Resume]
                             </button>
                           ) : (
                             <button
                               type="button"
-                              onClick={() => handleEditVoucher(v)}
+                              onClick={() => handleOpenEditModal(v)}
                               className="text-gray-500 hover:underline cursor-pointer"
                             >
                               [Extend]
@@ -614,11 +620,11 @@ export default function AdminVouchersView() {
                           <span className="text-gray-300 font-normal">•</span>
                           <button
                             type="button"
-                            onClick={() => handleDeleteVoucher(v.id, v.code)}
-                            className="text-gray-400 hover:text-red-600 cursor-pointer"
-                            title="Delete voucher"
+                            onClick={() => handleRequestDelete(v)}
+                            className="text-gray-400 hover:text-red-600 transition-colors cursor-pointer p-1 rounded-lg hover:bg-red-50"
+                            title="Delete voucher permanently"
                           >
-                            <span className="material-symbols-outlined text-[15px] align-middle">delete</span>
+                            <span className="material-symbols-outlined text-[16px] align-middle">delete</span>
                           </button>
                         </div>
                       </td>
@@ -630,225 +636,284 @@ export default function AdminVouchersView() {
           </table>
         </div>
       </section>
+      </div>
 
       {/* =========================================================================
-          4. "CREATE NEW VOUCHER" INTERACTIVE FORM CARD
+          POP-UP MODAL 1: CREATE / EDIT VOUCHER MODAL DIALOG
          ========================================================================= */}
-      <section
-        ref={formSectionRef}
-        id="voucher-generator-section"
-        className={`bg-white rounded-2xl border-[1.5px] border-[#7A3E2D] p-6 lg:p-7 shadow-xs mt-2 flex flex-col gap-6 relative transition-all duration-500 ${
-          isFormHighlighted ? "ring-4 ring-[#C9A45C] shadow-xl" : ""
-        }`}
-      >
-        {/* Form Header */}
-        <div className="flex items-start justify-between border-b border-[#7A3E2D]/20 pb-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#FFF8F4] border border-[#C9A45C] flex items-center justify-center text-[#B45309]">
-              <span className="material-symbols-outlined text-[24px]">
-                {editingVoucherId ? "edit_calendar" : "auto_awesome"}
-              </span>
-            </div>
-            <div>
-              <h2 className="font-headline text-xl sm:text-2xl text-[#4C0816] font-bold tracking-tight">
-                {editingVoucherId ? `Edit Promotion Voucher (${formCode})` : "Create New Cake Promotion Voucher"}
-              </h2>
-              <p className="text-xs sm:text-sm text-[#71594D]">
-                Design single-purpose percentage reductions exclusively for cake orders.
-              </p>
-            </div>
-          </div>
+      {isFormModalOpen && (
+        <div className="fixed inset-0 z-[9999] overflow-y-auto">
+          {/* Sibling 1: Dark Scrim Backdrop Overlay */}
+          <div
+            onClick={handleCloseFormModal}
+            className="fixed inset-0 bg-black/75 backdrop-blur-xs transition-opacity cursor-pointer"
+            style={{ backgroundColor: "rgba(0, 0, 0, 0.75)" }}
+          />
 
-          <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FEF3C7] border border-[#FDE68A] text-[#B45309] text-xs font-bold whitespace-nowrap">
-            <span className="material-symbols-outlined text-[16px]">shield_lock</span>
-            <span>Zero Escrow Dilution</span>
+          {/* Sibling 2: Centered Modal Dialog Card */}
+          <div className="fixed inset-0 flex items-center justify-center p-4 sm:p-6 pointer-events-none">
+            <div className="bg-white rounded-2xl border border-[#7A3E2D]/40 shadow-2xl w-full max-w-xl my-auto overflow-hidden flex flex-col max-h-[90vh] pointer-events-auto">
+            {/* Modal Header */}
+            <header className="px-6 py-4 bg-[#FFF8F4] border-b border-[#7A3E2D]/15 flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#4C0816] text-[#FFDEA4] flex items-center justify-center shrink-0 shadow-xs">
+                  <span className="material-symbols-outlined text-[20px]">
+                    {editingVoucherId ? "edit_calendar" : "auto_awesome"}
+                  </span>
+                </div>
+                <div>
+                  <h3 className="font-headline text-lg sm:text-xl font-bold text-[#4C0816]">
+                    {editingVoucherId ? `Edit Promotion Voucher (${formCode})` : "Create New Promotion Voucher"}
+                  </h3>
+                  <span className="text-[11px] text-[#71594D]">
+                    Discounts apply exclusively to cake sponges &amp; toppings
+                  </span>
+                </div>
+              </div>
+
+              <button
+                onClick={handleCloseFormModal}
+                className="w-8 h-8 rounded-full hover:bg-gray-200 flex items-center justify-center text-gray-500 hover:text-black transition-colors cursor-pointer"
+                type="button"
+                title="Close dialog"
+              >
+                <span className="material-symbols-outlined text-[20px]">close</span>
+              </button>
+            </header>
+
+            {/* Modal Form Body */}
+            <form onSubmit={handleSubmitForm} className="flex flex-col flex-1 overflow-hidden">
+              <div className="p-6 pb-6 flex flex-col gap-4 text-xs overflow-y-auto flex-1">
+                {formError && (
+                  <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
+                    <span className="material-symbols-outlined text-[18px]">error</span>
+                    <span>{formError}</span>
+                  </div>
+                )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Field 1: Voucher Code */}
+                <div className="flex flex-col gap-1.5 sm:col-span-2">
+                  <div className="flex items-center justify-between">
+                    <label htmlFor="modal-voucher-code" className="text-xs font-bold text-[#4C0816]">
+                      Voucher Code <span className="text-red-600">*</span>
+                    </label>
+                    <span className="text-[11px] text-[#71594D] font-mono">Auto-capitalized</span>
+                  </div>
+                  <div className="relative">
+                    <input
+                      id="modal-voucher-code"
+                      type="text"
+                      required
+                      maxLength={16}
+                      value={formCode}
+                      onChange={(e) => setFormCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
+                      placeholder="e.g. CELEBRATE15"
+                      className="w-full h-11 px-4 bg-[#FFF8F4] border-[1.5px] border-[#7A3E2D]/40 rounded-xl font-mono font-bold text-[#1D1B19] tracking-wider placeholder:text-gray-400 focus:outline-none focus:border-[#4C0816] focus:ring-2 focus:ring-[#C9A45C] text-sm uppercase"
+                    />
+                    <div className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 flex items-center pointer-events-none">
+                      <span className="material-symbols-outlined text-[18px]">confirmation_number</span>
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-[#71594D]">
+                    Letters and numbers only. Converts automatically to standard uppercase.
+                  </p>
+                </div>
+
+                {/* Field 2: Discount Percentage (% Off Cake Only) */}
+                <div className="flex flex-col gap-1.5 sm:col-span-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-[#4C0816]">
+                      Discount Percentage (% Off Cake Only) <span className="text-red-600">*</span>
+                    </label>
+                    <span className="text-[11px] font-bold text-[#2D6A4F]">Owner Custom Freedom</span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    {/* Custom Input */}
+                    <div className="relative flex items-center w-24">
+                      <input
+                        type="number"
+                        min={1}
+                        max={100}
+                        value={formDiscountRate}
+                        onChange={(e) =>
+                          setFormDiscountRate(Math.max(1, Math.min(100, parseInt(e.target.value) || 1)))
+                        }
+                        className="w-full h-10 px-3 pr-7 bg-[#FFF8F4] border-[1.5px] border-[#7A3E2D]/40 rounded-xl font-bold text-center text-[#4C0816] text-xs focus:outline-none focus:border-[#4C0816] focus:ring-2 focus:ring-[#C9A45C]"
+                      />
+                      <span className="absolute right-2.5 font-bold text-[#7A3E2D] text-xs pointer-events-none">
+                        %
+                      </span>
+                    </div>
+
+                    {/* Preset Chips */}
+                    <div className="flex items-center gap-1.5 flex-1 flex-wrap">
+                      {[5, 10, 15, 20, 25].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setFormDiscountRate(preset)}
+                          className={`h-10 px-3 rounded-xl border transition-all text-xs font-bold cursor-pointer ${
+                            formDiscountRate === preset
+                              ? "border-[2px] border-[#4C0816] bg-[#EDCDBE] text-[#4C0816] shadow-2xs"
+                              : "border-[#7A3E2D]/30 bg-[#FFF8F4] hover:bg-[#F3EDE9] text-[#4C0816]"
+                          }`}
+                        >
+                          {preset}%
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-[#71594D]">
+                    Configure any custom percentage discount. Cash-in-cake escrow is strictly excluded.
+                  </p>
+                </div>
+
+                {/* Field 3: Expiry Date */}
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="modal-expiry-date" className="text-xs font-bold text-[#4C0816]">
+                    Expiry Date <span className="text-red-600">*</span>
+                  </label>
+                  <input
+                    id="modal-expiry-date"
+                    type="date"
+                    required
+                    value={formExpiryDate}
+                    onChange={(e) => setFormExpiryDate(e.target.value)}
+                    className="w-full h-11 px-3 bg-[#FFF8F4] border-[1.5px] border-[#7A3E2D]/40 rounded-xl text-xs text-[#1D1B19] font-medium focus:outline-none focus:border-[#4C0816] focus:ring-2 focus:ring-[#C9A45C] cursor-pointer"
+                  />
+                  <p className="text-[11px] text-[#71594D]">Expires at 23:59:59 ICT on this date.</p>
+                </div>
+
+                {/* Field 4: Max Redemptions */}
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="modal-usage-ceiling" className="text-xs font-bold text-[#4C0816]">
+                    Max Redemptions <span className="text-red-600">*</span>
+                  </label>
+                  <div className="relative">
+                    <select
+                      id="modal-usage-ceiling"
+                      value={formMaxRedemptions}
+                      onChange={(e) => setFormMaxRedemptions(e.target.value)}
+                      className="w-full h-11 px-3 bg-[#FFF8F4] border-[1.5px] border-[#7A3E2D]/40 rounded-xl text-xs text-[#1D1B19] font-medium focus:outline-none focus:border-[#4C0816] focus:ring-2 focus:ring-[#C9A45C] appearance-none cursor-pointer"
+                    >
+                      <option value="unlimited">Unlimited Storewide Redemptions</option>
+                      <option value="50">Max 50 Redemptions</option>
+                      <option value="100">Max 100 Redemptions</option>
+                      <option value="200">Max 200 Redemptions</option>
+                      <option value="300">Max 300 Redemptions</option>
+                      <option value="500">Max 500 Redemptions</option>
+                    </select>
+                    <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-[#7A3E2D]">
+                      <span className="material-symbols-outlined text-[18px]">expand_more</span>
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-[#71594D]">Caps campaign budget overextension.</p>
+                </div>
+              </div>
+
+              {/* Mandatory Financial Rule Note */}
+              <div className="rounded-xl border border-[#7A3E2D]/25 bg-[#FFF8F4] p-3.5 flex items-center gap-3">
+                <div className="w-8 h-8 rounded-lg bg-[#FEF3C7] border border-[#FDE68A] shrink-0 flex items-center justify-center text-[#B45309]">
+                  <span className="material-symbols-outlined text-[18px]">verified</span>
+                </div>
+                <div className="flex-1 text-[11px] text-[#544243] leading-relaxed">
+                  <strong className="font-bold text-[#4C0816]">Mandatory Financial Rule Note:</strong>{" "}
+                  Percentage discount applies strictly to cake and accessory bill. Discount is never deducted from
+                  cash-in-cake gift money (tiền rút ruột).
+                </div>
+              </div>
+              </div>
+
+              {/* Modal Sticky Footer Actions */}
+              <footer className="px-6 py-4 bg-[#FFF8F4] border-t border-[#7A3E2D]/20 flex items-center justify-end gap-3 shrink-0 shadow-xs relative z-10">
+                <button
+                  type="button"
+                  onClick={handleCloseFormModal}
+                  className="px-5 py-2.5 rounded-full bg-white hover:bg-[#F3EDE9] text-[#4C0816] text-xs font-bold border border-[#7A3E2D]/30 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="submit"
+                  className="px-6 py-2.5 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-xs font-bold shadow-md hover:shadow-lg transition-all border border-[#280006] active:scale-95 cursor-pointer flex items-center gap-2"
+                >
+                  <span className="material-symbols-outlined text-[18px] text-[#FFDEA4]">
+                    {editingVoucherId ? "save" : "publish"}
+                  </span>
+                  <span>{editingVoucherId ? "Save Changes" : "Publish Voucher"}</span>
+                </button>
+              </footer>
+            </form>
           </div>
         </div>
+      </div>
+    )}
 
-        {/* Generator Form Content */}
-        <form onSubmit={handleSubmitForm} className="flex flex-col gap-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Field 1: Voucher Code */}
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <label htmlFor="voucher-code" className="text-xs sm:text-sm font-bold text-[#4C0816]">
-                  Voucher Code <span className="text-red-600">*</span>
-                </label>
-                <span className="text-xs text-[#71594D] font-mono">Auto-capitalized</span>
-              </div>
-              <div className="relative">
-                <input
-                  id="voucher-code"
-                  type="text"
-                  required
-                  maxLength={16}
-                  value={formCode}
-                  onChange={(e) => setFormCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
-                  placeholder="e.g. CELEBRATE15"
-                  className="w-full h-12 px-4 bg-[#FFF8F4] border-[1.5px] border-[#7A3E2D] rounded-xl font-mono font-bold text-[#1D1B19] tracking-wider placeholder:text-gray-400 placeholder:font-normal focus:outline-none focus:border-[#4C0816] focus:ring-2 focus:ring-[#C9A45C] transition-all text-sm uppercase"
-                />
-                <div className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 flex items-center pointer-events-none">
-                  <span className="material-symbols-outlined text-[20px]">confirmation_number</span>
+      {/* =========================================================================
+          POP-UP MODAL 2: DELETE CONFIRMATION MODAL DIALOG
+         ========================================================================= */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-[10000] overflow-y-auto">
+          {/* Sibling 1: Dark Scrim Backdrop Overlay */}
+          <div
+            onClick={() => setDeleteTarget(null)}
+            className="fixed inset-0 bg-black/65 backdrop-blur-xs transition-opacity cursor-pointer"
+          />
+
+          {/* Sibling 2: Centered Modal Dialog Card */}
+          <div className="fixed inset-0 flex items-center justify-center p-4 pointer-events-none">
+            <div className="bg-white rounded-2xl border border-red-200 shadow-2xl w-full max-w-md overflow-hidden flex flex-col p-6 gap-4 pointer-events-auto">
+              <div className="flex items-center gap-3.5">
+                <div className="w-12 h-12 rounded-2xl bg-red-100 border border-red-200 text-red-700 flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined text-[26px]">delete_forever</span>
                 </div>
-              </div>
-              <p className="text-[11px] text-[#71594D]">
-                Letters and numbers only. Case automatically converts to standard uppercase.
-              </p>
-            </div>
-
-            {/* Field 2: Discount Percentage (% Off Cake Only) */}
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <label className="text-xs sm:text-sm font-bold text-[#4C0816]">
-                  Discount Percentage (% Off Cake Only) <span className="text-red-600">*</span>{" "}
-                  <span className="text-xs font-normal text-[#71594D]">(Owner Custom Rate)</span>
-                </label>
-                <span className="text-xs font-bold text-[#2D6A4F]">Owner Custom Freedom</span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                {/* Custom Number Input */}
-                <div className="relative flex items-center w-24">
-                  <input
-                    type="number"
-                    min={1}
-                    max={100}
-                    value={formDiscountRate}
-                    onChange={(e) => setFormDiscountRate(Math.max(1, Math.min(100, parseInt(e.target.value) || 1)))}
-                    className="w-full h-12 px-3 pr-7 bg-[#FFF8F4] border-[1.5px] border-[#7A3E2D] rounded-xl font-bold text-center text-[#4C0816] text-sm focus:outline-none focus:border-[#4C0816] focus:ring-2 focus:ring-[#C9A45C]"
-                  />
-                  <span className="absolute right-2.5 font-bold text-[#7A3E2D] text-xs pointer-events-none">%</span>
-                </div>
-
-                {/* Preset Chips */}
-                <div className="flex items-center gap-1.5 flex-1 flex-wrap">
-                  {[5, 10, 15, 20, 25].map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setFormDiscountRate(preset)}
-                      className={`h-12 px-3.5 rounded-xl border transition-all text-xs font-bold cursor-pointer ${
-                        formDiscountRate === preset
-                          ? "border-[2px] border-[#4C0816] bg-[#EDCDBE] text-[#4C0816] shadow-2xs"
-                          : "border-[#7A3E2D]/40 bg-[#FFF8F4] hover:bg-[#F3EDE9] text-[#4C0816]"
-                      }`}
-                    >
-                      {preset}%
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const customVal = prompt("Enter custom discount percentage (1-100%):", formDiscountRate.toString());
-                      if (customVal) {
-                        const parsed = parseInt(customVal, 10);
-                        if (!isNaN(parsed) && parsed >= 1 && parsed <= 100) {
-                          setFormDiscountRate(parsed);
-                        }
-                      }
-                    }}
-                    className="h-12 px-3 rounded-xl border border-[#7A3E2D]/30 bg-[#FFF8F4] hover:bg-[#F3EDE9] text-xs text-[#7A3E2D] font-bold transition-all cursor-pointer"
-                  >
-                    Custom
-                  </button>
+                <div className="flex flex-col">
+                  <h3 className="font-headline text-lg font-bold text-[#4C0816]">
+                    Delete Promotion Voucher?
+                  </h3>
+                  <span className="text-xs text-gray-500 font-mono font-bold">
+                    Code: {deleteTarget.code} ({deleteTarget.discountRate}% OFF)
+                  </span>
                 </div>
               </div>
 
-              <p className="text-[11px] text-[#71594D]">
-                Configure any percentage reduction for cake sponges &amp; toppings. Cash-in-cake escrow is excluded.
+              <p className="text-xs text-[#544243] leading-relaxed">
+                Are you sure you want to permanently delete voucher{" "}
+                <strong className="text-[#4C0816] font-bold font-mono">"{deleteTarget.code}"</strong>?
+                This action cannot be undone and will immediately invalidate this promotional discount for all customers.
               </p>
-            </div>
 
-            {/* Field 3: Expiry Date */}
-            <div className="flex flex-col gap-2">
-              <label htmlFor="expiry-date" className="text-xs sm:text-sm font-bold text-[#4C0816]">
-                Expiry Date <span className="text-red-600">*</span>
-              </label>
-              <div className="relative">
-                <input
-                  id="expiry-date"
-                  type="date"
-                  required
-                  value={formExpiryDate}
-                  onChange={(e) => setFormExpiryDate(e.target.value)}
-                  className="w-full h-12 px-4 bg-[#FFF8F4] border-[1.5px] border-[#7A3E2D] rounded-xl text-xs sm:text-sm text-[#1D1B19] font-medium focus:outline-none focus:border-[#4C0816] focus:ring-2 focus:ring-[#C9A45C] transition-all cursor-pointer"
-                />
-              </div>
-              <p className="text-[11px] text-[#71594D]">
-                Campaign will automatically shift to Expired status at 23:59:59 ICT on this date.
-              </p>
-            </div>
-
-            {/* Field 4: Max Redemptions */}
-            <div className="flex flex-col gap-2">
-              <label htmlFor="usage-ceiling" className="text-xs sm:text-sm font-bold text-[#4C0816]">
-                Max Redemptions <span className="text-red-600">*</span>{" "}
-                <span className="text-xs font-normal text-[#71594D]">(Total Storewide Limit)</span>
-              </label>
-              <div className="relative">
-                <select
-                  id="usage-ceiling"
-                  value={formMaxRedemptions}
-                  onChange={(e) => setFormMaxRedemptions(e.target.value)}
-                  className="w-full h-12 px-4 bg-[#FFF8F4] border-[1.5px] border-[#7A3E2D] rounded-xl text-xs sm:text-sm text-[#1D1B19] font-medium focus:outline-none focus:border-[#4C0816] focus:ring-2 focus:ring-[#C9A45C] transition-all appearance-none cursor-pointer"
+              <div className="flex items-center justify-end gap-3 pt-2 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(null)}
+                  className="px-4 py-2 rounded-xl border border-gray-300 text-gray-700 text-xs font-bold hover:bg-gray-100 transition-colors cursor-pointer"
                 >
-                  <option value="unlimited">Unlimited Storewide Redemptions</option>
-                  <option value="50">Max 50 Redemptions</option>
-                  <option value="100">Max 100 Redemptions</option>
-                  <option value="200">Max 200 Redemptions</option>
-                  <option value="300">Max 300 Redemptions</option>
-                  <option value="500">Max 500 Redemptions</option>
-                </select>
-                <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-[#7A3E2D]">
-                  <span className="material-symbols-outlined text-[20px]">expand_more</span>
-                </div>
+                  Keep Voucher
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleConfirmDelete}
+                  className="px-5 py-2 rounded-xl bg-red-700 hover:bg-red-800 text-white text-xs font-bold transition-all shadow-sm active:scale-95 cursor-pointer flex items-center gap-1.5"
+                >
+                  <span className="material-symbols-outlined text-[16px]">delete</span>
+                  <span>Delete Permanently</span>
+                </button>
               </div>
-              <p className="text-[11px] text-[#71594D]">
-                Prevents promotional budget overextension during peak celebratory holidays.
-              </p>
             </div>
           </div>
-
-          {/* Mandatory Financial Rule Note highlighted in card */}
-          <div className="rounded-xl border border-[#7A3E2D]/30 bg-[#FFF8F4] p-4 flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-[#FEF3C7] border border-[#FDE68A] shrink-0 flex items-center justify-center text-[#B45309]">
-              <span className="material-symbols-outlined text-[18px]">verified</span>
-            </div>
-            <div className="flex-1 text-xs text-[#544243] leading-relaxed">
-              <strong className="font-bold text-[#4C0816]">Mandatory Financial Rule Note:</strong>{" "}
-              Percentage discount applies strictly to cake and accessory bill. Discount is never deducted from
-              cash-in-cake gift money (tiền rút ruột).
-            </div>
-          </div>
-
-          {/* Form Actions */}
-          <div className="flex flex-col sm:flex-row items-center justify-end gap-3 pt-2">
-            <button
-              type="button"
-              onClick={handleResetForm}
-              className="w-full sm:w-auto h-11 px-6 rounded-full bg-[#F3EDE9] hover:bg-[#EDCDBE] text-[#4C0816] text-xs sm:text-sm font-bold border-[1.5px] border-[#7A3E2D] transition-colors cursor-pointer text-center"
-            >
-              Cancel / Reset
-            </button>
-
-            <button
-              type="submit"
-              className="w-full sm:w-auto h-11 px-8 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-xs sm:text-sm font-bold shadow-md hover:shadow-lg transition-all duration-200 border border-[#280006] active:scale-95 cursor-pointer flex items-center justify-center gap-2"
-            >
-              <span className="material-symbols-outlined text-[20px] text-[#FFDEA4]">
-                {editingVoucherId ? "save" : "publish"}
-              </span>
-              <span>{editingVoucherId ? "Save Voucher Changes" : "Publish Voucher"}</span>
-            </button>
-          </div>
-        </form>
-      </section>
+        </div>
+      )}
 
       {/* =========================================================================
           TOAST NOTIFICATION POPUP
          ========================================================================= */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#280006] text-white px-5 py-3 rounded-2xl shadow-2xl border border-[#C9A45C]/50 flex items-center gap-3 animate-fade-in text-xs sm:text-sm">
+        <div className="fixed bottom-6 right-6 z-[10001] bg-[#280006] text-white px-5 py-3 rounded-2xl shadow-2xl border border-[#C9A45C]/50 flex items-center gap-3 animate-fade-in text-xs sm:text-sm">
           <span className="material-symbols-outlined text-[18px] text-[#FFDEA4]">info</span>
           <span>{toastMessage}</span>
           <button
@@ -860,6 +925,6 @@ export default function AdminVouchersView() {
           </button>
         </div>
       )}
-    </div>
+    </>
   );
 }
