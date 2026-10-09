@@ -35,7 +35,7 @@ export const initialKitchenTasks: KitchenTask[] = [
     ovenTotalSeconds: 35 * 60,
     ovenRemainingSeconds: 35 * 60,
     blueprintImageUrl: "/images/cakes/cake_001_15789855.jpg",
-    hasCashGiftVault: false,
+    hasTierSupportStructure: true,
   },
   {
     id: "TASK-883",

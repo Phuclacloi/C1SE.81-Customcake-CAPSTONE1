@@ -28,5 +28,5 @@ export interface KitchenTask {
   ovenRemainingSeconds: number;
   cooledTime?: string;
   blueprintImageUrl?: string;
-  hasCashGiftVault?: boolean;
+  hasTierSupportStructure?: boolean;
 }

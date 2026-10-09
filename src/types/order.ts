@@ -46,7 +46,6 @@ export interface CustomCakeOrder {
   deliveryFee: number;
   voucherDiscount: number;
   cakeTotalAmount: number;
-  cashInCakeEscrowAmount?: number;
   grandTotalToPay: number;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;

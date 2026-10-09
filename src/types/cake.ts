@@ -68,8 +68,6 @@ export interface CakeDesignBlueprint {
     accessory: CakeAccessory;
     quantity: number;
   }[];
-  hasCashInCake?: boolean;
-  cashInCakeAmount?: number;
 }
 
 export interface CatalogCakeItem {
