@@ -117,29 +117,35 @@ export default function DeliveryRouteMap({
 
     const map = mapInstanceRef.current;
 
-    // Custom Origin Pin (Burgundy Atelier Cake Icon)
+    // Authentic Google Maps Origin Pin (Point A - Dispatch Origin)
     const originIcon = L.divIcon({
-      className: "custom-bakery-pin",
+      className: "google-maps-origin-pin",
       html: `
-        <div style="background-color: #4C0816; color: #FFF8F4; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 10px rgba(76,8,22,0.45); border: 2.5px solid #FFFFFF;">
-          <span style="font-size: 16px;">🎂</span>
+        <div style="position: relative; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;">
+          <div style="width: 24px; height: 24px; background: #FFFFFF; border: 3px solid #1A73E8; border-radius: 50%; box-shadow: 0 3px 8px rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: center;">
+            <div style="width: 8px; height: 8px; background: #1A73E8; border-radius: 50%;"></div>
+          </div>
         </div>
       `,
-      iconSize: [34, 34],
-      iconAnchor: [17, 17],
+      iconSize: [28, 28],
+      iconAnchor: [14, 14],
     });
 
-    // Custom Destination Pin
-    const destIconColor = isOver10Km ? "#BA1A1A" : isFreeShip ? "#2D6A4F" : "#1A73E8";
+    // Authentic Google Maps Destination Red Teardrop Pin (Point B - Delivery Destination)
+    const destPinColor = isOver10Km ? "#BA1A1A" : "#EA4335";
     const destIcon = L.divIcon({
-      className: "custom-dest-pin",
+      className: "google-maps-dest-pin",
       html: `
-        <div style="background-color: ${destIconColor}; color: #FFFFFF; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 10px rgba(0,0,0,0.35); border: 2.5px solid #FFFFFF;">
-          <span style="font-size: 15px;">📍</span>
+        <div style="position: relative; width: 32px; height: 42px;">
+          <svg width="32" height="42" viewBox="0 0 32 42" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M16 0C7.163 0 0 7.163 0 16C0 27.5 16 42 16 42C16 42 32 27.5 32 16C32 7.163 24.837 0 16 0Z" fill="${destPinColor}"/>
+            <circle cx="16" cy="16" r="6.5" fill="#B31412"/>
+            <circle cx="16" cy="16" r="4.5" fill="#FFFFFF"/>
+          </svg>
         </div>
       `,
-      iconSize: [34, 34],
-      iconAnchor: [17, 17],
+      iconSize: [32, 42],
+      iconAnchor: [16, 42],
     });
 
     // Update / Set Origin Marker
@@ -180,13 +186,13 @@ export default function DeliveryRouteMap({
         routeLayerRef.current.remove();
       }
 
-      // Route color: Burgundy (#4C0816) for standard delivery, red for over-limit, emerald for free
-      const routeColor = isOver10Km ? "#BA1A1A" : isFreeShip ? "#2D6A4F" : "#4C0816";
+      // Route color: Google Maps Blue (#1A73E8) or Red if over 10km
+      const routeColor = isOver10Km ? "#EA4335" : "#1A73E8";
 
       const polyline = L.polyline(activeRoutePoints, {
         color: routeColor,
-        weight: 5,
-        opacity: 0.85,
+        weight: 6,
+        opacity: 0.9,
         lineJoin: "round",
         lineCap: "round",
       }).addTo(map);

@@ -381,6 +381,13 @@ export default function CheckoutView() {
           const data: PlaceSuggestion[] = await res.json();
           if (active) {
             setPlacesList(data);
+            // Automatically update distance from top match so user gets real km even before clicking
+            if (data.length > 0 && streetAddress.trim().length >= 3) {
+              const top = data[0];
+              setCurrentDistance(top.distanceKm);
+              setSelectedPlaceInfo(top);
+              if (top.secondaryText) setDistrict(top.secondaryText);
+            }
           }
         }
       } catch (err) {
@@ -1814,27 +1821,33 @@ export default function CheckoutView() {
                     </div>
                   </div>
 
-                  {/* VISUAL REAL DELIVERY ROUTE MAP & DISPATCH WIDGET */}
+                  {/* AUTHENTIC GOOGLE MAPS LOCATION TARGET WIDGET */}
                   <div className="rounded-2xl border-[1.5px] border-[#7A3E2D]/20 overflow-hidden bg-[#F3EDE9] shadow-inner">
-                    {/* Live Delivery Route Map (Draws real road dispatch polyline from bakery to customer) */}
-                    <div className="w-full">
-                      <DeliveryRouteMap
-                        originLat={16.0544}
-                        originLng={108.2195}
-                        originAddress="439 Phan Châu Trinh, Hải Châu, Đà Nẵng"
-                        destLat={
-                          selectedPlaceInfo?.lat ||
-                          DA_NANG_LOCATIONS.find((l) => l.address.includes(streetAddress))?.lat ||
-                          16.0602
-                        }
-                        destLng={
-                          selectedPlaceInfo?.lng ||
-                          DA_NANG_LOCATIONS.find((l) => l.address.includes(streetAddress))?.lng ||
-                          108.1565
-                        }
-                        destAddress={streetAddress || "Tòa nhà G trường đại học Duy Tân, Đà Nẵng"}
-                        distanceKm={currentDistance}
-                        durationMins={selectedPlaceInfo?.durationMins}
+                    {/* Google Maps Header Bar */}
+                    <div className="bg-[#1A73E8] text-white px-4 py-2.5 flex items-center justify-between text-xs">
+                      <div className="flex items-center gap-2">
+                        <Icon name="explore" className="text-white text-[18px]" />
+                        <span className="font-bold tracking-tight">Google Maps Live Target Locator (Đà Nẵng)</span>
+                      </div>
+                      <span className="text-[11px] text-white font-mono font-bold bg-white/20 px-2.5 py-0.5 rounded-full">
+                        {currentDistance.toFixed(1)} km Road Distance
+                      </span>
+                    </div>
+
+                    {/* Native Google Maps Live Iframe (Pings exact address with Google's authentic red pin) */}
+                    <div className="w-full h-64 sm:h-72 relative bg-stone-100">
+                      <iframe
+                        title="Google Maps Location"
+                        width="100%"
+                        height="100%"
+                        style={{ border: 0 }}
+                        loading="lazy"
+                        allowFullScreen
+                        referrerPolicy="no-referrer-when-downgrade"
+                        src={`https://maps.google.com/maps?q=${encodeURIComponent(
+                          (streetAddress || "439 Phan Châu Trinh") + ", Đà Nẵng, Việt Nam"
+                        )}&t=&z=16&ie=UTF8&iwloc=&output=embed`}
+                        className="w-full h-full object-cover"
                       />
                     </div>
 
@@ -1842,46 +1855,46 @@ export default function CheckoutView() {
                     <div className="p-4 sm:p-5 bg-[#FFF8F4] space-y-4 border-t border-[#7A3E2D]/15">
                       {/* Interactive Route Pins Display */}
                       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white/95 backdrop-blur-sm p-4 rounded-xl border border-[#7A3E2D]/15 shadow-sm">
-                        {/* Origin Marker */}
+                        {/* Origin Marker (Point A - 439 Phan Châu Trinh) */}
                         <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-full bg-[#4C0816] text-white flex items-center justify-center shadow-md shrink-0">
-                            <Icon name="cake" className="text-[20px]" />
+                          <div className="w-10 h-10 rounded-full bg-[#1A73E8] text-white flex items-center justify-center shadow-md shrink-0">
+                            <Icon name="storefront" className="text-[20px]" />
                           </div>
                           <div>
                             <span className="text-[10px] uppercase font-bold text-[#71594D] tracking-wider block">
-                              Bakery Dispatch Origin
+                              Dispatch Origin (Point A)
                             </span>
                             <span className="font-bold text-xs text-[#280006] block">
                               439 Phan Châu Trinh, Hải Châu
                             </span>
                             <span className="text-[10px] text-[#2D6A4F] font-semibold">
-                              ✓ Ovens Active &bull; Central Atelier
+                              ✓ Central Atelier Storefront
                             </span>
                           </div>
                         </div>
 
                         {/* Animated Route Line with distance */}
                         <div className="flex flex-col items-center justify-center px-4 py-1.5 bg-[#FFF8F4] rounded-xl border border-[#7A3E2D]/15 self-stretch sm:self-auto">
-                          <div className="flex items-center gap-2 text-[#4C0816]">
+                          <div className="flex items-center gap-2 text-[#1A73E8]">
                             <Icon name="local_shipping" className="text-[18px] animate-pulse" />
                             <span className="font-headline font-extrabold text-sm sm:text-base tabular-nums">
                               {currentDistance.toFixed(1)} km
                             </span>
                           </div>
                           <span className="text-[10px] text-[#71594D] font-medium">
-                            Route Distance
+                            Real Road Distance
                           </span>
                         </div>
 
-                        {/* Destination Target Marker */}
+                        {/* Destination Target Marker (Point B - Exact Customer House) */}
                         <div className="flex items-center gap-3">
                           <div
                             className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md shrink-0 ${
                               isOver10Km
-                                ? "bg-[#BA1A1A] text-white"
+                                ? "bg-[#EA4335] text-white"
                                 : currentDistance <= 2.0
                                 ? "bg-[#2D6A4F] text-white"
-                                : "bg-[#1A73E8] text-white"
+                                : "bg-[#EA4335] text-white"
                             }`}
                           >
                             <Icon

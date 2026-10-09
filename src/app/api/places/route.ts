@@ -49,6 +49,34 @@ function normalizeVietnamese(str: string): string {
     .trim();
 }
 
+function cleanNominatimAddress(displayName: string, userHouseNum?: string): { mainText: string; secondaryText: string; fullAddress: string } {
+  let parts = displayName.split(",").map((p) => p.trim());
+
+  // Filter out postal codes (e.g. 02363), "Việt Nam", and generic "Tổ dân phố \d+"
+  parts = parts.filter((p) => {
+    if (/^\d{5}$/.test(p)) return false;
+    if (p.toLowerCase() === "việt nam") return false;
+    if (/^tổ\s+dân\s+phố/i.test(p)) return false;
+    if (/^tổ\s+\d+/i.test(p)) return false;
+    return true;
+  });
+
+  let streetPart = parts[0] || "";
+  if (userHouseNum && !streetPart.includes(userHouseNum)) {
+    streetPart = `${userHouseNum} ${streetPart}`;
+  }
+
+  let remaining = parts.slice(1).join(", ");
+  // Refine historical ward naming in Da Nang
+  remaining = remaining.replace(/Phường Hòa Cường(?!\s+[Bắc|Nam])/i, "Phường Hòa Cường Bắc, Quận Hải Châu");
+
+  return {
+    mainText: streetPart,
+    secondaryText: remaining || "Quận Hải Châu, Đà Nẵng",
+    fullAddress: remaining ? `${streetPart}, ${remaining}` : `${streetPart}, Đà Nẵng`,
+  };
+}
+
 // In-memory LRU cache for 0ms repeat query speed
 const placesCache = new Map<string, PlaceSuggestion[]>();
 
@@ -91,6 +119,11 @@ const DA_NANG_STREETS: StreetRecord[] = [
   { street: "Duy Tân", district: "Hải Châu", ward: "Hòa Thuận Tây", lat: 16.0450, lng: 108.2080, drivingKm: 1.8, mins: 3 },
   { street: "Lê Đình Lý", district: "Hải Châu", ward: "Vĩnh Trung", lat: 16.0580, lng: 108.2110, drivingKm: 1.2, mins: 2 },
   { street: "Nguyễn Hoàng", district: "Hải Châu", ward: "Vĩnh Trung", lat: 16.0595, lng: 108.2130, drivingKm: 1.1, mins: 2 },
+  { street: "Hàn Thuyên", district: "Hải Châu", ward: "Hòa Cường Bắc", lat: 16.0396, lng: 108.2178, drivingKm: 2.1, mins: 3 },
+  { street: "Lê Thanh Nghị", district: "Hải Châu", ward: "Hòa Cường Bắc", lat: 16.0380, lng: 108.2190, drivingKm: 2.2, mins: 3 },
+  { street: "Tố Hữu", district: "Hải Châu", ward: "Hòa Cường Nam", lat: 16.0310, lng: 108.2160, drivingKm: 2.8, mins: 4 },
+  { street: "Trần Thị Lý", district: "Hải Châu", ward: "Hòa Cường Bắc", lat: 16.0510, lng: 108.2250, drivingKm: 1.1, mins: 2 },
+  { street: "Tiên Sơn", district: "Hải Châu", ward: "Hòa Cường Nam", lat: 16.0330, lng: 108.2250, drivingKm: 2.8, mins: 4 },
 
   // --- QUẬN THANH KHÊ ---
   { street: "Nguyễn Tri Phương", district: "Thanh Khê", ward: "Chính Gián", lat: 16.0622, lng: 108.2042, drivingKm: 2.1, mins: 3 },
@@ -352,25 +385,30 @@ export async function GET(request: Request) {
             );
             const durationMins = Math.round(distanceKm * 1.25);
 
-            results.push({
-              id: `geo-${topPlace.place_id || Date.now()}`,
-              iconType: "place",
-              mainText: topPlace.display_name.split(",")[0] || q,
-              secondaryText: topPlace.display_name.split(",").slice(1, 4).join(",").trim(),
-              fullAddress: topPlace.display_name,
-              lat: destLat,
-              lng: destLng,
-              distanceKm,
-              durationMins,
-              trafficCondition: distanceKm > 8 ? "MODERATE" : "NORMAL",
-              trafficStatusText:
-                distanceKm <= 2.0
-                  ? "Free delivery radius (≤ 2 km)"
-                  : distanceKm > 10.0
-                  ? "Exceeds 10 km service boundary"
-                  : "Smooth road traffic",
-              trafficSubtext: `Real road route: ${distanceKm.toFixed(1)} km (~${durationMins} mins)`,
-            });
+            const cleaned = cleanNominatimAddress(topPlace.display_name, userHouseNum);
+
+            // Deduplicate by clean mainText
+            if (!results.some((r) => r.mainText.toLowerCase() === cleaned.mainText.toLowerCase())) {
+              results.push({
+                id: `geo-${topPlace.place_id || Date.now()}-${results.length}`,
+                iconType: "place",
+                mainText: cleaned.mainText,
+                secondaryText: cleaned.secondaryText,
+                fullAddress: cleaned.fullAddress,
+                lat: destLat,
+                lng: destLng,
+                distanceKm,
+                durationMins,
+                trafficCondition: distanceKm > 8 ? "MODERATE" : "NORMAL",
+                trafficStatusText:
+                  distanceKm <= 2.0
+                    ? "Free delivery radius (≤ 2 km)"
+                    : distanceKm > 10.0
+                    ? "Exceeds 10 km service boundary"
+                    : "Smooth road traffic",
+                trafficSubtext: `Real road route: ${distanceKm.toFixed(1)} km (~${durationMins} mins)`,
+              });
+            }
           }
         }
       }
