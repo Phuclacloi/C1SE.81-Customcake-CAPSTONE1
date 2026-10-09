@@ -435,6 +435,45 @@ export default function CheckoutView() {
     });
   };
 
+  // Handle pressing ENTER on address input: immediately targets location and drops Google Maps pin
+  const handleAddressKeyDown = async (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      setIsAutocompleteOpen(false);
+
+      const currentQ = streetAddress.trim().toLowerCase();
+      const topMatch = placesList[0];
+
+      // Check if top match actually corresponds to what is currently typed
+      const isTopMatchingCurrent =
+        topMatch &&
+        currentQ.length > 2 &&
+        (topMatch.mainText.toLowerCase().includes(currentQ) ||
+          currentQ.includes(topMatch.mainText.toLowerCase()) ||
+          topMatch.fullAddress.toLowerCase().includes(currentQ));
+
+      if (isTopMatchingCurrent) {
+        handleSelectLocation(topMatch);
+        return;
+      }
+
+      // If top match is from a stale search or not loaded yet, query API immediately on Enter
+      if (streetAddress.trim()) {
+        try {
+          const res = await fetch(`/api/places?q=${encodeURIComponent(streetAddress.trim())}`);
+          if (res.ok) {
+            const data: PlaceSuggestion[] = await res.json();
+            if (data.length > 0) {
+              handleSelectLocation(data[0]);
+            }
+          }
+        } catch (err) {
+          console.error("Enter key geocode lookup error:", err);
+        }
+      }
+    }
+  };
+
   // Helper to render matched bold text in suggestions (Google Maps styling)
   const renderHighlightedText = (text: string, query: string) => {
     if (!query.trim()) return text;
@@ -1668,6 +1707,7 @@ export default function CheckoutView() {
                         type="text"
                         value={streetAddress}
                         onChange={(e) => handleAddressChange(e.target.value)}
+                        onKeyDown={handleAddressKeyDown}
                         onFocus={() => setIsAutocompleteOpen(true)}
                         placeholder="Search street, university, landmark in Da Nang..."
                         className="flex-1 bg-transparent text-[#202124] text-xs sm:text-sm font-medium outline-none placeholder:text-[#5f6368]"
@@ -1690,11 +1730,17 @@ export default function CheckoutView() {
                       {/* Blue Circular Directions Action Button */}
                       <button
                         type="button"
-                        onClick={() => setIsAutocompleteOpen((p) => !p)}
+                        onClick={() => {
+                          if (placesList.length > 0) {
+                            handleSelectLocation(placesList[0]);
+                          } else {
+                            setIsAutocompleteOpen((p) => !p);
+                          }
+                        }}
                         className="w-8 h-8 rounded-full bg-[#1A73E8] hover:bg-[#1557b0] text-white flex items-center justify-center shrink-0 shadow-sm transition-transform active:scale-95 cursor-pointer"
-                        title="View Google Maps suggestions"
+                        title="Locate & Pin Address on Google Maps"
                       >
-                        <Icon name="directions" className="text-[18px]" />
+                        <Icon name="near_me" className="text-[18px]" />
                       </button>
                     </div>
 
@@ -1844,9 +1890,17 @@ export default function CheckoutView() {
                         loading="lazy"
                         allowFullScreen
                         referrerPolicy="no-referrer-when-downgrade"
-                        src={`https://maps.google.com/maps?q=${encodeURIComponent(
-                          (streetAddress || "439 Phan Châu Trinh") + ", Đà Nẵng, Việt Nam"
-                        )}&t=&z=16&ie=UTF8&iwloc=&output=embed`}
+                        src={
+                          selectedPlaceInfo?.lat && selectedPlaceInfo?.lng
+                            ? `https://maps.google.com/maps?q=${selectedPlaceInfo.lat},${selectedPlaceInfo.lng}&t=&z=16&ie=UTF8&iwloc=B&output=embed`
+                            : `https://maps.google.com/maps?q=${encodeURIComponent(
+                                (streetAddress || "439 Phan Châu Trinh") +
+                                  (streetAddress.toLowerCase().includes("đà nẵng") || streetAddress.toLowerCase().includes("da nang")
+                                    ? ""
+                                    : ", Đà Nẵng") +
+                                  ", Việt Nam"
+                              )}&t=&z=16&ie=UTF8&iwloc=B&output=embed`
+                        }
                         className="w-full h-full object-cover"
                       />
                     </div>
