@@ -23,7 +23,7 @@ export default function RegisterView() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
 
@@ -43,40 +43,60 @@ export default function RegisterView() {
     }
 
     setLoading(true);
-    setTimeout(() => {
-      loginAsMember({
-        id: `CUST-${Date.now().toString().slice(-4)}`,
-        name: fullName,
-        email: email,
-        phone: phone,
-        memberSince: getTodayFormattedDate(),
-        fixedAddress: {
-          streetAddress: streetAddress || "45 Bạch Đằng",
-          district: "Hải Châu District",
-          city: "Đà Nẵng",
-          notes: "",
-        },
-        savedAddresses: streetAddress
-          ? [
-              {
-                id: `addr-${Date.now()}`,
-                label: "Fixed Address",
-                recipientName: fullName,
-                phone: phone,
-                streetAddress: streetAddress,
-                district: "Hải Châu District",
-                distanceKm: 2.0,
-                lat: 16.06,
-                lng: 108.22,
-                isDefault: true,
-              },
-              ...MOCK_SAVED_ADDRESSES,
-            ]
-          : MOCK_SAVED_ADDRESSES,
-      });
-      setLoading(false);
-      router.push(redirectPath);
-    }, 600);
+    let resolvedDist = 2.1;
+    let resolvedLat = 16.0396;
+    let resolvedLng = 108.2178;
+    let resolvedDistrict = "Hải Châu District, Da Nang City";
+
+    if (streetAddress.trim()) {
+      try {
+        const res = await fetch(`/api/places?q=${encodeURIComponent(streetAddress.trim())}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.length > 0) {
+            resolvedDist = data[0].distanceKm;
+            resolvedLat = data[0].lat;
+            resolvedLng = data[0].lng;
+            resolvedDistrict = data[0].secondaryText || resolvedDistrict;
+          }
+        }
+      } catch (err) {
+        console.warn("Register address geocoding fallback:", err);
+      }
+    }
+
+    loginAsMember({
+      id: `CUST-${Date.now().toString().slice(-4)}`,
+      name: fullName,
+      email: email,
+      phone: phone,
+      memberSince: getTodayFormattedDate(),
+      fixedAddress: {
+        streetAddress: streetAddress || "45 Bạch Đằng, Thạch Thang, Hải Châu, Đà Nẵng",
+        district: resolvedDistrict,
+        city: "Đà Nẵng",
+        notes: "",
+      },
+      savedAddresses: streetAddress
+        ? [
+            {
+              id: `addr-${Date.now()}`,
+              label: "Nhà riêng (Mặc định)",
+              recipientName: fullName,
+              phone: phone,
+              streetAddress: streetAddress,
+              district: resolvedDistrict,
+              distanceKm: resolvedDist,
+              lat: resolvedLat,
+              lng: resolvedLng,
+              isDefault: true,
+            },
+            ...MOCK_SAVED_ADDRESSES,
+          ]
+        : MOCK_SAVED_ADDRESSES,
+    });
+    setLoading(false);
+    router.push(redirectPath);
   };
 
   const handleContinueAsGuest = () => {

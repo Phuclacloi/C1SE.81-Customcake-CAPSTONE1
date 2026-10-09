@@ -259,6 +259,20 @@ export default function CheckoutView() {
         setStreetAddress(defaultAddr.streetAddress);
         setDistrict(defaultAddr.district);
         setCurrentDistance(defaultAddr.distanceKm);
+        setSelectedPlaceInfo({
+          id: defaultAddr.id,
+          mainText: defaultAddr.streetAddress.split(",")[0],
+          secondaryText: defaultAddr.district,
+          fullAddress: defaultAddr.streetAddress,
+          lat: defaultAddr.lat,
+          lng: defaultAddr.lng,
+          distanceKm: defaultAddr.distanceKm,
+          durationMins: Math.round(defaultAddr.distanceKm * 1.3),
+          iconType: "place",
+          trafficCondition: "NORMAL",
+          trafficStatusText: "",
+          trafficSubtext: `${defaultAddr.distanceKm.toFixed(1)} km`,
+        });
         setDeliveryInfo({
           streetAddress: defaultAddr.streetAddress,
           district: defaultAddr.district,
@@ -429,48 +443,35 @@ export default function CheckoutView() {
   // Handle manual address input
   const handleAddressChange = (val: string) => {
     setStreetAddress(val);
-    setIsAutocompleteOpen(true);
     setDeliveryInfo({
       streetAddress: val,
     });
   };
 
-  // Handle pressing ENTER on address input: immediately targets location and drops Google Maps pin
-  const handleAddressKeyDown = async (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      setIsAutocompleteOpen(false);
+  // Trigger locate and pin target on Google Maps
+  const handleTriggerLocate = async (targetAddr?: string) => {
+    const q = (targetAddr || streetAddress).trim();
+    if (!q) return;
 
-      const currentQ = streetAddress.trim().toLowerCase();
-      const topMatch = placesList[0];
-
-      // Check if top match actually corresponds to what is currently typed
-      const isTopMatchingCurrent =
-        topMatch &&
-        currentQ.length > 2 &&
-        (topMatch.mainText.toLowerCase().includes(currentQ) ||
-          currentQ.includes(topMatch.mainText.toLowerCase()) ||
-          topMatch.fullAddress.toLowerCase().includes(currentQ));
-
-      if (isTopMatchingCurrent) {
-        handleSelectLocation(topMatch);
-        return;
-      }
-
-      // If top match is from a stale search or not loaded yet, query API immediately on Enter
-      if (streetAddress.trim()) {
-        try {
-          const res = await fetch(`/api/places?q=${encodeURIComponent(streetAddress.trim())}`);
-          if (res.ok) {
-            const data: PlaceSuggestion[] = await res.json();
-            if (data.length > 0) {
-              handleSelectLocation(data[0]);
-            }
-          }
-        } catch (err) {
-          console.error("Enter key geocode lookup error:", err);
+    try {
+      const res = await fetch(`/api/places?q=${encodeURIComponent(q)}`);
+      if (res.ok) {
+        const data: PlaceSuggestion[] = await res.json();
+        if (data.length > 0) {
+          handleSelectLocation(data[0]);
+          return;
         }
       }
+    } catch (err) {
+      console.error("Geocoding lookup error:", err);
+    }
+  };
+
+  // Handle pressing ENTER on address input: immediately targets location and drops Google Maps pin
+  const handleAddressKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      handleTriggerLocate();
     }
   };
 
@@ -1558,6 +1559,20 @@ export default function CheckoutView() {
                             setCurrentDistance(addr.distanceKm);
                             if (addr.recipientName) setCustomerName(addr.recipientName);
                             if (addr.phone) setCustomerPhone(addr.phone);
+                            setSelectedPlaceInfo({
+                              id: addr.id,
+                              mainText: addr.streetAddress.split(",")[0],
+                              secondaryText: addr.district,
+                              fullAddress: addr.streetAddress,
+                              lat: addr.lat,
+                              lng: addr.lng,
+                              distanceKm: addr.distanceKm,
+                              durationMins: Math.round(addr.distanceKm * 1.3),
+                              iconType: "place",
+                              trafficCondition: "NORMAL",
+                              trafficStatusText: "",
+                              trafficSubtext: `${addr.distanceKm.toFixed(1)} km`,
+                            });
                             setDeliveryInfo({
                               streetAddress: addr.streetAddress,
                               district: addr.district,
@@ -1708,8 +1723,8 @@ export default function CheckoutView() {
                         value={streetAddress}
                         onChange={(e) => handleAddressChange(e.target.value)}
                         onKeyDown={handleAddressKeyDown}
-                        onFocus={() => setIsAutocompleteOpen(true)}
-                        placeholder="Search street, university, landmark in Da Nang..."
+                        onBlur={() => handleTriggerLocate()}
+                        placeholder="Nhập địa chỉ tại Đà Nẵng (VD: 228 Hàn Thuyên, 45 Bạch Đằng)..."
                         className="flex-1 bg-transparent text-[#202124] text-xs sm:text-sm font-medium outline-none placeholder:text-[#5f6368]"
                       />
 
@@ -1718,7 +1733,6 @@ export default function CheckoutView() {
                           type="button"
                           onClick={() => {
                             setStreetAddress("");
-                            setIsAutocompleteOpen(true);
                           }}
                           className="text-[#5f6368] hover:text-[#202124] p-1 cursor-pointer"
                           title="Clear address"
@@ -1730,140 +1744,26 @@ export default function CheckoutView() {
                       {/* Blue Circular Directions Action Button */}
                       <button
                         type="button"
-                        onClick={() => {
-                          if (placesList.length > 0) {
-                            handleSelectLocation(placesList[0]);
-                          } else {
-                            setIsAutocompleteOpen((p) => !p);
-                          }
-                        }}
-                        className="w-8 h-8 rounded-full bg-[#1A73E8] hover:bg-[#1557b0] text-white flex items-center justify-center shrink-0 shadow-sm transition-transform active:scale-95 cursor-pointer"
+                        onClick={() => handleTriggerLocate()}
+                        className="h-8 px-3 rounded-full bg-[#1A73E8] hover:bg-[#1557b0] text-white flex items-center justify-center gap-1 shrink-0 shadow-sm transition-transform active:scale-95 cursor-pointer text-xs font-bold"
                         title="Locate & Pin Address on Google Maps"
                       >
-                        <Icon name="near_me" className="text-[18px]" />
+                        <Icon name="near_me" className="text-[16px]" />
+                        <span>Locate</span>
                       </button>
                     </div>
 
-                    {/* 2. GOOGLE MAPS AUTOCOMPLETE DROPDOWN (Matches user screenshot) */}
-                    {isAutocompleteOpen && (
-                      <div className="absolute top-full left-0 right-0 mt-1.5 bg-white rounded-2xl border border-[#dadce0] shadow-2xl z-40 overflow-hidden divide-y divide-[#f1f3f4] max-h-80 overflow-y-auto animate-in fade-in zoom-in-95">
-                        <div className="p-2.5 bg-[#f8f9fa] flex items-center justify-between text-[11px] font-bold text-[#5f6368]">
-                          <span className="flex items-center gap-1">
-                            <Icon name="explore" className="text-[14px] text-[#1A73E8]" />
-                            <span>Google Maps Suggestions (Da Nang City)</span>
-                          </span>
-                          <span>Distance from Atelier</span>
-                        </div>
-
-                        {isLoadingPlaces && (
-                          <div className="p-4 text-center text-xs text-[#5f6368] flex items-center justify-center gap-2">
-                            <Icon name="sync" className="text-[18px] animate-spin text-[#1A73E8]" />
-                            <span>Searching address via Google Maps API...</span>
-                          </div>
-                        )}
-
-                        {placesList.length > 0 ? (
-                          placesList.map((loc) => {
-                            const isOver = loc.distanceKm > 10.0;
-                            return (
-                              <button
-                                key={loc.id}
-                                type="button"
-                                onClick={() => handleSelectLocation(loc)}
-                                className="w-full p-3.5 text-left hover:bg-[#f8f9fa] transition-colors flex items-center justify-between gap-3 cursor-pointer group"
-                              >
-                                <div className="flex items-start gap-3 min-w-0">
-                                  <span className="text-[#5f6368] group-hover:text-[#1A73E8] mt-0.5 shrink-0 transition-colors">
-                                    <Icon
-                                      name={
-                                        loc.iconType === "history"
-                                          ? "schedule"
-                                          : loc.iconType === "place"
-                                          ? "place"
-                                          : "search"
-                                      }
-                                      className="text-[20px]"
-                                    />
-                                  </span>
-                                  <div className="min-w-0">
-                                    <span className="text-xs sm:text-sm text-[#202124] block truncate">
-                                      {renderHighlightedText(loc.mainText, streetAddress)}
-                                    </span>
-                                    <span className="text-[11px] text-[#5f6368] block truncate">
-                                      {loc.secondaryText}
-                                    </span>
-                                  </div>
-                                </div>
-
-                                <span
-                                  className={`px-2.5 py-1 rounded-full text-[10px] font-bold shrink-0 whitespace-nowrap ${
-                                    loc.distanceKm <= 2.0
-                                      ? "bg-[#e6f4ea] text-[#137333]"
-                                      : isOver
-                                      ? "bg-[#fce8e6] text-[#c5221f]"
-                                      : "bg-[#feefe3] text-[#b06000]"
-                                  }`}
-                                >
-                                  {loc.distanceKm <= 2.0
-                                    ? `${loc.distanceKm} km (FREE)`
-                                    : isOver
-                                    ? `⚠️ ${loc.distanceKm} km (>10km)`
-                                    : `${loc.distanceKm} km (+${(
-                                        Math.round(loc.distanceKm - 2) * 10
-                                      ).toLocaleString()}k)`}
-                                </span>
-                              </button>
-                            );
-                          })
-                        ) : (
-                          !isLoadingPlaces && (
-                            <div className="p-4 text-center text-xs text-[#5f6368]">
-                              Location not found. The system will approximate coordinates within Da Nang City center.
-                            </div>
-                          )
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* WEATHER & TRAFFIC STATUS CARD (Directly matching Google Maps Da Nang screenshot) */}
-                  <div className="bg-white rounded-2xl border border-stone-200/90 p-4 shadow-sm space-y-3">
-                    {/* City & Temperature Header */}
-                    <div className="flex items-center justify-between border-b border-stone-100 pb-2.5">
-                      <div className="flex items-center gap-2 text-stone-800">
-                        <span className="font-bold text-sm sm:text-base">Da Nang</span>
-                        <span className="text-stone-300">|</span>
-                        <div className="flex items-center gap-1.5 text-xs sm:text-sm font-medium text-stone-600">
-                          <Icon name="rainy" className="text-blue-500 text-[18px]" />
-                          <span className="font-semibold">24°</span>
-                          <span className="text-xs text-stone-400 font-normal">Light Showers</span>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1 text-[11px] text-[#1A73E8] font-medium bg-blue-50 px-2 py-0.5 rounded-full">
-                        <Icon name="navigation" className="text-[13px]" />
-                        <span>Google Maps Live</span>
-                      </div>
-                    </div>
-
-                    {/* Real-time Traffic Row (Yellow Taxi Badge + Traffic Condition) */}
-                    <div className="flex items-center justify-between p-3 rounded-xl bg-[#F8F9FA] hover:bg-[#F1F3F4] transition-colors border border-stone-200/60 cursor-default">
-                      <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-full bg-[#F9AB00] text-white flex items-center justify-center shadow-sm shrink-0">
-                          <Icon name="directions_car" className="text-[20px]" />
-                        </div>
-                        <div>
-                          <p className="font-bold text-xs sm:text-sm text-stone-800">
-                            {selectedPlaceInfo?.trafficStatusText || "Moderate traffic in this sector"}
-                          </p>
-                          <p className="text-[11px] text-stone-500 font-medium">
-                            {selectedPlaceInfo?.trafficSubtext || "Slightly slower than usual"}
-                            {currentDistance > 0 && ` • ${currentDistance.toFixed(1)} km from bakery`}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="text-stone-400">
-                        <Icon name="chevron_right" className="text-[20px]" />
-                      </div>
+                    {/* Clean Address Helper Hint (Zero popup suggestions, zero weather/traffic fluff) */}
+                    <div className="flex items-center justify-between text-[11px] text-[#5f6368] pt-1 px-1">
+                      <span className="flex items-center gap-1.5">
+                        <Icon name="place" className="text-[#EA4335] text-[16px]" />
+                        <span>Nhập địa chỉ tại Đà Nẵng rồi nhấn <strong>Enter</strong> hoặc nút <strong>Locate</strong> để ghim vị trí.</span>
+                      </span>
+                      {currentDistance > 0 && (
+                        <span className="font-bold text-[#1A73E8] bg-blue-50 px-2.5 py-0.5 rounded-full">
+                          {currentDistance.toFixed(1)} km từ tiệm
+                        </span>
+                      )}
                     </div>
                   </div>
 
