@@ -66,6 +66,7 @@ export interface CustomCakeOrder {
 export interface OrderItem {
   id: string;
   cakeId?: string;
+  category?: string;
   cakeName: string;
   cakeImage: string;
   price: number;

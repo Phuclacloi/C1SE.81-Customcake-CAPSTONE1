@@ -1,10 +1,5 @@
-import ClientLayout from "@/layouts/ClientLayout";
-import HomeView from "@/components/Client/Home";
+import IntroSplashView from "@/components/Client/IntroSplash";
 
-export default function Page() {
-  return (
-    <ClientLayout>
-      <HomeView />
-    </ClientLayout>
-  );
+export default function RootPage() {
+  return <IntroSplashView />;
 }

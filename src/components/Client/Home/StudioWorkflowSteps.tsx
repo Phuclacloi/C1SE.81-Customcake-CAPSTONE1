@@ -1,0 +1,73 @@
+"use client";
+
+import React from "react";
+import Link from "next/link";
+import Icon from "@/components/Common/Icon";
+import { WorkflowStepItem } from "./types";
+
+export interface StudioWorkflowStepsProps {
+  readonly steps: WorkflowStepItem[];
+  readonly className?: string;
+}
+
+export default function StudioWorkflowSteps({
+  steps,
+  className = "",
+}: StudioWorkflowStepsProps) {
+  return (
+    <section className={`w-full bg-[#FFF8F4] px-6 md:px-12 py-8 ${className}`}>
+      <div className="max-w-[1440px] mx-auto bg-[#F3EDE9] rounded-3xl p-8 md:p-14 border-[1.5px] border-[#7A3E2D] shadow-inner">
+        {/* Section Header */}
+        <div className="text-center max-w-2xl mx-auto space-y-2 mb-12">
+          <span className="text-xs uppercase tracking-widest text-[#71594D] font-bold">
+            Studio Workflow
+          </span>
+          <h2 className="font-headline text-[30px] md:text-[38px] font-bold text-[#4C0816]">
+            Bespoke Cake Design in 3 Simple Steps
+          </h2>
+          <p className="text-sm md:text-base text-[#544243]">
+            Turn your sweetest imagination into a handcrafted reality with our 2D studio.
+          </p>
+        </div>
+
+        {/* 3 Architectural Step Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          {steps.map((st) => (
+            <Link
+              key={st.step}
+              href="/studio"
+              className="group bg-white rounded-2xl border-[1.5px] border-[#7A3E2D] p-8 relative flex flex-col justify-between shadow-sm hover:shadow-md transition-shadow"
+            >
+              <div className="space-y-4">
+                <div className="flex items-baseline justify-between">
+                  <span className="font-headline text-[44px] text-[#C9A45C] leading-none font-bold">
+                    {st.step}
+                  </span>
+                  <Icon
+                    name={st.icon}
+                    className="text-[#71594D] text-[28px] group-hover:text-[#4C0816] transition-colors"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <h3 className="font-headline text-[19px] font-bold text-[#280006] group-hover:text-[#4C0816] transition-colors">
+                    {st.title}
+                  </h3>
+                  <p className="text-sm text-[#544243] leading-relaxed">
+                    {st.desc}
+                  </p>
+                </div>
+              </div>
+              <div className="mt-6 pt-3 bg-[#FFF8F4] p-3 rounded-lg flex items-center gap-2 text-[#71594D] text-xs font-semibold border border-[#7A3E2D]/10 group-hover:border-[#C9A45C]/40 transition-colors">
+                <Icon
+                  name={st.badgeIcon}
+                  className="text-[16px] text-[#C9A45C]"
+                />
+                <span>{st.badgeText}</span>
+              </div>
+            </Link>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
