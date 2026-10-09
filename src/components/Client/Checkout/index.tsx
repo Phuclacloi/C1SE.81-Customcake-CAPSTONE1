@@ -3,12 +3,25 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import dynamic from "next/dynamic";
 import Icon from "@/components/Common/Icon";
 import { useCartStore, DEFAULT_DELIVERY_INFO } from "@/stores/cartStore";
 import { useAuthStore, MOCK_MEMBER_USER } from "@/stores/authStore";
 import { PlaceSuggestion } from "@/app/api/places/route";
 import DatePickerCalendar from "./DatePickerCalendar";
 import TimePicker from "./TimePicker";
+
+const DeliveryRouteMap = dynamic(() => import("./DeliveryRouteMap"), {
+  ssr: false,
+  loading: () => (
+    <div className="w-full h-64 rounded-2xl bg-[#F3EDE9] animate-pulse flex items-center justify-center text-xs text-[#71594D] border border-[#7A3E2D]/20">
+      <span className="flex items-center gap-2">
+        <span className="w-2 h-2 rounded-full bg-[#4C0816] animate-ping"></span>
+        <span>Loading Real-Time Delivery Route &amp; Maps...</span>
+      </span>
+    </div>
+  ),
+});
 
 interface DaNangLocation {
   name: string;
@@ -31,7 +44,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
     name: "Cham Sculpture Museum",
     address: "02 Đường 2 Tháng 9, Bình Hiên, Hải Châu, Đà Nẵng",
     district: "Hai Chau District, Da Nang City",
-    distanceKm: 0.8,
+    distanceKm: 1.3,
     lat: 16.0601,
     lng: 108.2227,
   },
@@ -39,7 +52,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
     name: "Dragon Bridge (West Gate)",
     address: "Đầu Cầu Rồng, Nguyễn Văn Linh, Hải Châu, Đà Nẵng",
     district: "Hai Chau District, Da Nang City",
-    distanceKm: 1.1,
+    distanceKm: 1.4,
     lat: 16.0611,
     lng: 108.2208,
   },
@@ -47,7 +60,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
     name: "Tran Phu High Street Center",
     address: "123 Trần Phú, Hải Châu 1, Hải Châu, Đà Nẵng",
     district: "Hai Chau District, Da Nang City",
-    distanceKm: 1.5,
+    distanceKm: 2.1,
     lat: 16.0682,
     lng: 108.2235,
   },
@@ -55,7 +68,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
     name: "Bach Dang Riverside Walk",
     address: "45 Bạch Đằng, Thạch Thang, Hải Châu, Đà Nẵng",
     district: "Hai Chau District, Da Nang City",
-    distanceKm: 1.8,
+    distanceKm: 2.4,
     lat: 16.0715,
     lng: 108.2241,
   },
@@ -63,7 +76,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
     name: "Han River Bridge (East Side)",
     address: "Đầu Cầu Sông Hàn, An Hải Bắc, Sơn Trà, Đà Nẵng",
     district: "Son Tra District, Da Nang City",
-    distanceKm: 3.0,
+    distanceKm: 3.3,
     lat: 16.0722,
     lng: 108.2289,
   },
@@ -79,7 +92,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
     name: "Dien Bien Phu Avenue",
     address: "234 Điện Biên Phủ, Chính Gián, Thanh Khê, Đà Nẵng",
     district: "Thanh Khe District, Da Nang City",
-    distanceKm: 4.0,
+    distanceKm: 3.8,
     lat: 16.0645,
     lng: 108.1912,
   },
@@ -87,7 +100,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
     name: "My Khe Beachfront Promenade",
     address: "Võ Nguyên Giáp, Phước Mỹ, Sơn Trà, Đà Nẵng",
     district: "Son Tra District, Da Nang City",
-    distanceKm: 4.5,
+    distanceKm: 4.2,
     lat: 16.0605,
     lng: 108.2468,
   },
@@ -95,7 +108,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
     name: "Hoa Xuan Urban Residence",
     address: "Đường 29 Tháng 3, Hòa Xuân, Cẩm Lệ, Đà Nẵng",
     district: "Cam Le District, Da Nang City",
-    distanceKm: 6.5,
+    distanceKm: 5.9,
     lat: 16.0089,
     lng: 108.2156,
   },
@@ -103,7 +116,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
     name: "Marble Mountains (Ngu Hanh Son)",
     address: "81 Huyền Trân Công Chúa, Hòa Hải, Ngũ Hành Sơn, Đà Nẵng",
     district: "Ngu Hanh Son District, Da Nang City",
-    distanceKm: 8.5,
+    distanceKm: 9.7,
     lat: 16.0025,
     lng: 108.2635,
   },
@@ -111,7 +124,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
     name: "Da Nang University of Technology",
     address: "54 Nguyễn Lương Bằng, Hòa Khánh Bắc, Liên Chiểu, Đà Nẵng",
     district: "Lien Chieu District, Da Nang City",
-    distanceKm: 9.8,
+    distanceKm: 10.6,
     lat: 16.0748,
     lng: 108.1528,
   },
@@ -120,7 +133,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
     name: "Linh Ung Pagoda - Son Tra Peak",
     address: "Bãi Bụt, Bán đảo Sơn Trà, Thọ Quang, Sơn Trà, Đà Nẵng",
     district: "Son Tra District, Da Nang City",
-    distanceKm: 13.5,
+    distanceKm: 13.3,
     lat: 16.1012,
     lng: 108.2778,
   },
@@ -128,7 +141,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
     name: "Hai Van Pass Summit Lookout",
     address: "Đèo Hải Vân, Hòa Hiệp Bắc, Liên Chiểu, Đà Nẵng",
     district: "Lien Chieu District, Da Nang City",
-    distanceKm: 22.0,
+    distanceKm: 29.4,
     lat: 16.1914,
     lng: 108.1345,
   },
@@ -136,7 +149,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
     name: "Ba Na Hills Resort Gateway",
     address: "Xã Hòa Ninh, Huyện Hòa Vang, Đà Nẵng",
     district: "Hoa Vang District, Da Nang City",
-    distanceKm: 28.5,
+    distanceKm: 30.0,
     lat: 15.9989,
     lng: 107.9892,
   },
@@ -144,7 +157,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
     name: "Hoi An Ancient Heritage Town",
     address: "Trần Phú, Phường Minh An, TP. Hội An, Quảng Nam",
     district: "Quang Nam Province",
-    distanceKm: 27.0,
+    distanceKm: 30.3,
     lat: 15.8801,
     lng: 108.338,
   },
@@ -1801,33 +1814,27 @@ export default function CheckoutView() {
                     </div>
                   </div>
 
-                  {/* VISUAL GOOGLE MAPS LOCATION TARGET WIDGET */}
+                  {/* VISUAL REAL DELIVERY ROUTE MAP & DISPATCH WIDGET */}
                   <div className="rounded-2xl border-[1.5px] border-[#7A3E2D]/20 overflow-hidden bg-[#F3EDE9] shadow-inner">
-                    {/* Maps Header Bar */}
-                    <div className="bg-[#280006] text-white px-4 py-2.5 flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-2">
-                        <Icon name="gps_fixed" className="text-[#C9A45C] text-[18px]" />
-                        <span className="font-bold">Google Maps Target Locator (GPS Verified)</span>
-                      </div>
-                      <span className="text-[11px] text-[#ffdadb] font-mono">
-                        Origin: 16.0544° N, 108.2195° E
-                      </span>
-                    </div>
-
-                    {/* Embedded Google Map Live Iframe */}
-                    <div className="w-full h-48 sm:h-56 relative bg-stone-200">
-                      <iframe
-                        title="Google Maps Location"
-                        width="100%"
-                        height="100%"
-                        style={{ border: 0 }}
-                        loading="lazy"
-                        allowFullScreen
-                        referrerPolicy="no-referrer-when-downgrade"
-                        src={`https://maps.google.com/maps?q=${encodeURIComponent(
-                          (streetAddress || "439 Phan Châu Trinh") + ", Đà Nẵng, Việt Nam"
-                        )}&t=&z=15&ie=UTF8&iwloc=&output=embed`}
-                        className="w-full h-full object-cover"
+                    {/* Live Delivery Route Map (Draws real road dispatch polyline from bakery to customer) */}
+                    <div className="w-full">
+                      <DeliveryRouteMap
+                        originLat={16.0544}
+                        originLng={108.2195}
+                        originAddress="439 Phan Châu Trinh, Hải Châu, Đà Nẵng"
+                        destLat={
+                          selectedPlaceInfo?.lat ||
+                          DA_NANG_LOCATIONS.find((l) => l.address.includes(streetAddress))?.lat ||
+                          16.0602
+                        }
+                        destLng={
+                          selectedPlaceInfo?.lng ||
+                          DA_NANG_LOCATIONS.find((l) => l.address.includes(streetAddress))?.lng ||
+                          108.1565
+                        }
+                        destAddress={streetAddress || "Tòa nhà G trường đại học Duy Tân, Đà Nẵng"}
+                        distanceKm={currentDistance}
+                        durationMins={selectedPlaceInfo?.durationMins}
                       />
                     </div>
 
