@@ -1,20 +1,67 @@
-import { CakeCustomizationSpec, CakeItem } from "./cake";
+import { CakeCustomizationSpec, CakeDesignBlueprint, CakeItem } from "./cake";
 
 export type OrderStatus =
+  | "DRAFT"
   | "PENDING_PAYMENT"
   | "PAID_PENDING_APPROVAL"
+  | "APPROVED_IN_PRODUCTION"
   | "APPROVED"
+  | "BAKING_SPONGE"
   | "BAKING"
+  | "SPONGE_READY_FOR_DECOR"
   | "SPONGE_READY"
   | "DECORATING"
+  | "QA_PHOTOS_SUBMITTED"
   | "QA_VERIFIED"
+  | "PACKAGED_READY_FOR_HANDOFF"
   | "OUT_FOR_DELIVERY"
   | "READY_FOR_PICKUP"
   | "COMPLETED"
-  | "CANCELLED";
+  | "CANCELLED"
+  | "REJECTED_FEASIBILITY";
 
-export type PaymentMethod = "VIETQR" | "CASH_COUNTER" | "COD";
+export type PaymentMethod = "VIETQR" | "VIETQR_SEPAY" | "CASH_COUNTER" | "COD" | "COD_DELIVERY";
+export type PaymentStatus = "UNPAID" | "PAID" | "PAID_FULL" | "DEPOSIT_50" | "REFUNDED";
 export type FulfillmentType = "HOME_DELIVERY" | "SELF_PICKUP";
+
+export interface QAPhotoRecord {
+  topViewImageUrl: string;
+  sideViewImageUrl: string;
+  capturedByStaffId: string;
+  capturedAt: string;
+  isApproved: boolean;
+}
+
+export interface CustomCakeOrder {
+  id: string;
+  orderCode: string;
+  customerId: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail?: string;
+  blueprint: CakeDesignBlueprint;
+  cakeBasePrice: number;
+  accessoriesTotalPrice: number;
+  customDesignFee: number;
+  deliveryFee: number;
+  voucherDiscount: number;
+  cakeTotalAmount: number;
+  cashInCakeEscrowAmount?: number;
+  grandTotalToPay: number;
+  paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  sepayTransactionId?: string;
+  paidAt?: string;
+  status: OrderStatus;
+  salesStaffApprovedBy?: string;
+  salesApprovedAt?: string;
+  kitchenStaffAssigned?: string;
+  bakingCompletedAt?: string;
+  decoratorStaffAssigned?: string;
+  qaPhotos?: QAPhotoRecord;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface OrderItem {
   id: string;

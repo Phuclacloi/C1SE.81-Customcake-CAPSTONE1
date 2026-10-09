@@ -1,10 +1,13 @@
-import SalesLayout from "@/layouts/SalesLayout";
-import SalesDashboardView from "@/components/Sales/Dashboard";
+"use client";
+
+import React from "react";
+import { SalesLayout } from "@/layouts/SalesLayout";
+import { SalesStationDashboard } from "@/components/Sales/SalesStationDashboard";
 
 export default function SalesDashboardPage() {
   return (
     <SalesLayout>
-      <SalesDashboardView />
+      <SalesStationDashboard />
     </SalesLayout>
   );
 }

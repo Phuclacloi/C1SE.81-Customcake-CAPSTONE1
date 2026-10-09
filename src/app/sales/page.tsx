@@ -1,5 +1,13 @@
-import { redirect } from "next/navigation";
+"use client";
+
+import React from "react";
+import { SalesLayout } from "@/layouts/SalesLayout";
+import { SalesStationDashboard } from "@/components/Sales/SalesStationDashboard";
 
 export default function SalesRootPage() {
-  redirect("/sales/dashboard");
+  return (
+    <SalesLayout>
+      <SalesStationDashboard />
+    </SalesLayout>
+  );
 }

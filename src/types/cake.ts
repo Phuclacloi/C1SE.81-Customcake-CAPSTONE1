@@ -36,3 +36,52 @@ export interface CakeCustomizationSpec {
   customConceptImageUrl?: string;
   canvasJson?: any;
 }
+
+export type CakeShape = "ROUND" | "HEART" | "SQUARE" | "MULTI_TIER";
+export type CakeTier = 1 | 2 | 3;
+export type SpongeFlavor = "VANILLA" | "CHOCOLATE" | "MATCHA" | "RED_VELVET" | "EARL_GREY";
+export type CreamFlavor = "FRESH_CREAM" | "CHEESE_CREAM" | "BUTTERCREAM" | "CHOCO_GANACHE";
+export type CakeOccasion = "BIRTHDAY" | "WEDDING" | "ANNIVERSARY" | "BABY_SHOWER" | "CORPORATE" | "OTHER";
+
+export interface CakeAccessory {
+  id: string;
+  name: string;
+  category: "CANDLE" | "TOPPER" | "GIFT_BOX" | "FLOWER" | "FIGURE";
+  price: number;
+  imageUrl: string;
+  inStock: boolean;
+}
+
+export interface CakeDesignBlueprint {
+  shape: CakeShape;
+  sizeDiameterCm: number;
+  tiers: CakeTier;
+  spongeFlavor: SpongeFlavor;
+  creamFlavor: CreamFlavor;
+  colorHexCode: string;
+  inscriptionText: string;
+  inscriptionColorHex: string;
+  aiConceptPrompt?: string;
+  aiConceptImageUrl?: string;
+  custom2DCanvasJson?: string;
+  selectedAccessories: {
+    accessory: CakeAccessory;
+    quantity: number;
+  }[];
+  hasCashInCake?: boolean;
+  cashInCakeAmount?: number;
+}
+
+export interface CatalogCakeItem {
+  id: string;
+  code: string;
+  name: string;
+  description: string;
+  basePrice: number;
+  category: CakeOccasion;
+  imageUrl: string;
+  tags: string[];
+  defaultShape: CakeShape;
+  defaultDiameterCm: number;
+  isPopular?: boolean;
+}
