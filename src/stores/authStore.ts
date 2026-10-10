@@ -205,11 +205,27 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       ...currentFixed,
       ...(updatedData.fixedAddress || {}),
     };
+
+    let updatedSaved = [...user.savedAddresses];
+    const defaultIdx = updatedSaved.findIndex((a) => a.isDefault);
+    const extra = updatedData as { lat?: number; lng?: number; distanceKm?: number };
+    if (defaultIdx >= 0 && updatedData.fixedAddress?.streetAddress) {
+      updatedSaved[defaultIdx] = {
+        ...updatedSaved[defaultIdx],
+        streetAddress: updatedFixed.streetAddress,
+        district: updatedFixed.district,
+        lat: extra.lat ?? updatedSaved[defaultIdx].lat,
+        lng: extra.lng ?? updatedSaved[defaultIdx].lng,
+        distanceKm: extra.distanceKm ?? updatedSaved[defaultIdx].distanceKm,
+      };
+    }
+
     const updatedUser: UserProfile = {
       ...user,
       name: updatedData.name !== undefined ? updatedData.name : user.name,
       phone: updatedData.phone !== undefined ? updatedData.phone : user.phone,
       fixedAddress: updatedFixed,
+      savedAddresses: updatedSaved,
     };
     set({ user: updatedUser });
   },

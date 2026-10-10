@@ -6,7 +6,7 @@ import Image from "next/image";
 import dynamic from "next/dynamic";
 import Icon from "@/components/Common/Icon";
 import { useCartStore, DEFAULT_DELIVERY_INFO } from "@/stores/cartStore";
-import { useAuthStore, MOCK_MEMBER_USER } from "@/stores/authStore";
+import { useAuthStore, MOCK_MEMBER_USER, SavedAddress } from "@/stores/authStore";
 import { PlaceSuggestion } from "@/app/api/places/route";
 import DatePickerCalendar from "./DatePickerCalendar";
 import TimePicker from "./TimePicker";
@@ -440,9 +440,43 @@ export default function CheckoutView() {
     });
   };
 
+  // Handle selecting a saved address from member profile
+  const handleSelectSavedAddress = (addr: SavedAddress) => {
+    setSelectedSavedAddressId(addr.id);
+    setStreetAddress(addr.streetAddress);
+    setDistrict(addr.district);
+    setCurrentDistance(addr.distanceKm);
+    if (addr.recipientName) setCustomerName(addr.recipientName);
+    if (addr.phone) setCustomerPhone(addr.phone);
+    setSelectedPlaceInfo({
+      id: addr.id,
+      mainText: addr.streetAddress.split(",")[0],
+      secondaryText: addr.district,
+      fullAddress: addr.streetAddress,
+      lat: addr.lat,
+      lng: addr.lng,
+      distanceKm: addr.distanceKm,
+      durationMins: Math.round(addr.distanceKm * 1.3),
+      iconType: "place",
+      trafficCondition: "NORMAL",
+      trafficStatusText: "",
+      trafficSubtext: `${addr.distanceKm.toFixed(1)} km`,
+    });
+    setDeliveryInfo({
+      streetAddress: addr.streetAddress,
+      district: addr.district,
+      distanceKm: addr.distanceKm,
+      lat: addr.lat,
+      lng: addr.lng,
+      placeId: addr.id,
+    });
+    setIsAutocompleteOpen(false);
+  };
+
   // Handle manual address input
   const handleAddressChange = (val: string) => {
     setStreetAddress(val);
+    setIsAutocompleteOpen(true);
     setDeliveryInfo({
       streetAddress: val,
     });
@@ -471,7 +505,12 @@ export default function CheckoutView() {
   const handleAddressKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
       e.preventDefault();
-      handleTriggerLocate();
+      setIsAutocompleteOpen(false);
+      if (placesList.length > 0) {
+        handleSelectLocation(placesList[0]);
+      } else {
+        handleTriggerLocate();
+      }
     }
   };
 
@@ -1552,36 +1591,7 @@ export default function CheckoutView() {
                         <button
                           key={addr.id}
                           type="button"
-                          onClick={() => {
-                            setSelectedSavedAddressId(addr.id);
-                            setStreetAddress(addr.streetAddress);
-                            setDistrict(addr.district);
-                            setCurrentDistance(addr.distanceKm);
-                            if (addr.recipientName) setCustomerName(addr.recipientName);
-                            if (addr.phone) setCustomerPhone(addr.phone);
-                            setSelectedPlaceInfo({
-                              id: addr.id,
-                              mainText: addr.streetAddress.split(",")[0],
-                              secondaryText: addr.district,
-                              fullAddress: addr.streetAddress,
-                              lat: addr.lat,
-                              lng: addr.lng,
-                              distanceKm: addr.distanceKm,
-                              durationMins: Math.round(addr.distanceKm * 1.3),
-                              iconType: "place",
-                              trafficCondition: "NORMAL",
-                              trafficStatusText: "",
-                              trafficSubtext: `${addr.distanceKm.toFixed(1)} km`,
-                            });
-                            setDeliveryInfo({
-                              streetAddress: addr.streetAddress,
-                              district: addr.district,
-                              distanceKm: addr.distanceKm,
-                              lat: addr.lat,
-                              lng: addr.lng,
-                              placeId: addr.id,
-                            });
-                          }}
+                          onClick={() => handleSelectSavedAddress(addr)}
                           className={`p-3 rounded-2xl text-left border transition-all cursor-pointer ${
                             isSelected
                               ? "border-2 border-[#4C0816] bg-[#FFF8F4] shadow-xs"
@@ -1723,7 +1733,8 @@ export default function CheckoutView() {
                         value={streetAddress}
                         onChange={(e) => handleAddressChange(e.target.value)}
                         onKeyDown={handleAddressKeyDown}
-                        onBlur={() => handleTriggerLocate()}
+                        onFocus={() => setIsAutocompleteOpen(true)}
+                        onClick={() => setIsAutocompleteOpen(true)}
                         placeholder="Nhập địa chỉ tại Đà Nẵng (VD: 228 Hàn Thuyên, 45 Bạch Đằng)..."
                         className="flex-1 bg-transparent text-[#202124] text-xs sm:text-sm font-medium outline-none placeholder:text-[#5f6368]"
                       />
@@ -1733,6 +1744,7 @@ export default function CheckoutView() {
                           type="button"
                           onClick={() => {
                             setStreetAddress("");
+                            setIsAutocompleteOpen(true);
                           }}
                           className="text-[#5f6368] hover:text-[#202124] p-1 cursor-pointer"
                           title="Clear address"
@@ -1752,6 +1764,127 @@ export default function CheckoutView() {
                         <span>Locate</span>
                       </button>
                     </div>
+
+                    {/* 2. GOOGLE MAPS AUTOCOMPLETE DROPDOWN */}
+                    {isAutocompleteOpen && (
+                      <div className="absolute top-full left-0 right-0 mt-1.5 bg-white rounded-2xl border border-[#dadce0] shadow-2xl z-40 overflow-hidden divide-y divide-[#f1f3f4] max-h-80 overflow-y-auto animate-in fade-in zoom-in-95">
+                        {/* CASE 1: USER IS TYPING A QUERY */}
+                        {streetAddress.trim().length > 0 ? (
+                          <>
+                            <div className="p-2.5 bg-[#f8f9fa] flex items-center justify-between text-[11px] font-bold text-[#5f6368]">
+                              <span className="flex items-center gap-1.5">
+                                <Icon name="search" className="text-[14px] text-[#1A73E8]" />
+                                <span>Gợi ý địa chỉ (Đà Nẵng)</span>
+                              </span>
+                              <span>Khoảng cách từ tiệm</span>
+                            </div>
+
+                            {isLoadingPlaces && (
+                              <div className="p-4 text-center text-xs text-[#5f6368] flex items-center justify-center gap-2">
+                                <Icon name="sync" className="text-[16px] animate-spin text-[#1A73E8]" />
+                                <span>Đang tìm địa chỉ tại Đà Nẵng...</span>
+                              </div>
+                            )}
+
+                            {placesList.length > 0 ? (
+                              placesList.map((loc) => {
+                                const isOver = loc.distanceKm > 10.0;
+                                return (
+                                  <button
+                                    key={loc.id}
+                                    type="button"
+                                    onClick={() => handleSelectLocation(loc)}
+                                    className="w-full p-3 text-left hover:bg-[#f8f9fa] transition-colors flex items-center justify-between gap-3 cursor-pointer group"
+                                  >
+                                    <div className="flex items-start gap-2.5 min-w-0">
+                                      <span className="text-[#EA4335] mt-0.5 shrink-0 group-hover:scale-110 transition-transform">
+                                        <Icon name="place" className="text-[18px]" />
+                                      </span>
+                                      <div className="min-w-0">
+                                        <span className="text-xs sm:text-sm font-medium text-[#202124] block truncate">
+                                          {renderHighlightedText(loc.mainText, streetAddress)}
+                                        </span>
+                                        <span className="text-[11px] text-[#5f6368] block truncate">
+                                          {loc.secondaryText}
+                                        </span>
+                                      </div>
+                                    </div>
+
+                                    <span
+                                      className={`px-2.5 py-1 rounded-full text-[10px] font-bold shrink-0 whitespace-nowrap ${
+                                        loc.distanceKm <= 2.0
+                                          ? "bg-[#e6f4ea] text-[#137333]"
+                                          : isOver
+                                          ? "bg-[#fce8e6] text-[#c5221f]"
+                                          : "bg-[#feefe3] text-[#b06000]"
+                                      }`}
+                                    >
+                                      {loc.distanceKm <= 2.0
+                                        ? `${loc.distanceKm.toFixed(1)} km (FREE)`
+                                        : isOver
+                                        ? `⚠️ ${loc.distanceKm.toFixed(1)} km (>10km)`
+                                        : `${loc.distanceKm.toFixed(1)} km (+${(
+                                            Math.round(loc.distanceKm - 2) * 10
+                                          ).toLocaleString()}k)`}
+                                    </span>
+                                  </button>
+                                );
+                              })
+                            ) : (
+                              !isLoadingPlaces && (
+                                <div className="p-4 text-center text-xs text-[#5f6368]">
+                                  Không tìm thấy địa chỉ phù hợp. Nhấn Enter hoặc nút Locate để định vị trực tiếp.
+                                </div>
+                              )
+                            )}
+                          </>
+                        ) : (
+                          /* CASE 2: EMPTY QUERY - SHOW USER'S SAVED PROFILE ADDRESSES (IF LOGGED IN) */
+                          user?.savedAddresses && user.savedAddresses.length > 0 ? (
+                            <>
+                              <div className="p-2.5 bg-[#f8f9fa] flex items-center justify-between text-[11px] font-bold text-[#5f6368]">
+                                <span className="flex items-center gap-1.5">
+                                  <Icon name="bookmark" className="text-[14px] text-[#1A73E8]" />
+                                  <span>Địa chỉ đã lưu trong hồ sơ</span>
+                                </span>
+                                <span>Khoảng cách</span>
+                              </div>
+                              {user.savedAddresses.map((addr) => (
+                                <button
+                                  key={addr.id}
+                                  type="button"
+                                  onClick={() => handleSelectSavedAddress(addr)}
+                                  className="w-full p-3 text-left hover:bg-[#f8f9fa] transition-colors flex items-center justify-between gap-3 cursor-pointer group"
+                                >
+                                  <div className="flex items-start gap-2.5 min-w-0">
+                                    <span className="text-[#1A73E8] mt-0.5 shrink-0 group-hover:scale-110 transition-transform">
+                                      <Icon name="home" className="text-[18px]" />
+                                    </span>
+                                    <div className="min-w-0">
+                                      <span className="text-xs sm:text-sm font-bold text-[#202124] block truncate">
+                                        {addr.label || addr.streetAddress.split(",")[0]}
+                                      </span>
+                                      <span className="text-[11px] text-[#5f6368] block truncate">
+                                        {addr.streetAddress}
+                                      </span>
+                                    </div>
+                                  </div>
+                                  <span className="px-2.5 py-1 rounded-full text-[10px] font-bold shrink-0 bg-blue-50 text-[#1A73E8]">
+                                    {addr.distanceKm.toFixed(1)} km
+                                  </span>
+                                </button>
+                              ))}
+                            </>
+                          ) : (
+                            /* CASE 3: EMPTY QUERY & NO SAVED ADDRESSES */
+                            <div className="p-4 text-center text-xs text-[#5f6368] flex items-center justify-center gap-2">
+                              <Icon name="search" className="text-[16px] text-[#1A73E8]" />
+                              <span>Nhập số nhà, tên đường tại Đà Nẵng để tìm kiếm địa chỉ...</span>
+                            </div>
+                          )
+                        )}
+                      </div>
+                    )}
 
                     {/* Clean Address Helper Hint (Zero popup suggestions, zero weather/traffic fluff) */}
                     <div className="flex items-center justify-between text-[11px] text-[#5f6368] pt-1 px-1">

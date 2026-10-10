@@ -277,9 +277,9 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const q = (searchParams.get("q") || "").trim();
 
-  // If query is empty, return top landmarks
+  // If query is empty, return empty list (never return hardcoded preset landmarks)
   if (!q) {
-    return NextResponse.json(DA_NANG_LANDMARKS.slice(0, 6));
+    return NextResponse.json([]);
   }
 
   // Check in-memory cache for instant < 1ms response
@@ -417,8 +417,8 @@ export async function GET(request: Request) {
     console.warn("Nominatim Da Nang lookup error:", err);
   }
 
-  // Return final results or top suggestions
-  const finalResults = results.length > 0 ? results.slice(0, 8) : DA_NANG_LANDMARKS.slice(0, 5);
+  // Return final results (do not inject unrelated preset landmarks)
+  const finalResults = results.length > 0 ? results.slice(0, 8) : [];
   placesCache.set(cacheKey, finalResults);
   return NextResponse.json(finalResults);
 }

@@ -44,7 +44,7 @@ export default function ProfileView() {
   }, [user]);
 
   // Handle Form Submission
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg("");
     setSaveSuccess(false);
@@ -65,22 +65,39 @@ export default function ProfileView() {
     }
 
     setIsSaving(true);
-    setTimeout(() => {
-      updateProfile({
-        name: name.trim(),
-        phone: phone.trim(),
-        fixedAddress: {
-          streetAddress: streetAddress.trim(),
-          district,
-          city: "Da Nang City",
-          notes: notes.trim(),
-        },
-      });
+    let resolvedDist = 2.1;
+    let resolvedLat = 16.0396;
+    let resolvedLng = 108.2178;
 
-      setIsSaving(false);
-      setSaveSuccess(true);
-      setTimeout(() => setSaveSuccess(false), 4000);
-    }, 350);
+    try {
+      const res = await fetch(`/api/places?q=${encodeURIComponent(streetAddress.trim())}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.length > 0) {
+          resolvedDist = data[0].distanceKm;
+          resolvedLat = data[0].lat;
+          resolvedLng = data[0].lng;
+        }
+      }
+    } catch (err) {
+      console.warn("Profile geocoding fallback:", err);
+    }
+
+    updateProfile({
+      name: name.trim(),
+      phone: phone.trim(),
+      fixedAddress: {
+        streetAddress: streetAddress.trim(),
+        district,
+        city: "Da Nang City",
+        notes: notes.trim(),
+      },
+      ...({ lat: resolvedLat, lng: resolvedLng, distanceKm: resolvedDist } as any),
+    });
+
+    setIsSaving(false);
+    setSaveSuccess(true);
+    setTimeout(() => setSaveSuccess(false), 4000);
   };
 
   // Reset Form
