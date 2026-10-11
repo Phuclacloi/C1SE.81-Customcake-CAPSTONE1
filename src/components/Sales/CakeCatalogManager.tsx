@@ -174,7 +174,7 @@ export const CakeCatalogManager: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col w-full gap-6">
+    <div className="flex flex-col w-full px-8 py-6 gap-6">
       {/* GD-32 ADD / EDIT FORM VIEW */}
       {isFormOpen ? (
         <div className="flex flex-col w-full max-w-6xl mx-auto space-y-6 pb-12">

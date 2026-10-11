@@ -216,7 +216,7 @@ export const CustomerCRMList: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col w-full">
+    <div className="flex flex-col w-full px-8 py-6 gap-6">
       {/* Operational Header & Controls */}
       <div className="flex flex-col gap-5 pb-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
