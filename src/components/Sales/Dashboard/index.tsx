@@ -13,7 +13,7 @@ export default function SalesDashboardView() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#7A3E2D]/20">
         <div>
           <span className="text-[11px] font-bold text-[#71594D] uppercase tracking-wider">
-            Sales & Order Desk • GD-24
+            Sales & Order Desk • Workstation
           </span>
           <h1 className="font-headline text-3xl font-bold text-[#4C0816]">
             Station Overview & Order Dispatch

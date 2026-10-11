@@ -98,7 +98,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
           className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#71594D] hover:text-[#4C0816] transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Back to Decor Board (GD-35)</span>
+          <span>Back to Decor Board</span>
         </Link>
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="inline-flex items-center gap-1.5 bg-[#FFF8F4] px-3 py-1.5 rounded-full text-xs text-[#280006] font-bold border border-[#7A3E2D]/15 shadow-sm whitespace-nowrap">
@@ -432,7 +432,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
             className="min-h-[48px] px-5 bg-[#FFDAD6] text-[#93000A] hover:bg-[#FFB4AB] font-bold text-xs rounded-xl flex items-center justify-center gap-2 transition-all shadow-sm active:translate-y-0.5 whitespace-nowrap w-full sm:w-auto border border-[#FFB4AB]"
           >
             <Warning className="w-4 h-4" />
-            <span>Report Decor Issue to Sales (GD-26)</span>
+            <span>Report Decor Issue to Sales</span>
           </button>
 
           {/* Button 2: Primary CTA Hand-off to QA Station */}
@@ -448,7 +448,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
       </div>
 
       {/* ========================================================= */}
-      {/* MODAL: QA PHOTO CAPTURE GATE (GD-37) */}
+      {/* MODAL: QA PHOTO CAPTURE GATE */}
       {/* ========================================================= */}
       {isQaModalOpen && (
         <div className="fixed inset-0 z-50 bg-[#280006]/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -460,7 +460,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
                 </div>
                 <div>
                   <h3 className="font-headline text-xl font-bold text-[#280006]">
-                    Capture 2 Mandatory QA Photos (GD-37)
+                    Capture 2 Mandatory QA Photos
                   </h3>
                   <p className="text-xs text-[#71594D] font-semibold">
                     Order #{orderId} • 2-Tier Custom Birthday Showstopper
@@ -527,7 +527,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
                 className="px-6 py-2.5 rounded-xl bg-[#4C0816] hover:bg-[#280006] text-[#FFFFFF] font-bold text-xs shadow-md flex items-center gap-2"
               >
                 <TaskAlt className="w-4 h-4 text-[#FFDEA4]" />
-                <span>Xác nhận Đạt QA &amp; Chuyển sang Điều phối (GD-28)</span>
+                <span>Xác nhận Đạt QA &amp; Chuyển sang Điều phối</span>
               </button>
             </div>
           </div>
@@ -535,7 +535,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
       )}
 
       {/* ========================================================= */}
-      {/* MODAL: REPORT ISSUE TO SALES (GD-26) */}
+      {/* MODAL: REPORT ISSUE TO SALES */}
       {/* ========================================================= */}
       {isReportModalOpen && (
         <div className="fixed inset-0 z-50 bg-[#280006]/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -543,7 +543,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
             <div className="flex items-center justify-between pb-2 border-b border-[#FFB4AB]">
               <div className="flex items-center gap-2 text-[#93000A]">
                 <Warning className="w-5 h-5" />
-                <h3 className="font-headline text-lg font-bold">Báo cáo Sự cố cho Sales Desk (GD-26)</h3>
+                <h3 className="font-headline text-lg font-bold">Báo cáo Sự cố cho Sales Desk</h3>
               </div>
               <button
                 type="button"

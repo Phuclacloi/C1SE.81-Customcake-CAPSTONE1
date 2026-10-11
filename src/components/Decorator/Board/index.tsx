@@ -270,7 +270,7 @@ export default function DecorBoardView() {
     if (!found) return;
 
     if (found.status === "in_progress") {
-      // Chuyển trực tiếp sang giao diện to chính Nghiệm thu QA (GD-37)!
+      // Chuyển trực tiếp sang giao diện to chính Nghiệm thu QA!
       router.push(`/decorator/qa/${found.id}`);
     } else if (found.status === "received") {
       showToast("Vui lòng nhận và trang trí bánh ở cột 2 trước khi chuyển sang Nghiệm thu QA!");
@@ -294,7 +294,7 @@ export default function DecorBoardView() {
   };
 
   const handleOpenQaModal = (task: CakeTask) => {
-    // Chuyển sang giao diện to chính Nghiệm thu QA (GD-37)
+    // Chuyển sang giao diện to chính Nghiệm thu QA
     router.push(`/decorator/qa/${task.id}`);
   };
 
@@ -323,7 +323,7 @@ export default function DecorBoardView() {
       )
     );
     setActiveModalOrder(null);
-    showToast("✓ QA Gate Passed! Đã xác nhận 2 ảnh và bàn giao sang Dispatch (GD-28)!");
+    showToast("✓ QA Gate Passed! Đã xác nhận 2 ảnh và bàn giao sang Dispatch!");
   };
 
   return (
@@ -410,7 +410,7 @@ export default function DecorBoardView() {
             </div>
           </div>
           <span className="text-xs text-[#71594D] -mt-2 block font-medium">
-            Ready from kitchen staging bay (GD-33/34)
+            Ready from kitchen staging bay
           </span>
 
           {/* Cards List */}
@@ -687,7 +687,7 @@ export default function DecorBoardView() {
                     <span>Decoration Finished • Take QA Photos</span>
                   </button>
                   <span className="text-[11px] text-[#71594D] text-center font-medium">
-                    Tapping opens camera to capture 2 mandatory QA photos (GD-37)
+                    Tapping opens camera to capture 2 mandatory QA photos
                   </span>
                 </div>
               </div>
@@ -722,7 +722,7 @@ export default function DecorBoardView() {
             </div>
           </div>
           <span className="text-xs text-[#71594D] -mt-2 block font-medium">
-            Quality verified • Handed over to dispatch (GD-28)
+            Quality verified • Handed over to dispatch
           </span>
 
           {/* Dedicated Visual Drop Slot for Column 3 */}
@@ -732,7 +732,7 @@ export default function DecorBoardView() {
                 <PhotoCamera className="w-5 h-5" />
               </div>
               <span className="text-sm font-bold text-emerald-950">
-                Thả thẻ vào đây để mở Cổng Chụp ảnh QA (GD-37)
+                Thả thẻ vào đây để mở Cổng Chụp ảnh QA
               </span>
               <span className="text-xs text-emerald-800 text-center font-medium">
                 Nghiệm thu 2 góc chụp bắt buộc trước khi bàn giao cho Shipper
@@ -801,7 +801,7 @@ export default function DecorBoardView() {
                 {/* Verification Callout Banner */}
                 <div className="bg-emerald-50 text-emerald-900 p-2.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm border border-emerald-200">
                   <TaskAlt className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>✓ 2 QA Photos Approved • Handed over to Dispatch (GD-28)</span>
+                  <span>✓ 2 QA Photos Approved • Handed over to Dispatch</span>
                 </div>
 
                 {/* Secondary Button */}
@@ -866,7 +866,7 @@ export default function DecorBoardView() {
           <span>Authenticated: Lê Thị Lan Anh (ID #DEC-01)</span>
           <span>•</span>
           <span className="text-emerald-700 font-semibold">
-            Real-time Sync with Kitchen (GD-33) &amp; Dispatch (GD-28)
+            Real-time Sync with Kitchen &amp; Dispatch
           </span>
         </div>
         <div className="font-semibold text-[#544243] flex items-center gap-1 whitespace-nowrap">
@@ -941,7 +941,7 @@ export default function DecorBoardView() {
                 </span>
                 <p className="text-[#544243] leading-relaxed">
                   Hệ thống sẽ bắt đầu đếm thời gian thực hiện, đồng thời tự động cập nhật tiến độ
-                  sang màn hình Khách hàng (GD-20: Đang trang trí) và màn hình Quầy Sales (GD-24).
+                  sang màn hình Khách hàng (Đang trang trí) và màn hình Quầy Sales.
                 </p>
               </div>
             </div>
@@ -1024,7 +1024,7 @@ export default function DecorBoardView() {
               </div>
               <div className="flex justify-between">
                 <span className="text-[#71594D]">Điểm giao tiếp tiếp theo:</span>
-                <span className="font-bold text-[#280006]">Cửa giao bánh Dispatch (GD-28)</span>
+                <span className="font-bold text-[#280006]">Cửa giao bánh Dispatch</span>
               </div>
             </div>
 

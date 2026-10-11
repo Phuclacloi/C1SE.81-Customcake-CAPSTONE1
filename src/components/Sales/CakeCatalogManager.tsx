@@ -188,7 +188,7 @@ export const CakeCatalogManager: React.FC = () => {
                   className="inline-flex items-center gap-1.5 font-label-md text-secondary hover:text-primary transition-colors text-xs font-semibold"
                 >
                   <span className="material-symbols-outlined text-[18px]">arrow_back</span>
-                  <span>Back to Catalog List (GD-31)</span>
+                  <span>Back to Catalog List</span>
                 </button>
                 <span className="text-outline-variant">•</span>
                 <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full font-label-md text-[11px] font-bold bg-[#D8F3DC] text-[#2D6A4F] whitespace-nowrap">
@@ -653,11 +653,11 @@ export const CakeCatalogManager: React.FC = () => {
               </button>
               <button
                 onClick={handleOpenAdd}
-                className="inline-flex items-center gap-2 h-11 px-6 rounded-full bg-primary-container text-on-primary font-label-lg text-xs font-bold shadow-md hover:opacity-95 transition-all"
+                className="inline-flex items-center gap-2 h-11 px-6 rounded-full bg-[#4C0816] text-[#FFF8F4] font-label-lg text-xs font-bold shadow-md hover:bg-[#58111A] transition-all cursor-pointer"
                 type="button"
               >
                 <span className="material-symbols-outlined text-[20px]">add</span>
-                <span>Add New Cake Model (GD-32)</span>
+                <span>+ Add New Cake Model</span>
               </button>
             </div>
           </div>
@@ -729,7 +729,7 @@ export const CakeCatalogManager: React.FC = () => {
               <div className="mt-4 flex items-baseline justify-between">
                 <div className="font-title-md text-primary font-bold text-base">Online &amp; Synced</div>
                 <span className="whitespace-nowrap px-2.5 py-1 rounded-full font-label-md text-xs font-bold bg-[#D8F3DC] text-[#2D6A4F]">
-                  GD-08 Live
+                  Storefront Live
                 </span>
               </div>
             </div>
@@ -754,8 +754,8 @@ export const CakeCatalogManager: React.FC = () => {
                 onClick={() => setActiveCategory("ALL")}
                 className={`whitespace-nowrap px-4 py-2 rounded-full font-label-md text-xs font-bold transition-all ${
                   activeCategory === "ALL"
-                    ? "bg-primary text-on-primary shadow-sm"
-                    : "bg-surface-container-low text-secondary hover:bg-surface-container"
+                    ? "bg-[#4C0816] text-[#FFF8F4] shadow-sm font-bold ring-1 ring-[#4C0816]"
+                    : "bg-white text-[#71594D] border border-[#7A3E2D]/25 hover:bg-[#FFF8F4] hover:text-[#4C0816]"
                 }`}
                 type="button"
               >
@@ -765,8 +765,8 @@ export const CakeCatalogManager: React.FC = () => {
                 onClick={() => setActiveCategory("BIRTHDAY")}
                 className={`whitespace-nowrap px-4 py-2 rounded-full font-label-md text-xs font-semibold transition-all ${
                   activeCategory === "BIRTHDAY"
-                    ? "bg-primary text-on-primary shadow-sm"
-                    : "bg-surface-container-low text-secondary hover:bg-surface-container"
+                    ? "bg-[#4C0816] text-[#FFF8F4] shadow-sm font-bold ring-1 ring-[#4C0816]"
+                    : "bg-white text-[#71594D] border border-[#7A3E2D]/25 hover:bg-[#FFF8F4] hover:text-[#4C0816]"
                 }`}
                 type="button"
               >
@@ -776,8 +776,8 @@ export const CakeCatalogManager: React.FC = () => {
                 onClick={() => setActiveCategory("CHOCOLATE")}
                 className={`whitespace-nowrap px-4 py-2 rounded-full font-label-md text-xs font-semibold transition-all ${
                   activeCategory === "CHOCOLATE"
-                    ? "bg-primary text-on-primary shadow-sm"
-                    : "bg-surface-container-low text-secondary hover:bg-surface-container"
+                    ? "bg-[#4C0816] text-[#FFF8F4] shadow-sm font-bold ring-1 ring-[#4C0816]"
+                    : "bg-white text-[#71594D] border border-[#7A3E2D]/25 hover:bg-[#FFF8F4] hover:text-[#4C0816]"
                 }`}
                 type="button"
               >
@@ -787,8 +787,8 @@ export const CakeCatalogManager: React.FC = () => {
                 onClick={() => setActiveCategory("FRUIT")}
                 className={`whitespace-nowrap px-4 py-2 rounded-full font-label-md text-xs font-semibold transition-all ${
                   activeCategory === "FRUIT"
-                    ? "bg-primary text-on-primary shadow-sm"
-                    : "bg-surface-container-low text-secondary hover:bg-surface-container"
+                    ? "bg-[#4C0816] text-[#FFF8F4] shadow-sm font-bold ring-1 ring-[#4C0816]"
+                    : "bg-white text-[#71594D] border border-[#7A3E2D]/25 hover:bg-[#FFF8F4] hover:text-[#4C0816]"
                 }`}
                 type="button"
               >

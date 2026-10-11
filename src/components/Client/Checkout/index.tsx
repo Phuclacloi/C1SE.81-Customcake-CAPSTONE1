@@ -338,7 +338,7 @@ export default function CheckoutView() {
   // 5. Checkout multi-screen stage progression:
   // - "DETAILS_CONFIRMATION": [GD-18] Delivery Details & Order Confirmation
   // - "VIETQR_PAYMENT": [GD-19] Dynamic VietQR Payment (SePay Webhook Verification) [f218bd48f44e43bba0f1a06cbab806ef]
-  // - "PAYMENT_SUCCESS": [GD-19-1] Order Payment Success & Electronic Invoice [fe0a4bd569bb4fe39de9ede0e54beef1]
+  // - "PAYMENT_SUCCESS":  Order Payment Success & Electronic Invoice [fe0a4bd569bb4fe39de9ede0e54beef1]
   type CheckoutStage = "DETAILS_CONFIRMATION" | "VIETQR_PAYMENT" | "PAYMENT_SUCCESS";
   const [checkoutStage, setCheckoutStage] = useState<CheckoutStage>("DETAILS_CONFIRMATION");
   const [isPaymentConfirmed, setIsPaymentConfirmed] = useState(false);
@@ -880,7 +880,7 @@ export default function CheckoutView() {
                     <span>Payment Verified via SePay Webhook! Loading official invoice...</span>
                   </div>
                   <p className="text-xs text-[#2D6A4F]/90 mt-1">
-                    Redirecting seamlessly to invoice &amp; atelier tracker [GD-19-1] in 2 seconds...
+                    Redirecting seamlessly to invoice &amp; atelier tracker  in 2 seconds...
                   </p>
                 </div>
               ) : (
@@ -937,7 +937,7 @@ export default function CheckoutView() {
   }
 
   // =========================================================================
-  // VIEW 2: [GD-19-1] Order Payment Success & Electronic Invoice (Screen ID: fe0a4bd569bb4fe39de9ede0e54beef1)
+  // VIEW 2:  Order Payment Success & Electronic Invoice (Screen ID: fe0a4bd569bb4fe39de9ede0e54beef1)
   // Triggered after successful bank transfer / webhook detection
   // =========================================================================
   if (checkoutStage === "PAYMENT_SUCCESS") {

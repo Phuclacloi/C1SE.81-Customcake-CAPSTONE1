@@ -27,10 +27,10 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
 
   const handleConfirmApprove = () => {
     if (order) {
-      approveSalesOrder(order.id, "BH-01 (Tu Hoang Phi Long)");
+      approveSalesOrder(order.id, "BH-01 (Ta Quoc Thong)");
     }
     setApproveModal(false);
-    alert(`Order #${order?.orderCode || "CC-2609-881"} Approved. Production ticket dispatched to Kitchen Task Board (GD-33).`);
+    alert(`Order #${order?.orderCode || "CC-2609-881"} Approved. Production ticket dispatched to Kitchen Task Board.`);
     router.push("/sales/approvals");
   };
 
@@ -62,7 +62,7 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                   </h2>
                 </div>
                 <span className="text-xs font-semibold px-2 py-0.5 rounded bg-[#F3EDE9] text-[#71594d]">
-                  Aggregated from GD-18
+                  Customer Checkout Submission
                 </span>
               </div>
               {/* 2x2 Grid of Customer Fields */}
@@ -146,7 +146,7 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                   </h2>
                 </div>
                 <span className="text-xs font-semibold px-2 py-0.5 rounded bg-[#F3EDE9] text-[#71594d]">
-                  GD-10 • GD-11 • GD-14 • GD-16
+                  Blueprint &amp; Specifications
                 </span>
               </div>
               {/* 2D Sketch Preview + Exact Lettering Row */}
@@ -270,7 +270,9 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                   </div>
                   <h2 className="font-display text-[18px] font-bold text-[#4C0816]">3. Payment Audit &amp; Ledger</h2>
                 </div>
-                <span className="text-xs font-semibold px-2 py-0.5 rounded bg-[#F3EDE9] text-[#71594d]">GD-19-1</span>
+                <span className="text-xs font-semibold px-2 py-0.5 rounded bg-[#D8F3DC] text-[#2D6A4F] font-bold">
+                  VietQR Verified
+                </span>
               </div>
               {/* Status Badge */}
               <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#D8F3DC] border border-[#2D6A4F]/25 text-[#2D6A4F]">
@@ -322,7 +324,7 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
               </h2>
               {/* Primary CTA: Approve Order & Send to Kitchen */}
               <button
-                className="h-[52px] w-full rounded-full bg-[#4C0816] text-white font-body text-sm font-bold tracking-wide shadow-lg hover:bg-[#5C0D1B] active:translate-y-0.5 transition-all flex items-center justify-center gap-2"
+                className="h-[52px] w-full rounded-full bg-[#4C0816] text-white font-body text-sm font-bold tracking-wide shadow-lg hover:bg-[#5C0D1B] active:translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
                 onClick={() => setApproveModal(true)}
                 type="button"
               >
@@ -330,7 +332,7 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                 <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
               </button>
               <p className="text-[11px] text-center text-[#544243] leading-tight px-1">
-                Marks order as APPROVED and automatically transfers ticket to Kitchen Task Board (GD-33).
+                Marks order as APPROVED and automatically transfers ticket to Kitchen Task Board.
               </p>
               {/* Secondary CTA: Request Customer Adjustment */}
               <button
@@ -378,7 +380,7 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
               </div>
             </div>
             <div className="text-xs text-[#1D1B19] space-y-2">
-              <p>Approve order and immediately dispatch ticket to Kitchen Task Board (GD-33)?</p>
+              <p>Approve order and immediately dispatch ticket to Kitchen Task Board?</p>
               <div className="p-3 rounded-xl bg-[#F9F2EE] space-y-1 text-[#544243]">
                 <p>
                   • Recipient: <strong>{order?.customerName || "Thach Hoai Trang"}</strong> ({order?.customerPhone || "0905 123 456"})

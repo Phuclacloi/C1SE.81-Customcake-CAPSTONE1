@@ -78,24 +78,24 @@ export const CustomOrderApprovalQueue: React.FC = () => {
             {/* Status Filter Tabs */}
             <div className="flex items-center gap-2 overflow-x-auto pb-1 xl:pb-0">
               <button
-                className={`h-10 px-4 rounded-full text-xs font-bold whitespace-nowrap shadow-sm flex items-center gap-1.5 transition-all ${
+                className={`h-10 px-4 rounded-full text-xs font-bold whitespace-nowrap shadow-sm flex items-center gap-1.5 transition-all cursor-pointer ${
                   activeTab === "pending"
-                    ? "bg-primary-container text-on-primary"
-                    : "bg-surface-container-lowest text-secondary hover:bg-surface-container"
+                    ? "bg-[#4C0816] text-[#FFF8F4] ring-1 ring-[#4C0816]"
+                    : "bg-white text-[#71594D] border border-[#7A3E2D]/20 hover:bg-[#FFF8F4] hover:text-[#4C0816]"
                 }`}
                 onClick={() => setActiveTab("pending")}
                 type="button"
               >
                 <span>Pending Review</span>
-                <span className="bg-tertiary-fixed text-tertiary font-bold px-2 py-0.5 rounded-full text-xs">
+                <span className="bg-[#E8C176] text-[#280006] font-bold px-2 py-0.5 rounded-full text-xs">
                   {pendingOrders.length || 3}
                 </span>
               </button>
               <button
-                className={`h-10 px-4 rounded-full text-xs font-bold whitespace-nowrap shadow-sm hover:bg-surface-container transition-all flex items-center gap-1.5 ${
+                className={`h-10 px-4 rounded-full text-xs font-bold whitespace-nowrap shadow-sm transition-all flex items-center gap-1.5 cursor-pointer ${
                   activeTab === "approved"
-                    ? "bg-primary-container text-on-primary"
-                    : "bg-surface-container-lowest text-secondary"
+                    ? "bg-[#4C0816] text-[#FFF8F4] ring-1 ring-[#4C0816]"
+                    : "bg-white text-[#71594D] border border-[#7A3E2D]/20 hover:bg-[#FFF8F4] hover:text-[#4C0816]"
                 }`}
                 onClick={() => setActiveTab("approved")}
                 type="button"
@@ -104,10 +104,10 @@ export const CustomOrderApprovalQueue: React.FC = () => {
                 <span className="text-xs font-semibold">12</span>
               </button>
               <button
-                className={`h-10 px-4 rounded-full text-xs font-bold whitespace-nowrap shadow-sm flex items-center gap-1.5 ${
+                className={`h-10 px-4 rounded-full text-xs font-bold whitespace-nowrap shadow-sm flex items-center gap-1.5 cursor-pointer ${
                   activeTab === "clarification"
-                    ? "bg-[#B45309] text-white"
-                    : "bg-[#FEF3C7] text-[#B45309]"
+                    ? "bg-[#B45309] text-white ring-1 ring-[#B45309]"
+                    : "bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A] hover:bg-[#fde8a0]"
                 }`}
                 onClick={() => setActiveTab("clarification")}
                 type="button"
@@ -117,10 +117,10 @@ export const CustomOrderApprovalQueue: React.FC = () => {
                 <span className="bg-[#B45309] text-white font-bold px-2 py-0.5 rounded-full text-[10px]">1</span>
               </button>
               <button
-                className={`h-10 px-4 rounded-full text-xs font-bold whitespace-nowrap shadow-sm hover:bg-surface-container transition-all ${
+                className={`h-10 px-4 rounded-full text-xs font-bold whitespace-nowrap shadow-sm transition-all cursor-pointer ${
                   activeTab === "rejected"
-                    ? "bg-primary-container text-on-primary"
-                    : "bg-surface-container-lowest text-secondary"
+                    ? "bg-[#4C0816] text-[#FFF8F4] ring-1 ring-[#4C0816]"
+                    : "bg-white text-[#71594D] border border-[#7A3E2D]/20 hover:bg-[#FFF8F4] hover:text-[#4C0816]"
                 }`}
                 onClick={() => setActiveTab("rejected")}
                 type="button"

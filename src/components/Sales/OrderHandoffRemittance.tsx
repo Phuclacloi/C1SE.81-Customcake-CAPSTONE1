@@ -188,72 +188,106 @@ export const OrderHandoffRemittance: React.FC = () => {
         </div>
       </div>
 
-      {/* Operational KPI Metric Cards (Grid of 4) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        {/* Metric 1 */}
-        <div className="bg-surface-container-lowest rounded-xl p-4.5 border border-[#7A3E2D]/30 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-2">
-            <span className="font-label-md text-secondary uppercase text-[11px] tracking-wider font-bold">
+      {/* Operational KPI Metric Cards (Grid of 4) - Refined Haute Pâtisserie Styling */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        {/* Metric 1: Ready for Handoff */}
+        <div className="bg-white rounded-2xl p-5 sm:p-6 border-[1.5px] border-[#7A3E2D]/20 shadow-sm hover:shadow-md hover:border-[#7A3E2D]/40 transition-all flex flex-col justify-between group">
+          <div className="flex items-center justify-between mb-3">
+            <span className="font-mono text-xs uppercase tracking-wider text-[#71594D] font-bold">
               Ready for Handoff
             </span>
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-[11px] font-bold border border-[#B7E4C7]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#2D6A4F]"></span> Live Queue
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-[11px] font-bold border border-[#B7E4C7] shadow-2xs">
+              <span className="w-2 h-2 rounded-full bg-[#2D6A4F] animate-pulse"></span>
+              <span>Live Queue</span>
             </span>
           </div>
-          <div className="flex items-baseline gap-2">
-            <span className="font-headline-md text-primary font-bold">{queue.length} Cakes</span>
+          <div className="my-1 flex items-baseline justify-between">
+            <span className="font-headline text-3xl sm:text-4xl font-bold text-[#4C0816] tabular-nums">
+              {queue.filter((q) => !q.isDispatched).length} <span className="text-base font-normal text-[#71594D]">Cakes</span>
+            </span>
+            <div className="w-10 h-10 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/15 flex items-center justify-center text-[#4C0816] group-hover:scale-105 transition-transform">
+              <span className="material-symbols-outlined text-[22px]">cake</span>
+            </div>
           </div>
-          <p className="font-body-md text-on-surface-variant text-xs mt-1.5">
-            3 Home Delivery, 1 Self Pickup awaiting handoff
-          </p>
+          <div className="mt-3 pt-2.5 border-t border-[#7A3E2D]/10 flex items-center gap-1.5 text-xs text-[#544243]">
+            <span className="material-symbols-outlined text-[15px] text-[#2D6A4F]">local_shipping</span>
+            <span>3 Home Delivery • 1 Counter Pickup</span>
+          </div>
         </div>
 
-        {/* Metric 2 */}
-        <div className="bg-surface-container-lowest rounded-xl p-4.5 border border-[#7A3E2D]/30 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-2">
-            <span className="font-label-md text-secondary uppercase text-[11px] tracking-wider font-bold">
+        {/* Metric 2: Pending COD Collection */}
+        <div className="bg-white rounded-2xl p-5 sm:p-6 border-[1.5px] border-[#7A3E2D]/20 shadow-sm hover:shadow-md hover:border-[#7A3E2D]/40 transition-all flex flex-col justify-between group">
+          <div className="flex items-center justify-between mb-3">
+            <span className="font-mono text-xs uppercase tracking-wider text-[#71594D] font-bold">
               Pending COD Collection
             </span>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#B45309] text-[11px] font-bold border border-[#FDE68A]">
-              <span className="material-symbols-outlined text-[13px]">payments</span> Cash Due
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#B45309] text-[11px] font-bold border border-[#FDE68A] shadow-2xs">
+              <span className="material-symbols-outlined text-[14px]">payments</span>
+              <span>Cash Due</span>
             </span>
           </div>
-          <div className="flex items-baseline gap-2">
-            <span className="font-price-numeric text-primary-container text-xl font-bold">750,000 VND</span>
+          <div className="my-1 flex items-baseline justify-between">
+            <span className="font-headline text-2xl sm:text-3xl font-bold text-[#B45309] tabular-nums">
+              750,000 <span className="text-sm font-normal text-[#71594D]">VND</span>
+            </span>
+            <div className="w-10 h-10 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] flex items-center justify-center text-[#B45309] group-hover:scale-105 transition-transform">
+              <span className="material-symbols-outlined text-[22px]">point_of_sale</span>
+            </div>
           </div>
-          <p className="font-body-md text-on-surface-variant text-xs mt-1.5">2 orders cash on delivery</p>
+          <div className="mt-3 pt-2.5 border-t border-[#7A3E2D]/10 flex items-center gap-1.5 text-xs text-[#544243]">
+            <span className="material-symbols-outlined text-[15px] text-[#B45309]">receipt</span>
+            <span>2 orders cash on delivery remittance</span>
+          </div>
         </div>
 
-        {/* Metric 3 */}
-        <div className="bg-surface-container-lowest rounded-xl p-4.5 border border-[#7A3E2D]/30 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-2">
-            <span className="font-label-md text-secondary uppercase text-[11px] tracking-wider font-bold">
-              Pre-Paid Orders
+        {/* Metric 3: Pre-Paid Orders */}
+        <div className="bg-white rounded-2xl p-5 sm:p-6 border-[1.5px] border-[#7A3E2D]/20 shadow-sm hover:shadow-md hover:border-[#7A3E2D]/40 transition-all flex flex-col justify-between group">
+          <div className="flex items-center justify-between mb-3">
+            <span className="font-mono text-xs uppercase tracking-wider text-[#71594D] font-bold">
+              Prepaid Orders
             </span>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-[11px] font-bold border border-[#B7E4C7]">
-              <span className="material-symbols-outlined text-[13px]">verified</span> Settled
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-[11px] font-bold border border-[#B7E4C7] shadow-2xs">
+              <span className="material-symbols-outlined text-[14px]">verified</span>
+              <span>VietQR Settled</span>
             </span>
           </div>
-          <div className="flex items-baseline gap-2">
-            <span className="font-price-numeric text-primary text-xl font-bold">3,420,000 VND</span>
+          <div className="my-1 flex items-baseline justify-between">
+            <span className="font-headline text-2xl sm:text-3xl font-bold text-[#2D6A4F] tabular-nums">
+              3,420,000 <span className="text-sm font-normal text-[#71594D]">VND</span>
+            </span>
+            <div className="w-10 h-10 rounded-xl bg-[#D8F3DC] border border-[#B7E4C7] flex items-center justify-center text-[#2D6A4F] group-hover:scale-105 transition-transform">
+              <span className="material-symbols-outlined text-[22px]">account_balance</span>
+            </div>
           </div>
-          <p className="font-body-md text-on-surface-variant text-xs mt-1.5">VietQR 100% cleared via gateway</p>
+          <div className="mt-3 pt-2.5 border-t border-[#7A3E2D]/10 flex items-center gap-1.5 text-xs text-[#544243]">
+            <span className="material-symbols-outlined text-[15px] text-[#2D6A4F]">qr_code_2</span>
+            <span>VietQR 100% verified via SePay webhook</span>
+          </div>
         </div>
 
-        {/* Metric 4 */}
-        <div className="bg-surface-container-lowest rounded-xl p-4.5 border border-[#7A3E2D]/30 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-2">
-            <span className="font-label-md text-secondary uppercase text-[11px] tracking-wider font-bold">
-              Today Dispatched
+        {/* Metric 4: Today Dispatched */}
+        <div className="bg-white rounded-2xl p-5 sm:p-6 border-[1.5px] border-[#7A3E2D]/20 shadow-sm hover:shadow-md hover:border-[#7A3E2D]/40 transition-all flex flex-col justify-between group">
+          <div className="flex items-center justify-between mb-3">
+            <span className="font-mono text-xs uppercase tracking-wider text-[#71594D] font-bold">
+              Dispatched Today
             </span>
-            <span className="font-label-md text-tertiary-fixed-dim bg-primary-container px-2 py-0.5 rounded text-[11px] font-mono">
-              DA NANG #01
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FFF8F4] text-[#4C0816] text-[11px] font-bold border border-[#7A3E2D]/20 shadow-2xs">
+              <span className="material-symbols-outlined text-[13px] text-[#2D6A4F]">task_alt</span>
+              <span>Atelier #01</span>
             </span>
           </div>
-          <div className="flex items-baseline gap-2">
-            <span className="font-headline-md text-primary font-bold">12 Orders</span>
+          <div className="my-1 flex items-baseline justify-between">
+            <span className="font-headline text-3xl sm:text-4xl font-bold text-[#4C0816] tabular-nums">
+              12 <span className="text-base font-normal text-[#71594D]">Orders</span>
+            </span>
+            <div className="w-10 h-10 rounded-xl bg-[#FDDCCC] border border-[#7A3E2D]/20 flex items-center justify-center text-[#4C0816] group-hover:scale-105 transition-transform">
+              <span className="material-symbols-outlined text-[22px]">published_with_changes</span>
+            </div>
           </div>
-          <p className="font-body-md text-[#2D6A4F] text-xs font-semibold mt-1.5">100% on-time delivery rate</p>
+          <div className="mt-3 pt-2.5 border-t border-[#7A3E2D]/10 flex items-center gap-1.5 text-xs text-[#2D6A4F] font-semibold">
+            <span className="material-symbols-outlined text-[15px]">verified</span>
+            <span>100% on-time refrigerated courier rate</span>
+          </div>
         </div>
       </div>
 
@@ -262,10 +296,10 @@ export const OrderHandoffRemittance: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2 overflow-x-auto pb-1">
           <button
             onClick={() => setActiveFilter("ALL")}
-            className={`whitespace-nowrap px-4 py-1.5 rounded-full text-xs font-bold transition-all flex-shrink-0 ${
+            className={`whitespace-nowrap px-4 py-2 rounded-full text-xs transition-all flex-shrink-0 cursor-pointer ${
               activeFilter === "ALL"
-                ? "bg-primary-container text-surface shadow-sm"
-                : "bg-surface-container-lowest text-secondary border border-[#7A3E2D]/40 hover:bg-surface-container"
+                ? "bg-[#4C0816] text-[#FFF8F4] font-bold shadow-sm ring-1 ring-[#4C0816]"
+                : "bg-white text-[#71594D] border border-[#7A3E2D]/25 hover:bg-[#FFF8F4] hover:text-[#4C0816]"
             }`}
             type="button"
           >
@@ -273,32 +307,32 @@ export const OrderHandoffRemittance: React.FC = () => {
           </button>
           <button
             onClick={() => setActiveFilter("HOME")}
-            className={`whitespace-nowrap px-4 py-1.5 rounded-full text-xs font-semibold transition-all flex-shrink-0 ${
+            className={`whitespace-nowrap px-4 py-2 rounded-full text-xs transition-all flex-shrink-0 cursor-pointer ${
               activeFilter === "HOME"
-                ? "bg-primary-container text-surface shadow-sm"
-                : "bg-surface-container-lowest text-secondary border border-[#7A3E2D]/40 hover:bg-surface-container"
+                ? "bg-[#4C0816] text-[#FFF8F4] font-bold shadow-sm ring-1 ring-[#4C0816]"
+                : "bg-white text-[#71594D] border border-[#7A3E2D]/25 hover:bg-[#FFF8F4] hover:text-[#4C0816]"
             }`}
             type="button"
           >
-            Home Delivery (3)
+            Home Delivery ({queue.filter((q) => q.deliveryType === "HOME_DELIVERY").length})
           </button>
           <button
             onClick={() => setActiveFilter("PICKUP")}
-            className={`whitespace-nowrap px-4 py-1.5 rounded-full text-xs font-semibold transition-all flex-shrink-0 ${
+            className={`whitespace-nowrap px-4 py-2 rounded-full text-xs transition-all flex-shrink-0 cursor-pointer ${
               activeFilter === "PICKUP"
-                ? "bg-primary-container text-surface shadow-sm"
-                : "bg-surface-container-lowest text-secondary border border-[#7A3E2D]/40 hover:bg-surface-container"
+                ? "bg-[#4C0816] text-[#FFF8F4] font-bold shadow-sm ring-1 ring-[#4C0816]"
+                : "bg-white text-[#71594D] border border-[#7A3E2D]/25 hover:bg-[#FFF8F4] hover:text-[#4C0816]"
             }`}
             type="button"
           >
-            Self Pickup (1)
+            Store Pickup ({queue.filter((q) => q.deliveryType === "SELF_PICKUP").length})
           </button>
           <button
             onClick={() => setActiveFilter("COMPLETED")}
-            className={`whitespace-nowrap px-4 py-1.5 rounded-full text-xs font-semibold transition-all flex-shrink-0 ${
+            className={`whitespace-nowrap px-4 py-2 rounded-full text-xs transition-all flex-shrink-0 cursor-pointer ${
               activeFilter === "COMPLETED"
-                ? "bg-primary-container text-surface shadow-sm"
-                : "bg-surface-container-lowest text-secondary border border-[#7A3E2D]/40 hover:bg-surface-container"
+                ? "bg-[#4C0816] text-[#FFF8F4] font-bold shadow-sm ring-1 ring-[#4C0816]"
+                : "bg-white text-[#71594D] border border-[#7A3E2D]/25 hover:bg-[#FFF8F4] hover:text-[#4C0816]"
             }`}
             type="button"
           >
@@ -628,7 +662,7 @@ export const OrderHandoffRemittance: React.FC = () => {
                   className="border-2 border-[#7A3E2D] text-[#7A3E2D] font-bold h-12 px-6 rounded-full hover:bg-surface-container text-sm flex items-center justify-center gap-2 transition-colors"
                 >
                   <span className="material-symbols-outlined text-[18px]">print</span>
-                  <span>Print A5 Box Delivery Slip (GD-29)</span>
+                  <span>Print A5 Box Delivery Slip</span>
                 </Link>
                 <button
                   onClick={() => {

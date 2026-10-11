@@ -426,11 +426,11 @@ export default function StudioView() {
   const [voiceTranscript, setVoiceTranscript] = useState<string | null>(null);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
 
-  // Generation loading states (GD-12)
+  // Generation loading states
   const [loadingProgress, setLoadingProgress] = useState(25);
   const [loadingStatusText, setLoadingStatusText] = useState("Shaping cake sponge & measuring tiers...");
 
-  // Concept variations & toast notification (GD-13)
+  // Concept variations & toast notification
   const [concepts, setConcepts] = useState<AiConceptDraft[]>(AI_CONCEPTS);
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [toastNotification, setToastNotification] = useState<{ title: string; detail: string } | null>(null);
@@ -588,13 +588,13 @@ export default function StudioView() {
     }
   };
 
-  // Transition from Screen 1 (GD-10) to Screen 2 (GD-11)
+  // Transition from Screen 1 to Screen 2
   const handleProceedToConfirmSpecs = () => {
     setStage("CONFIRM_SPECS");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // Transition from Screen 2 (GD-11) to Generation (GD-12) & 3 Drafts (GD-13)
+  // Transition from Screen 2 to Generation & 3 Drafts
   const handleGenerateDrafts = () => {
     setStage("GENERATING_CONCEPTS");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -657,7 +657,7 @@ export default function StudioView() {
     }, 600);
   };
 
-  // Toggle accessories on canvas stage (GD-14)
+  // Toggle accessories on canvas stage
   const handleToggleAccessory = (accId: string) => {
     setAttachedAccessories((prev) =>
       prev.includes(accId) ? prev.filter((id) => id !== accId) : [...prev, accId]
@@ -3301,7 +3301,7 @@ export default function StudioView() {
               className="inline-flex items-center gap-1.5 text-[#71594D] hover:text-[#4C0816] text-xs font-semibold transition-colors whitespace-nowrap self-start sm:self-auto cursor-pointer"
             >
               <Icon name="arrow_back" className="text-[16px]" />
-              Return to 2D Decorating Studio (GD-14)
+              Return to 2D Decorating Studio
             </button>
           </div>
 
@@ -3611,7 +3611,7 @@ export default function StudioView() {
                     className="inline-flex items-center justify-center gap-2 w-full sm:w-auto px-6 h-11 rounded-full border-2 border-[#7a3e2d] text-[#4C0816] text-xs font-bold hover:bg-[#7a3e2d]/10 transition-colors cursor-pointer"
                   >
                     <Icon name="edit_note" className="text-[18px]" />
-                    Modify Decorations on Canvas (GD-14)
+                    Modify Decorations on Canvas
                   </button>
                 </div>
               </div>
@@ -4788,7 +4788,7 @@ export default function StudioView() {
   }
 
   // ===========================================================================
-  // VIEW 9: [GD-19-1] Order Payment Success & Electronic Receipt
+  // VIEW 9:  Order Payment Success & Electronic Receipt
   // Screen ID: fe0a4bd569bb4fe39de9ede0e54beef1
   // ===========================================================================
   if (stage === "PAYMENT_SUCCESS") {
