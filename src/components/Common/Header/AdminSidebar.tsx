@@ -12,8 +12,10 @@ export default function AdminSidebar() {
   const menuItems = [
     { label: "Executive Dashboard", href: "/admin/dashboard", icon: "space_dashboard" },
     { label: "Staff Accounts", href: "/admin/staff", icon: "badge" },
+    { label: "Cake Menu & Categories", href: "/admin/catalog", icon: "menu_book" },
     { label: "Cake Pricing", href: "/admin/pricing", icon: "payments" },
     { label: "Vouchers", href: "/admin/vouchers", icon: "loyalty" },
+    { label: "Notifications", href: "/admin/notifications", icon: "campaign" },
     { label: "Baking Capacity", href: "/admin/capacity", icon: "oven_gen" },
     { label: "Revenue Reports", href: "/admin/revenue", icon: "monitoring" },
     { label: "Settlement & Drawer", href: "/admin/settlement", icon: "point_of_sale" },
@@ -81,13 +83,27 @@ export default function AdminSidebar() {
       </div>
 
       {/* Sidebar Footer */}
-      <div className="pt-3 border-t border-white/10 flex flex-col gap-2">
+      <div className="pt-3 border-t border-[#7A3E2D]/40 flex flex-col gap-2">
+        <div className="flex items-center justify-between text-[#DFC0B1] text-[11px] px-1 font-semibold">
+          <div className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-[#2D6A4F]"></span>
+            <span>Admin Online</span>
+          </div>
+          <span className="text-[#C9A45C] tracking-wider text-[10px]">MASTER ATELIER</span>
+        </div>
         <Link
           href="/home"
-          className="w-full flex items-center justify-center gap-2 bg-[#280006]/40 hover:bg-[#280006] text-[#EDCDBE] hover:text-[#FFF8F4] rounded-xl px-3 py-2 text-xs font-semibold transition-colors"
+          className="w-full flex items-center justify-center gap-2 bg-[#280006]/40 hover:bg-[#280006] text-[#EDCDBE] hover:text-[#FFF8F4] rounded-xl px-3 py-2 text-xs font-semibold transition-colors border border-[#7A3E2D]/30"
         >
-          <span className="material-symbols-outlined text-[18px]">storefront</span>
+          <span className="material-symbols-outlined text-[17px]">storefront</span>
           <span>View Client Store ↗</span>
+        </Link>
+        <Link
+          href="/client"
+          className="w-full flex items-center justify-center gap-2 bg-[#280006] hover:bg-[#58111A] text-[#FFDEA4] hover:text-[#FFF8F4] rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors border border-[#C9A45C]/30 shadow-xs cursor-pointer"
+        >
+          <span className="material-symbols-outlined text-[17px]">logout</span>
+          <span>Log Out Session</span>
         </Link>
       </div>
     </aside>

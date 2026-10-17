@@ -14,6 +14,7 @@ export default function AdminHeader() {
   const getPageTitle = () => {
     if (pathname.includes("/pricing")) return "Cake Pricing Matrix & Live Calculator";
     if (pathname.includes("/vouchers")) return "Promotion Vouchers & Discount Control";
+    if (pathname.includes("/notifications")) return "Notifications Hub";
     if (pathname.includes("/capacity")) return "Kitchen Baking Capacity & Intake Control";
     if (pathname.includes("/revenue")) return "Bakery Revenue Reports & Fiscal Separation";
     if (pathname.includes("/settlement")) return "Payment Settlement & Cash Drawer Balancing";
@@ -54,7 +55,7 @@ export default function AdminHeader() {
       <div className="flex items-center gap-4">
         <div className="text-right hidden xl:flex flex-col">
           <span className="text-xs font-bold text-[#280006]">Station ADM-01</span>
-          <span className="text-[11px] text-[#71594D] font-mono">439 Phan Châu Trinh</span>
+          <span className="text-[11px] text-[#71594D] font-mono">Executive Atelier</span>
         </div>
 
         <div className="flex items-center gap-2">

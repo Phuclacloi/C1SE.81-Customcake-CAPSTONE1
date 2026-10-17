@@ -5,51 +5,12 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCartStore } from "@/stores/cartStore";
 import { useAuthStore, MOCK_MEMBER_USER } from "@/stores/authStore";
+import { useNotificationStore } from "@/stores/notificationStore";
 import Icon from "@/components/Common/Icon";
 
 export interface StorefrontHeaderProps {
   readonly hideNav?: boolean;
 }
-
-interface NotificationItem {
-  id: string;
-  title: string;
-  message: string;
-  time: string;
-  read: boolean;
-  type: "order" | "studio" | "promo";
-  link: string;
-}
-
-const INITIAL_NOTIFICATIONS: NotificationItem[] = [
-  {
-    id: "notif-1",
-    title: "Kitchen Finished Baking",
-    message: "Order #CC-8921 has finished baking and entered the Decor Artistry stage.",
-    time: "5 mins ago",
-    read: false,
-    type: "order",
-    link: "/track",
-  },
-  {
-    id: "notif-2",
-    title: "2D AI Cake Concept Ready",
-    message: "Your strawberry cream cake concept is ready. Click to customize in 2D Studio!",
-    time: "25 mins ago",
-    read: false,
-    type: "studio",
-    link: "/studio",
-  },
-  {
-    id: "notif-3",
-    title: "Atelier Opening Celebration",
-    message: "Enjoy 50,000 VND discount on your cake order when paying with VietQR SePay.",
-    time: "2 hours ago",
-    read: true,
-    type: "promo",
-    link: "/menu",
-  },
-];
 
 interface CakeMenuItem {
   label: string;
@@ -97,9 +58,67 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
   const cartItems = useCartStore((s) => s.items);
   const { user, loginAsMember, continueAsGuest, logout } = useAuthStore();
 
-  const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
+  const storeNotifications = useNotificationStore((s) => s.notifications);
   const [showNotifications, setShowNotifications] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
+
+  const [lastViewedAt, setLastViewedAt] = useState<number>(0);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("customcakeai_last_notif_view");
+      if (saved) {
+        setLastViewedAt(parseInt(saved, 10));
+      }
+    } catch {
+      // fallback
+    }
+  }, []);
+
+  const unreadCount = storeNotifications.filter(
+    (n) => new Date(n.createdAt).getTime() > lastViewedAt
+  ).length;
+
+  const handleOpenNotifications = () => {
+    setShowNotifications((prev) => {
+      const next = !prev;
+      if (next) {
+        const now = Date.now();
+        setLastViewedAt(now);
+        try {
+          localStorage.setItem("customcakeai_last_notif_view", now.toString());
+        } catch {
+          // ignore
+        }
+      }
+      return next;
+    });
+  };
+
+  const markAllAsRead = () => {
+    const now = Date.now();
+    setLastViewedAt(now);
+    try {
+      localStorage.setItem("customcakeai_last_notif_view", now.toString());
+    } catch {
+      // ignore
+    }
+  };
+
+  const getRelativeTime = (isoString: string) => {
+    try {
+      const diffMs = Date.now() - new Date(isoString).getTime();
+      const diffMins = Math.floor(diffMs / (1000 * 60));
+      if (diffMins < 1) return "Just now";
+      if (diffMins < 60) return `${diffMins}m ago`;
+      const diffHours = Math.floor(diffMins / 60);
+      if (diffHours < 24) return `${diffHours}h ago`;
+      const diffDays = Math.floor(diffHours / 24);
+      return `${diffDays}d ago`;
+    } catch {
+      return "Recently";
+    }
+  };
 
   // User Account dropdown state
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
@@ -150,18 +169,6 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
       if (trackMenuTimeoutRef.current) clearTimeout(trackMenuTimeoutRef.current);
     };
   }, []);
-
-  const unreadCount = notifications.filter((n) => !n.read).length;
-
-  const markAllAsRead = () => {
-    setNotifications((prev) => prev.map((item) => ({ ...item, read: true })));
-  };
-
-  const markItemAsRead = (id: string) => {
-    setNotifications((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, read: true } : item))
-    );
-  };
 
   // Close notification popover & user menu when clicking outside
   useEffect(() => {
@@ -499,7 +506,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
             <div className="relative" ref={notifRef}>
               <button
                 type="button"
-                onClick={() => setShowNotifications((prev) => !prev)}
+                onClick={handleOpenNotifications}
                 className="relative p-2 text-[#71594D] hover:text-[#4C0816] transition-colors flex items-center justify-center rounded-full hover:bg-[#EDCDBE]/30 cursor-pointer"
                 title="Notifications"
                 aria-label="View notifications"
@@ -541,57 +548,59 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
 
                   {/* Notification List */}
                   <div className="max-h-80 overflow-y-auto divide-y divide-[#7A3E2D]/10">
-                    {notifications.length > 0 ? (
-                      notifications.map((notif) => (
-                        <Link
-                          key={notif.id}
-                          href={notif.link}
-                          onClick={() => {
-                            markItemAsRead(notif.id);
-                            setShowNotifications(false);
-                          }}
-                          className={`p-3.5 flex items-start gap-3 hover:bg-[#FFF8F4] transition-colors block ${
-                            notif.read ? "opacity-75" : "bg-[#FFF8F4]/50"
-                          }`}
-                        >
-                          <div
-                            className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
-                              notif.type === "order"
-                                ? "bg-[#fddccc] text-[#7A3E2D]"
-                                : notif.type === "studio"
-                                ? "bg-[#EDCDBE] text-[#4C0816]"
-                                : "bg-[#ffdea4] text-[#280006]"
+                    {storeNotifications.length > 0 ? (
+                      storeNotifications.map((notif) => {
+                        const isUnread = new Date(notif.createdAt).getTime() > lastViewedAt;
+                        const isOrder = notif.type === "ORDER_STATUS";
+                        const isNewCake = notif.type === "NEW_CAKE";
+                        const isEvent = notif.type === "EVENT";
+
+                        let iconName = "local_offer";
+                        let iconBg = "bg-[#ffdea4] text-[#280006]";
+                        if (isOrder) {
+                          iconName = "cake";
+                          iconBg = "bg-[#fddccc] text-[#7A3E2D]";
+                        } else if (isNewCake) {
+                          iconName = "auto_awesome";
+                          iconBg = "bg-[#EDCDBE] text-[#4C0816]";
+                        } else if (isEvent) {
+                          iconName = "celebration";
+                          iconBg = "bg-[#D1FAE5] text-[#065F46]";
+                        }
+
+                        return (
+                          <Link
+                            key={notif.id}
+                            href={notif.linkUrl || "/menu"}
+                            onClick={() => setShowNotifications(false)}
+                            className={`p-3.5 flex items-start gap-3 hover:bg-[#FFF8F4] transition-colors block ${
+                              isUnread ? "bg-[#FFF8F4]/80" : "opacity-80"
                             }`}
                           >
-                            <Icon
-                              name={
-                                notif.type === "order"
-                                  ? "cake"
-                                  : notif.type === "studio"
-                                  ? "auto_awesome"
-                                  : "local_offer"
-                              }
-                              className="text-[16px]"
-                            />
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between gap-2">
-                              <h4 className="text-xs font-bold text-[#280006] truncate">
-                                {notif.title}
-                              </h4>
-                              {!notif.read && (
-                                <span className="w-2 h-2 rounded-full bg-[#4C0816] shrink-0" />
-                              )}
+                            <div
+                              className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${iconBg}`}
+                            >
+                              <Icon name={iconName} className="text-[16px]" />
                             </div>
-                            <p className="text-[11px] text-[#544243] leading-snug mt-0.5 line-clamp-2">
-                              {notif.message}
-                            </p>
-                            <span className="text-[10px] text-[#71594D]/70 mt-1 block">
-                              {notif.time}
-                            </span>
-                          </div>
-                        </Link>
-                      ))
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center justify-between gap-2">
+                                <h4 className="text-xs font-bold text-[#280006] truncate">
+                                  {notif.title}
+                                </h4>
+                                {isUnread && (
+                                  <span className="w-2 h-2 rounded-full bg-[#4C0816] shrink-0" />
+                                )}
+                              </div>
+                              <p className="text-[11px] text-[#544243] leading-snug mt-0.5 line-clamp-2">
+                                {notif.message}
+                              </p>
+                              <span className="text-[10px] text-[#71594D]/70 mt-1 block font-mono">
+                                {getRelativeTime(notif.createdAt)}
+                              </span>
+                            </div>
+                          </Link>
+                        );
+                      })
                     ) : (
                       <div className="p-8 text-center text-xs text-[#71594D]">
                         No new notifications

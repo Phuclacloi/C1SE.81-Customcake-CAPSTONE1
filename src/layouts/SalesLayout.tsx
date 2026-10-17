@@ -9,140 +9,220 @@ export const SalesLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
   return (
     <div className="bg-[#FFF8F4] font-body text-[#1D1B19] antialiased min-h-screen">
-      {/* OFFICIAL VELVET BURGUNDY SIDEBAR - KHỚP 100% STITCH */}
-      <aside className="fixed left-0 top-0 h-full w-72 bg-[#4C0816] z-50 flex flex-col justify-between py-6 px-4 shadow-[0px_4px_20px_-2px_rgba(76,8,22,0.3)] select-none">
-        <div className="flex flex-col">
-          {/* Brand Header */}
-          <div className="h-[79px] px-2 py-2 flex items-center gap-2.5 border-b border-[#280006]/40">
-            <div className="w-8 h-8 rounded-lg bg-[#280006] flex items-center justify-center text-[#E8C176]">
-              <span className="material-symbols-outlined text-[20px]">cake</span>
+      {/* UNIFIED ATELIER SIDEBAR (STANDARDIZED TO MATCH ADMIN SIDEBAR 100%) */}
+      <aside className="fixed left-0 top-0 h-screen w-72 bg-[#4C0816] text-[#FFF8F4] z-50 flex flex-col justify-between overflow-y-auto p-4 shadow-2xl border-r border-[#7A3E2D]/40 select-none">
+        <div className="flex flex-col gap-4">
+          {/* Brand Emblem */}
+          <div className="flex items-center gap-2.5 px-2 pt-2 pb-1">
+            <div className="w-8 h-8 rounded-lg bg-[#280006]/80 border border-[#C9A45C]/40 flex items-center justify-center shrink-0 shadow-inner">
+              <span className="material-symbols-outlined text-[#C9A45C] text-[20px]">cake</span>
             </div>
-            <div className="flex flex-col">
-              <span className="font-display text-[20px] font-bold text-[#FFF8F4] leading-tight">CustomCakeAI</span>
-              <span className="font-body text-[11px] font-bold text-[#E8C176] uppercase tracking-[1.1px]">SALES ATELIER PORTAL</span>
+            <div className="flex flex-col min-w-0">
+              <span className="font-headline text-base font-bold text-[#FFF8F4] tracking-tight truncate">
+                CustomCakeAI
+              </span>
+              <span className="text-[10px] font-bold text-[#C9A45C] uppercase tracking-wider leading-tight truncate">
+                Sales Atelier Portal
+              </span>
             </div>
           </div>
 
-          {/* Staff Profile Overlay Pill */}
-          <div className="w-[240px] h-[48px] bg-[rgba(40,0,6,0.4)] rounded-xl p-2 flex items-center gap-2.5 my-2 border border-[#7A3E2D]/40">
-            <div className="relative flex-shrink-0">
-              <div className="w-8 h-8 rounded-full bg-[#71594D] flex items-center justify-center text-white text-[12px] font-bold">
+          {/* User Profile Card */}
+          <div className="w-full bg-[#280006]/50 rounded-xl p-2.5 flex items-center gap-2.5 ring-1 ring-[#C9A45C]/25">
+            <div className="relative shrink-0">
+              <div className="w-9 h-9 rounded-full bg-[#4C0816] border-2 border-[#C9A45C] flex items-center justify-center text-[#FFDEA4] font-headline font-bold text-sm shadow-inner">
                 TT
               </div>
-              <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-[#2D6A4F] rounded-full ring-2 ring-[#4C0816]"></span>
+              <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#2D6A4F] ring-2 ring-[#280006]"></span>
             </div>
-            <div className="flex flex-col leading-tight min-w-0 flex-1">
-              <span className="font-body text-[12px] font-bold text-[#FFF8F4] truncate">Ta Quoc Thong</span>
-              <span className="font-body text-[11px] text-[#DFC0B1] truncate">Sales Staff [NV-BH]</span>
+            <div className="flex flex-col min-w-0 flex-1">
+              <span className="text-xs text-[#FFF8F4] font-bold truncate">Ta Quoc Thong</span>
+              <span className="text-[11px] text-[#EDCDBE] truncate">Sales Staff [NV-BH]</span>
             </div>
           </div>
 
-          {/* Nav Items */}
-          <nav className="flex flex-col gap-1.5 mt-2">
+          {/* Module Nav Links */}
+          <nav className="flex flex-col gap-1 mt-1">
             <Link
               href="/sales"
-              className={`w-[256px] h-9 px-4 rounded-xl flex items-center justify-between transition-all ${
+              className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs transition-all ${
                 pathname === "/sales" || pathname === "/sales/dashboard"
-                  ? "bg-[#280006] text-[#FFDEA4] font-bold shadow-[inset_0px_2px_4px_rgba(0,0,0,0.05)] border-l-4 border-[#E8C176]"
-                  : "text-sm text-[#FFF8F4]/80 hover:bg-white/10 hover:text-[#FFF8F4]"
+                  ? "bg-[#280006] text-[#FFDEA4] font-bold shadow-inner border border-[#C9A45C]/30 ring-1 ring-[#C9A45C]/20"
+                  : "text-[#EDCDBE] hover:bg-[#280006]/50 hover:text-[#FFF8F4] font-medium"
               }`}
             >
-              <div className="flex items-center gap-3">
-                <span className="material-symbols-outlined text-[#E8C176] text-[20px]">grid_view</span>
-                <span className="text-sm">Dashboard</span>
+              <div className="flex items-center gap-3 min-w-0">
+                <span
+                  className={`material-symbols-outlined text-[19px] shrink-0 ${
+                    pathname === "/sales" || pathname === "/sales/dashboard"
+                      ? "text-[#FFDEA4]"
+                      : "text-[#EDCDBE]"
+                  }`}
+                >
+                  space_dashboard
+                </span>
+                <span className="truncate">Dashboard</span>
               </div>
             </Link>
 
             <Link
               href="/sales/approvals"
-              className={`w-[256px] h-9 px-4 rounded-xl flex items-center justify-between text-sm transition-all ${
+              className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs transition-all ${
                 pathname.startsWith("/sales/approvals") || pathname.startsWith("/sales/feasibility")
-                  ? "bg-[#280006] text-[#FFDEA4] font-bold shadow-[inset_0px_2px_4px_rgba(0,0,0,0.05)] border-l-4 border-[#E8C176]"
-                  : "text-[#FFF8F4]/80 hover:bg-white/10 hover:text-[#FFF8F4]"
+                  ? "bg-[#280006] text-[#FFDEA4] font-bold shadow-inner border border-[#C9A45C]/30 ring-1 ring-[#C9A45C]/20"
+                  : "text-[#EDCDBE] hover:bg-[#280006]/50 hover:text-[#FFF8F4] font-medium"
               }`}
             >
-              <div className="flex items-center gap-3">
-                <span className="material-symbols-outlined text-[#E8C176] text-[20px]">rate_review</span>
-                <span>Review Custom Orders</span>
+              <div className="flex items-center gap-3 min-w-0">
+                <span
+                  className={`material-symbols-outlined text-[19px] shrink-0 ${
+                    pathname.startsWith("/sales/approvals") || pathname.startsWith("/sales/feasibility")
+                      ? "text-[#FFDEA4]"
+                      : "text-[#EDCDBE]"
+                  }`}
+                >
+                  rate_review
+                </span>
+                <span className="truncate">Review Custom Orders</span>
               </div>
-              <span className="bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A] px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap">3 pending</span>
+              <span className="bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A] px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap">
+                3 pending
+              </span>
             </Link>
 
             <Link
               href="/sales/counter-pos"
-              className={`w-[256px] h-9 px-4 rounded-xl flex items-center justify-between text-sm transition-all ${
+              className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs transition-all ${
                 pathname.startsWith("/sales/counter-pos")
-                  ? "bg-[#280006] text-[#FFDEA4] font-bold shadow-[inset_0px_2px_4px_rgba(0,0,0,0.05)] border-l-4 border-[#E8C176]"
-                  : "text-[#FFF8F4]/80 hover:bg-white/10 hover:text-[#FFF8F4]"
+                  ? "bg-[#280006] text-[#FFDEA4] font-bold shadow-inner border border-[#C9A45C]/30 ring-1 ring-[#C9A45C]/20"
+                  : "text-[#EDCDBE] hover:bg-[#280006]/50 hover:text-[#FFF8F4] font-medium"
               }`}
             >
-              <div className="flex items-center gap-3">
-                <span className="material-symbols-outlined text-[#E8C176] text-[20px]">point_of_sale</span>
-                <span>Counter Checkout</span>
+              <div className="flex items-center gap-3 min-w-0">
+                <span
+                  className={`material-symbols-outlined text-[19px] shrink-0 ${
+                    pathname.startsWith("/sales/counter-pos")
+                      ? "text-[#FFDEA4]"
+                      : "text-[#EDCDBE]"
+                  }`}
+                >
+                  point_of_sale
+                </span>
+                <span className="truncate">Counter Checkout</span>
               </div>
             </Link>
 
             <Link
               href="/sales/remittance"
-              className={`w-[256px] h-9 px-4 rounded-xl flex items-center justify-between text-sm transition-all ${
+              className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs transition-all ${
                 pathname.startsWith("/sales/remittance") || pathname.startsWith("/sales/delivery-note")
-                  ? "bg-[#280006] text-[#FFDEA4] font-bold border-l-4 border-[#E8C176] shadow-sm"
-                  : "text-[#FFF8F4]/80 hover:bg-white/10 hover:text-[#FFF8F4]"
+                  ? "bg-[#280006] text-[#FFDEA4] font-bold shadow-inner border border-[#C9A45C]/30 ring-1 ring-[#C9A45C]/20"
+                  : "text-[#EDCDBE] hover:bg-[#280006]/50 hover:text-[#FFF8F4] font-medium"
               }`}
             >
-              <div className="flex items-center gap-3">
-                <span className="material-symbols-outlined text-[#E8C176] text-[20px]">local_shipping</span>
-                <span>Delivery &amp; COD</span>
+              <div className="flex items-center gap-3 min-w-0">
+                <span
+                  className={`material-symbols-outlined text-[19px] shrink-0 ${
+                    pathname.startsWith("/sales/remittance") || pathname.startsWith("/sales/delivery-note")
+                      ? "text-[#FFDEA4]"
+                      : "text-[#EDCDBE]"
+                  }`}
+                >
+                  local_shipping
+                </span>
+                <span className="truncate">Delivery &amp; COD</span>
               </div>
-              {pathname.startsWith("/sales/remittance") && (
-                <span className="material-symbols-outlined text-[16px] text-[#E8C176]">chevron_right</span>
-              )}
             </Link>
 
             <Link
               href="/sales/customers"
-              className={`w-[256px] h-9 px-4 rounded-xl flex items-center justify-between text-sm transition-all ${
+              className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs transition-all ${
                 pathname.startsWith("/sales/customers")
-                  ? "bg-[#280006] text-[#FFDEA4] font-bold shadow-[inset_0px_2px_4px_rgba(0,0,0,0.05)] border-l-4 border-[#E8C176]"
-                  : "text-[#FFF8F4]/80 hover:bg-white/10 hover:text-[#FFF8F4]"
+                  ? "bg-[#280006] text-[#FFDEA4] font-bold shadow-inner border border-[#C9A45C]/30 ring-1 ring-[#C9A45C]/20"
+                  : "text-[#EDCDBE] hover:bg-[#280006]/50 hover:text-[#FFF8F4] font-medium"
               }`}
             >
-              <div className="flex items-center gap-3">
-                <span className="material-symbols-outlined text-[#E8C176] text-[20px]">group</span>
-                <span>Customer List</span>
+              <div className="flex items-center gap-3 min-w-0">
+                <span
+                  className={`material-symbols-outlined text-[19px] shrink-0 ${
+                    pathname.startsWith("/sales/customers")
+                      ? "text-[#FFDEA4]"
+                      : "text-[#EDCDBE]"
+                  }`}
+                >
+                  group
+                </span>
+                <span className="truncate">Customer List</span>
               </div>
             </Link>
 
             <Link
               href="/sales/catalog"
-              className={`w-[256px] h-9 px-4 rounded-xl flex items-center justify-between text-sm transition-all ${
+              className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs transition-all ${
                 pathname.startsWith("/sales/catalog")
-                  ? "bg-[#280006] text-[#FFDEA4] font-bold shadow-[inset_0px_2px_4px_rgba(0,0,0,0.05)] border-l-4 border-[#E8C176]"
-                  : "text-[#FFF8F4]/80 hover:bg-white/10 hover:text-[#FFF8F4]"
+                  ? "bg-[#280006] text-[#FFDEA4] font-bold shadow-inner border border-[#C9A45C]/30 ring-1 ring-[#C9A45C]/20"
+                  : "text-[#EDCDBE] hover:bg-[#280006]/50 hover:text-[#FFF8F4] font-medium"
               }`}
             >
-              <div className="flex items-center gap-3">
-                <span className="material-symbols-outlined text-[#E8C176] text-[20px]">menu_book</span>
-                <span>Cake Menu</span>
+              <div className="flex items-center gap-3 min-w-0">
+                <span
+                  className={`material-symbols-outlined text-[19px] shrink-0 ${
+                    pathname.startsWith("/sales/catalog")
+                      ? "text-[#FFDEA4]"
+                      : "text-[#EDCDBE]"
+                  }`}
+                >
+                  menu_book
+                </span>
+                <span className="truncate">Cake Menu &amp; Categories</span>
+              </div>
+            </Link>
+
+            <Link
+              href="/sales/revenue"
+              className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs transition-all ${
+                pathname.startsWith("/sales/revenue")
+                  ? "bg-[#280006] text-[#FFDEA4] font-bold shadow-inner border border-[#C9A45C]/30 ring-1 ring-[#C9A45C]/20"
+                  : "text-[#EDCDBE] hover:bg-[#280006]/50 hover:text-[#FFF8F4] font-medium"
+              }`}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span
+                  className={`material-symbols-outlined text-[19px] shrink-0 ${
+                    pathname.startsWith("/sales/revenue")
+                      ? "text-[#FFDEA4]"
+                      : "text-[#EDCDBE]"
+                  }`}
+                >
+                  monitoring
+                </span>
+                <span className="truncate">Revenue &amp; Analytics</span>
               </div>
             </Link>
           </nav>
         </div>
 
-        {/* Bottom Status & Logout */}
-        <div className="p-4 border-t border-[#7A3E2D]/40 bg-[#280006]/40 rounded-b-xl">
-          <div className="flex items-center justify-between text-[#DFC0B1] text-[11px] mb-2 font-semibold">
+        {/* Unified Sidebar Footer with Station Status & Log Out */}
+        <div className="pt-3 border-t border-[#7A3E2D]/40 flex flex-col gap-2">
+          <div className="flex items-center justify-between text-[#DFC0B1] text-[11px] px-1 font-semibold">
             <div className="flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-[#2D6A4F]"></span>
               <span>POS-DN-01 Online</span>
             </div>
-            <span className="tracking-wider">DA NANG</span>
+            <span className="text-[#C9A45C] tracking-wider text-[10px]">DA NANG</span>
           </div>
           <Link
-            href="/client"
-            className="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-lg bg-[#280006] hover:bg-[#58111A] text-[#E8C176] text-xs font-semibold border border-[#7A3E2D]/60 transition-colors"
+            href="/home"
+            className="w-full flex items-center justify-center gap-2 bg-[#280006]/40 hover:bg-[#280006] text-[#EDCDBE] hover:text-[#FFF8F4] rounded-xl px-3 py-2 text-xs font-semibold transition-colors border border-[#7A3E2D]/30"
           >
-            <span className="material-symbols-outlined text-[16px]">logout</span>
+            <span className="material-symbols-outlined text-[17px]">storefront</span>
+            <span>View Client Store ↗</span>
+          </Link>
+          <Link
+            href="/client"
+            className="w-full flex items-center justify-center gap-2 bg-[#280006] hover:bg-[#58111A] text-[#FFDEA4] hover:text-[#FFF8F4] rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors border border-[#C9A45C]/30 shadow-xs cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-[17px]">logout</span>
             <span>Log Out Station</span>
           </Link>
         </div>

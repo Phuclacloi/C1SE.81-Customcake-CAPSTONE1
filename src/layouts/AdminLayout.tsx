@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { AdminSidebar, AdminHeader, PortalComplianceFooter } from "@/components/Common";
+import { AdminSidebar, AdminHeader } from "@/components/Common";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -16,8 +16,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         
         <main className="flex-1 w-full p-4 sm:p-6 lg:p-8 flex flex-col gap-6">
           {children}
-          {/* 3. Inherited Fixed Portal Compliance Footer */}
-          <PortalComplianceFooter />
         </main>
       </div>
     </div>

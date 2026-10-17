@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CustomCakeAI - Physical Table Relationship Diagram (3NF Relational Model)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: #f8fafc;
+      font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
+      color: #0f172a;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 20px;
+    }
+    .header-card {
+      max-width: 1780px;
+      width: 100%;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 28px 36px;
+      margin-bottom: 24px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+    }
+    .header-card h1 {
+      font-family: 'Instrument Serif', 'Times New Roman', serif;
+      font-size: 32px;
+      font-weight: 700;
+      color: #4c0816;
+      margin-bottom: 8px;
+      letter-spacing: -0.5px;
+    }
+    .header-card p {
+      font-size: 14px;
+      color: #64748b;
+      line-height: 1.6;
+    }
+    .meta-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .badge-burgundy { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+    .badge-amber { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+    .badge-emerald { background: #d1fae5; color: #065f46; border: 1px solid #a7f3d0; }
+    .badge-slate { background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; }
+    .diagram-wrapper {
+      max-width: 1780px;
+      width: 100%;
+      background: #ffffff;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.05);
+      overflow-x: auto;
+    }
+    svg {
+      display: block;
+      margin: 0 auto;
+      background: #ffffff;
+    }
+    .footer-note {
+      max-width: 1780px;
+      width: 100%;
+      margin-top: 20px;
+      font-size: 12px;
+      color: #94a3b8;
+      text-align: center;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header-card">
+    <h1>CustomCakeAI &bull; Physical Relational Schema &amp; Table Relationship Diagram</h1>
+    <p>Academic Capstone Specification &bull; Course: CMU-SE 450 / CMU-IS 450 &bull; Faculty Mentor: ThS. Nguyễn Đăng Quang Huy &bull; Team: C1SE.81</p>
+    <div class="meta-badges">
+      <span class="badge badge-burgundy">Standard: Third Normal Form (3NF)</span>
+      <span class="badge badge-amber">Database Engine: PostgreSQL 16 + pgvector</span>
+      <span class="badge badge-emerald">Junction Tables: 2 Resolved N:N Tables</span>
+      <span class="badge badge-slate">Total Physical Tables: 15 Tables</span>
+      <span class="badge badge-burgundy">Zero Deposit &bull; Zero Cash-Pull</span>
+    </div>
+  </div>
+
+  <div class="diagram-wrapper">
+    <svg width="1720" height="1360" viewBox="0 0 1720 1360" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <filter id="table-shadow" x="-5%" y="-3%" width="110%" height="108%" filterUnits="userSpaceOnUse">
+          <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.08"/>
+        </filter>
+        <style>
+          .table-header { fill: #4c0816; rx: 6px; ry: 6px; }
+          .table-body { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.2; rx: 6px; ry: 6px; }
+          .table-title { font-family: 'Fira Code', monospace; font-size: 13.5px; font-weight: 600; fill: #ffffff; }
+          .table-schema { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 10px; fill: #fecaca; text-transform: uppercase; letter-spacing: 0.5px; }
+          
+          .col-pk { font-family: 'Fira Code', monospace; font-size: 10px; font-weight: 700; fill: #b91c1c; }
+          .col-fk { font-family: 'Fira Code', monospace; font-size: 10px; font-weight: 700; fill: #b45309; }
+          .col-name { font-family: 'Fira Code', monospace; font-size: 11.5px; font-weight: 500; fill: #0f172a; }
+          .col-name-bold { font-family: 'Fira Code', monospace; font-size: 11.5px; font-weight: 700; fill: #0f172a; }
+          .col-type { font-family: 'Fira Code', monospace; font-size: 10.5px; fill: #475569; text-anchor: end; }
+          .col-divider { stroke: #f1f5f9; stroke-width: 1; }
+          
+          .rel-line { fill: none; stroke: #b45309; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+          .rel-line-dashed { fill: none; stroke: #b45309; stroke-width: 2.2; stroke-dasharray: 6,4; stroke-linecap: round; stroke-linejoin: round; }
+          
+          .card-badge-1 { font-family: 'Fira Code', monospace; font-size: 12px; font-weight: 800; fill: #4c0816; }
+          .card-badge-n { font-family: 'Fira Code', monospace; font-size: 12px; font-weight: 800; fill: #b45309; }
+        </style>
+      </defs>
+
+      <!-- ===================================================================== -->
+      <!-- LAYER 1: PHYSICAL TABLES                                              -->
+      <!-- ===================================================================== -->
+
+      <!-- ==================== COLUMN 1: USERS & AI BLUEPRINTS ==================== -->
+      <!-- Table 1: customer_addresses (x=40, y=70, w=340, h=170) -->
+      <g id="table-customer_addresses" transform="translate(40, 70)" filter="url(#table-shadow)">
+        <rect width="340" height="170" class="table-body"/>
+        <rect width="340" height="34" class="table-header"/>
+        <text x="12" y="18" class="table-schema">public.customer_addresses</text>
+        <text x="12" y="28" class="table-title">customer_addresses</text>
+        <g transform="translate(12, 50)">
+          <text x="0" y="0" class="col-pk">PK</text>
+          <text x="25" y="0" class="col-name-bold">id</text>
+          <text x="316" y="0" class="col-type">UUID</text>
+          <line x1="0" y1="6" x2="316" y2="6" class="col-divider"/>
+
+          <text x="0" y="22" class="col-fk">FK</text>
+          <text x="25" y="22" class="col-name">user_id</text>
+          <text x="316" y="22" class="col-type">UUID</text>
+          <line x1="0" y1="28" x2="316" y2="28" class="col-divider"/>
+
+          <text x="25" y="44" class="col-name">street_address</text>
+          <text x="316" y="44" class="col-type">VARCHAR(255)</text>
+          <line x1="0" y1="50" x2="316" y2="50" class="col-divider"/>
+
+          <text x="25" y="66" class="col-name">district</text>
+          <text x="316" y="66" class="col-type">VARCHAR(100)</text>
+          <line x1="0" y1="72" x2="316" y2="72" class="col-divider"/>
+
+          <text x="25" y="88" class="col-name">distance_km</text>
+          <text x="316" y="88" class="col-type">NUMERIC(5,2)</text>
+          <line x1="0" y1="94" x2="316" y2="94" class="col-divider"/>
+
+          <text x="25" y="110" class="col-name">is_default</text>
+          <text x="316" y="110" class="col-type">BOOLEAN</text>
+        </g>
+      </g>
+
+      <!-- Table 2: users (x=40, y=320, w=340, h=250) -->
+      <g id="table-users" transform="translate(40, 320)" filter="url(#table-shadow)">
+        <rect width="340" height="250" class="table-body"/>
+        <rect width="340" height="34" class="table-header"/>
+        <text x="12" y="18" class="table-schema">public.users</text>
+        <text x="12" y="28" class="table-title">users</text>
+        <g transform="translate(12, 50)">
+          <text x="0" y="0" class="col-pk">PK</text>
+          <text x="25" y="0" class="col-name-bold">id</text>
+          <text x="316" y="0" class="col-type">UUID</text>
+          <line x1="0" y1="6" x2="316" y2="6" class="col-divider"/>
+
+          <text x="25" y="22" class="col-name">full_name</text>
+          <text x="316" y="22" class="col-type">VARCHAR(100)</text>
+          <line x1="0" y1="28" x2="316" y2="28" class="col-divider"/>
+
+          <text x="25" y="44" class="col-name">email</text>
+          <text x="316" y="44" class="col-type">VARCHAR(255) UQ</text>
+          <line x1="0" y1="50" x2="316" y2="50" class="col-divider"/>
+
+          <text x="25" y="66" class="col-name">password_hash</text>
+          <text x="316" y="66" class="col-type">VARCHAR(255) NULL</text>
+          <line x1="0" y1="72" x2="316" y2="72" class="col-divider"/>
+
+          <text x="25" y="88" class="col-name">phone</text>
+          <text x="316" y="88" class="col-type">VARCHAR(20)</text>
+          <line x1="0" y1="94" x2="316" y2="94" class="col-divider"/>
+
+          <text x="25" y="110" class="col-name">role</text>
+          <text x="316" y="110" class="col-type">VARCHAR(20)</text>
+          <line x1="0" y1="116" x2="316" y2="116" class="col-divider"/>
+
+          <text x="25" y="132" class="col-name">auth_provider</text>
+          <text x="316" y="132" class="col-type">VARCHAR(20)</text>
+          <line x1="0" y1="138" x2="316" y2="138" class="col-divider"/>
+
+          <text x="25" y="154" class="col-name">is_active</text>
+          <text x="316" y="154" class="col-type">BOOLEAN</text>
+          <line x1="0" y1="160" x2="316" y2="160" class="col-divider"/>
+
+          <text x="25" y="176" class="col-name">created_at</text>
+          <text x="316" y="176" class="col-type">TIMESTAMPTZ</text>
+        </g>
+      </g>
+
+      <!-- Table 3: ai_design_sessions (x=40, y=740, w=340, h=190) -->
+      <g id="table-ai_design_sessions" transform="translate(40, 740)" filter="url(#table-shadow)">
+        <rect width="340" height="190" class="table-body"/>
+        <rect width="340" height="34" class="table-header"/>
+        <text x="12" y="18" class="table-schema">public.ai_design_sessions</text>
+        <text x="12" y="28" class="table-title">ai_design_sessions</text>
+        <g transform="translate(12, 50)">
+          <text x="0" y="0" class="col-pk">PK</text>
+          <text x="25" y="0" class="col-name-bold">id</text>
+          <text x="316" y="0" class="col-type">UUID</text>
+          <line x1="0" y1="6" x2="316" y2="6" class="col-divider"/>
+
+          <text x="0" y="22" class="col-fk">FK</text>
+          <text x="25" y="22" class="col-name">user_id</text>
+          <text x="316" y="22" class="col-type">UUID</text>
+          <line x1="0" y1="28" x2="316" y2="28" class="col-divider"/>
+
+          <text x="25" y="44" class="col-name">voice_stt</text>
+          <text x="316" y="44" class="col-type">TEXT NULL</text>
+          <line x1="0" y1="50" x2="316" y2="50" class="col-divider"/>
+
+          <text x="25" y="66" class="col-name">prompt_text</text>
+          <text x="316" y="66" class="col-type">TEXT</text>
+          <line x1="0" y1="72" x2="316" y2="72" class="col-divider"/>
+
+          <text x="25" y="88" class="col-name">concept_img_url</text>
+          <text x="316" y="88" class="col-type">VARCHAR(500) NULL</text>
+          <line x1="0" y1="94" x2="316" y2="94" class="col-divider"/>
+
+          <text x="25" y="110" class="col-name">created_at</text>
+          <text x="316" y="110" class="col-type">TIMESTAMPTZ</text>
+        </g>
+      </g>
+
+      <!-- Table 4: design_blueprints (x=40, y=980, w=340, h=230) -->
+      <g id="table-design_blueprints" transform="translate(40, 980)" filter="url(#table-shadow)">
+        <rect width="340" height="230" class="table-body"/>
+        <rect width="340" height="34" class="table-header"/>
+        <text x="12" y="18" class="table-schema">public.design_blueprints</text>
+        <text x="12" y="28" class="table-title">design_blueprints</text>
+        <g transform="translate(12, 50)">
+          <text x="0" y="0" class="col-pk">PK</text>
+          <text x="25" y="0" class="col-name-bold">id</text>
+          <text x="316" y="0" class="col-type">UUID</text>
+          <line x1="0" y1="6" x2="316" y2="6" class="col-divider"/>
+
+          <text x="0" y="22" class="col-fk">FK</text>
+          <text x="25" y="22" class="col-name">session_id</text>
+          <text x="316" y="22" class="col-type">UUID UQ</text>
+          <line x1="0" y1="28" x2="316" y2="28" class="col-divider"/>
+
+          <text x="25" y="44" class="col-name">diameter_cm</text>
+          <text x="316" y="44" class="col-type">INTEGER</text>
+          <line x1="0" y1="50" x2="316" y2="50" class="col-divider"/>
+
+          <text x="25" y="66" class="col-name">tiers</text>
+          <text x="316" y="66" class="col-type">SMALLINT</text>
+          <line x1="0" y1="72" x2="316" y2="72" class="col-divider"/>
+
+          <text x="25" y="88" class="col-name">sponge_flavor</text>
+          <text x="316" y="88" class="col-type">VARCHAR(50)</text>
+          <line x1="0" y1="94" x2="316" y2="94" class="col-divider"/>
+
+          <text x="25" y="110" class="col-name">frosting_color</text>
+          <text x="316" y="110" class="col-type">VARCHAR(50)</text>
+          <line x1="0" y1="116" x2="316" y2="116" class="col-divider"/>
+
+          <text x="25" y="132" class="col-name">canvas_data</text>
+          <text x="316" y="132" class="col-type">JSONB</text>
+          <line x1="0" y1="138" x2="316" y2="138" class="col-divider"/>
+
+          <text x="25" y="154" class="col-name">created_at</text>
+          <text x="316" y="154" class="col-type">TIMESTAMPTZ</text>
+        </g>
+      </g>
+
+      <!-- ==================== COLUMN 2: VOUCHERS & CENTRAL ORDERS ==================== -->
+      <!-- Table 5: vouchers (x=470, y=70, w=360, h=180) -->
+      <g id="table-vouchers" transform="translate(470, 70)" filter="url(#table-shadow)">
+        <rect width="360" height="180" class="table-body"/>
+        <rect width="360" height="34" class="table-header"/>
+        <text x="12" y="18" class="table-schema">public.vouchers</text>
+        <text x="12" y="28" class="table-title">vouchers</text>
+        <g transform="translate(12, 50)">
+          <text x="0" y="0" class="col-pk">PK</text>
+          <text x="25" y="0" class="col-name-bold">id</text>
+          <text x="336" y="0" class="col-type">UUID</text>
+          <line x1="0" y1="6" x2="336" y2="6" class="col-divider"/>
+
+          <text x="25" y="22" class="col-name">code</text>
+          <text x="336" y="22" class="col-type">VARCHAR(50) UQ</text>
+          <line x1="0" y1="28" x2="336" y2="28" class="col-divider"/>
+
+          <text x="25" y="44" class="col-name">discount_pct</text>
+          <text x="336" y="44" class="col-type">NUMERIC(5,2)</text>
+          <line x1="0" y1="50" x2="336" y2="50" class="col-divider"/>
+
+          <text x="25" y="66" class="col-name">valid_until</text>
+          <text x="336" y="66" class="col-type">TIMESTAMPTZ</text>
+          <line x1="0" y1="72" x2="336" y2="72" class="col-divider"/>
+
+          <text x="25" y="88" class="col-name">is_active</text>
+          <text x="336" y="88" class="col-type">BOOLEAN</text>
+        </g>
+      </g>
+
+      <!-- Table 6: orders (x=470, y=340, w=360, h=380) -->
+      <g id="table-orders" transform="translate(470, 340)" filter="url(#table-shadow)">
+        <rect width="360" height="380" class="table-body"/>
+        <rect width="360" height="34" class="table-header"/>
+        <text x="12" y="18" class="table-schema">public.orders</text>
+        <text x="12" y="28" class="table-title">orders</text>
+        <g transform="translate(12, 50)">
+          <text x="0" y="0" class="col-pk">PK</text>
+          <text x="25" y="0" class="col-name-bold">id</text>
+          <text x="336" y="0" class="col-type">UUID</text>
+          <line x1="0" y1="6" x2="336" y2="6" class="col-divider"/>
+
+          <text x="25" y="22" class="col-name">order_code</text>
+          <text x="336" y="22" class="col-type">VARCHAR(50) UQ</text>
+          <line x1="0" y1="28" x2="336" y2="28" class="col-divider"/>
+
+          <text x="0" y="44" class="col-fk">FK</text>
+          <text x="25" y="44" class="col-name">customer_id</text>
+          <text x="336" y="44" class="col-type">UUID</text>
+          <line x1="0" y1="50" x2="336" y2="50" class="col-divider"/>
+
+          <text x="0" y="66" class="col-fk">FK</text>
+          <text x="25" y="66" class="col-name">approved_by_id</text>
+          <text x="336" y="66" class="col-type">UUID NULL</text>
+          <line x1="0" y1="72" x2="336" y2="72" class="col-divider"/>
+
+          <text x="0" y="88" class="col-fk">FK</text>
+          <text x="25" y="88" class="col-name">blueprint_id</text>
+          <text x="336" y="88" class="col-type">UUID UQ NULL</text>
+          <line x1="0" y1="94" x2="336" y2="94" class="col-divider"/>
+
+          <text x="0" y="110" class="col-fk">FK</text>
+          <text x="25" y="110" class="col-name">voucher_id</text>
+          <text x="336" y="110" class="col-type">UUID NULL</text>
+          <line x1="0" y1="116" x2="336" y2="116" class="col-divider"/>
+
+          <text x="25" y="132" class="col-name">fulfillment_type</text>
+          <text x="336" y="132" class="col-type">VARCHAR(20)</text>
+          <line x1="0" y1="138" x2="336" y2="138" class="col-divider"/>
+
+          <text x="25" y="154" class="col-name">delivery_address_snapshot</text>
+          <text x="336" y="154" class="col-type">TEXT NULL</text>
+          <line x1="0" y1="160" x2="336" y2="160" class="col-divider"/>
+
+          <text x="25" y="176" class="col-name">due_time</text>
+          <text x="336" y="176" class="col-type">TIMESTAMPTZ</text>
+          <line x1="0" y1="182" x2="336" y2="182" class="col-divider"/>
+
+          <text x="25" y="198" class="col-name">order_status</text>
+          <text x="336" y="198" class="col-type">VARCHAR(30)</text>
+          <line x1="0" y1="204" x2="336" y2="204" class="col-divider"/>
+
+          <text x="25" y="220" class="col-name">cake_revenue</text>
+          <text x="336" y="220" class="col-type">NUMERIC(12,2)</text>
+          <line x1="0" y1="226" x2="336" y2="226" class="col-divider"/>
+
+          <text x="25" y="242" class="col-name">shipping_fee</text>
+          <text x="336" y="242" class="col-type">NUMERIC(12,2)</text>
+          <line x1="0" y1="248" x2="336" y2="248" class="col-divider"/>
+
+          <text x="25" y="264" class="col-name">discount_amount</text>
+          <text x="336" y="264" class="col-type">NUMERIC(12,2)</text>
+          <line x1="0" y1="270" x2="336" y2="270" class="col-divider"/>
+
+          <text x="25" y="286" class="col-name-bold">grand_total</text>
+          <text x="336" y="286" class="col-type">NUMERIC(12,2)</text>
+          <line x1="0" y1="292" x2="336" y2="292" class="col-divider"/>
+
+          <text x="25" y="308" class="col-name">created_at</text>
+          <text x="336" y="308" class="col-type">TIMESTAMPTZ</text>
+        </g>
+      </g>
+
+      <!-- Table 15: notifications (In-App Customer Alerts & Broadcasts) (x=470, y=760, w=360, h=210) -->
+      <g id="table-notifications" transform="translate(470, 760)" filter="url(#table-shadow)">
+        <rect width="360" height="210" class="table-body"/>
+        <rect width="360" height="34" class="table-header"/>
+        <text x="12" y="18" class="table-schema">public.notifications [customer only]</text>
+        <text x="12" y="28" class="table-title">notifications</text>
+        <g transform="translate(12, 50)">
+          <text x="0" y="0" class="col-pk">PK</text>
+          <text x="25" y="0" class="col-name-bold">id</text>
+          <text x="336" y="0" class="col-type">UUID</text>
+          <line x1="0" y1="6" x2="336" y2="6" class="col-divider"/>
+
+          <text x="0" y="22" class="col-fk">FK</text>
+          <text x="25" y="22" class="col-name">user_id</text>
+          <text x="336" y="22" class="col-type">UUID NULL</text>
+          <line x1="0" y1="28" x2="336" y2="28" class="col-divider"/>
+
+          <text x="25" y="44" class="col-name">title</text>
+          <text x="336" y="44" class="col-type">VARCHAR(150)</text>
+          <line x1="0" y1="50" x2="336" y2="50" class="col-divider"/>
+
+          <text x="25" y="66" class="col-name">message</text>
+          <text x="336" y="66" class="col-type">TEXT</text>
+          <line x1="0" y1="72" x2="336" y2="72" class="col-divider"/>
+
+          <text x="25" y="88" class="col-name">type</text>
+          <text x="336" y="88" class="col-type">VARCHAR(30)</text>
+          <line x1="0" y1="94" x2="336" y2="94" class="col-divider"/>
+
+          <text x="25" y="110" class="col-name">link_url</text>
+          <text x="336" y="110" class="col-type">VARCHAR(255) NULL</text>
+          <line x1="0" y1="116" x2="336" y2="116" class="col-divider"/>
+
+          <text x="25" y="132" class="col-name">created_at</text>
+          <text x="336" y="132" class="col-type">TIMESTAMPTZ</text>
+        </g>
+      </g>
+
+      <!-- ==================== COLUMN 3: ORDER ITEMS, PAYMENTS, PRODUCTION ==================== -->
+      <!-- Table 7: order_items (Junction Table) (x=900, y=70, w=360, h=230) -->
+      <g id="table-order_items" transform="translate(900, 70)" filter="url(#table-shadow)">
+        <rect width="360" height="230" class="table-body"/>
+        <rect width="360" height="34" class="table-header" fill="#78350f"/>
+        <text x="12" y="18" class="table-schema">public.order_items [junction]</text>
+        <text x="12" y="28" class="table-title">order_items</text>
+        <g transform="translate(12, 50)">
+          <text x="0" y="0" class="col-pk">PK</text>
+          <text x="25" y="0" class="col-name-bold">id</text>
+          <text x="336" y="0" class="col-type">UUID</text>
+          <line x1="0" y1="6" x2="336" y2="6" class="col-divider"/>
+
+          <text x="0" y="22" class="col-fk">FK</text>
+          <text x="25" y="22" class="col-name">order_id</text>
+          <text x="336" y="22" class="col-type">UUID</text>
+          <line x1="0" y1="28" x2="336" y2="28" class="col-divider"/>
+
+          <text x="0" y="44" class="col-fk">FK</text>
+          <text x="25" y="44" class="col-name">cake_id</text>
+          <text x="336" y="44" class="col-type">UUID</text>
+          <line x1="0" y1="50" x2="336" y2="50" class="col-divider"/>
+
+          <text x="25" y="66" class="col-name">quantity</text>
+          <text x="336" y="66" class="col-type">INTEGER</text>
+          <line x1="0" y1="72" x2="336" y2="72" class="col-divider"/>
+
+          <text x="25" y="88" class="col-name">price_at_purchase</text>
+          <text x="336" y="88" class="col-type">NUMERIC(12,2)</text>
+          <line x1="0" y1="94" x2="336" y2="94" class="col-divider"/>
+
+          <text x="25" y="110" class="col-name">selected_size_cm</text>
+          <text x="336" y="110" class="col-type">INTEGER NULL</text>
+          <line x1="0" y1="116" x2="336" y2="116" class="col-divider"/>
+
+          <text x="25" y="132" class="col-name">frosting_color</text>
+          <text x="336" y="132" class="col-type">VARCHAR(50) NULL</text>
+          <line x1="0" y1="138" x2="336" y2="138" class="col-divider"/>
+
+          <text x="25" y="154" class="col-name">lettering_text</text>
+          <text x="336" y="154" class="col-type">VARCHAR(150) NULL</text>
+        </g>
+      </g>
+
+      <!-- Table 8: payments (Zero Deposit - Full 100%) (x=900, y=380, w=360, h=210) -->
+      <g id="table-payments" transform="translate(900, 380)" filter="url(#table-shadow)">
+        <rect width="360" height="210" class="table-body"/>
+        <rect width="360" height="34" class="table-header"/>
+        <text x="12" y="18" class="table-schema">public.payments [100% full]</text>
+        <text x="12" y="28" class="table-title">payments</text>
+        <g transform="translate(12, 50)">
+          <text x="0" y="0" class="col-pk">PK</text>
+          <text x="25" y="0" class="col-name-bold">id</text>
+          <text x="336" y="0" class="col-type">UUID</text>
+          <line x1="0" y1="6" x2="336" y2="6" class="col-divider"/>
+
+          <text x="0" y="22" class="col-fk">FK</text>
+          <text x="25" y="22" class="col-name">order_id</text>
+          <text x="336" y="22" class="col-type">UUID</text>
+          <line x1="0" y1="28" x2="336" y2="28" class="col-divider"/>
+
+          <text x="25" y="44" class="col-name">pay_method</text>
+          <text x="336" y="44" class="col-type">VARCHAR(20)</text>
+          <line x1="0" y1="50" x2="336" y2="50" class="col-divider"/>
+
+          <text x="25" y="66" class="col-name">amount</text>
+          <text x="336" y="66" class="col-type">NUMERIC(12,2)</text>
+          <line x1="0" y1="72" x2="336" y2="72" class="col-divider"/>
+
+          <text x="25" y="88" class="col-name">pay_status</text>
+          <text x="336" y="88" class="col-type">VARCHAR(20)</text>
+          <line x1="0" y1="94" x2="336" y2="94" class="col-divider"/>
+
+          <text x="25" y="110" class="col-name">sepay_tx_id</text>
+          <text x="336" y="110" class="col-type">VARCHAR(100) UQ</text>
+          <line x1="0" y1="116" x2="336" y2="116" class="col-divider"/>
+
+          <text x="25" y="132" class="col-name">created_at</text>
+          <text x="336" y="132" class="col-type">TIMESTAMPTZ</text>
+        </g>
+      </g>
+
+      <!-- Table 9: production_tasks (x=900, y=670, w=360, h=230) -->
+      <g id="table-production_tasks" transform="translate(900, 670)" filter="url(#table-shadow)">
+        <rect width="360" height="230" class="table-body"/>
+        <rect width="360" height="34" class="table-header"/>
+        <text x="12" y="18" class="table-schema">public.production_tasks [no batch]</text>
+        <text x="12" y="28" class="table-title">production_tasks</text>
+        <g transform="translate(12, 50)">
+          <text x="0" y="0" class="col-pk">PK</text>
+          <text x="25" y="0" class="col-name-bold">id</text>
+          <text x="336" y="0" class="col-type">UUID</text>
+          <line x1="0" y1="6" x2="336" y2="6" class="col-divider"/>
+
+          <text x="0" y="22" class="col-fk">FK</text>
+          <text x="25" y="22" class="col-name">order_id</text>
+          <text x="336" y="22" class="col-type">UUID UQ</text>
+          <line x1="0" y1="28" x2="336" y2="28" class="col-divider"/>
+
+          <text x="25" y="44" class="col-name">station_type</text>
+          <text x="336" y="44" class="col-type">VARCHAR(20)</text>
+          <line x1="0" y1="50" x2="336" y2="50" class="col-divider"/>
+
+          <text x="25" y="66" class="col-name">task_status</text>
+          <text x="336" y="66" class="col-type">VARCHAR(20)</text>
+          <line x1="0" y1="72" x2="336" y2="72" class="col-divider"/>
+
+          <text x="0" y="88" class="col-fk">FK</text>
+          <text x="25" y="88" class="col-name">assigned_staff_id</text>
+          <text x="336" y="88" class="col-type">UUID NULL</text>
+          <line x1="0" y1="94" x2="336" y2="94" class="col-divider"/>
+
+          <text x="25" y="110" class="col-name">created_at</text>
+          <text x="336" y="110" class="col-type">TIMESTAMPTZ</text>
+          <line x1="0" y1="116" x2="336" y2="116" class="col-divider"/>
+
+          <text x="25" y="132" class="col-name">completed_at</text>
+          <text x="336" y="132" class="col-type">TIMESTAMPTZ NULL</text>
+        </g>
+      </g>
+
+      <!-- Table 10: qa_inspections (x=900, y=980, w=360, h=210) -->
+      <g id="table-qa_inspections" transform="translate(900, 980)" filter="url(#table-shadow)">
+        <rect width="360" height="210" class="table-body"/>
+        <rect width="360" height="34" class="table-header"/>
+        <text x="12" y="18" class="table-schema">public.qa_inspections</text>
+        <text x="12" y="28" class="table-title">qa_inspections</text>
+        <g transform="translate(12, 50)">
+          <text x="0" y="0" class="col-pk">PK</text>
+          <text x="25" y="0" class="col-name-bold">id</text>
+          <text x="336" y="0" class="col-type">UUID</text>
+          <line x1="0" y1="6" x2="336" y2="6" class="col-divider"/>
+
+          <text x="0" y="22" class="col-fk">FK</text>
+          <text x="25" y="22" class="col-name">task_id</text>
+          <text x="336" y="22" class="col-type">UUID UQ</text>
+          <line x1="0" y1="28" x2="336" y2="28" class="col-divider"/>
+
+          <text x="25" y="44" class="col-name">turntable_pic</text>
+          <text x="336" y="44" class="col-type">VARCHAR(500)</text>
+          <line x1="0" y1="50" x2="336" y2="50" class="col-divider"/>
+
+          <text x="25" y="66" class="col-name">box_pic</text>
+          <text x="336" y="66" class="col-type">VARCHAR(500)</text>
+          <line x1="0" y1="72" x2="336" y2="72" class="col-divider"/>
+
+          <text x="0" y="88" class="col-fk">FK</text>
+          <text x="25" y="88" class="col-name">inspected_by_id</text>
+          <text x="336" y="88" class="col-type">UUID</text>
+          <line x1="0" y1="94" x2="336" y2="94" class="col-divider"/>
+
+          <text x="25" y="110" class="col-name">inspected_at</text>
+          <text x="336" y="110" class="col-type">TIMESTAMPTZ</text>
+        </g>
+      </g>
+
+      <!-- ==================== COLUMN 4: CATALOG, CATEGORIES & ACCESSORIES ==================== -->
+      <!-- Table 11: cake_categories (x=1340, y=70, w=340, h=150) -->
+      <g id="table-cake_categories" transform="translate(1340, 70)" filter="url(#table-shadow)">
+        <rect width="340" height="150" class="table-body"/>
+        <rect width="340" height="34" class="table-header"/>
+        <text x="12" y="18" class="table-schema">public.cake_categories</text>
+        <text x="12" y="28" class="table-title">cake_categories</text>
+        <g transform="translate(12, 50)">
+          <text x="0" y="0" class="col-pk">PK</text>
+          <text x="25" y="0" class="col-name-bold">id</text>
+          <text x="316" y="0" class="col-type">UUID</text>
+          <line x1="0" y1="6" x2="316" y2="6" class="col-divider"/>
+
+          <text x="25" y="22" class="col-name">name</text>
+          <text x="316" y="22" class="col-type">VARCHAR(100) UQ</text>
+          <line x1="0" y1="28" x2="316" y2="28" class="col-divider"/>
+
+          <text x="25" y="44" class="col-name">icon</text>
+          <text x="316" y="44" class="col-type">VARCHAR(50)</text>
+        </g>
+      </g>
+
+      <!-- Table 12: cakes (x=1340, y=280, w=340, h=240) -->
+      <g id="table-cakes" transform="translate(1340, 280)" filter="url(#table-shadow)">
+        <rect width="340" height="240" class="table-body"/>
+        <rect width="340" height="34" class="table-header"/>
+        <text x="12" y="18" class="table-schema">public.cakes</text>
+        <text x="12" y="28" class="table-title">cakes</text>
+        <g transform="translate(12, 50)">
+          <text x="0" y="0" class="col-pk">PK</text>
+          <text x="25" y="0" class="col-name-bold">id</text>
+          <text x="316" y="0" class="col-type">UUID</text>
+          <line x1="0" y1="6" x2="316" y2="6" class="col-divider"/>
+
+          <text x="0" y="22" class="col-fk">FK</text>
+          <text x="25" y="22" class="col-name">category_id</text>
+          <text x="316" y="22" class="col-type">UUID</text>
+          <line x1="0" y1="28" x2="316" y2="28" class="col-divider"/>
+
+          <text x="25" y="44" class="col-name">name</text>
+          <text x="316" y="44" class="col-type">VARCHAR(150)</text>
+          <line x1="0" y1="50" x2="316" y2="50" class="col-divider"/>
+
+          <text x="25" y="66" class="col-name">image_url</text>
+          <text x="316" y="66" class="col-type">VARCHAR(500)</text>
+          <line x1="0" y1="72" x2="316" y2="72" class="col-divider"/>
+
+          <text x="25" y="88" class="col-name">base_price</text>
+          <text x="316" y="88" class="col-type">NUMERIC(12,2)</text>
+          <line x1="0" y1="94" x2="316" y2="94" class="col-divider"/>
+
+          <text x="25" y="110" class="col-name">is_available</text>
+          <text x="316" y="110" class="col-type">BOOLEAN</text>
+          <line x1="0" y1="116" x2="316" y2="116" class="col-divider"/>
+
+          <text x="25" y="132" class="col-name">clip_embedding</text>
+          <text x="316" y="132" class="col-type">vector(512)</text>
+        </g>
+      </g>
+
+      <!-- Table 13: cake_accessories (Junction Table) (x=1340, y=600, w=340, h=130) -->
+      <g id="table-cake_accessories" transform="translate(1340, 600)" filter="url(#table-shadow)">
+        <rect width="340" height="130" class="table-body"/>
+        <rect width="340" height="34" class="table-header" fill="#78350f"/>
+        <text x="12" y="18" class="table-schema">public.cake_accessories [junction]</text>
+        <text x="12" y="28" class="table-title">cake_accessories</text>
+        <g transform="translate(12, 50)">
+          <text x="0" y="0" class="col-pk">PK,FK</text>
+          <text x="35" y="0" class="col-name-bold">cake_id</text>
+          <text x="316" y="0" class="col-type">UUID</text>
+          <line x1="0" y1="6" x2="316" y2="6" class="col-divider"/>
+
+          <text x="0" y="22" class="col-pk">PK,FK</text>
+          <text x="35" y="22" class="col-name-bold">accessory_id</text>
+          <text x="316" y="22" class="col-type">UUID</text>
+        </g>
+      </g>
+
+      <!-- Table 14: accessories (x=1340, y=810, w=340, h=190) -->
+      <g id="table-accessories" transform="translate(1340, 810)" filter="url(#table-shadow)">
+        <rect width="340" height="190" class="table-body"/>
+        <rect width="340" height="34" class="table-header"/>
+        <text x="12" y="18" class="table-schema">public.accessories</text>
+        <text x="12" y="28" class="table-title">accessories</text>
+        <g transform="translate(12, 50)">
+          <text x="0" y="0" class="col-pk">PK</text>
+          <text x="25" y="0" class="col-name-bold">id</text>
+          <text x="316" y="0" class="col-type">UUID</text>
+          <line x1="0" y1="6" x2="316" y2="6" class="col-divider"/>
+
+          <text x="25" y="22" class="col-name">name</text>
+          <text x="316" y="22" class="col-type">VARCHAR(100)</text>
+          <line x1="0" y1="28" x2="316" y2="28" class="col-divider"/>
+
+          <text x="25" y="44" class="col-name">image_url</text>
+          <text x="316" y="44" class="col-type">VARCHAR(500)</text>
+          <line x1="0" y1="50" x2="316" y2="50" class="col-divider"/>
+
+          <text x="25" y="66" class="col-name">price</text>
+          <text x="316" y="66" class="col-type">NUMERIC(12,2)</text>
+          <line x1="0" y1="72" x2="316" y2="72" class="col-divider"/>
+
+          <text x="25" y="88" class="col-name">stock_qty</text>
+          <text x="316" y="88" class="col-type">INTEGER</text>
+        </g>
+      </g>
+
+      <!-- ===================================================================== -->
+      <!-- LAYER 2: ORTHOGONAL RELATIONSHIP CONNECTORS (DRAWN ON TOP OF TABLES)  -->
+      <!-- ===================================================================== -->
+      <g id="layer-relationships">
+        <!-- 1. customer_addresses (bottom y=240) -> users (top y=320) -->
+        <path d="M 210 240 L 210 320" class="rel-line"/>
+        <circle cx="210" cy="240" r="4.5" fill="#b45309"/>
+        <circle cx="210" cy="320" r="4.5" fill="#4c0816"/>
+        <text x="218" y="260" class="card-badge-n">N</text>
+        <text x="218" y="308" class="card-badge-1">1</text>
+
+        <!-- 2. users (bottom y=570) -> ai_design_sessions (top y=740) -->
+        <path d="M 210 570 L 210 740" class="rel-line"/>
+        <circle cx="210" cy="570" r="4.5" fill="#4c0816"/>
+        <circle cx="210" cy="740" r="4.5" fill="#b45309"/>
+        <text x="218" y="592" class="card-badge-1">1</text>
+        <text x="218" y="726" class="card-badge-n">N</text>
+
+        <!-- 3. ai_design_sessions (bottom y=930) -> design_blueprints (top y=980) -->
+        <path d="M 210 930 L 210 980" class="rel-line"/>
+        <circle cx="210" cy="930" r="4.5" fill="#4c0816"/>
+        <circle cx="210" cy="980" r="4.5" fill="#4c0816"/>
+        <text x="218" y="945" class="card-badge-1">1</text>
+        <text x="218" y="968" class="card-badge-1">1</text>
+
+        <!-- 4. orders.customer_id (left edge x=470, y=410) -> users.id (right edge x=380, y=370) -->
+        <path d="M 470 410 L 425 410 L 425 370 L 380 370" class="rel-line"/>
+        <circle cx="470" cy="410" r="4.5" fill="#b45309"/>
+        <circle cx="380" cy="370" r="4.5" fill="#4c0816"/>
+        <text x="450" y="402" class="card-badge-n">N</text>
+        <text x="390" y="362" class="card-badge-1">1</text>
+
+        <!-- 5. orders.approved_by_id (left edge x=470, y=440) -> users.id (right edge x=380, y=480) -->
+        <path d="M 470 440 L 415 440 L 415 480 L 380 480" class="rel-line-dashed"/>
+        <circle cx="470" cy="440" r="4.5" fill="#b45309"/>
+        <circle cx="380" cy="480" r="4.5" fill="#4c0816"/>
+        <text x="450" y="432" class="card-badge-n">N</text>
+        <text x="390" y="472" class="card-badge-1">1</text>
+
+        <!-- 6. orders.blueprint_id (left edge x=470, y=470) -> design_blueprints.id (right edge x=380, y=1030) -->
+        <path d="M 470 470 L 440 470 L 440 1030 L 380 1030" class="rel-line"/>
+        <circle cx="470" cy="470" r="4.5" fill="#4c0816"/>
+        <circle cx="380" cy="1030" r="4.5" fill="#4c0816"/>
+        <text x="450" y="462" class="card-badge-1">1</text>
+        <text x="390" y="1022" class="card-badge-1">1</text>
+
+        <!-- 7. orders.voucher_id (top edge x=650, y=340) -> vouchers.id (bottom edge x=650, y=250) -->
+        <path d="M 650 340 L 650 250" class="rel-line"/>
+        <circle cx="650" cy="340" r="4.5" fill="#b45309"/>
+        <circle cx="650" cy="250" r="4.5" fill="#4c0816"/>
+        <text x="658" y="325" class="card-badge-n">N</text>
+        <text x="658" y="270" class="card-badge-1">1</text>
+
+        <!-- 8. order_items.order_id (left edge x=900, y=140) -> orders.id (right edge x=830, y=390) -->
+        <path d="M 900 140 L 865 140 L 865 390 L 830 390" class="rel-line"/>
+        <circle cx="900" cy="140" r="4.5" fill="#b45309"/>
+        <circle cx="830" cy="390" r="4.5" fill="#4c0816"/>
+        <text x="880" y="132" class="card-badge-n">N</text>
+        <text x="840" y="382" class="card-badge-1">1</text>
+
+        <!-- 9. order_items.cake_id (right edge x=1260, y=160) -> cakes.id (left edge x=1340, y=330) -->
+        <path d="M 1260 160 L 1300 160 L 1300 330 L 1340 330" class="rel-line"/>
+        <circle cx="1260" cy="160" r="4.5" fill="#b45309"/>
+        <circle cx="1340" cy="330" r="4.5" fill="#4c0816"/>
+        <text x="1270" y="152" class="card-badge-n">N</text>
+        <text x="1320" y="322" class="card-badge-1">1</text>
+
+        <!-- 10. payments.order_id (left edge x=900, y=450) -> orders.id (right edge x=830, y=450) -->
+        <path d="M 900 450 L 830 450" class="rel-line"/>
+        <circle cx="900" cy="450" r="4.5" fill="#b45309"/>
+        <circle cx="830" cy="450" r="4.5" fill="#4c0816"/>
+        <text x="880" y="442" class="card-badge-n">N</text>
+        <text x="840" y="442" class="card-badge-1">1</text>
+
+        <!-- 11. production_tasks.order_id (left edge x=900, y=720) -> orders.id (right edge x=830, y=660) -->
+        <path d="M 900 720 L 865 720 L 865 660 L 830 660" class="rel-line"/>
+        <circle cx="900" cy="720" r="4.5" fill="#4c0816"/>
+        <circle cx="830" cy="660" r="4.5" fill="#4c0816"/>
+        <text x="880" y="712" class="card-badge-1">1</text>
+        <text x="840" y="652" class="card-badge-1">1</text>
+
+        <!-- 12. qa_inspections.task_id (top edge x=1080, y=980) -> production_tasks.id (bottom edge x=1080, y=900) -->
+        <path d="M 1080 980 L 1080 900" class="rel-line"/>
+        <circle cx="1080" cy="980" r="4.5" fill="#4c0816"/>
+        <circle cx="1080" cy="900" r="4.5" fill="#4c0816"/>
+        <text x="1088" y="965" class="card-badge-1">1</text>
+        <text x="1088" y="920" class="card-badge-1">1</text>
+
+        <!-- 13. cakes.category_id (top edge x=1510, y=280) -> cake_categories.id (bottom edge x=1510, y=220) -->
+        <path d="M 1510 280 L 1510 220" class="rel-line"/>
+        <circle cx="1510" cy="280" r="4.5" fill="#b45309"/>
+        <circle cx="1510" cy="220" r="4.5" fill="#4c0816"/>
+        <text x="1518" y="265" class="card-badge-n">N</text>
+        <text x="1518" y="238" class="card-badge-1">1</text>
+
+        <!-- 14. cake_accessories.cake_id (top edge x=1510, y=600) -> cakes.id (bottom edge x=1510, y=520) -->
+        <path d="M 1510 600 L 1510 520" class="rel-line"/>
+        <circle cx="1510" cy="600" r="4.5" fill="#b45309"/>
+        <circle cx="1510" cy="520" r="4.5" fill="#4c0816"/>
+        <text x="1518" y="585" class="card-badge-n">N</text>
+        <text x="1518" y="538" class="card-badge-1">1</text>
+
+        <!-- 15. cake_accessories.accessory_id (bottom edge x=1510, y=730) -> accessories.id (top edge x=1510, y=810) -->
+        <path d="M 1510 730 L 1510 810" class="rel-line"/>
+        <circle cx="1510" cy="730" r="4.5" fill="#b45309"/>
+        <circle cx="1510" cy="810" r="4.5" fill="#4c0816"/>
+        <text x="1518" y="750" class="card-badge-n">N</text>
+        <text x="1518" y="798" class="card-badge-1">1</text>
+
+        <!-- 16. notifications.user_id (left edge x=470, y=832) -> users.id (right edge x=380, y=520) -->
+        <path d="M 470 832 L 415 832 L 415 520 L 380 520" class="rel-line"/>
+        <circle cx="470" cy="832" r="4.5" fill="#b45309"/>
+        <circle cx="380" cy="520" r="4.5" fill="#4c0816"/>
+        <text x="450" y="824" class="card-badge-n">N</text>
+        <text x="390" y="512" class="card-badge-1">1</text>
+      </g>
+
+      <!-- ===================================================================== -->
+      <!-- LAYER 3: LEGEND & ARCHITECTURAL ANNOTATION BAR                         -->
+      <!-- ===================================================================== -->
+      <g id="layer-legend" transform="translate(40, 1280)">
+        <rect x="0" y="0" width="1640" height="52" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2" rx="8"/>
+        
+        <!-- Legend 1: Primary Key -->
+        <rect x="25" y="18" width="22" height="16" fill="#fee2e2" stroke="#b91c1c" rx="3"/>
+        <text x="36" y="30" font-family="'Fira Code', monospace" font-size="10" font-weight="bold" fill="#b91c1c" text-anchor="middle">PK</text>
+        <text x="56" y="30" font-family="'Plus Jakarta Sans', sans-serif" font-size="11.5" fill="#334155"><tspan font-weight="700">Primary Key</tspan> (Unique Clustered Index)</text>
+
+        <!-- Legend 2: Foreign Key -->
+        <rect x="280" y="18" width="22" height="16" fill="#fef3c7" stroke="#b45309" rx="3"/>
+        <text x="291" y="30" font-family="'Fira Code', monospace" font-size="10" font-weight="bold" fill="#b45309" text-anchor="middle">FK</text>
+        <text x="311" y="30" font-family="'Plus Jakarta Sans', sans-serif" font-size="11.5" fill="#334155"><tspan font-weight="700">Foreign Key</tspan> (Referential Constraint)</text>
+
+        <!-- Legend 3: Junction Table -->
+        <rect x="540" y="18" width="22" height="16" fill="#78350f" rx="3"/>
+        <text x="572" y="30" font-family="'Plus Jakarta Sans', sans-serif" font-size="11.5" fill="#334155"><tspan font-weight="700">Junction Table</tspan> (Resolved N:N Association)</text>
+
+        <!-- Legend 4: Relational Cardinality -->
+        <line x1="820" y1="26" x2="860" y2="26" stroke="#b45309" stroke-width="2"/>
+        <circle cx="820" cy="26" r="3" fill="#4c0816"/>
+        <circle cx="860" cy="26" r="3" fill="#b45309"/>
+        <text x="826" y="19" class="card-badge-1">1</text>
+        <text x="852" y="19" class="card-badge-n">N</text>
+        <text x="872" y="30" font-family="'Plus Jakarta Sans', sans-serif" font-size="11.5" fill="#334155"><tspan font-weight="700">1 : N Relationship</tspan> (Referenced PK &bull; Foreign Key)</text>
+
+        <!-- Legend 5: Special Types -->
+        <text x="1170" y="30" font-family="'Fira Code', monospace" font-size="11" font-weight="600" fill="#0369a1">JSONB</text>
+        <text x="1212" y="30" font-family="'Plus Jakarta Sans', sans-serif" font-size="11.5" fill="#334155">(2D Canvas)</text>
+        <text x="1295" y="30" font-family="'Fira Code', monospace" font-size="11" font-weight="600" fill="#7c3aed">vector(512)</text>
+        <text x="1380" y="30" font-family="'Plus Jakarta Sans', sans-serif" font-size="11.5" fill="#334155">(CLIP Embedding)</text>
+
+        <!-- Stamp -->
+        <text x="1620" y="30" text-anchor="end" font-size="10.5" font-family="'Plus Jakarta Sans', sans-serif" fill="#64748b" font-weight="600">
+          Relational 3NF Baseline &bull; Capstone C1SE.81
+        </text>
+      </g>
+    </svg>
+  </div>
+
+  <div class="footer-note">
+    CustomCakeAI Platform (C1SE.81) &bull; Physical Relational Data Model Specification &bull; Strictly Normalized 3NF (15 Tables) &bull; Zero Deposit &bull; Pure Artisanal Scope
+  </div>
+
+</body>
+</html>

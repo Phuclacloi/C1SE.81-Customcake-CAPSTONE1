@@ -25,11 +25,11 @@ export const SalesStationDashboard: React.FC = () => {
           </div>
           <div className="flex items-center gap-3 self-start md:self-auto flex-shrink-0">
             <Link
-              href="/sales/remittance"
+              href="/sales/revenue"
               className="h-11 px-5 rounded-full bg-[#F3EDE9] text-[#71594D] text-sm font-bold border border-[#71594D]/30 hover:bg-[#FDDCCC]/40 transition-colors flex items-center gap-2"
             >
-              <span className="material-symbols-outlined text-[18px]">history</span>
-              <span>Shift History</span>
+              <span className="material-symbols-outlined text-[18px]">monitoring</span>
+              <span>Revenue Analytics</span>
             </Link>
             <Link
               href="/sales/counter-pos"

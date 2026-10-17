@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CustomCakeAI - Conceptual Entity Relationship Diagram (Chen ERD)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: #f8fafc;
+      font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
+      color: #0f172a;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 20px;
+    }
+    .header-card {
+      max-width: 1640px;
+      width: 100%;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 28px 36px;
+      margin-bottom: 24px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+    }
+    .header-card h1 {
+      font-family: 'Instrument Serif', 'Times New Roman', serif;
+      font-size: 32px;
+      font-weight: 700;
+      color: #4c0816;
+      margin-bottom: 8px;
+      letter-spacing: -0.5px;
+    }
+    .header-card p {
+      font-size: 14px;
+      color: #64748b;
+      line-height: 1.6;
+    }
+    .meta-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .badge-burgundy { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+    .badge-amber { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+    .badge-slate { background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; }
+    .diagram-wrapper {
+      max-width: 1640px;
+      width: 100%;
+      background: #ffffff;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.05);
+      overflow-x: auto;
+    }
+    svg {
+      display: block;
+      margin: 0 auto;
+      background: #ffffff;
+    }
+    .footer-note {
+      max-width: 1640px;
+      width: 100%;
+      margin-top: 20px;
+      font-size: 12px;
+      color: #94a3b8;
+      text-align: center;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header-card">
+    <h1>CustomCakeAI &bull; Conceptual Entity-Relationship Diagram</h1>
+    <p>Academic Capstone Specification &bull; Course: CMU-SE 450 / CMU-IS 450 &bull; Faculty Mentor: ThS. Nguyễn Đăng Quang Huy &bull; Team: C1SE.81</p>
+    <div class="meta-badges">
+      <span class="badge badge-burgundy">Notation: Peter Chen (1976)</span>
+      <span class="badge badge-amber">Cardinality Rules: Strictly 1 and N (Zero M)</span>
+      <span class="badge badge-slate">Connectors: Plain Undirected Lines (Zero Arrowheads)</span>
+      <span class="badge badge-burgundy">Entities: 13 Master Entities</span>
+      <span class="badge badge-slate">Zero Cash-Pull &bull; Pure Artisanal Scope</span>
+    </div>
+  </div>
+
+  <div class="diagram-wrapper">
+    <svg width="1580" height="1260" viewBox="0 0 1580 1260" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <filter id="card-shadow" x="-6%" y="-6%" width="112%" height="116%" filterUnits="userSpaceOnUse">
+          <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#0f172a" flood-opacity="0.06"/>
+        </filter>
+        <style>
+          .entity-box { fill: #ffffff; stroke: #4c0816; stroke-width: 2.2; }
+          .entity-title { font-family: 'Times New Roman', serif; font-size: 14.5px; font-weight: bold; fill: #4c0816; text-anchor: middle; }
+          .rel-diamond { fill: #fff8f4; stroke: #b45309; stroke-width: 1.8; }
+          .rel-title { font-family: 'Times New Roman', serif; font-size: 11.5px; font-weight: bold; fill: #78350f; text-anchor: middle; font-style: italic; }
+          .attr-oval { fill: #ffffff; stroke: #475569; stroke-width: 1.2; }
+          .attr-text { font-family: 'Times New Roman', serif; font-size: 11px; fill: #1e293b; text-anchor: middle; }
+          .pk-attr { text-decoration: underline; font-weight: bold; fill: #0f172a; }
+          .conn-line { stroke: #64748b; stroke-width: 1.2; fill: none; }
+          .conn-rel { stroke: #334155; stroke-width: 1.6; fill: none; }
+          .cardinality-badge { font-family: 'Times New Roman', serif; font-size: 13px; font-weight: bold; fill: #b91c1c; text-anchor: middle; }
+          .cardinality-bg { fill: #ffffff; stroke: #cbd5e1; stroke-width: 0.8; rx: 3; }
+          .legend-text { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 11.5px; fill: #334155; }
+        </style>
+      </defs>
+
+      <!-- ================================================================== -->
+      <!-- LAYER 1: CONNECTORS (Undirected lines - Zero arrowheads per BUG-01)-->
+      <!-- ================================================================== -->
+      <g id="layer-connectors">
+        <!-- 1. User Attributes (Arched cleanly across top & right - zero bottom collision) -->
+        <line x1="510" y1="125" x2="420" y2="95" class="conn-line"/>
+        <line x1="530" y1="125" x2="465" y2="45" class="conn-line"/>
+        <line x1="545" y1="125" x2="525" y2="20" class="conn-line"/>
+        <line x1="570" y1="125" x2="570" y2="68" class="conn-line"/>
+        <line x1="590" y1="125" x2="620" y2="20" class="conn-line"/>
+        <line x1="615" y1="125" x2="715" y2="30" class="conn-line"/>
+        <line x1="635" y1="125" x2="765" y2="72" class="conn-line"/>
+        <line x1="640" y1="140" x2="785" y2="118" class="conn-line"/>
+        <line x1="640" y1="160" x2="770" y2="168" class="conn-line"/>
+
+        <!-- 2. Customer_Address Attributes -->
+        <line x1="180" y1="125" x2="100" y2="75" class="conn-line"/>
+        <line x1="200" y1="125" x2="195" y2="55" class="conn-line"/>
+        <line x1="130" y1="150" x2="90" y2="135" class="conn-line"/>
+        <line x1="130" y1="170" x2="95" y2="195" class="conn-line"/>
+        <line x1="180" y1="175" x2="170" y2="245" class="conn-line"/>
+
+        <!-- 3. Cake_Category Attributes -->
+        <line x1="1020" y1="150" x2="950" y2="75" class="conn-line"/>
+        <line x1="1020" y1="150" x2="1040" y2="65" class="conn-line"/>
+        <line x1="1020" y1="150" x2="1120" y2="85" class="conn-line"/>
+
+        <!-- 4. Cake Attributes (with image_url & is_available) -->
+        <line x1="1450" y1="225" x2="1490" y2="165" class="conn-line"/>
+        <line x1="1450" y1="235" x2="1515" y2="210" class="conn-line"/>
+        <line x1="1450" y1="245" x2="1520" y2="255" class="conn-line"/>
+        <line x1="1450" y1="255" x2="1510" y2="300" class="conn-line"/>
+        <line x1="1450" y1="265" x2="1485" y2="345" class="conn-line"/>
+        <line x1="1450" y1="275" x2="1450" y2="390" class="conn-line"/>
+
+        <!-- 5. AI_Design_Session Attributes -->
+        <line x1="180" y1="495" x2="95" y2="465" class="conn-line"/>
+        <line x1="200" y1="495" x2="200" y2="435" class="conn-line"/>
+        <line x1="130" y1="520" x2="90" y2="520" class="conn-line"/>
+        <line x1="130" y1="540" x2="95" y2="575" class="conn-line"/>
+        <line x1="180" y1="555" x2="140" y2="625" class="conn-line"/>
+
+        <!-- 6. Design_Blueprint Attributes (with sponge_flavor & frosting_color) -->
+        <line x1="570" y1="495" x2="570" y2="435" class="conn-line"/>
+        <line x1="520" y1="545" x2="455" y2="580" class="conn-line"/>
+        <line x1="540" y1="545" x2="505" y2="615" class="conn-line"/>
+        <line x1="560" y1="545" x2="565" y2="625" class="conn-line"/>
+        <line x1="585" y1="545" x2="635" y2="625" class="conn-line"/>
+        <line x1="610" y1="545" x2="695" y2="605" class="conn-line"/>
+        <line x1="635" y1="545" x2="735" y2="560" class="conn-line"/>
+
+        <!-- 7. Accessory Attributes (with image_url) -->
+        <line x1="1380" y1="590" x2="1495" y2="535" class="conn-line"/>
+        <line x1="1380" y1="595" x2="1515" y2="575" class="conn-line"/>
+        <line x1="1380" y1="605" x2="1520" y2="620" class="conn-line"/>
+        <line x1="1380" y1="615" x2="1505" y2="665" class="conn-line"/>
+        <line x1="1380" y1="625" x2="1470" y2="710" class="conn-line"/>
+
+        <!-- 8. Order Attributes (11 attributes - Complete Delivery & Accounting Invariants) -->
+        <line x1="950" y1="535" x2="830" y2="485" class="conn-line"/>
+        <line x1="955" y1="525" x2="925" y2="455" class="conn-line"/>
+        <line x1="980" y1="525" x2="965" y2="415" class="conn-line"/>
+        <line x1="1015" y1="525" x2="1015" y2="365" class="conn-line"/>
+        <line x1="1055" y1="525" x2="1065" y2="435" class="conn-line"/>
+        <line x1="1090" y1="530" x2="1180" y2="465" class="conn-line"/>
+        <line x1="1090" y1="540" x2="1180" y2="505" class="conn-line"/>
+        <line x1="1090" y1="550" x2="1185" y2="550" class="conn-line"/>
+        <line x1="1090" y1="560" x2="1185" y2="595" class="conn-line"/>
+        <line x1="1090" y1="570" x2="1185" y2="640" class="conn-line"/>
+        <line x1="1090" y1="575" x2="1190" y2="680" class="conn-line"/>
+
+        <!-- 9. Voucher Attributes -->
+        <line x1="570" y1="880" x2="470" y2="855" class="conn-line"/>
+        <line x1="570" y1="880" x2="465" y2="915" class="conn-line"/>
+        <line x1="570" y1="880" x2="515" y2="970" class="conn-line"/>
+        <line x1="570" y1="880" x2="600" y2="975" class="conn-line"/>
+        <line x1="635" y1="905" x2="685" y2="965" class="conn-line"/>
+
+        <!-- 10. Payment Attributes (with amount & created_at) -->
+        <line x1="950" y1="935" x2="835" y2="950" class="conn-line"/>
+        <line x1="990" y1="945" x2="895" y2="990" class="conn-line"/>
+        <line x1="1005" y1="945" x2="960" y2="1025" class="conn-line"/>
+        <line x1="1020" y1="945" x2="1020" y2="1030" class="conn-line"/>
+        <line x1="1035" y1="945" x2="1080" y2="1025" class="conn-line"/>
+        <line x1="1050" y1="945" x2="1145" y2="990" class="conn-line"/>
+
+        <!-- 11. Production_Task Attributes -->
+        <line x1="1310" y1="910" x2="1265" y2="875" class="conn-line"/>
+        <line x1="1310" y1="925" x2="1250" y2="930" class="conn-line"/>
+        <line x1="1310" y1="940" x2="1275" y2="980" class="conn-line"/>
+        <line x1="1450" y1="915" x2="1520" y2="885" class="conn-line"/>
+        <line x1="1450" y1="935" x2="1520" y2="955" class="conn-line"/>
+
+        <!-- 12. QA_Inspection Attributes (Side positioned, zero collision with bottom) -->
+        <line x1="1310" y1="1075" x2="1245" y2="1055" class="conn-line"/>
+        <line x1="1310" y1="1095" x2="1245" y2="1105" class="conn-line"/>
+        <line x1="1450" y1="1075" x2="1510" y2="1055" class="conn-line"/>
+        <line x1="1450" y1="1095" x2="1510" y2="1105" class="conn-line"/>
+
+        <!-- 13. Notification Attributes (6 attributes - Clean Timeline Activity Stream) -->
+        <line x1="130" y1="315" x2="65" y2="260" class="conn-line"/>
+        <line x1="130" y1="325" x2="60" y2="305" class="conn-line"/>
+        <line x1="130" y1="345" x2="65" y2="350" class="conn-line"/>
+        <line x1="130" y1="360" x2="90" y2="395" class="conn-line"/>
+        <line x1="170" y1="360" x2="170" y2="395" class="conn-line"/>
+        <line x1="270" y1="350" x2="285" y2="355" class="conn-line"/>
+
+        <!-- RELATIONSHIP CONNECTOR LINES -->
+        <!-- R1: User - Has_Address - Customer_Address -->
+        <line x1="500" y1="150" x2="385" y2="150" class="conn-rel"/>
+        <line x1="385" y1="150" x2="270" y2="150" class="conn-rel"/>
+
+        <!-- R14: User - Receives - Notification -->
+        <line x1="510" y1="175" x2="385" y2="235" class="conn-rel"/>
+        <line x1="385" y1="235" x2="260" y2="310" class="conn-rel"/>
+
+        <!-- R2: Cake - Belongs_To - Cake_Category -->
+        <line x1="1310" y1="210" x2="1200" y2="175" class="conn-rel"/>
+        <line x1="1200" y1="175" x2="1090" y2="150" class="conn-rel"/>
+
+        <!-- R3: Cake - Includes - Accessory (N : N) -->
+        <line x1="1380" y1="265" x2="1380" y2="420" class="conn-rel"/>
+        <line x1="1380" y1="420" x2="1380" y2="575" class="conn-rel"/>
+
+        <!-- R4: User - Initiates - AI_Design_Session -->
+        <line x1="535" y1="175" x2="385" y2="335" class="conn-rel"/>
+        <line x1="385" y1="335" x2="235" y2="495" class="conn-rel"/>
+
+        <!-- R5: AI_Design_Session - Finalizes - Design_Blueprint -->
+        <line x1="270" y1="520" x2="385" y2="520" class="conn-rel"/>
+        <line x1="385" y1="520" x2="500" y2="520" class="conn-rel"/>
+
+        <!-- R6: User - Places - Order -->
+        <line x1="605" y1="175" x2="795" y2="340" class="conn-rel"/>
+        <line x1="795" y1="340" x2="950" y2="525" class="conn-rel"/>
+
+        <!-- R7: User (Staff) - Reviews_Approves - Order -->
+        <path d="M 640 160 L 890 260 L 970 525" class="conn-rel" stroke-dasharray="5,4"/>
+
+        <!-- R8: Design_Blueprint - Contains_Custom - Order -->
+        <line x1="640" y1="530" x2="795" y2="540" class="conn-rel"/>
+        <line x1="795" y1="540" x2="950" y2="550" class="conn-rel"/>
+
+        <!-- R9: Cake - Contains_Catalog - Order (N : N) -->
+        <line x1="1310" y1="260" x2="1190" y2="395" class="conn-rel"/>
+        <line x1="1190" y1="395" x2="1075" y2="525" class="conn-rel"/>
+
+        <!-- R10: Order - Applies - Voucher -->
+        <line x1="970" y1="575" x2="795" y2="715" class="conn-rel"/>
+        <line x1="795" y1="715" x2="620" y2="855" class="conn-rel"/>
+
+        <!-- R11: Order - Paid_With - Payment -->
+        <line x1="1020" y1="575" x2="1020" y2="735" class="conn-rel"/>
+        <line x1="1020" y1="735" x2="1020" y2="895" class="conn-rel"/>
+
+        <!-- R12: Order - Assigned_To - Production_Task -->
+        <line x1="1070" y1="575" x2="1200" y2="735" class="conn-rel"/>
+        <line x1="1200" y1="735" x2="1330" y2="895" class="conn-rel"/>
+
+        <!-- R13: Production_Task - Generates - QA_Inspection -->
+        <line x1="1380" y1="945" x2="1380" y2="1005" class="conn-rel"/>
+        <line x1="1380" y1="1005" x2="1380" y2="1060" class="conn-rel"/>
+      </g>
+
+      <!-- ================================================================== -->
+      <!-- LAYER 2: ENTITIES (Strong Rectangles)                              -->
+      <!-- ================================================================== -->
+      <g id="layer-entities">
+        <!-- E1: User -->
+        <rect x="500" y="125" width="140" height="50" class="entity-box" filter="url(#card-shadow)"/>
+        <text x="570" y="155" class="entity-title">User</text>
+
+        <!-- E2: Customer_Address -->
+        <rect x="130" y="125" width="140" height="50" class="entity-box" filter="url(#card-shadow)"/>
+        <text x="200" y="155" class="entity-title">Customer_Address</text>
+
+        <!-- E3: Cake_Category -->
+        <rect x="950" y="125" width="140" height="50" class="entity-box" filter="url(#card-shadow)"/>
+        <text x="1020" y="155" class="entity-title">Cake_Category</text>
+
+        <!-- E4: Cake -->
+        <rect x="1310" y="215" width="140" height="50" class="entity-box" filter="url(#card-shadow)"/>
+        <text x="1380" y="245" class="entity-title">Cake</text>
+
+        <!-- E5: AI_Design_Session -->
+        <rect x="130" y="495" width="140" height="50" class="entity-box" filter="url(#card-shadow)"/>
+        <text x="200" y="525" class="entity-title">AI_Design_Session</text>
+
+        <!-- E6: Design_Blueprint -->
+        <rect x="500" y="495" width="140" height="50" class="entity-box" filter="url(#card-shadow)"/>
+        <text x="570" y="525" class="entity-title">Design_Blueprint</text>
+
+        <!-- E7: Accessory -->
+        <rect x="1310" y="575" width="140" height="50" class="entity-box" filter="url(#card-shadow)"/>
+        <text x="1380" y="605" class="entity-title">Accessory</text>
+
+        <!-- E8: Order -->
+        <rect x="950" y="525" width="140" height="50" class="entity-box" filter="url(#card-shadow)"/>
+        <text x="1020" y="555" class="entity-title">Order</text>
+
+        <!-- E9: Voucher -->
+        <rect x="500" y="855" width="140" height="50" class="entity-box" filter="url(#card-shadow)"/>
+        <text x="570" y="885" class="entity-title">Voucher</text>
+
+        <!-- E10: Payment -->
+        <rect x="950" y="895" width="140" height="50" class="entity-box" filter="url(#card-shadow)"/>
+        <text x="1020" y="925" class="entity-title">Payment</text>
+
+        <!-- E11: Production_Task -->
+        <rect x="1310" y="895" width="140" height="50" class="entity-box" filter="url(#card-shadow)"/>
+        <text x="1380" y="925" class="entity-title">Production_Task</text>
+
+        <!-- E12: QA_Inspection (Clear boundary, y: 1060..1110) -->
+        <rect x="1310" y="1060" width="140" height="50" class="entity-box" filter="url(#card-shadow)"/>
+        <text x="1380" y="1090" class="entity-title">QA_Inspection</text>
+
+        <!-- E13: Notification (Customer Alerts & Broadcasts) -->
+        <rect x="130" y="310" width="140" height="50" class="entity-box" filter="url(#card-shadow)"/>
+        <text x="200" y="340" class="entity-title">Notification</text>
+      </g>
+
+      <!-- ================================================================== -->
+      <!-- LAYER 3: RELATIONSHIPS (Diamonds / Rhombus)                       -->
+      <!-- ================================================================== -->
+      <g id="layer-relationships">
+        <!-- R1: Has_Address -->
+        <polygon points="385,120 445,150 385,180 325,150" class="rel-diamond"/>
+        <text x="385" y="154" class="rel-title">Has_Address</text>
+
+        <!-- R2: Belongs_To -->
+        <polygon points="1200,145 1255,175 1200,205 1145,175" class="rel-diamond"/>
+        <text x="1200" y="179" class="rel-title">Belongs_To</text>
+
+        <!-- R3: Includes (N : N) -->
+        <polygon points="1380,390 1435,420 1380,450 1325,420" class="rel-diamond"/>
+        <text x="1380" y="424" class="rel-title">Includes</text>
+
+        <!-- R4: Initiates -->
+        <polygon points="385,305 440,335 385,365 330,335" class="rel-diamond"/>
+        <text x="385" y="339" class="rel-title">Initiates</text>
+
+        <!-- R5: Finalizes (1 : 1) -->
+        <polygon points="385,490 440,520 385,550 330,520" class="rel-diamond"/>
+        <text x="385" y="524" class="rel-title">Finalizes</text>
+
+        <!-- R6: Places -->
+        <polygon points="795,310 850,340 795,370 740,340" class="rel-diamond"/>
+        <text x="795" y="344" class="rel-title">Places</text>
+
+        <!-- R7: Reviews_Approves -->
+        <polygon points="890,230 955,260 890,290 825,260" class="rel-diamond"/>
+        <text x="890" y="264" class="rel-title">Approves</text>
+
+        <!-- R8: Contains_Custom (1 : 1) -->
+        <polygon points="795,510 860,540 795,570 730,540" class="rel-diamond"/>
+        <text x="795" y="544" class="rel-title">Contains_Custom</text>
+
+        <!-- R9: Contains_Catalog (N : N) -->
+        <polygon points="1190,365 1260,395 1190,425 1120,395" class="rel-diamond"/>
+        <text x="1190" y="399" class="rel-title">Contains_Cake</text>
+
+        <!-- R10: Applies -->
+        <polygon points="795,685 855,715 795,745 735,715" class="rel-diamond"/>
+        <text x="795" y="719" class="rel-title">Applies</text>
+
+        <!-- R11: Paid_With -->
+        <polygon points="1020,705 1075,735 1020,765 965,735" class="rel-diamond"/>
+        <text x="1020" y="739" class="rel-title">Paid_With</text>
+
+        <!-- R12: Assigned_To (1 : 1) -->
+        <polygon points="1200,705 1260,735 1200,765 1140,735" class="rel-diamond"/>
+        <text x="1200" y="739" class="rel-title">Assigned_To</text>
+
+        <!-- R13: Generates (1 : 1) -->
+        <polygon points="1380,980 1435,1005 1380,1030 1325,1005" class="rel-diamond"/>
+        <text x="1380" y="1009" class="rel-title">Generates</text>
+
+        <!-- R14: Receives (1 : N) -->
+        <polygon points="385,205 440,235 385,265 330,235" class="rel-diamond"/>
+        <text x="385" y="239" class="rel-title">Receives</text>
+      </g>
+
+      <!-- ================================================================== -->
+      <!-- LAYER 4: ATTRIBUTES (Ovals with Underlined PKs)                    -->
+      <!-- ================================================================== -->
+      <g id="layer-attributes">
+        <!-- 1. User Attributes (Arched cleanly across top & right - zero bottom collision) -->
+        <ellipse cx="420" cy="95" rx="42" ry="17" class="attr-oval"/>
+        <text x="420" y="99" class="attr-text pk-attr">user_id</text>
+
+        <ellipse cx="465" cy="45" rx="40" ry="16" class="attr-oval"/>
+        <text x="465" y="49" class="attr-text">full_name</text>
+
+        <ellipse cx="525" cy="20" rx="34" ry="15" class="attr-oval"/>
+        <text x="525" y="24" class="attr-text">email</text>
+
+        <ellipse cx="570" cy="68" rx="48" ry="16" class="attr-oval"/>
+        <text x="570" y="72" class="attr-text">password_hash</text>
+
+        <ellipse cx="620" cy="20" rx="42" ry="15" class="attr-oval"/>
+        <text x="620" y="24" class="attr-text">created_at</text>
+
+        <ellipse cx="715" cy="30" rx="46" ry="16" class="attr-oval"/>
+        <text x="715" y="34" class="attr-text">auth_provider</text>
+
+        <ellipse cx="765" cy="72" rx="36" ry="16" class="attr-oval"/>
+        <text x="765" y="76" class="attr-text">is_active</text>
+
+        <ellipse cx="785" cy="118" rx="32" ry="16" class="attr-oval"/>
+        <text x="785" y="122" class="attr-text">phone</text>
+
+        <ellipse cx="770" cy="168" rx="32" ry="16" class="attr-oval"/>
+        <text x="770" y="172" class="attr-text">role</text>
+
+        <!-- 2. Customer_Address Attributes -->
+        <ellipse cx="100" cy="75" rx="45" ry="17" class="attr-oval"/>
+        <text x="100" y="79" class="attr-text pk-attr">address_id</text>
+
+        <ellipse cx="195" cy="55" rx="45" ry="17" class="attr-oval"/>
+        <text x="195" y="59" class="attr-text">street_address</text>
+
+        <ellipse cx="90" cy="135" rx="38" ry="16" class="attr-oval"/>
+        <text x="90" y="139" class="attr-text">district</text>
+
+        <ellipse cx="95" cy="195" rx="45" ry="17" class="attr-oval"/>
+        <text x="95" y="199" class="attr-text">distance_km</text>
+
+        <ellipse cx="170" cy="245" rx="40" ry="16" class="attr-oval"/>
+        <text x="170" y="249" class="attr-text">is_default</text>
+
+        <!-- 3. Cake_Category Attributes -->
+        <ellipse cx="950" cy="75" rx="46" ry="17" class="attr-oval"/>
+        <text x="950" y="79" class="attr-text pk-attr">category_id</text>
+
+        <ellipse cx="1040" cy="65" rx="46" ry="17" class="attr-oval"/>
+        <text x="1040" y="69" class="attr-text">category_name</text>
+
+        <ellipse cx="1120" cy="85" rx="34" ry="16" class="attr-oval"/>
+        <text x="1120" y="89" class="attr-text">icon</text>
+
+        <!-- 4. Cake Attributes (with image_url & is_available) -->
+        <ellipse cx="1490" cy="165" rx="42" ry="17" class="attr-oval"/>
+        <text x="1490" y="169" class="attr-text pk-attr">cake_id</text>
+
+        <ellipse cx="1515" cy="210" rx="42" ry="17" class="attr-oval"/>
+        <text x="1515" y="214" class="attr-text">cake_name</text>
+
+        <ellipse cx="1520" cy="255" rx="42" ry="17" class="attr-oval"/>
+        <text x="1520" y="259" class="attr-text">image_url</text>
+
+        <ellipse cx="1510" cy="300" rx="42" ry="17" class="attr-oval"/>
+        <text x="1510" y="304" class="attr-text">base_price</text>
+
+        <ellipse cx="1485" cy="345" rx="48" ry="17" class="attr-oval"/>
+        <text x="1485" y="349" class="attr-text">clip_embedding</text>
+
+        <ellipse cx="1450" cy="390" rx="44" ry="16" class="attr-oval"/>
+        <text x="1450" y="394" class="attr-text">is_available</text>
+
+        <!-- 5. AI_Design_Session Attributes -->
+        <ellipse cx="95" cy="465" rx="46" ry="17" class="attr-oval"/>
+        <text x="95" y="469" class="attr-text pk-attr">session_id</text>
+
+        <ellipse cx="200" cy="435" rx="52" ry="16" class="attr-oval"/>
+        <text x="200" y="439" class="attr-text">concept_img_url</text>
+
+        <ellipse cx="90" cy="520" rx="46" ry="17" class="attr-oval"/>
+        <text x="90" y="524" class="attr-text">voice_stt</text>
+
+        <ellipse cx="95" cy="575" rx="46" ry="17" class="attr-oval"/>
+        <text x="95" y="579" class="attr-text">prompt_text</text>
+
+        <ellipse cx="140" cy="625" rx="42" ry="16" class="attr-oval"/>
+        <text x="140" y="629" class="attr-text">created_at</text>
+
+        <!-- 6. Design_Blueprint Attributes (with sponge_flavor & frosting_color) -->
+        <ellipse cx="570" cy="435" rx="42" ry="16" class="attr-oval"/>
+        <text x="570" y="439" class="attr-text">created_at</text>
+
+        <ellipse cx="455" cy="580" rx="48" ry="17" class="attr-oval"/>
+        <text x="455" y="584" class="attr-text pk-attr">blueprint_id</text>
+
+        <ellipse cx="505" cy="615" rx="42" ry="17" class="attr-oval"/>
+        <text x="505" y="619" class="attr-text">diameter_cm</text>
+
+        <ellipse cx="565" cy="625" rx="30" ry="16" class="attr-oval"/>
+        <text x="565" y="629" class="attr-text">tiers</text>
+
+        <ellipse cx="635" cy="625" rx="44" ry="17" class="attr-oval"/>
+        <text x="635" y="629" class="attr-text">sponge_flavor</text>
+
+        <ellipse cx="695" cy="605" rx="44" ry="17" class="attr-oval"/>
+        <text x="695" y="609" class="attr-text">frosting_color</text>
+
+        <ellipse cx="735" cy="560" rx="44" ry="17" class="attr-oval"/>
+        <text x="735" y="564" class="attr-text">canvas_data</text>
+
+        <!-- 7. Accessory Attributes (with image_url) -->
+        <ellipse cx="1495" cy="535" rx="48" ry="17" class="attr-oval"/>
+        <text x="1495" y="539" class="attr-text pk-attr">accessory_id</text>
+
+        <ellipse cx="1515" cy="575" rx="36" ry="16" class="attr-oval"/>
+        <text x="1515" y="579" class="attr-text">name</text>
+
+        <ellipse cx="1520" cy="620" rx="40" ry="16" class="attr-oval"/>
+        <text x="1520" y="624" class="attr-text">image_url</text>
+
+        <ellipse cx="1505" cy="665" rx="36" ry="16" class="attr-oval"/>
+        <text x="1505" y="669" class="attr-text">price</text>
+
+        <ellipse cx="1470" cy="710" rx="42" ry="16" class="attr-oval"/>
+        <text x="1470" y="714" class="attr-text">stock_qty</text>
+
+        <!-- 8. Order Attributes (11 attributes - Complete Delivery & Accounting Invariants) -->
+        <ellipse cx="830" cy="485" rx="55" ry="20" class="attr-oval"/>
+        <text x="830" y="481" class="attr-text" font-size="9.5"><tspan x="830" dy="-4">delivery_address_</tspan><tspan x="830" dy="12">snapshot</tspan></text>
+
+        <ellipse cx="925" cy="455" rx="42" ry="17" class="attr-oval"/>
+        <text x="925" y="459" class="attr-text pk-attr">order_id</text>
+
+        <ellipse cx="965" cy="415" rx="42" ry="16" class="attr-oval"/>
+        <text x="965" y="419" class="attr-text">order_code</text>
+
+        <ellipse cx="1015" cy="365" rx="42" ry="16" class="attr-oval"/>
+        <text x="1015" y="369" class="attr-text">created_at</text>
+
+        <ellipse cx="1065" cy="435" rx="48" ry="17" class="attr-oval"/>
+        <text x="1065" y="439" class="attr-text">fulfillment_type</text>
+
+        <ellipse cx="1180" cy="465" rx="44" ry="16" class="attr-oval"/>
+        <text x="1180" y="469" class="attr-text">order_status</text>
+
+        <ellipse cx="1180" cy="505" rx="40" ry="16" class="attr-oval"/>
+        <text x="1180" y="509" class="attr-text">due_time</text>
+
+        <ellipse cx="1185" cy="550" rx="46" ry="16" class="attr-oval"/>
+        <text x="1185" y="554" class="attr-text">cake_revenue</text>
+
+        <ellipse cx="1185" cy="595" rx="44" ry="16" class="attr-oval"/>
+        <text x="1185" y="599" class="attr-text">shipping_fee</text>
+
+        <ellipse cx="1185" cy="640" rx="48" ry="16" class="attr-oval"/>
+        <text x="1185" y="644" class="attr-text">discount_amount</text>
+
+        <ellipse cx="1190" cy="680" rx="42" ry="16" class="attr-oval"/>
+        <text x="1190" y="684" class="attr-text">grand_total</text>
+
+        <!-- 9. Voucher Attributes -->
+        <ellipse cx="470" cy="855" rx="44" ry="17" class="attr-oval"/>
+        <text x="470" y="859" class="attr-text pk-attr">voucher_id</text>
+
+        <ellipse cx="465" cy="915" rx="36" ry="16" class="attr-oval"/>
+        <text x="465" y="919" class="attr-text">code</text>
+
+        <ellipse cx="515" cy="970" rx="52" ry="17" class="attr-oval"/>
+        <text x="515" y="974" class="attr-text">discount_pct</text>
+
+        <ellipse cx="600" cy="975" rx="48" ry="17" class="attr-oval"/>
+        <text x="600" y="979" class="attr-text">valid_until</text>
+
+        <ellipse cx="685" cy="965" rx="40" ry="16" class="attr-oval"/>
+        <text x="685" y="969" class="attr-text">is_active</text>
+
+        <!-- 10. Payment Attributes (with amount & created_at) -->
+        <ellipse cx="835" cy="950" rx="42" ry="16" class="attr-oval"/>
+        <text x="835" y="954" class="attr-text">created_at</text>
+
+        <ellipse cx="895" cy="990" rx="46" ry="17" class="attr-oval"/>
+        <text x="895" y="994" class="attr-text pk-attr">payment_id</text>
+
+        <ellipse cx="960" cy="1025" rx="44" ry="17" class="attr-oval"/>
+        <text x="960" y="1029" class="attr-text">pay_method</text>
+
+        <ellipse cx="1020" cy="1030" rx="36" ry="16" class="attr-oval"/>
+        <text x="1020" y="1034" class="attr-text">amount</text>
+
+        <ellipse cx="1080" cy="1025" rx="42" ry="17" class="attr-oval"/>
+        <text x="1080" y="1029" class="attr-text">pay_status</text>
+
+        <ellipse cx="1145" cy="990" rx="48" ry="17" class="attr-oval"/>
+        <text x="1145" y="994" class="attr-text">sepay_tx_id</text>
+
+        <!-- 11. Production_Task Attributes -->
+        <ellipse cx="1265" cy="875" rx="44" ry="17" class="attr-oval"/>
+        <text x="1265" y="879" class="attr-text pk-attr">task_id</text>
+
+        <ellipse cx="1250" cy="930" rx="44" ry="16" class="attr-oval"/>
+        <text x="1250" y="934" class="attr-text">station_type</text>
+
+        <ellipse cx="1275" cy="980" rx="44" ry="16" class="attr-oval"/>
+        <text x="1275" y="984" class="attr-text">task_status</text>
+
+        <ellipse cx="1520" cy="885" rx="42" ry="16" class="attr-oval"/>
+        <text x="1520" y="889" class="attr-text">created_at</text>
+
+        <ellipse cx="1520" cy="955" rx="48" ry="16" class="attr-oval"/>
+        <text x="1520" y="959" class="attr-text">completed_at</text>
+
+        <!-- 12. QA_Inspection Attributes (Moved cleanly to the left & right sides) -->
+        <ellipse cx="1225" cy="1065" rx="48" ry="17" class="attr-oval"/>
+        <text x="1225" y="1069" class="attr-text pk-attr">inspection_id</text>
+
+        <ellipse cx="1225" cy="1115" rx="48" ry="17" class="attr-oval"/>
+        <text x="1225" y="1119" class="attr-text">turntable_pic</text>
+
+        <ellipse cx="1520" cy="1065" rx="42" ry="16" class="attr-oval"/>
+        <text x="1520" y="1069" class="attr-text">box_pic</text>
+
+        <ellipse cx="1520" cy="1115" rx="48" ry="16" class="attr-oval"/>
+        <text x="1520" y="1119" class="attr-text">inspected_at</text>
+
+        <!-- 13. Notification Attributes (6 attributes - Clean Timeline Activity Stream) -->
+        <ellipse cx="65" cy="260" rx="48" ry="17" class="attr-oval"/>
+        <text x="65" y="264" class="attr-text pk-attr">notification_id</text>
+
+        <ellipse cx="60" cy="305" rx="34" ry="16" class="attr-oval"/>
+        <text x="60" y="309" class="attr-text">title</text>
+
+        <ellipse cx="65" cy="350" rx="38" ry="16" class="attr-oval"/>
+        <text x="65" y="354" class="attr-text">message</text>
+
+        <ellipse cx="90" cy="395" rx="32" ry="15" class="attr-oval"/>
+        <text x="90" y="399" class="attr-text">type</text>
+
+        <ellipse cx="170" cy="395" rx="38" ry="16" class="attr-oval"/>
+        <text x="170" y="399" class="attr-text">link_url</text>
+
+        <ellipse cx="285" cy="355" rx="42" ry="16" class="attr-oval"/>
+        <text x="285" y="359" class="attr-text">created_at</text>
+      </g>
+
+      <!-- ================================================================== -->
+      <!-- LAYER 5: CARDINALITY LABELS (Strictly 1 and N per Peter Chen Standard)       -->
+      <!-- ================================================================== -->
+      <g id="layer-labels">
+        <!-- R1: User (1) - Has_Address - Customer_Address (N) -->
+        <rect x="475" y="138" width="18" height="18" class="cardinality-bg"/>
+        <text x="484" y="152" class="cardinality-badge">1</text>
+        <rect x="278" y="138" width="18" height="18" class="cardinality-bg"/>
+        <text x="287" y="152" class="cardinality-badge">N</text>
+
+        <!-- R2: Cake (N) - Belongs_To - Cake_Category (1) -->
+        <rect x="1285" y="196" width="18" height="18" class="cardinality-bg"/>
+        <text x="1294" y="210" class="cardinality-badge">N</text>
+        <rect x="1098" y="138" width="18" height="18" class="cardinality-bg"/>
+        <text x="1107" y="152" class="cardinality-badge">1</text>
+
+        <!-- R3: Cake (N) - Includes - Accessory (N) [N:N RELATIONSHIP] -->
+        <rect x="1388" y="272" width="18" height="18" class="cardinality-bg"/>
+        <text x="1397" y="286" class="cardinality-badge">N</text>
+        <rect x="1388" y="550" width="18" height="18" class="cardinality-bg"/>
+        <text x="1397" y="564" class="cardinality-badge">N</text>
+
+        <!-- R4: User (1) - Initiates - AI_Design_Session (N) -->
+        <rect x="522" y="180" width="18" height="18" class="cardinality-bg"/>
+        <text x="531" y="194" class="cardinality-badge">1</text>
+        <rect x="238" y="475" width="18" height="18" class="cardinality-bg"/>
+        <text x="247" y="489" class="cardinality-badge">N</text>
+
+        <!-- R5: AI_Design_Session (1) - Finalizes - Design_Blueprint (1) -->
+        <rect x="278" y="508" width="18" height="18" class="cardinality-bg"/>
+        <text x="287" y="522" class="cardinality-badge">1</text>
+        <rect x="475" y="508" width="18" height="18" class="cardinality-bg"/>
+        <text x="484" y="522" class="cardinality-badge">1</text>
+
+        <!-- R6: User (1) - Places - Order (N) -->
+        <rect x="615" y="180" width="18" height="18" class="cardinality-bg"/>
+        <text x="624" y="194" class="cardinality-badge">1</text>
+        <rect x="970" y="508" width="18" height="18" class="cardinality-bg"/>
+        <text x="979" y="522" class="cardinality-badge">N</text>
+
+        <!-- R7: User (1) - Approves - Order (N) -->
+        <rect x="645" y="165" width="18" height="18" class="cardinality-bg"/>
+        <text x="654" y="179" class="cardinality-badge">1</text>
+        <rect x="1025" y="508" width="18" height="18" class="cardinality-bg"/>
+        <text x="1034" y="522" class="cardinality-badge">N</text>
+
+        <!-- R8: Design_Blueprint (1) - Contains_Custom - Order (1) -->
+        <rect x="648" y="520" width="18" height="18" class="cardinality-bg"/>
+        <text x="657" y="534" class="cardinality-badge">1</text>
+        <rect x="925" y="538" width="18" height="18" class="cardinality-bg"/>
+        <text x="934" y="552" class="cardinality-badge">1</text>
+
+        <!-- R9: Order (N) - Contains_Catalog - Cake (N) [N:N RELATIONSHIP] -->
+        <rect x="1040" y="508" width="18" height="18" class="cardinality-bg"/>
+        <text x="1049" y="522" class="cardinality-badge">N</text>
+        <rect x="1292" y="258" width="18" height="18" class="cardinality-bg"/>
+        <text x="1301" y="272" class="cardinality-badge">N</text>
+
+        <!-- R10: Order (N) - Applies - Voucher (1) -->
+        <rect x="955" y="578" width="18" height="18" class="cardinality-bg"/>
+        <text x="964" y="592" class="cardinality-badge">N</text>
+        <rect x="625" y="855" width="18" height="18" class="cardinality-bg"/>
+        <text x="634" y="869" class="cardinality-badge">1</text>
+
+        <!-- R11: Order (1) - Paid_With - Payment (N) -->
+        <rect x="1028" y="582" width="18" height="18" class="cardinality-bg"/>
+        <text x="1037" y="596" class="cardinality-badge">1</text>
+        <rect x="1028" y="870" width="18" height="18" class="cardinality-bg"/>
+        <text x="1037" y="884" class="cardinality-badge">N</text>
+
+        <!-- R12: Order (1) - Assigned_To - Production_Task (1) -->
+        <rect x="1075" y="578" width="18" height="18" class="cardinality-bg"/>
+        <text x="1084" y="592" class="cardinality-badge">1</text>
+        <rect x="1312" y="878" width="18" height="18" class="cardinality-bg"/>
+        <text x="1321" y="892" class="cardinality-badge">1</text>
+
+        <!-- R13: Production_Task (1) - Generates - QA_Inspection (1) -->
+        <rect x="1388" y="952" width="18" height="18" class="cardinality-bg"/>
+        <text x="1397" y="966" class="cardinality-badge">1</text>
+        <rect x="1388" y="1035" width="18" height="18" class="cardinality-bg"/>
+        <text x="1397" y="1049" class="cardinality-badge">1</text>
+
+        <!-- R14: User (1) - Receives - Notification (N) -->
+        <rect x="488" y="176" width="18" height="18" class="cardinality-bg"/>
+        <text x="497" y="190" class="cardinality-badge">1</text>
+        <rect x="272" y="292" width="18" height="18" class="cardinality-bg"/>
+        <text x="281" y="306" class="cardinality-badge">N</text>
+      </g>
+
+      <!-- ================================================================== -->
+      <!-- LAYER 6: LEGEND & NOTATION STRIP (Bottom Academic Strip)          -->
+      <!-- ================================================================== -->
+      <g id="layer-legend" transform="translate(40, 1180)">
+        <rect x="0" y="0" width="1500" height="52" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2" rx="8"/>
+        
+        <!-- Legend Item 1: Entity -->
+        <rect x="25" y="18" width="28" height="16" class="entity-box"/>
+        <text x="62" y="30" class="legend-text"><tspan font-weight="700">Entity</tspan> (Independent / Master)</text>
+
+        <!-- Legend Item 2: Relationship -->
+        <polygon points="275,16 287,26 275,36 263,26" class="rel-diamond"/>
+        <text x="296" y="30" class="legend-text"><tspan font-weight="700">Relationship</tspan> (Semantic Association)</text>
+
+        <!-- Legend Item 3: Key Attribute -->
+        <ellipse cx="505" cy="26" rx="18" ry="9" class="attr-oval"/>
+        <text x="505" y="30" class="attr-text pk-attr" font-size="9.5">ID</text>
+        <text x="532" y="30" class="legend-text"><tspan font-weight="700">Primary Key</tspan> (Underlined Key)</text>
+
+        <!-- Legend Item 4: Regular Attribute -->
+        <ellipse cx="730" cy="26" rx="18" ry="9" class="attr-oval"/>
+        <text x="730" y="30" class="attr-text" font-size="9.5">attr</text>
+        <text x="758" y="30" class="legend-text"><tspan font-weight="700">Attribute</tspan> (Descriptive Property)</text>
+
+        <!-- Legend Item 5: Plain Connector -->
+        <line x1="930" y1="26" x2="965" y2="26" class="conn-rel"/>
+        <text x="975" y="30" class="legend-text"><tspan font-weight="700">Connector</tspan> (Zero Arrowheads)</text>
+
+        <!-- Legend Item 6: Cardinality -->
+        <rect x="1170" y="17" width="16" height="16" class="cardinality-bg"/>
+        <text x="1178" y="29" class="cardinality-badge" font-size="11">1</text>
+        <rect x="1190" y="17" width="16" height="16" class="cardinality-bg"/>
+        <text x="1198" y="29" class="cardinality-badge" font-size="11">N</text>
+        <text x="1215" y="30" class="legend-text"><tspan font-weight="700">Cardinality</tspan> (Strictly 1 and N)</text>
+
+        <!-- Faculty Stamp -->
+        <text x="1480" y="30" text-anchor="end" font-size="10.5" font-family="'Plus Jakarta Sans', sans-serif" fill="#64748b" font-weight="600">
+          Peter Chen (1976) &bull; C1SE.81 Capstone Baseline
+        </text>
+      </g>
+    </svg>
+  </div>
+
+  <div class="footer-note">
+    CustomCakeAI Platform (C1SE.81) &bull; Conceptual Data Model Specification &bull; Strictly 13 Entities, 14 Semantic Relationships &bull; Compliant with Capstone Architecture Standards
+  </div>
+
+</body>
+</html>
