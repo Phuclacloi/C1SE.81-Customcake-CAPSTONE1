@@ -193,27 +193,30 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
 
   return (
     <header className="sticky top-0 z-40 w-full flex flex-col shadow-sm">
-      {/* 1. Top Announcement Bar */}
-      <div className="bg-[#38040F] text-[#FFF8F4] text-xs py-2 px-4 text-center font-medium flex items-center justify-between sm:justify-center gap-4 border-b border-[#C9A45C]/25">
+      {/* 1. Top Announcement Bar - Harmonized Warm Cream & Ivory */}
+      <div className="bg-[#F7F2EB] text-[#544243] text-xs py-2 px-4 text-center font-medium flex items-center justify-between sm:justify-center gap-4 border-b border-[#7A3E2D]/15">
         <span className="flex items-center gap-1.5">
-          <Icon name="calendar_month" className="text-[15px] text-[#C9A45C]" />
-          <span>Same-day orders &amp; up to 1-month advance bookings accepted</span>
+          <Icon name="calendar_month" className="text-[15px] text-[#92400E]" />
+          <span className="font-semibold text-[#280006]">Same-day orders &amp; up to 1-month advance bookings</span>
         </span>
-        <span className="hidden sm:inline opacity-60">|</span>
+        <span className="hidden sm:inline text-[#7A3E2D]/30 select-none">|</span>
         <span className="hidden md:flex items-center gap-1.5">
-          <Icon name="local_shipping" className="text-[15px] text-[#C9A45C]" />
-          <span>Metro courier delivery within 10 km (Free &ge; 500k)</span>
+          <Icon name="local_shipping" className="text-[15px] text-[#2D6A4F]" />
+          <span>Metro courier within 10 km <strong className="text-[#2D6A4F] font-bold">(Free &ge; 500k)</strong></span>
         </span>
-        <span className="hidden sm:inline opacity-60">|</span>
-        <span className="hidden lg:flex items-center gap-1 text-[11px]">
-          <Icon name="location_on" className="text-[14px] text-[#C9A45C]" />
+        <span className="hidden sm:inline text-[#7A3E2D]/30 select-none">|</span>
+        <span className="hidden lg:flex items-center gap-1 text-[11px] text-[#71594D]">
+          <Icon name="location_on" className="text-[14px] text-[#92400E]" />
           <span>439 Phan Châu Trinh, Đà Nẵng</span>
         </span>
-        <span className="hidden sm:inline opacity-60">|</span>
-        <span className="font-bold flex items-center gap-1">
-          <Icon name="call" className="text-[14px] text-[#C9A45C]" />
-          <span>0774568612</span>
-        </span>
+        <span className="hidden sm:inline text-[#7A3E2D]/30 select-none">|</span>
+        <a
+          href="tel:0774568612"
+          className="font-bold text-[#4C0816] hover:text-[#280006] flex items-center gap-1 transition-colors cursor-pointer"
+        >
+          <Icon name="call" className="text-[14px] text-[#92400E]" />
+          <span className="font-mono">0774568612</span>
+        </a>
       </div>
 
       {/* 2. Main Storefront Navbar */}
