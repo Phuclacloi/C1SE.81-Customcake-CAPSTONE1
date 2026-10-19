@@ -448,6 +448,72 @@ export default function StudioView() {
   const [canvasViewMode, setCanvasViewMode] = useState<"Front" | "BirdsEye">("Front");
   const [selectedTopperId, setSelectedTopperId] = useState<string | null>("acrylic");
 
+  // Dual-Path Creation Mode: Option 1 (Voice & Smart Form) vs Option 2 (2D Freehand Sketch Canvas)
+  const [creationMode, setCreationMode] = useState<"PROMPT_VOICE" | "SKETCH_CANVAS">("PROMPT_VOICE");
+  const [sketchShape, setSketchShape] = useState<"round" | "heart" | "square">("round");
+  const [sketchTiers, setSketchTiers] = useState<1 | 2>(1);
+  const [sketchBottomSize, setSketchBottomSize] = useState<number>(24);
+  const [sketchTopSize, setSketchTopSize] = useState<number>(18);
+  const [sketchFrostingColor, setSketchFrostingColor] = useState<ColorSwatch>(PASTEL_PALETTE[0]);
+  const [sketchAccessories, setSketchAccessories] = useState<string[]>([
+    "acc-candle-5",
+    "acc-strawberries",
+  ]);
+  const [sketchLettering, setSketchLettering] = useState<string>("Sweet Birthday");
+  const [sketchSnapshotUrl, setSketchSnapshotUrl] = useState<string | null>(null);
+
+  // Live Physics Feasibility Rule (RQ3): Tier 2 diameter must be smaller than Tier 1 by at least 4cm
+  const isSketchPhysicsValid = sketchTiers === 1 || sketchBottomSize >= sketchTopSize + 4;
+
+  const handleToggleSketchAccessory = (accId: string) => {
+    setSketchAccessories((prev) =>
+      prev.includes(accId) ? prev.filter((id) => id !== accId) : [...prev, accId]
+    );
+  };
+
+  const handleGenerateFromSketch = () => {
+    if (!isSketchPhysicsValid) {
+      setToastNotification({
+        title: "Structural Physics Warning",
+        detail: `Upper tier (${sketchTopSize}cm) must be at least 4cm smaller than lower tier (${sketchBottomSize}cm) to prevent cake collapse.`,
+      });
+      setTimeout(() => setToastNotification(null), 3000);
+      return;
+    }
+
+    const canvas = drawingCanvasRef.current;
+    if (canvas) {
+      try {
+        const dataUrl = canvas.toDataURL("image/png");
+        setSketchSnapshotUrl(dataUrl);
+      } catch {
+        // ignore
+      }
+    }
+
+    setStage("GENERATING_CONCEPTS");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+
+    setLoadingProgress(25);
+    setLoadingStatusText("Capturing 2D sketch contours & analyzing geometry...");
+
+    setTimeout(() => {
+      setLoadingProgress(55);
+      setLoadingStatusText("AI Style Transfer: Mapping sketch lines to confectionery textures...");
+    }, 700);
+
+    setTimeout(() => {
+      setLoadingProgress(80);
+      setLoadingStatusText("Validating structural tier feasibility & color grading...");
+    }, 1400);
+
+    setTimeout(() => {
+      setLoadingProgress(100);
+      setStage("CHOOSE_CONCEPT");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }, 2100);
+  };
+
   // Hand-Drawn Sketch & Pastel Coloring Studio (GD-14 Extension)
   const [isDrawMode, setIsDrawMode] = useState<boolean>(false);
   const [drawTool, setDrawTool] = useState<"pencil" | "eraser">("pencil");
@@ -646,15 +712,15 @@ export default function StudioView() {
   const handleSelectAndDecorate = (concept: AiConceptDraft) => {
     setChosenConcept(concept);
     setToastNotification({
-      title: "Sketch Loaded",
-      detail: `Opening ${concept.title} onto your interactive 2D canvas...`,
+      title: "Concept Selected",
+      detail: `Proceeding to Size Verification & Dynamic Pricing for ${concept.title}...`,
     });
 
     setTimeout(() => {
       setToastNotification(null);
-      setStage("DECORATING_CANVAS");
+      setStage("SIZE_CHECK_PRICING");
       window.scrollTo({ top: 0, behavior: "smooth" });
-    }, 600);
+    }, 400);
   };
 
   // Toggle accessories on canvas stage
@@ -959,7 +1025,7 @@ export default function StudioView() {
                   4
                 </span>
                 <span className="text-xs font-semibold whitespace-nowrap truncate">
-                  4. Decorating Canvas
+                  2. Choose Concept
                 </span>
               </div>
             </div>
@@ -979,13 +1045,498 @@ export default function StudioView() {
                 Design Your Dream Birthday Cake
               </h1>
               <p className="text-xs sm:text-sm text-[#71594D] max-w-3xl leading-relaxed">
-                Choose your structural options on the left or speak/describe your vision in natural
-                language on the right. CustomCakeAI will craft 3 clean 2D concept sketches instantly.
+                Select your preferred creative path below: use natural language and voice assistance, or sketch your custom cake freely on our 2D canvas (Uniqlo UTme! style) for AI refinement.
               </p>
             </div>
           </div>
 
-          {/* Main 2-Column Workbench */}
+          {/* DUAL-PATH CREATION MODE SWITCHER */}
+          <div className="w-full max-w-5xl mb-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-1.5 bg-[#F3EDE9] rounded-2xl border border-[#7A3E2D]/20 shadow-xs">
+              <button
+                type="button"
+                onClick={() => setCreationMode("PROMPT_VOICE")}
+                className={`flex items-center justify-center gap-3 py-3.5 px-5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                  creationMode === "PROMPT_VOICE"
+                    ? "bg-[#4C0816] text-[#FFDEA4] shadow-md border border-[#C9A45C]/40"
+                    : "text-[#71594D] hover:text-[#4C0816] hover:bg-white/60"
+                }`}
+              >
+                <div
+                  className={`w-7 h-7 rounded-lg flex items-center justify-center ${
+                    creationMode === "PROMPT_VOICE"
+                      ? "bg-[#280006] text-[#FFDEA4]"
+                      : "bg-[#EDCDBE]/50 text-[#71594D]"
+                  }`}
+                >
+                  <Icon name="mic" className="text-[18px]" />
+                </div>
+                <div className="text-left flex flex-col">
+                  <span className="font-headline tracking-wide">Option 1: AI Prompt &amp; Voice Wizard</span>
+                  <span className="text-[10px] font-normal opacity-80">Guided parameters &amp; voice description</span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setCreationMode("SKETCH_CANVAS");
+                  setIsDrawMode(true);
+                }}
+                className={`flex items-center justify-center gap-3 py-3.5 px-5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                  creationMode === "SKETCH_CANVAS"
+                    ? "bg-[#4C0816] text-[#FFDEA4] shadow-md border border-[#C9A45C]/40"
+                    : "text-[#71594D] hover:text-[#4C0816] hover:bg-white/60"
+                }`}
+              >
+                <div
+                  className={`w-7 h-7 rounded-lg flex items-center justify-center ${
+                    creationMode === "SKETCH_CANVAS"
+                      ? "bg-[#280006] text-[#FFDEA4]"
+                      : "bg-[#EDCDBE]/50 text-[#71594D]"
+                  }`}
+                >
+                  <Icon name="palette" className="text-[18px]" />
+                </div>
+                <div className="text-left flex flex-col">
+                  <div className="flex items-center gap-2">
+                    <span className="font-headline tracking-wide">Option 2: 2D Freehand Sketch Canvas</span>
+                    <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-[#C9A45C] text-[#280006]">
+                      UNIQLO STYLE
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-normal opacity-80">Draw freely on canvas &amp; let AI refine</span>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          {/* DUAL PATH RENDER: OPTION 2 (SKETCH CANVAS) OR OPTION 1 (PROMPT/VOICE WORKBENCH) */}
+          {creationMode === "SKETCH_CANVAS" ? (
+            <div className="w-full max-w-5xl bg-white rounded-3xl border-[1.5px] border-[#7A3E2D]/20 shadow-xl p-6 sm:p-8 lg:p-10 space-y-8 animate-in fade-in duration-300">
+              {/* Studio Subheader */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-[#7A3E2D]/15 gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-[#4C0816] text-[#FFDEA4] flex items-center justify-center shadow-xs">
+                    <Icon name="draw" className="text-[22px]" />
+                  </div>
+                  <div>
+                    <h2 className="font-headline font-bold text-lg sm:text-xl text-[#4C0816]">
+                      2D Freehand Sketch Canvas (Uniqlo UTme! Style)
+                    </h2>
+                    <p className="text-xs text-[#71594D]">
+                      Sketch your custom cake layout freely. AI will capture and refine your outlines into an artisanal confectionery masterpiece.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-bold px-3 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] border border-[#2D6A4F]/20 flex items-center gap-1">
+                    <Icon name="verified" className="text-[13px]" />
+                    <span>Real-time Physics Guard</span>
+                  </span>
+                </div>
+              </div>
+
+              {/* 2-Column Studio Workbench */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                {/* LEFT COLUMN: Cake Structural Parameters & Accents (5 cols) */}
+                <div className="lg:col-span-5 space-y-5">
+                  {/* 1. Structural Tiers & Mold Shape */}
+                  <div className="space-y-3 bg-[#FFF8F4] p-4 rounded-2xl border border-[#7A3E2D]/15">
+                    <label className="text-xs font-bold text-[#4C0816] uppercase tracking-wider block">
+                      1. Cake Mold &amp; Tiers
+                    </label>
+                    {/* Tiers Toggle */}
+                    <div className="grid grid-cols-2 gap-2">
+                      {[1, 2].map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => setSketchTiers(t as 1 | 2)}
+                          className={`py-2 px-3 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
+                            sketchTiers === t
+                              ? "bg-[#4C0816] text-[#FFDEA4] border-[#4C0816] shadow-xs"
+                              : "bg-white text-[#71594D] border-[#7A3E2D]/20 hover:bg-[#F3EDE9]"
+                          }`}
+                        >
+                          {t === 1 ? "Single Tier (1 Tầng)" : "Two Tiers (2 Tầng)"}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Mold Shape */}
+                    <div className="grid grid-cols-3 gap-2 pt-1">
+                      {[
+                        { id: "round", label: "Round ⭕" },
+                        { id: "heart", label: "Heart ❤️" },
+                        { id: "square", label: "Square ⬛" },
+                      ].map((s) => (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => setSketchShape(s.id as any)}
+                          className={`py-1.5 px-2 rounded-lg text-xs font-semibold transition-all border cursor-pointer ${
+                            sketchShape === s.id
+                              ? "bg-[#4C0816] text-[#FFDEA4] border-[#4C0816]"
+                              : "bg-white text-[#71594D] border-[#7A3E2D]/20 hover:bg-[#F3EDE9]"
+                          }`}
+                        >
+                          {s.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 2. Tier Diameters & Feasibility Alert (RQ3) */}
+                  <div className="space-y-3 bg-[#FFF8F4] p-4 rounded-2xl border border-[#7A3E2D]/15">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-bold text-[#4C0816] uppercase tracking-wider block">
+                        2. Dimensions &amp; Feasibility (RQ3)
+                      </label>
+                      <span className="text-[10px] font-mono text-[#71594D]">Δ ≥ 4cm required</span>
+                    </div>
+
+                    {/* Lower Tier */}
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-xs text-[#71594D]">
+                        <span>Lower Tier Diameter</span>
+                        <span className="font-bold text-[#280006] font-mono">{sketchBottomSize} cm</span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        {[20, 24, 28].map((size) => (
+                          <button
+                            key={size}
+                            type="button"
+                            onClick={() => setSketchBottomSize(size)}
+                            className={`py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                              sketchBottomSize === size
+                                ? "bg-[#4C0816] text-[#FFDEA4] border-[#4C0816]"
+                                : "bg-white text-[#71594D] border-[#7A3E2D]/20 hover:bg-[#F3EDE9]"
+                            }`}
+                          >
+                            {size} cm
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Upper Tier (If 2 Tiers) */}
+                    {sketchTiers === 2 && (
+                      <div className="space-y-1 pt-2 border-t border-[#7A3E2D]/10">
+                        <div className="flex justify-between text-xs text-[#71594D]">
+                          <span>Upper Tier Diameter</span>
+                          <span className="font-bold text-[#280006] font-mono">{sketchTopSize} cm</span>
+                        </div>
+                        <div className="grid grid-cols-4 gap-1.5">
+                          {[14, 16, 18, 20].map((size) => (
+                            <button
+                              key={size}
+                              type="button"
+                              onClick={() => setSketchTopSize(size)}
+                              className={`py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                                sketchTopSize === size
+                                  ? "bg-[#4C0816] text-[#FFDEA4] border-[#4C0816]"
+                                  : "bg-white text-[#71594D] border-[#7A3E2D]/20 hover:bg-[#F3EDE9]"
+                              }`}
+                            >
+                              {size} cm
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Feasibility Alert Badge */}
+                    <div className="pt-1">
+                      {isSketchPhysicsValid ? (
+                        <div className="p-2.5 bg-[#D8F3DC] border border-[#2D6A4F]/30 rounded-xl flex items-center gap-2 text-xs text-[#2D6A4F] font-semibold">
+                          <Icon name="check_circle" className="text-[16px]" />
+                          <span>Structural feasibility approved (Lower tier supports upper load)</span>
+                        </div>
+                      ) : (
+                        <div className="p-2.5 bg-[#FEE2E2] border border-[#B91C1C]/30 rounded-xl flex items-center gap-2 text-xs text-[#991B1B] font-semibold animate-pulse">
+                          <Icon name="warning" className="text-[16px]" />
+                          <span>Physics Alert: Lower tier ({sketchBottomSize}cm) must be at least 4cm wider than upper tier ({sketchTopSize}cm)!</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 3. Base Frosting Tone */}
+                  <div className="space-y-2 bg-[#FFF8F4] p-4 rounded-2xl border border-[#7A3E2D]/15">
+                    <label className="text-xs font-bold text-[#4C0816] uppercase tracking-wider block">
+                      3. Base Frosting Color
+                    </label>
+                    <div className="grid grid-cols-4 gap-2">
+                      {PASTEL_PALETTE.slice(0, 8).map((p) => {
+                        const isSelected = sketchFrostingColor.hex === p.hex;
+                        return (
+                          <button
+                            key={p.name}
+                            type="button"
+                            onClick={() => setSketchFrostingColor(p)}
+                            className={`p-2 rounded-xl flex flex-col items-center gap-1 border transition-all cursor-pointer ${
+                              isSelected
+                                ? "ring-2 ring-[#4C0816] border-[#4C0816] bg-white shadow-xs"
+                                : "border-[#7A3E2D]/20 bg-white/70 hover:bg-white"
+                            }`}
+                          >
+                            <div
+                              className="w-5 h-5 rounded-full border border-black/10 shadow-xs"
+                              style={{ backgroundColor: p.hex }}
+                            />
+                            <span className="text-[9px] font-bold text-[#71594D] truncate w-full text-center">
+                              {p.name.split(" ")[0]}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* 4. Decorative Stamps / Accents */}
+                  <div className="space-y-2 bg-[#FFF8F4] p-4 rounded-2xl border border-[#7A3E2D]/15">
+                    <label className="text-xs font-bold text-[#4C0816] uppercase tracking-wider block">
+                      4. Stamp Decorative Accents
+                    </label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[
+                        { id: "acc-strawberries", label: "Berries", icon: "🍓" },
+                        { id: "acc-tiara-crown", label: "Tiara", icon: "👑" },
+                        { id: "acc-silk-bow", label: "Silk Bow", icon: "🎀" },
+                        { id: "acc-candle-5", label: "Candle 5", icon: "🕯️" },
+                        { id: "acc-macarons", label: "Macaron", icon: "🧁" },
+                        { id: "acc-gold-decals", label: "Gold Leaf", icon: "⭐" },
+                      ].map((acc) => {
+                        const isAttached = sketchAccessories.includes(acc.id);
+                        return (
+                          <button
+                            key={acc.id}
+                            type="button"
+                            onClick={() => handleToggleSketchAccessory(acc.id)}
+                            className={`py-2 px-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                              isAttached
+                                ? "bg-[#4C0816] text-[#FFDEA4] border-[#4C0816] shadow-xs"
+                                : "bg-white text-[#71594D] border-[#7A3E2D]/20 hover:bg-white"
+                            }`}
+                          >
+                            <span>{acc.icon}</span>
+                            <span className="text-[10px] truncate">{acc.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* RIGHT COLUMN: Interactive Drawing Board & AI Generation (7 cols) */}
+                <div className="lg:col-span-7 space-y-4">
+                  {/* Drawing Toolbar */}
+                  <div className="bg-[#FFF8F4] p-3 rounded-2xl border border-[#7A3E2D]/20 shadow-xs flex flex-wrap items-center justify-between gap-3">
+                    {/* Tool switch */}
+                    <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-[#7A3E2D]/15">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDrawTool("pencil");
+                          setIsDrawMode(true);
+                        }}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                          drawTool === "pencil"
+                            ? "bg-[#4C0816] text-[#FFDEA4] shadow-xs"
+                            : "text-[#71594D] hover:bg-[#F3EDE9]"
+                        }`}
+                      >
+                        <Icon name="edit" className="text-[14px]" />
+                        <span>Brush</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDrawTool("eraser");
+                          setIsDrawMode(true);
+                        }}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-all cursor-pointer ${
+                          drawTool === "eraser"
+                            ? "bg-[#4C0816] text-[#FFDEA4] shadow-xs"
+                            : "text-[#71594D] hover:bg-[#F3EDE9]"
+                        }`}
+                      >
+                        <Icon name="ink_eraser" className="text-[14px]" />
+                        <span>Eraser</span>
+                      </button>
+                    </div>
+
+                    {/* Stroke size */}
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase text-[#71594D]">Size:</span>
+                      {[3, 6, 10].map((sz) => (
+                        <button
+                          key={sz}
+                          type="button"
+                          onClick={() => setDrawSize(sz)}
+                          className={`w-7 h-7 rounded-lg text-xs font-bold border flex items-center justify-center transition-all cursor-pointer ${
+                            drawSize === sz
+                              ? "bg-[#4C0816] text-[#FFDEA4] border-[#4C0816]"
+                              : "bg-white text-[#71594D] border-[#7A3E2D]/20 hover:bg-[#F3EDE9]"
+                          }`}
+                        >
+                          {sz === 3 ? "S" : sz === 6 ? "M" : "L"}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Undo, Redo, Clear */}
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={handleUndoDraw}
+                        title="Undo last stroke"
+                        className="p-1.5 rounded-lg bg-white border border-[#7A3E2D]/20 text-[#71594D] hover:text-[#4C0816] hover:bg-[#F3EDE9] transition-all cursor-pointer"
+                      >
+                        <Icon name="undo" className="text-[16px]" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleRedoDraw}
+                        title="Redo stroke"
+                        className="p-1.5 rounded-lg bg-white border border-[#7A3E2D]/20 text-[#71594D] hover:text-[#4C0816] hover:bg-[#F3EDE9] transition-all cursor-pointer"
+                      >
+                        <Icon name="redo" className="text-[16px]" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleClearDrawings}
+                        title="Clear all drawings"
+                        className="p-1.5 rounded-lg bg-white border border-[#7A3E2D]/20 text-[#991B1B] hover:bg-[#FEE2E2] transition-all cursor-pointer"
+                      >
+                        <Icon name="delete_sweep" className="text-[16px]" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Color Palette Row */}
+                  <div className="flex flex-wrap items-center gap-2 p-2.5 bg-[#FFF8F4] rounded-xl border border-[#7A3E2D]/15">
+                    <span className="text-[10px] font-bold text-[#71594D] uppercase">Palette:</span>
+                    {DRAWING_PASTEL_PALETTE.map((c) => (
+                      <button
+                        key={c.hex}
+                        type="button"
+                        onClick={() => {
+                          setDrawColor(c.hex);
+                          setDrawTool("pencil");
+                          setIsDrawMode(true);
+                        }}
+                        title={c.name}
+                        className={`w-6 h-6 rounded-full border transition-all cursor-pointer ${
+                          drawColor === c.hex
+                            ? "ring-2 ring-[#4C0816] scale-110 shadow-xs"
+                            : "border-black/20 hover:scale-105"
+                        }`}
+                        style={{ backgroundColor: c.hex }}
+                      />
+                    ))}
+                  </div>
+
+                  {/* Interactive Drawing Stage Area */}
+                  <div className="relative w-full h-[450px] bg-gradient-to-b from-[#FFFDFB] to-[#F7ECE4] rounded-3xl border-2 border-[#7A3E2D]/25 shadow-inner overflow-hidden flex flex-col items-center justify-end p-6 select-none">
+                    {/* Subtle Turntable Pedestal */}
+                    <div className="absolute bottom-4 w-72 h-8 bg-neutral-300 rounded-full shadow-lg border border-neutral-400/40 z-0 flex items-center justify-center">
+                      <div className="w-48 h-3 bg-neutral-200 rounded-full shadow-inner" />
+                    </div>
+
+                    {/* Active Canvas Drawing Layer */}
+                    <canvas
+                      ref={drawingCanvasRef}
+                      width={480}
+                      height={450}
+                      onPointerDown={handleStartDrawing}
+                      onPointerMove={handleDraw}
+                      onPointerUp={handleEndDrawing}
+                      onPointerLeave={handleEndDrawing}
+                      className="absolute inset-0 w-full h-full z-20 touch-none cursor-crosshair"
+                    />
+
+                    {/* Live Underlying Cake Model Preview for Sketching Over */}
+                    <div className="relative z-10 flex flex-col items-center mb-6 pointer-events-none">
+                      {/* Top Tier (If 2 Tiers) */}
+                      {sketchTiers === 2 && (
+                        <div className="relative flex flex-col items-center -mb-2 z-10">
+                          {/* Upper Tier Stamps */}
+                          <div className="absolute -top-7 flex items-center gap-2">
+                            {sketchAccessories.includes("acc-tiara-crown") && <span className="text-2xl filter drop-shadow">👑</span>}
+                            {sketchAccessories.includes("acc-candle-5") && <span className="text-xl filter drop-shadow">🕯️</span>}
+                          </div>
+                          <div
+                            className="rounded-t-2xl shadow-md border-x border-t border-[#7A3E2D]/20 flex items-center justify-center transition-all duration-300"
+                            style={{
+                              width: `${sketchTopSize * 10}px`,
+                              height: "75px",
+                              background: `linear-gradient(to bottom, ${sketchFrostingColor.hex}dd, ${sketchFrostingColor.hex})`,
+                              borderRadius: sketchShape === "round" ? "16px 16px 4px 4px" : "6px 6px 2px 2px",
+                            }}
+                          >
+                            <span className="text-[10px] font-bold text-[#4C0816]/70 uppercase font-mono">
+                              {sketchTopSize} cm
+                            </span>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Bottom Tier */}
+                      <div className="relative flex flex-col items-center">
+                        {/* Bottom Tier Stamps */}
+                        {sketchTiers === 1 && (
+                          <div className="absolute -top-7 flex items-center gap-2">
+                            {sketchAccessories.includes("acc-tiara-crown") && <span className="text-2xl filter drop-shadow">👑</span>}
+                            {sketchAccessories.includes("acc-candle-5") && <span className="text-xl filter drop-shadow">🕯️</span>}
+                            {sketchAccessories.includes("acc-strawberries") && <span className="text-xl filter drop-shadow">🍓</span>}
+                            {sketchAccessories.includes("acc-silk-bow") && <span className="text-xl filter drop-shadow">🎀</span>}
+                          </div>
+                        )}
+                        <div
+                          className="shadow-lg border border-[#7A3E2D]/25 flex flex-col items-center justify-center transition-all duration-300"
+                          style={{
+                            width: `${sketchBottomSize * 10}px`,
+                            height: sketchTiers === 2 ? "105px" : "135px",
+                            background: `linear-gradient(to bottom, ${sketchFrostingColor.hex}, #E9A797)`,
+                            borderRadius: sketchShape === "round" ? "18px 18px 8px 8px" : "8px 8px 4px 4px",
+                          }}
+                        >
+                          <span className="text-xs font-extrabold text-[#4C0816]/80 uppercase font-mono">
+                            Tier {sketchTiers === 2 ? "1" : "Base"} • {sketchBottomSize} cm
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Action & Explanation Footer */}
+                  <div className="p-4 bg-[#FFF8F4] rounded-2xl border border-[#7A3E2D]/20 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
+                    <div className="flex items-center gap-2.5 text-xs text-[#71594D]">
+                      <span className="w-8 h-8 rounded-full bg-[#EDCDBE] text-[#4C0816] flex items-center justify-center shrink-0">
+                        <Icon name="auto_awesome" className="text-[18px]" />
+                      </span>
+                      <p className="leading-snug">
+                        When finished sketching, click below. CustomCakeAI will synthesize your outlines into <strong>3 realistic confectionery concepts</strong>.
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={!isSketchPhysicsValid}
+                      onClick={handleGenerateFromSketch}
+                      className="w-full sm:w-auto px-6 h-12 rounded-full bg-[#4C0816] hover:bg-[#58111A] disabled:opacity-50 text-[#FFDEA4] font-headline font-bold text-xs sm:text-sm shadow-md hover:shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap border border-[#C9A45C]/30"
+                    >
+                      <Icon name="auto_awesome" className="text-[18px] text-[#C9A45C]" />
+                      <span>Capture &amp; AI Generate Cake →</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+          /* Main 2-Column Workbench (Option 1: Prompt & Voice) */
           <div className="w-full max-w-5xl bg-white rounded-3xl border-[1.5px] border-[#7A3E2D]/20 shadow-xl p-6 sm:p-8 lg:p-10 space-y-8">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
               {/* LEFT COLUMN: Quick Helper Form (7 cols) */}
@@ -1428,6 +1979,7 @@ export default function StudioView() {
               </div>
             </div>
           </div>
+          )}
         </div>
       </main>
     );
@@ -1768,7 +2320,7 @@ export default function StudioView() {
                     <span className="text-xs font-bold text-[#544243]">4</span>
                   </div>
                   <span className="text-xs text-[#877273] whitespace-nowrap mt-1.5 hidden sm:block">
-                    4. Decorating Canvas
+                    2. Choose Concept
                   </span>
                 </div>
               </div>
@@ -2098,7 +2650,7 @@ export default function StudioView() {
                 <div className="w-5 h-5 rounded-full bg-[#dfd9d5] text-[#71594D] flex items-center justify-center shrink-0 text-[11px] font-bold">
                   4
                 </div>
-                <span className="text-xs font-medium truncate">4. Decorating Canvas</span>
+                <span className="text-xs font-medium truncate">2. Choose Concept</span>
               </div>
             </div>
           </div>
@@ -2115,8 +2667,15 @@ export default function StudioView() {
               Choose Your Favorite Sketch
             </h1>
             <p className="text-xs sm:text-base text-[#71594D] mb-4">
-              Pick one design to open on our 2D decorating table and add candles, toppers, or adjust details.
+              Select your favorite bespoke concept to review size options and transparent pricing, or compare with in-stock catalog matches.
             </p>
+
+            {creationMode === "SKETCH_CANVAS" && (
+              <div className="mb-4 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#D1FAE5] text-[#065F46] border border-[#A7F3D0] text-xs font-bold shadow-xs animate-in fade-in">
+                <Icon name="draw" className="text-[16px]" />
+                <span>Synthesized from your 2D Freehand Canvas Sketch</span>
+              </div>
+            )}
 
             {/* Selected Parameters Tag */}
             <div className="inline-flex flex-wrap items-center justify-center gap-2 px-4 py-1.5 bg-[#f3ede9] rounded-full text-[#544243] text-xs">
@@ -2209,13 +2768,13 @@ export default function StudioView() {
                         </span>
                       </div>
 
-                      {/* Primary CTA Button -> Move to 2D Decorating Canvas */}
+                      {/* Primary CTA Button -> Proceed to Sizing & Pricing */}
                       <button
                         type="button"
                         onClick={() => handleSelectAndDecorate(concept)}
                         className="w-full h-11 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition-all active:translate-y-0.5 cursor-pointer whitespace-nowrap"
                       >
-                        <span>Select &amp; Decorate</span>
+                        <span>Select Concept &amp; Pricing</span>
                         <Icon name="arrow_forward" className="text-[18px]" />
                       </button>
                     </div>
@@ -2317,7 +2876,7 @@ export default function StudioView() {
                 Custom Design Studio
               </button>
               <Icon name="chevron_right" className="text-[14px]" />
-              <span className="text-[#4C0816] font-bold">4. Decorating Canvas</span>
+              <span className="text-[#4C0816] font-bold">2. Choose Concept</span>
             </nav>
 
             {/* 4-Step Progress Indicator */}
@@ -2350,7 +2909,7 @@ export default function StudioView() {
               {/* Step 4: Active */}
               <div className="flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#4C0816] text-[#FFF8F4] shadow-sm">
                 <Icon name="auto_awesome" className="text-[15px] text-[#C9A45C]" />
-                <span className="text-xs font-bold tracking-wide">4. Decorating Canvas</span>
+                <span className="text-xs font-bold tracking-wide">2. Choose Concept</span>
               </div>
             </div>
           </div>
@@ -3276,7 +3835,7 @@ export default function StudioView() {
               <span className="select-none">/</span>
               <button
                 type="button"
-                onClick={() => setStage("DECORATING_CANVAS")}
+                onClick={() => setStage("CHOOSE_CONCEPT")}
                 className="hover:text-[#4C0816] transition-colors cursor-pointer"
               >
                 Custom Design Studio
@@ -3284,10 +3843,10 @@ export default function StudioView() {
               <span className="select-none">/</span>
               <button
                 type="button"
-                onClick={() => setStage("DECORATING_CANVAS")}
+                onClick={() => setStage("CHOOSE_CONCEPT")}
                 className="hover:text-[#4C0816] transition-colors cursor-pointer"
               >
-                4. Decorating Canvas
+                2. Choose Concept
               </button>
               <span className="select-none">/</span>
               <span className="text-[#4C0816] font-bold">Size Check &amp; Price Breakdown</span>
@@ -3295,13 +3854,13 @@ export default function StudioView() {
             <button
               type="button"
               onClick={() => {
-                setStage("DECORATING_CANVAS");
+                setStage("CHOOSE_CONCEPT");
                 if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
               }}
               className="inline-flex items-center gap-1.5 text-[#71594D] hover:text-[#4C0816] text-xs font-semibold transition-colors whitespace-nowrap self-start sm:self-auto cursor-pointer"
             >
               <Icon name="arrow_back" className="text-[16px]" />
-              Return to 2D Decorating Studio
+              Return to Concept Selection
             </button>
           </div>
 
@@ -3605,13 +4164,13 @@ export default function StudioView() {
                   <button
                     type="button"
                     onClick={() => {
-                      setStage("DECORATING_CANVAS");
+                      setStage("CHOOSE_CONCEPT");
                       if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
                     }}
                     className="inline-flex items-center justify-center gap-2 w-full sm:w-auto px-6 h-11 rounded-full border-2 border-[#7a3e2d] text-[#4C0816] text-xs font-bold hover:bg-[#7a3e2d]/10 transition-colors cursor-pointer"
                   >
                     <Icon name="edit_note" className="text-[18px]" />
-                    Modify Decorations on Canvas
+                    Change Selected Concept or Design
                   </button>
                 </div>
               </div>
@@ -3910,7 +4469,7 @@ export default function StudioView() {
               <span>/</span>
               <button
                 type="button"
-                onClick={() => setStage("DECORATING_CANVAS")}
+                onClick={() => setStage("CHOOSE_CONCEPT")}
                 className="hover:text-[#4C0816] transition-colors cursor-pointer"
               >
                 Custom Design Studio
