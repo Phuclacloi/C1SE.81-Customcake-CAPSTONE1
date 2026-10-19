@@ -13,30 +13,32 @@ export interface IntroArrivalAnnouncementProps {
 export default function IntroArrivalAnnouncement({
   isOpen,
   onClose,
-  autoDismissSeconds = 12,
+  autoDismissSeconds = 14,
 }: IntroArrivalAnnouncementProps) {
-  // Animation stages: "sealed" -> "opening" -> "opened"
-  const [stage, setStage] = useState<"sealed" | "opening" | "opened">("sealed");
+  // Animation state machine:
+  // "sealed" (closed envelope) -> "unfolding" (flap flips open) -> "letter_extracted" (letter slides up out of envelope)
+  const [animState, setAnimState] = useState<"sealed" | "unfolding" | "letter_extracted">("sealed");
   const [secondsRemaining, setSecondsRemaining] = useState(autoDismissSeconds);
   const [isHovered, setIsHovered] = useState(false);
 
-  // Smooth opening sequence when modal mounts
+  // Cinematic opening sequence when modal mounts
   useEffect(() => {
     if (!isOpen) {
-      setStage("sealed");
+      setAnimState("sealed");
       setSecondsRemaining(autoDismissSeconds);
       return;
     }
 
-    // Step 1: Envelope flap begins to open smoothly at 250ms
+    // Phase 1: Sealed envelope presents on screen (starts at 0ms)
+    // Phase 2: Top triangular flap breaks wax seal and flips open 180 degrees at 300ms
     const t1 = setTimeout(() => {
-      setStage("opening");
-    }, 250);
+      setAnimState("unfolding");
+    }, 300);
 
-    // Step 2: Letter slides up out of the envelope pocket into clear reading view at 650ms
+    // Phase 3: Letter physically glides UP out of the envelope pocket into reading position at 750ms
     const t2 = setTimeout(() => {
-      setStage("opened");
-    }, 650);
+      setAnimState("letter_extracted");
+    }, 750);
 
     return () => {
       clearTimeout(t1);
@@ -44,10 +46,10 @@ export default function IntroArrivalAnnouncement({
     };
   }, [isOpen, autoDismissSeconds]);
 
-  // Countdown timer (only active once letter is opened)
+  // Countdown timer once the letter is extracted and readable
   useEffect(() => {
-    if (!isOpen || stage !== "opened") return;
-    if (isHovered) return; // Pause countdown while reading
+    if (!isOpen || animState !== "letter_extracted") return;
+    if (isHovered) return; // Pause countdown while customer is reading
 
     const interval = setInterval(() => {
       setSecondsRemaining((prev) => {
@@ -61,68 +63,86 @@ export default function IntroArrivalAnnouncement({
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [isOpen, stage, isHovered, onClose]);
+  }, [isOpen, animState, isHovered, onClose]);
 
   if (!isOpen) return null;
 
-  const isFlapOpen = stage === "opening" || stage === "opened";
-  const isLetterOut = stage === "opened";
+  const isFlapFlipped = animState === "unfolding" || animState === "letter_extracted";
+  const isLetterRevealed = animState === "letter_extracted";
   const progressPercentage = (secondsRemaining / autoDismissSeconds) * 100;
+
+  // Clicking directly on the sealed envelope triggers instant opening
+  const handleEnvelopeClick = () => {
+    if (animState === "sealed") {
+      setAnimState("unfolding");
+      setTimeout(() => setAnimState("letter_extracted"), 400);
+    }
+  };
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Welcome Letter from CustomCakeAI Atelier"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/60 backdrop-blur-xs animate-in fade-in duration-300"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/65 backdrop-blur-xs animate-in fade-in duration-300"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      {/* 3D Perspective Container for Envelope Unfolding & Letter Slide */}
+      {/* 3D Perspective Stage for Envelope & Sliding Letter */}
       <div
-        className="relative w-full max-w-lg flex flex-col items-center justify-center"
-        style={{ perspective: "1200px" }}
+        className="relative w-full max-w-lg flex flex-col items-center justify-center select-none"
+        style={{ perspective: "1400px" }}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
       >
         {/* ================================================================= */}
-        {/* 1. ENVELOPE SHELL (Behind the letter, based on user reference)     */}
+        {/* ENVELOPE SHELL: Pocket, Flaps & Wax Seal                          */}
         {/* ================================================================= */}
         <div
-          className={`absolute bottom-0 w-full max-w-[460px] h-60 bg-[#EAE2D5] rounded-3xl border border-[#D5C7B7] shadow-2xl transition-all duration-700 ease-out pointer-events-none ${
-            isLetterOut ? "translate-y-20 opacity-35 scale-95" : "translate-y-0 opacity-100 scale-100"
+          onClick={handleEnvelopeClick}
+          className={`relative w-full max-w-[480px] h-[300px] transition-all duration-700 ease-out cursor-pointer ${
+            isLetterRevealed
+              ? "translate-y-48 sm:translate-y-52 opacity-30 scale-95 pointer-events-none"
+              : "translate-y-0 opacity-100 scale-100"
           }`}
         >
-          {/* Envelope Pocket Interior Lining (Soft Rose Tint) */}
-          <div className="absolute inset-x-4 top-2 h-24 bg-[#F6EEE8] rounded-t-2xl border-t border-x border-[#DECFC4]/60" />
+          {/* 1. Envelope Back Wall & Interior Lining */}
+          <div className="absolute inset-0 bg-[#E8DED2] rounded-3xl border border-[#D1C3B2] shadow-2xl overflow-hidden">
+            {/* Soft Warm Rose/Cream Lining inside pocket */}
+            <div className="absolute inset-x-3 top-3 bottom-0 bg-[#F5EBE5] rounded-t-2xl border-t border-x border-[#DECFC4]" />
+          </div>
 
-          {/* Envelope Top Flap (Flips open 180 degrees) */}
+          {/* 2. Top Triangular Flap (Folds down when sealed, flips up 180° when opened) */}
           <div
-            className="absolute -top-px left-0 right-0 h-28 origin-top transition-transform duration-500 ease-in-out z-10"
+            className="absolute top-0 left-0 right-0 h-36 origin-top transition-transform duration-600 ease-in-out z-30"
             style={{
               transformStyle: "preserve-3d",
-              transform: isFlapOpen ? "rotateX(180deg)" : "rotateX(0deg)",
+              transform: isFlapFlipped ? "rotateX(180deg)" : "rotateX(0deg)",
             }}
           >
-            {/* Flap Outer Face with Wax Seal */}
+            {/* Flap Outer (Front-facing when closed, with Gold Wax Seal) */}
             <div
-              className="absolute inset-0 bg-[#E2D8CA] border-b border-[#C8BBAA] flex items-center justify-center"
+              className="absolute inset-0 bg-[#E2D6C6] border-b border-[#C4B5A2] flex flex-col items-center justify-center shadow-sm"
               style={{
                 clipPath: "polygon(0 0, 100% 0, 50% 100%)",
                 backfaceVisibility: "hidden",
               }}
             >
-              <div className="w-11 h-11 rounded-full bg-gradient-to-br from-[#E2C078] via-[#C9A45C] to-[#8C6926] shadow-md flex items-center justify-center border-2 border-[#FAF4EC] mb-3">
-                <span className="material-symbols-outlined text-[#FFFDF9] text-[20px]">
+              {/* Embossed Antique Gold Wax Seal */}
+              <div className="w-13 h-13 rounded-full bg-gradient-to-br from-[#E6CA8A] via-[#C9A45C] to-[#8C6926] shadow-md flex items-center justify-center border-2 border-[#FAF4EC] mb-5 ring-2 ring-[#C9A45C]/30 animate-pulse">
+                <span className="material-symbols-outlined text-[#FFFDF9] text-[22px] drop-shadow-xs">
                   cake
                 </span>
               </div>
+              <span className="text-[10px] uppercase font-bold tracking-widest text-[#7A3E2D]/80 -mt-3 mb-2 font-mono">
+                Click to Open
+              </span>
             </div>
 
-            {/* Flap Inner Face (Shown when opened) */}
+            {/* Flap Inner (Shown when flipped up) */}
             <div
-              className="absolute inset-0 bg-[#F6EEE8] border-t border-[#DECFC4]"
+              className="absolute inset-0 bg-[#F5EBE5] border-t border-[#DECFC4]"
               style={{
                 clipPath: "polygon(0 0, 100% 0, 50% 100%)",
                 backfaceVisibility: "hidden",
@@ -130,16 +150,30 @@ export default function IntroArrivalAnnouncement({
               }}
             />
           </div>
+
+          {/* 3. Envelope Front Pocket (Lower triangular folds that hold the letter) */}
+          <div
+            className="absolute inset-x-0 bottom-0 h-44 z-20 pointer-events-none"
+            style={{
+              clipPath: "polygon(0 100%, 0 25%, 50% 0, 100% 25%, 100% 100%)",
+              background: "linear-gradient(to top, #EDE4D8, #DFD3C3)",
+              borderBottomLeftRadius: "24px",
+              borderBottomRightRadius: "24px",
+            }}
+          >
+            {/* Subtle pocket shadow */}
+            <div className="w-full h-full border-t border-[#C4B5A2]/60 shadow-inner" />
+          </div>
         </div>
 
         {/* ================================================================= */}
-        {/* 2. THE LETTER SHEET (Slides up out of envelope into reading view)  */}
+        {/* THE LETTER SHEET: Slides UP out of envelope into reading view     */}
         {/* ================================================================= */}
         <div
-          className={`relative z-20 w-full bg-[#FFFDF9] rounded-3xl border border-[#E6D7C8] shadow-[0_24px_70px_rgba(40,0,6,0.22)] overflow-hidden transition-all duration-700 ease-out ${
-            isLetterOut
+          className={`absolute top-0 w-full max-w-[490px] bg-[#FFFDF9] rounded-3xl border border-[#E6D7C8] shadow-[0_24px_70px_rgba(40,0,6,0.25)] overflow-hidden transition-all duration-700 ease-out z-40 ${
+            isLetterRevealed
               ? "translate-y-0 opacity-100 scale-100 pointer-events-auto"
-              : "translate-y-16 opacity-30 scale-95 pointer-events-none"
+              : "translate-y-28 opacity-0 scale-90 pointer-events-none"
           }`}
         >
           {/* Delicate Stationery Double Hairline Frame */}
@@ -150,7 +184,7 @@ export default function IntroArrivalAnnouncement({
             type="button"
             onClick={onClose}
             aria-label="Close letter"
-            className="absolute top-4 right-4 w-8 h-8 rounded-full bg-[#7A3E2D]/10 hover:bg-[#7A3E2D]/20 text-[#71594D] hover:text-[#4C0816] flex items-center justify-center transition-colors cursor-pointer z-30"
+            className="absolute top-4 right-4 w-8 h-8 rounded-full bg-[#7A3E2D]/10 hover:bg-[#7A3E2D]/20 text-[#71594D] hover:text-[#4C0816] flex items-center justify-center transition-colors cursor-pointer z-50"
           >
             <Icon name="close" className="text-[16px]" />
           </button>
@@ -160,7 +194,7 @@ export default function IntroArrivalAnnouncement({
             {/* Letterhead Crest */}
             <div className="flex flex-col items-center text-center space-y-1.5 pb-2 border-b border-[#7A3E2D]/15">
               <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#F7F2EB] border border-[#7A3E2D]/15 text-[#C9A45C] text-[10px] font-bold uppercase tracking-[0.2em]">
-                <span className="material-symbols-outlined text-[14px]">mail</span>
+                <span className="material-symbols-outlined text-[13px]">mail</span>
                 <span>Atelier Service Letter</span>
               </div>
               <h2 className="font-headline text-2xl sm:text-[26px] font-bold text-[#280006] tracking-tight">
@@ -168,13 +202,13 @@ export default function IntroArrivalAnnouncement({
               </h2>
             </div>
 
-            {/* Salutation & Opening Paragraph */}
+            {/* Salutation & Opening */}
             <div className="space-y-1.5">
               <p className="text-xs font-serif italic text-[#71594D]">
                 Dear Valued Guest,
               </p>
               <p className="text-xs sm:text-[13px] text-[#544243] leading-relaxed">
-                We are delighted to welcome you to our bespoke cake studio. Before you begin designing your custom creation, please take note of our two primary operational guidelines:
+                We are delighted to welcome you to our bespoke cake studio. Before designing your custom cake, please take note of our two primary operational guidelines:
               </p>
             </div>
 
