@@ -3,23 +3,14 @@ from pydantic import BaseModel
 from typing import Optional
 from app.core.database import get_db
 from app.core.security import require_role
-from app.schemas.response_envelope import ApiResponse
+from app.schemas import (
+    ApiResponse,
+    BroadcastNotificationRequest,
+    VoucherCreateRequest,
+)
 
 router = APIRouter()
 admin_guard = require_role(["ADMIN"])
-
-
-class BroadcastNotificationRequest(BaseModel):
-    title: str
-    message: str
-    type: str = "PROMOTION"
-    link_url: Optional[str] = None
-
-
-class CreateVoucherRequest(BaseModel):
-    code: str
-    discount_pct: float
-    valid_until: str
 
 
 @router.get("/users", response_model=ApiResponse)
@@ -49,7 +40,7 @@ def broadcast_notification(req: BroadcastNotificationRequest, user: dict = Depen
 
 
 @router.post("/vouchers", response_model=ApiResponse)
-def create_voucher(req: CreateVoucherRequest, user: dict = Depends(admin_guard)):
+def create_voucher(req: VoucherCreateRequest, user: dict = Depends(admin_guard)):
     """Admin: Create promotional voucher."""
     with get_db() as conn:
         with conn.cursor() as cur:

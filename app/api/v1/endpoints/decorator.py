@@ -2,20 +2,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from app.core.database import get_db
 from app.core.security import require_role
-from app.schemas.response_envelope import ApiResponse
+from app.schemas import ApiResponse, TaskActionRequest, QaInspectionSubmitRequest
 
 router = APIRouter()
 decor_guard = require_role(["DECORATOR", "ADMIN"])
-
-
-class DecorActionRequest(BaseModel):
-    task_id: str
-
-
-class QaInspectionRequest(BaseModel):
-    task_id: str
-    cake_pic_url: str
-    box_pic_url: str
 
 
 @router.get("/board/tasks", response_model=ApiResponse)
@@ -42,7 +32,7 @@ def get_decorator_tasks(user: dict = Depends(decor_guard)):
 
 
 @router.post("/board/start", response_model=ApiResponse)
-def start_decorating(req: DecorActionRequest, user: dict = Depends(decor_guard)):
+def start_decorating(req: TaskActionRequest, user: dict = Depends(decor_guard)):
     """Decorator claims and starts decorating the cake."""
     decorator_id = user["sub"]
     with get_db() as conn:
@@ -63,7 +53,7 @@ def start_decorating(req: DecorActionRequest, user: dict = Depends(decor_guard))
 
 
 @router.post("/board/submit-qa", response_model=ApiResponse)
-def submit_qa_inspection(req: QaInspectionRequest, user: dict = Depends(decor_guard)):
+def submit_qa_inspection(req: QaInspectionSubmitRequest, user: dict = Depends(decor_guard)):
     """Decorator submits photographic inspection evidence (cake_pic and box_pic) prior to dispatch."""
     decorator_id = user["sub"]
     with get_db() as conn:

@@ -3,7 +3,13 @@ from pydantic import BaseModel, EmailStr
 from typing import Optional, List
 from app.core.database import get_db
 from app.core.security import hash_password, verify_password, create_access_token, get_current_user
-from app.schemas.response_envelope import ApiResponse
+from app.schemas import (
+    ApiResponse,
+    UserRegisterRequest,
+    UserActivateRequest,
+    UserLoginRequest,
+    PriceEstimateRequest,
+)
 from app.services.mail_service import MailService
 from app.services.pricing_service import PricingCalculationService
 from app.services.feasibility_service import FeasibilityRuleEngine
@@ -11,32 +17,9 @@ import random
 
 router = APIRouter()
 
-# --- SCHEMAS ---
-class RegisterRequest(BaseModel):
-    full_name: str
-    email: EmailStr
-    password: str
-    phone: Optional[str] = None
-
-class ActivateRequest(BaseModel):
-    email: EmailStr
-    code: str
-
-class LoginRequest(BaseModel):
-    email: EmailStr
-    password: str
-
-class PriceEstimateRequest(BaseModel):
-    diameter_cm: float
-    tiers: int = 1
-    flavor: str = "Vanille de Madagascar"
-    frosting_color: str = "Champagne Gold"
-    distance_km: float = 0.0
-    fulfillment_type: str = "HOME_DELIVERY"
-
 # --- AUTH ENDPOINTS ---
 @router.post("/auth/register", response_model=ApiResponse)
-def register(req: RegisterRequest):
+def register(req: UserRegisterRequest):
     """Customer Registration (Trang Thach task)."""
     with get_db() as conn:
         with conn.cursor() as cur:
@@ -62,7 +45,7 @@ def register(req: RegisterRequest):
     )
 
 @router.post("/auth/login", response_model=ApiResponse)
-def login(req: LoginRequest):
+def login(req: UserLoginRequest):
     """Customer Login with JWT generation."""
     with get_db() as conn:
         with conn.cursor() as cur:

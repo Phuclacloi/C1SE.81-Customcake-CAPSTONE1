@@ -3,16 +3,10 @@ from pydantic import BaseModel
 from typing import List, Optional
 from app.core.database import get_db
 from app.core.security import require_role
-from app.schemas.response_envelope import ApiResponse
+from app.schemas import ApiResponse, OrderApprovalRequest
 
 router = APIRouter()
 sales_guard = require_role(["SALES", "ADMIN"])
-
-
-class OrderApprovalRequest(BaseModel):
-    order_id: str
-    approved: bool
-    rejection_reason: Optional[str] = None
 
 
 @router.get("/approvals/pending", response_model=ApiResponse)

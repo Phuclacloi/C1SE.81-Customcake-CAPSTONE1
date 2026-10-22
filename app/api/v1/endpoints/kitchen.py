@@ -2,14 +2,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from app.core.database import get_db
 from app.core.security import require_role
-from app.schemas.response_envelope import ApiResponse
+from app.schemas import ApiResponse, TaskActionRequest
 
 router = APIRouter()
 kitchen_guard = require_role(["KITCHEN", "ADMIN"])
-
-
-class TaskActionRequest(BaseModel):
-    task_id: str
 
 
 @router.get("/board/tasks", response_model=ApiResponse)

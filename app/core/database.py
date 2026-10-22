@@ -1,9 +1,11 @@
 import psycopg
 from psycopg.rows import dict_row
 from contextlib import contextmanager
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker, Session
 from app.core.config import settings
 
-
+# 1. Direct Psycopg3 Connection Factory (Raw SQL fast queries)
 def get_db_connection():
     """Create a standalone direct connection to PostgreSQL."""
     return psycopg.connect(
@@ -29,3 +31,32 @@ def get_db():
         raise
     finally:
         conn.close()
+
+
+# 2. SQLAlchemy 2.0 ORM Engine & Session Factory
+SQLALCHEMY_DATABASE_URL = (
+    f"postgresql+psycopg://{settings.DB_USERNAME}:{settings.DB_PASSWORD}"
+    f"@{settings.DB_HOST}:{settings.DB_PORT}/{settings.DB_DATABASE}"
+)
+
+engine = create_engine(
+    SQLALCHEMY_DATABASE_URL,
+    pool_size=10,
+    max_overflow=20,
+    pool_pre_ping=True
+)
+
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+
+def get_orm_db():
+    """Dependency for routes requiring an ORM Session."""
+    db: Session = SessionLocal()
+    try:
+        yield db
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()

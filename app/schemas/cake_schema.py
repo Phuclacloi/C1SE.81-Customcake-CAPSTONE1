@@ -1,0 +1,62 @@
+from typing import Optional, Dict, Any
+from pydantic import BaseModel
+from datetime import datetime
+from uuid import UUID
+
+
+class CakeCategoryResponse(BaseModel):
+    category_id: UUID
+    category_name: str
+    icon: Optional[str] = None
+    created_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+class CakeResponse(BaseModel):
+    cake_id: UUID
+    category_id: UUID
+    cake_name: str
+    image_url: str
+    base_price: float
+    is_available: bool = True
+    created_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+class AccessoryResponse(BaseModel):
+    accessory_id: UUID
+    name: str
+    image_url: Optional[str] = None
+    price: float
+    stock_qty: int
+    created_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+class DesignBlueprintCreate(BaseModel):
+    session_id: UUID
+    diameter_cm: float
+    tiers: int = 1
+    sponge_flavor: str
+    frosting_color: str
+    canvas_data: Optional[Dict[str, Any]] = None
+
+
+class DesignBlueprintResponse(BaseModel):
+    blueprint_id: UUID
+    session_id: UUID
+    diameter_cm: float
+    tiers: int
+    sponge_flavor: str
+    frosting_color: str
+    canvas_data: Optional[Dict[str, Any]] = None
+    created_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
