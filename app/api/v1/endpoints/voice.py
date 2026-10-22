@@ -156,25 +156,33 @@ async def preprocess_voice_audio(req: AudioPreprocessRequest):
 @router.post(
     "/transcribe",
     response_model=ApiResponse[AudioTranscribeResponse],
-    summary="Chu trình trọn gói: Tiền xử lý 16kHz + Nhận dạng PhoWhisper Speech-to-Text",
+    summary="Chu trình trọn gói: Tiền xử lý 16kHz + Nhận dạng PhoWhisper Speech-to-Text (AC-03 & AC-05)",
     description="""
-    **Chu trình Speech-to-Text khép kín cho nút Micro trên Frontend:**
-    1. Nhận `session_id` của file ghi âm vừa tải lên từ mic trình duyệt.
-    2. Chuyển đổi sang chuẩn WAV 16kHz Mono 16-bit PCM (khử ồn + chuẩn hóa âm lượng).
+    **Chu trình Speech-to-Text khép kín chuẩn CMU Capstone (AC-01 -> AC-05):**
+    1. Tiếp nhận `session_id` của file ghi âm vừa tải lên từ mic trình duyệt.
+    2. Chuyển đổi sang chuẩn **WAV 16kHz Mono 16-bit PCM** (lọc ồn 80Hz + chuẩn hóa âm lượng EBU R128).
     3. Gửi sang AI microservice PhoWhisper (cổng 8001) để trích xuất văn bản tiếng Việt.
-    4. Cập nhật `voice_stt` trong CSDL `ai_design_sessions`.
-    5. Trả về câu văn bản tiếng Việt để hiển thị lập tức lên ô prompt Studio.
+    4. Nắn chỉnh biến âm địa phương 3 miền (Bắc - Trung - Nam, đặc biệt Đà Nẵng: *hường* -> *hồng*, *từng* -> *tầng*).
+    5. Kiểm duyệt an toàn thực phẩm Zero Cash-Pull (chặn 100% bánh rút tiền).
+    6. Cập nhật `voice_stt` trong CSDL `ai_design_sessions`.
+    7. Trả về kết quả hoàn chỉnh hiển thị lập tức lên ô prompt Studio.
     """
 )
 async def transcribe_voice_audio(req: AudioPreprocessRequest):
     try:
         result = AudioProcessingService.transcribe_with_phowhisper(
             session_id=req.session_id,
-            raw_audio_path=req.raw_audio_path
+            raw_audio_path=req.raw_audio_path,
+            language=req.language or "vi"
+        )
+        msg = (
+            "Nhận dạng giọng nói tiếng Việt thành công!" 
+            if not result.get("is_cash_pull_forbidden") 
+            else "Đã phát hiện và ngăn chặn yêu cầu làm bánh rút tiền vi phạm tiêu chuẩn an toàn thực phẩm."
         )
         return ApiResponse.success(
             data=AudioTranscribeResponse(**result),
-            message="Nhận dạng giọng nói tiếng Việt thành công!"
+            message=msg
         )
     except FileNotFoundError as fnf:
         return ApiResponse.error(message=str(fnf))

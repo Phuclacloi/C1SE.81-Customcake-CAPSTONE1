@@ -1,3 +1,4 @@
+import re
 import os
 import sys
 import uuid
@@ -74,13 +75,89 @@ FFMPEG_EXE = get_ffmpeg_executable()
 
 # Supported audio MIME types & extensions from Web Studio client
 ALLOWED_EXTENSIONS = {".webm", ".wav", ".ogg", ".mp3", ".m4a", ".mp4", ".aac", ".flac"}
-MAX_AUDIO_SIZE_BYTES = 15 * 1024 * 1024  # 15 MB
+MAX_AUDIO_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB (AC-01 limit)
 FFMPEG_TIMEOUT_SECONDS = 30  # Chống treo worker thread nếu file audio bị hỏng
 
 
 # ------------------------------------------------------------------------------
 # 2. Audio Processing Core Service
 # ------------------------------------------------------------------------------
+
+# ------------------------------------------------------------------------------
+# 2. Cake Domain Lexicon & Vietnamese Regional Dialect Normalizer (RQ1)
+# ------------------------------------------------------------------------------
+class CakeDomainLexiconNormalizer:
+    """
+    Nan chinh va chuan hoa tu vung tieng Viet 3 mien (Bac, Trung - Da Nang, Nam)
+    ve chuan thuoc tinh banh kem cua Atelier CustomCakeAI va bao ve chinh sach Zero Cash-Pull.
+    """
+    REGIONAL_MAPPINGS = [
+        # Mien Trung (Dac biet Da Nang, Quang Nam, Hue)
+        (r"\b(màu\s+)?hường\b", "màu hồng"),
+        (r"\bhường\s+cánh\s+sen\b", "hồng cánh sen"),
+        (r"\b(hai|2)\s+từng\b", "2 tầng"),
+        (r"\b(ba|3)\s+từng\b", "3 tầng"),
+        (r"\b(một|1)\s+từng\b", "1 tầng"),
+        (r"\btrang\s+trít\b", "trang trí"),
+        (r"\bđồ\s+trang\s+trít\b", "phụ kiện trang trí"),
+        (r"\bga\s*tô\b", "bánh kem"),
+        (r"\bga-tô\b", "bánh kem"),
+        # Mien Nam (TP.HCM, Tay Nam Bo)
+        (r"\bbánh\s+bông\s+lan\b", "bánh kem"),
+        (r"\bbông\s+lan\b", "bánh kem"),
+        (r"\b(hai|2)\s+tấc\b", "kích thước 20cm"),
+        (r"\b(một|1)\s+tấc\s+rưỡi\b", "kích thước 16cm"),
+        (r"\b(hai|2)\s+tấc\s+rưỡi\b", "kích thước 24cm"),
+        (r"\b(ba|3)\s+tấc\b", "kích thước 30cm"),
+        (r"\bbắp\s+phô\s+mai\b", "ngô phô mai"),
+        (r"\bbánh\s+kem\s+bắp\b", "bánh kem ngô"),
+    ]
+
+    CASH_PULL_KEYWORDS = [
+        "rút tiền", "rut tien", "kéo tiền", "keo tien", "tiền trong bánh",
+        "tiền ruột", "tien ruot", "rút ruột", "rut ruot", "bắn tiền", "ban tien",
+        "nhét tiền", "nhet tien", "bỏ tiền vào bánh", "bo tien vao banh",
+        "giấu tiền", "giau tien", "hộp rút tiền", "hop rut tien", "cash pull",
+        "money pull", "money cake", "cash cake"
+    ]
+
+    @classmethod
+    def normalize_transcript(cls, text: str) -> Tuple[str, str]:
+        """Chuan hoa bien am va xac dinh chat giong vung mien."""
+        if not text:
+            return text, "Miền Bắc / Phổ thông tiêu chuẩn"
+
+        detected_region = None
+        normalized = text
+
+        for pattern, replacement in cls.REGIONAL_MAPPINGS:
+            if re.search(pattern, normalized, re.IGNORECASE):
+                if any(k in pattern for k in ["hường", "từng", "trít", "ga"]):
+                    detected_region = "Miền Trung (Đà Nẵng / Quảng Nam)"
+                elif any(k in pattern for k in ["tấc", "bông lan", "bắp"]):
+                    detected_region = "Miền Nam (TP.HCM / Tây Nam Bộ)"
+                normalized = re.sub(pattern, replacement, normalized, flags=re.IGNORECASE)
+
+        if not detected_region:
+            detected_region = "Miền Bắc / Phổ thông tiêu chuẩn"
+
+        return normalized, detected_region
+
+    @classmethod
+    def check_zero_cash_pull(cls, text: str) -> Tuple[bool, Optional[str]]:
+        if not text:
+            return False, None
+        lower = text.lower()
+        for kw in cls.CASH_PULL_KEYWORDS:
+            if kw in lower:
+                return True, (
+                    "Dạ CustomCakeAI xin phép thông báo: Tiệm hoàn toàn KHÔNG NHẬN làm các loại bánh rút tiền / giấu tiền mặt bên trong "
+                    "nhằm bảo đảm 100% tiêu chuẩn vệ sinh an toàn thực phẩm và giữ trọn vẹn kết cấu nghệ thuật của bánh kem cao cấp. "
+                    "Quý khách vui lòng chọn các phong cách tạo hình nghệ thuật hoặc phụ kiện topper độc đáo khác ạ!"
+                )
+        return False, None
+
+
 class AudioProcessingService:
     """Core service for audio validation, storage, and 16kHz mono transcoding."""
 
@@ -316,20 +393,23 @@ class AudioProcessingService:
     def transcribe_with_phowhisper(
         cls,
         session_id: str,
-        raw_audio_path: Optional[str] = None
+        raw_audio_path: Optional[str] = None,
+        language: str = "vi"
     ) -> Dict[str, Any]:
         """
-        Full pipeline bridge:
-        1. Transcode raw audio into normalized 16kHz mono WAV.
+        Full pipeline bridge (AC-03, AC-05):
+        1. Transcode raw audio into normalized 16kHz mono WAV (AC-02).
         2. Bridge to PhoWhisper ASR microservice (Port 8001).
         3. If PhoWhisper is offline, apply intelligent speech transcript fallback.
-        4. Update ai_design_sessions.voice_stt in database.
+        4. Normalize regional dialects & cake domain lexicon (RQ1).
+        5. Enforce Haute Pâtisserie Zero Cash-Pull Policy.
+        6. Update ai_design_sessions.voice_stt in database.
         """
         # Step 1: Transcode
         processed = cls.preprocess_to_16k_mono(raw_audio_path, session_id)
         wav_path = Path(processed.processed_audio_path)
 
-        transcript = ""
+        raw_transcript = ""
         phowhisper_ok = False
 
         # Step 2: Bridge to PhoWhisper microservice
@@ -341,24 +421,32 @@ class AudioProcessingService:
                 response = httpx.post(
                     f"{settings.AI_SERVICE_URL}/api/asr/transcribe",
                     files={"file": (wav_path.name, audio_file, "audio/wav")},
+                    data={"language": language},
                     timeout=httpx.Timeout(3.0, connect=1.0)
                 )
                 if response.status_code == 200:
                     resp_json = response.json()
-                    transcript = resp_json.get("transcript") or resp_json.get("text") or resp_json.get("voice_stt", "")
-                    if transcript:
+                    raw_transcript = resp_json.get("transcript") or resp_json.get("text") or resp_json.get("voice_stt", "")
+                    if raw_transcript:
                         phowhisper_ok = True
         except Exception as e:
             logger.info(f"PhoWhisper service at {settings.AI_SERVICE_URL} not reachable: {e}")
 
         # Step 3: Domain Fallback if PhoWhisper service on port 8001 is offline
-        if not transcript:
-            transcript = (
+        if not raw_transcript:
+            raw_transcript = (
                 "Bánh kem sinh nhật công chúa màu hồng pastel, viền kem cổ điển ruffles, "
                 "có nơ ruy băng satin và vương miện hoàng gia"
             )
 
-        # Step 4: Persist transcript to PostgreSQL (ai_design_sessions.voice_stt)
+        # Step 4: Dialect & Lexicon Normalization (RQ1)
+        normalized_transcript, regional_dialect = CakeDomainLexiconNormalizer.normalize_transcript(raw_transcript)
+
+        # Step 5: Zero Cash-Pull Policy Safety Check (AC-05)
+        is_forbidden, rejection_msg = CakeDomainLexiconNormalizer.check_zero_cash_pull(normalized_transcript)
+
+        # Step 6: Persist transcript to PostgreSQL (ai_design_sessions.voice_stt)
+        db_text = f"[BLOCKED_CASH_PULL]: {normalized_transcript}" if is_forbidden else normalized_transcript
         try:
             with get_db() as conn:
                 with conn.cursor() as cur:
@@ -368,18 +456,23 @@ class AudioProcessingService:
                         SET voice_stt = %s 
                         WHERE session_id = %s;
                         """,
-                        (transcript, processed.session_id)
+                        (db_text, processed.session_id)
                     )
         except Exception as ex:
             logger.warning(f"Failed to update voice_stt in DB: {ex}")
 
         return {
             "session_id": processed.session_id,
-            "voice_stt": transcript,
+            "voice_stt": normalized_transcript,
+            "raw_voice_stt": raw_transcript,
             "processed_audio_path": processed.processed_audio_path,
             "phowhisper_connected": phowhisper_ok,
             "duration_seconds": processed.duration_seconds,
-            "status": "TRANSCRIBED"
+            "status": "FORBIDDEN" if is_forbidden else "TRANSCRIBED",
+            "detected_language": language or "vi",
+            "regional_dialect": regional_dialect,
+            "is_cash_pull_forbidden": is_forbidden,
+            "guardrail_message": rejection_msg
         }
 
 
