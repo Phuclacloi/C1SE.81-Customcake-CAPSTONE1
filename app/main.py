@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.api.v1.api_router import api_router
+from app.api.v1.endpoints import voice
 from app.schemas.response_envelope import ApiResponse
 
 # Canonical 5 Actors & Subsystems Swagger Tags Documentation
@@ -25,6 +26,10 @@ tags_metadata = [
     {
         "name": "Admin (ADMIN)",
         "description": "Admin Dashboard APIs: User RBAC management, Catalog base pricing, Promotional vouchers, Global broadcast alerts."
+    },
+    {
+        "name": "Voice & Audio Pipeline",
+        "description": "Studio Speech-to-Text preprocessing: Audio ingestion, 16kHz Mono WAV transcoding, volume normalization & async buffering."
     },
     {
         "name": "Payments & Webhook",
@@ -65,8 +70,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Include Master API v1 Router
+# Include Master API v1 Router (e.g. /api/v1/voice/upload)
 app.include_router(api_router, prefix="/api/v1")
+
+# Also alias /api/voice directly (matches legacy / non-versioned paths from User Story specs)
+app.include_router(voice.router, prefix="/api/voice", tags=["Voice & Audio Pipeline"], include_in_schema=False)
 
 
 @app.get("/", tags=["Healthcheck"], response_model=ApiResponse)
@@ -80,7 +88,8 @@ def root_healthcheck():
             "swagger_docs": "/docs",
             "redoc_docs": "/redoc",
             "api_prefix": "/api/v1",
-            "actors": ["CUSTOMER", "SALES", "KITCHEN", "DECORATOR", "ADMIN"]
+            "actors": ["CUSTOMER", "SALES", "KITCHEN", "DECORATOR", "ADMIN"],
+            "subsystems": ["VOICE_PIPELINE", "SEPAY_WEBHOOK"]
         },
         message="CustomCakeAI Backend API Core is operational"
     )

@@ -13,3 +13,6 @@ bcrypt>=4.0.0
 pyjwt>=2.8.0
 email-validator>=2.2.0
 sqlalchemy>=2.0.0
+python-multipart>=0.0.9
+imageio-ffmpeg>=0.5.1
+pydub>=0.25.1

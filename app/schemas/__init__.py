@@ -37,6 +37,12 @@ from app.schemas.notification_schema import (
     BroadcastNotificationRequest,
     NotificationResponse,
 )
+from app.schemas.voice_schema import (
+    AudioUploadResponse,
+    AudioPreprocessRequest,
+    AudioPreprocessResponse,
+    AudioQueueJobStatus,
+)
 
 __all__ = [
     "ApiResponse",
@@ -66,4 +72,8 @@ __all__ = [
     "VoucherVerifyRequest",
     "BroadcastNotificationRequest",
     "NotificationResponse",
+    "AudioUploadResponse",
+    "AudioPreprocessRequest",
+    "AudioPreprocessResponse",
+    "AudioQueueJobStatus",
 ]

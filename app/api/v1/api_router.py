@@ -6,6 +6,7 @@ from app.api.v1.endpoints import kitchen
 from app.api.v1.endpoints import decorator
 from app.api.v1.endpoints import admin
 from app.api.v1.endpoints import webhook
+from app.api.v1.endpoints import voice
 
 api_router = APIRouter()
 
@@ -23,6 +24,9 @@ api_router.include_router(decorator.router, prefix="/decorator", tags=["Decorato
 
 # Actor 5: Atelier Administration (/api/v1/admin)
 api_router.include_router(admin.router, prefix="/admin", tags=["Admin (ADMIN)"])
+
+# Subsystem: Studio Voice & Audio Processing Pipeline (/api/v1/voice)
+api_router.include_router(voice.router, prefix="/voice", tags=["Voice & Audio Pipeline"])
 
 # External: SePay Banking Webhook (/api/v1/webhook)
 api_router.include_router(webhook.router, prefix="/webhook", tags=["Payments & Webhook"])
