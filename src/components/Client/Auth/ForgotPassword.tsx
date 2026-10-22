@@ -345,26 +345,28 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
             {/* Header Section */}
             <div className="text-center space-y-2">
               <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-[#FFF8F4] border-2 border-[#C9A45C] text-[#4C0816] text-2xl shadow-sm relative">
-                ✉️
-                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#C9A45C] text-[10px] text-white flex items-center justify-center font-bold">
+                🔑
+                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#2D6A4F] text-[10px] text-white flex items-center justify-center font-bold">
                   ✓
                 </span>
               </div>
               <div className="space-y-1">
                 <span className="text-[10px] font-bold tracking-widest text-[#C9A45C] uppercase">
-                  Identity Verification
+                  {tokenFromUrl ? "Password Recovery" : "Identity Verification"}
                 </span>
                 <h1 className="font-headline text-2xl sm:text-3xl font-bold text-[#4C0816]">
-                  Verify Your Identity
+                  {tokenFromUrl ? "Set New Password" : "Verify Your Identity"}
                 </h1>
               </div>
               <p className="text-xs text-[#71594D] max-w-xs mx-auto">
-                We just sent a 6-digit confirmation code to:
+                {tokenFromUrl
+                  ? "Your email security link has been verified. Choose a strong new password for your account."
+                  : "We just sent a 6-digit confirmation code to:"}
               </p>
               {/* Highlight Badge */}
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/30 text-xs font-bold text-[#4C0816]">
-                <Icon name="verified_user" className="text-[14px] text-[#C9A45C]" />
-                <span>{getMaskedIdentifier(identifier)}</span>
+                <Icon name="verified_user" className="text-[14px] text-[#2D6A4F]" />
+                <span>{tokenFromUrl ? "Security Link Verified ✓" : getMaskedIdentifier(identifier)}</span>
               </div>
             </div>
 
@@ -377,45 +379,47 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
 
             {/* Verification Form */}
             <form onSubmit={handleVerifyAndReset} className="space-y-4">
-              {/* 6-Digit OTP Code Inputs */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-[#71594D] uppercase tracking-wider">
-                    6-Digit Code
-                  </label>
-                  <span className="text-[11px] text-[#71594D]">
-                    {resendTimer > 0 ? (
-                      <span>Resend code in <strong>{resendTimer}s</strong></span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={handleResendCode}
-                        className="text-[#4C0816] font-bold hover:underline cursor-pointer"
-                      >
-                        Resend Code
-                      </button>
-                    )}
-                  </span>
-                </div>
+              {/* Only show 6-Digit OTP Code Inputs if user did NOT arrive via email token link */}
+              {!tokenFromUrl && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-[#71594D] uppercase tracking-wider">
+                      6-Digit Code
+                    </label>
+                    <span className="text-[11px] text-[#71594D]">
+                      {resendTimer > 0 ? (
+                        <span>Resend code in <strong>{resendTimer}s</strong></span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleResendCode}
+                          className="text-[#4C0816] font-bold hover:underline cursor-pointer"
+                        >
+                          Resend Code
+                        </button>
+                      )}
+                    </span>
+                  </div>
 
-                <div className="grid grid-cols-6 gap-2 pt-1" onPaste={handleOtpPaste}>
-                  {otp.map((digit, idx) => (
-                    <input
-                      key={idx}
-                      ref={(el) => {
-                        otpInputRefs.current[idx] = el;
-                      }}
-                      type="text"
-                      maxLength={1}
-                      inputMode="numeric"
-                      value={digit}
-                      onChange={(e) => handleOtpChange(idx, e.target.value)}
-                      onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                      className="w-full h-12 text-center text-lg font-mono font-bold rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-2 focus:ring-[#4C0816]/20 bg-[#FFF8F4]/50 text-[#280006] outline-none transition-all"
-                    />
-                  ))}
+                  <div className="grid grid-cols-6 gap-2 pt-1" onPaste={handleOtpPaste}>
+                    {otp.map((digit, idx) => (
+                      <input
+                        key={idx}
+                        ref={(el) => {
+                          otpInputRefs.current[idx] = el;
+                        }}
+                        type="text"
+                        maxLength={1}
+                        inputMode="numeric"
+                        value={digit}
+                        onChange={(e) => handleOtpChange(idx, e.target.value)}
+                        onKeyDown={(e) => handleOtpKeyDown(idx, e)}
+                        className="w-full h-12 text-center text-lg font-mono font-bold rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-2 focus:ring-[#4C0816]/20 bg-[#FFF8F4]/50 text-[#280006] outline-none transition-all"
+                      />
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Set New Password */}
               <div className="space-y-1.5 pt-1">
