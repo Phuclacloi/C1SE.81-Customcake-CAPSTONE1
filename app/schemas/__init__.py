@@ -42,6 +42,7 @@ from app.schemas.voice_schema import (
     AudioPreprocessRequest,
     AudioPreprocessResponse,
     AudioQueueJobStatus,
+    AudioTranscribeResponse,
 )
 
 __all__ = [
@@ -76,4 +77,5 @@ __all__ = [
     "AudioPreprocessRequest",
     "AudioPreprocessResponse",
     "AudioQueueJobStatus",
+    "AudioTranscribeResponse",
 ]

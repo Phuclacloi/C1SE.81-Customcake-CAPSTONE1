@@ -106,3 +106,26 @@ class AudioQueueJobStatus(BaseModel):
     progress_pct: int = Field(100, description="Tiến độ thực thi 0-100%", example=100)
     error_message: Optional[str] = Field(None, description="Thông báo lỗi chi tiết nếu thất bại")
     result: Optional[AudioPreprocessResponse] = Field(None, description="Kết quả chi tiết sau khi xử lý thành công")
+
+
+class AudioTranscribeResponse(BaseModel):
+    """Full transcription response bridging 16kHz audio to PhoWhisper ASR."""
+    session_id: str = Field(..., description="UUID phiên thiết kế bánh", example="3c765e07-ae4b-4d39-9133-3a261b449ff0")
+    voice_stt: str = Field(..., description="Văn bản tiếng Việt trích xuất từ giọng nói", example="Bánh kem sinh nhật công chúa màu hồng có nơ ruy băng và vương miện")
+    processed_audio_path: str = Field(..., description="Đường dẫn file WAV 16kHz Mono", example="storage/audio_temp/processed_3c765e07.wav")
+    phowhisper_connected: bool = Field(False, description="Kết nối trực tiếp tới AI microservice port 8001")
+    duration_seconds: float = Field(0.0, description="Thời lượng giọng nói tính bằng giây", example=3.2)
+    status: str = Field("TRANSCRIBED", description="Trạng thái hoàn thành nhận dạng")
+
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "session_id": "3c765e07-ae4b-4d39-9133-3a261b449ff0",
+                "voice_stt": "Bánh kem sinh nhật 2 tầng màu hồng pastel vị dâu tây với hoa bơ và nơ ruy băng",
+                "processed_audio_path": "storage/audio_temp/processed_3c765e07.wav",
+                "phowhisper_connected": True,
+                "duration_seconds": 3.2,
+                "status": "TRANSCRIBED"
+            }
+        }
+    }

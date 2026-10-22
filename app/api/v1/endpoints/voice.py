@@ -23,6 +23,7 @@ from app.schemas.voice_schema import (
     AudioPreprocessRequest,
     AudioPreprocessResponse,
     AudioQueueJobStatus,
+    AudioTranscribeResponse,
 )
 from app.services.audio_service import (
     AudioProcessingService,
@@ -152,6 +153,35 @@ async def preprocess_voice_audio(req: AudioPreprocessRequest):
         return ApiResponse.error(message=f"Lỗi pipeline tiền xử lý: {str(e)}")
 
 
+@router.post(
+    "/transcribe",
+    response_model=ApiResponse[AudioTranscribeResponse],
+    summary="Chu trình trọn gói: Tiền xử lý 16kHz + Nhận dạng PhoWhisper Speech-to-Text",
+    description="""
+    **Chu trình Speech-to-Text khép kín cho nút Micro trên Frontend:**
+    1. Nhận `session_id` của file ghi âm vừa tải lên từ mic trình duyệt.
+    2. Chuyển đổi sang chuẩn WAV 16kHz Mono 16-bit PCM (khử ồn + chuẩn hóa âm lượng).
+    3. Gửi sang AI microservice PhoWhisper (cổng 8001) để trích xuất văn bản tiếng Việt.
+    4. Cập nhật `voice_stt` trong CSDL `ai_design_sessions`.
+    5. Trả về câu văn bản tiếng Việt để hiển thị lập tức lên ô prompt Studio.
+    """
+)
+async def transcribe_voice_audio(req: AudioPreprocessRequest):
+    try:
+        result = AudioProcessingService.transcribe_with_phowhisper(
+            session_id=req.session_id,
+            raw_audio_path=req.raw_audio_path
+        )
+        return ApiResponse.success(
+            data=AudioTranscribeResponse(**result),
+            message="Nhận dạng giọng nói tiếng Việt thành công!"
+        )
+    except FileNotFoundError as fnf:
+        return ApiResponse.error(message=str(fnf))
+    except Exception as e:
+        return ApiResponse.error(message=f"Lỗi nhận dạng PhoWhisper: {str(e)}")
+
+
 @router.get(
     "/queue/{job_id}",
     response_model=ApiResponse[AudioQueueJobStatus],
@@ -244,6 +274,13 @@ if __name__ == "__main__":
 
     standalone_app.include_router(router, prefix="/api/v1/voice", tags=["Voice & Audio Pipeline"])
     standalone_app.include_router(router, prefix="/api/voice", tags=["Voice & Audio Pipeline"], include_in_schema=False)
+
+    # Redirect trang chu / ve thang /docs de khong bi 404
+    from fastapi.responses import RedirectResponse
+
+    @standalone_app.get("/", include_in_schema=False)
+    def redirect_to_docs():
+        return RedirectResponse(url="/docs")
 
     port = int(os.getenv("VOICE_PORT", 8002))
     print("=" * 65)
