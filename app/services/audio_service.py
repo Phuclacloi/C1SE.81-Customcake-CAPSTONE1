@@ -10,6 +10,13 @@ from pathlib import Path
 from typing import Optional, Dict, Any, Tuple, List
 from datetime import datetime
 
+# ------------------------------------------------------------------------------
+# Auto-resolve sys.path so file can be executed standalone from anywhere
+# ------------------------------------------------------------------------------
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+if str(_PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(_PROJECT_ROOT))
+
 from app.schemas.voice_schema import (
     AudioUploadResponse,
     AudioPreprocessResponse,
@@ -23,7 +30,7 @@ logger.setLevel(logging.INFO)
 # ------------------------------------------------------------------------------
 # 1. Resolve Path & FFmpeg Executable Engine
 # ------------------------------------------------------------------------------
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
+BASE_DIR = _PROJECT_ROOT
 
 
 def _resolve_storage_dir() -> Path:
@@ -385,3 +392,60 @@ class AudioJobQueue:
 
 # Global Singleton Queue Instance
 audio_queue = AudioJobQueue()
+
+
+# ------------------------------------------------------------------------------
+# Direct Standalone Execution Entrypoint
+# ------------------------------------------------------------------------------
+if __name__ == "__main__":
+    import io
+    import struct
+    import math
+
+    print("=" * 65)
+    print("  CHAY TRUC TIEP: app/services/audio_service.py")
+    print("=" * 65)
+    print(f"[*] FFmpeg Binary: {FFMPEG_EXE}")
+    print(f"[*] Thu muc luu tru audio: {AUDIO_STORAGE_DIR}")
+
+    # 1. Tao am thanh mau 44.1kHz stereo
+    print("\n[1] Khoi tao am thanh gia lap (44,100 Hz, 2 Channels Stereo)...")
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(2)
+        wf.setsampwidth(2)
+        wf.setframerate(44100)
+        for i in range(44100):
+            val = int(32767.0 * 0.5 * math.sin(2.0 * math.pi * 440.0 * i / 44100))
+            wf.writeframes(struct.pack("<hh", val, val))
+    test_bytes = buf.getvalue()
+    print(f"    -> Da tao {len(test_bytes)} bytes audio thô.")
+
+    # 2. Test save_raw_audio
+    print("\n[2] Kiem thu luu file: AudioProcessingService.save_raw_audio()...")
+    saved = AudioProcessingService.save_raw_audio(
+        file_bytes=test_bytes,
+        filename="test_direct_run.wav",
+        content_type="audio/wav"
+    )
+    print(f"    [THANH CONG] File da luu: {saved.raw_audio_path}")
+    print(f"    [THANH CONG] Session ID: {saved.session_id}")
+
+    # 3. Test preprocess_to_16k_mono
+    print("\n[3] Kiem thu chuyen doi chuan: AudioProcessingService.preprocess_to_16k_mono()...")
+    processed = AudioProcessingService.preprocess_to_16k_mono(
+        raw_audio_path=saved.raw_audio_path,
+        session_id=saved.session_id,
+        normalize_loudness=True,
+        filter_noise=True
+    )
+    print(f"    [THANH CONG] File xuat ra: {processed.processed_audio_path}")
+    print(f"    [THANH CONG] Tan so lay mau: {processed.sample_rate} Hz (Chuan PhoWhisper)")
+    print(f"    [THANH CONG] So kenh: {processed.channels} (1 Kenh Mono)")
+    print(f"    [THANH CONG] Do sau bit: {processed.bit_depth}-bit Linear PCM")
+    print(f"    [THANH CONG] Thoi luong: {processed.duration_seconds} giay")
+    print(f"    [THANH CONG] Trang thai: {processed.status}")
+
+    print("\n" + "=" * 65)
+    print("  FILE AUDIO_SERVICE.PY DA CHAY THANH CONG 100%!")
+    print("=" * 65)

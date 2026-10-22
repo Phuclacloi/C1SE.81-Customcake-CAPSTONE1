@@ -1,9 +1,21 @@
 import os
+import sys
 from fastapi import APIRouter, UploadFile, File, Form, Depends, HTTPException, Query, Header
 from fastapi.responses import FileResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from typing import Optional, Dict, Any
 from pathlib import Path
+
+# ------------------------------------------------------------------------------
+# Auto-resolve sys.path dynamically so file can be executed standalone from anywhere
+# ------------------------------------------------------------------------------
+_CURSOR = Path(__file__).resolve().parent
+while _CURSOR.name != "BE_cakeAI_1.0" and _CURSOR != _CURSOR.parent:
+    _CURSOR = _CURSOR.parent
+_PROJECT_ROOT = _CURSOR if _CURSOR.name == "BE_cakeAI_1.0" else Path(__file__).resolve().parent.parent.parent.parent.parent
+
+if str(_PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(_PROJECT_ROOT))
 
 from app.schemas.response_envelope import ApiResponse
 from app.schemas.voice_schema import (
@@ -200,3 +212,46 @@ def download_audio_asset(filename: str):
         media_type=media_type,
         filename=safe_filename
     )
+
+
+# ------------------------------------------------------------------------------
+# Direct Standalone Execution Entrypoint (Dedicated Test Server)
+# ------------------------------------------------------------------------------
+if __name__ == "__main__":
+    import uvicorn
+    from fastapi import FastAPI
+    from fastapi.middleware.cors import CORSMiddleware
+
+    # Tao ung dung FastAPI doc lap danh rieng de chay test file voice.py
+    standalone_app = FastAPI(
+        title="CustomCakeAI — Voice & Audio Pipeline Standalone Server",
+        description="""
+        ## May chu doc lap test rieng API Voice & Audio Pipeline
+        * **Endpoint upload file thu am:** `/api/v1/voice/upload`
+        * **Endpoint tien xu ly sang 16kHz WAV:** `/api/v1/voice/preprocess`
+        * **Endpoint nghe thu truc tiep:** `/api/v1/voice/download/{filename}`
+        """,
+        version="1.0.0"
+    )
+
+    standalone_app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    standalone_app.include_router(router, prefix="/api/v1/voice", tags=["Voice & Audio Pipeline"])
+    standalone_app.include_router(router, prefix="/api/voice", tags=["Voice & Audio Pipeline"], include_in_schema=False)
+
+    port = int(os.getenv("VOICE_PORT", 8002))
+    print("=" * 65)
+    print("  KHOI DONG SERVER DOC LAP: app/api/v1/endpoints/voice.py")
+    print("=" * 65)
+    print(f"  [*] Swagger UI hoat dong tai: http://127.0.0.1:{port}/docs")
+    print(f"  [*] Endpoint upload:          http://127.0.0.1:{port}/api/v1/voice/upload")
+    print(f"  [*] Endpoint preprocess:      http://127.0.0.1:{port}/api/v1/voice/preprocess")
+    print("=" * 65)
+
+    uvicorn.run(standalone_app, host="127.0.0.1", port=port)
