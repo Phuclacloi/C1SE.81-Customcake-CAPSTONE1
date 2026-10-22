@@ -7,7 +7,7 @@ import asyncio
 import logging
 import subprocess
 from pathlib import Path
-from typing import Optional, Dict, Any, Tuple
+from typing import Optional, Dict, Any, Tuple, List
 from datetime import datetime
 
 from app.schemas.voice_schema import (
@@ -25,6 +25,7 @@ logger.setLevel(logging.INFO)
 # ------------------------------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
+
 def _resolve_storage_dir() -> Path:
     """Resolve storage path for temporary audio buffers."""
     # Priority 1: CAPSTONE1/storage/audio_temp
@@ -32,13 +33,15 @@ def _resolve_storage_dir() -> Path:
     if project_storage.parent.exists():
         project_storage.mkdir(parents=True, exist_ok=True)
         return project_storage
-    
+
     # Priority 2: CODE/BE_cakeAI_1.0/storage/audio_temp
     local_storage = BASE_DIR / "storage" / "audio_temp"
     local_storage.mkdir(parents=True, exist_ok=True)
     return local_storage
 
+
 AUDIO_STORAGE_DIR = _resolve_storage_dir()
+
 
 def get_ffmpeg_executable() -> str:
     """Detect or fallback to bundled/installed FFmpeg binary."""
@@ -65,6 +68,7 @@ FFMPEG_EXE = get_ffmpeg_executable()
 # Supported audio MIME types & extensions from Web Studio client
 ALLOWED_EXTENSIONS = {".webm", ".wav", ".ogg", ".mp3", ".m4a", ".mp4", ".aac", ".flac"}
 MAX_AUDIO_SIZE_BYTES = 15 * 1024 * 1024  # 15 MB
+FFMPEG_TIMEOUT_SECONDS = 30  # Chống treo worker thread nếu file audio bị hỏng
 
 
 # ------------------------------------------------------------------------------
@@ -74,20 +78,41 @@ class AudioProcessingService:
     """Core service for audio validation, storage, and 16kHz mono transcoding."""
 
     @staticmethod
-    def validate_file(filename: str, file_size: int, content_type: Optional[str] = None) -> None:
-        """Validate audio file extension and size constraints."""
-        ext = Path(filename).suffix.lower()
-        if ext not in ALLOWED_EXTENSIONS:
-            # Check content-type if extension is missing/generic
-            if not (content_type and any(t in content_type.lower() for t in ["audio", "video/webm"])):
+    def validate_file(filename: str, file_size: int, content_type: Optional[str] = None) -> str:
+        """
+        Validate audio file extension and size constraints with anti-spoofing security.
+        Returns the sanitized safe extension.
+        """
+        safe_name = Path(filename).name
+        ext = Path(safe_name).suffix.lower()
+
+        # Security check: If explicit extension exists but is NOT allowed, reject immediately!
+        if ext and ext not in ALLOWED_EXTENSIONS:
+            raise ValueError(
+                f"Định dạng âm thanh không hợp lệ: '{ext}'. Chỉ chấp nhận: {', '.join(sorted(ALLOWED_EXTENSIONS))}"
+            )
+
+        # If extension is missing, attempt to resolve from valid MIME type
+        if not ext:
+            if content_type and "audio/webm" in content_type.lower():
+                ext = ".webm"
+            elif content_type and "audio/wav" in content_type.lower():
+                ext = ".wav"
+            elif content_type and "audio/ogg" in content_type.lower():
+                ext = ".ogg"
+            elif content_type and "audio/mpeg" in content_type.lower():
+                ext = ".mp3"
+            else:
                 raise ValueError(
-                    f"Định dạng âm thanh không hợp lệ: '{ext}'. Chấp nhận: {', '.join(sorted(ALLOWED_EXTENSIONS))}"
+                    f"Không thể xác định định dạng âm thanh. Chỉ chấp nhận các file: {', '.join(sorted(ALLOWED_EXTENSIONS))}"
                 )
 
         if file_size > MAX_AUDIO_SIZE_BYTES:
             raise ValueError(
                 f"Dung lượng file ({file_size / (1024*1024):.2f}MB) vượt quá giới hạn cho phép (15MB)"
             )
+
+        return ext
 
     @classmethod
     def save_raw_audio(
@@ -100,20 +125,19 @@ class AudioProcessingService:
     ) -> AudioUploadResponse:
         """Persist uploaded raw audio to storage and link with ai_design_sessions."""
         file_size = len(file_bytes)
-        cls.validate_file(filename, file_size, content_type)
+        safe_ext = cls.validate_file(filename, file_size, content_type)
 
-        # Ensure valid session_id
+        # Ensure valid session_id (sanitize against directory traversal)
         if not session_id:
             session_id = str(uuid.uuid4())
         else:
             try:
-                uuid.UUID(str(session_id))
+                session_id = str(uuid.UUID(str(session_id)))
             except ValueError:
                 session_id = str(uuid.uuid4())
 
-        file_id = str(uuid.uuid4())
-        ext = Path(filename).suffix.lower() or ".webm"
-        raw_filename = f"raw_{session_id}_{file_id}{ext}"
+        file_id = str(uuid.uuid4().hex[:12])
+        raw_filename = f"raw_{session_id}_{file_id}{safe_ext}"
         target_path = AUDIO_STORAGE_DIR / raw_filename
 
         with open(target_path, "wb") as f:
@@ -125,21 +149,21 @@ class AudioProcessingService:
         return AudioUploadResponse(
             session_id=session_id,
             file_id=file_id,
-            original_filename=filename,
+            original_filename=Path(filename).name,
             file_size_bytes=file_size,
-            content_type=content_type or "audio/webm",
+            content_type=content_type or f"audio/{safe_ext.lstrip('.')}",
             raw_audio_path=str(target_path),
             status="UPLOADED"
         )
 
     @staticmethod
     def _sync_session_record(session_id: str, user_id: Optional[str] = None) -> None:
-        """Create or update ai_design_sessions record with safe fallback."""
+        """Create or update ai_design_sessions record with fail-safe timeout handling."""
         try:
             with get_db() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
-                        "SELECT session_id FROM ai_design_sessions WHERE session_id = %s",
+                        "SELECT session_id, user_id FROM ai_design_sessions WHERE session_id = %s",
                         (session_id,)
                     )
                     row = cur.fetchone()
@@ -151,14 +175,50 @@ class AudioProcessingService:
                             """,
                             (session_id, user_id, "[Audio Input - Pending Transcription]")
                         )
+                    elif user_id and not row.get("user_id"):
+                        # Attach user_id if session was previously anonymous
+                        cur.execute(
+                            "UPDATE ai_design_sessions SET user_id = %s WHERE session_id = %s",
+                            (user_id, session_id)
+                        )
         except Exception as e:
-            # Gracefully log warning so file operations continue even if DB is temporarily offline
+            # Gracefully log warning so audio pipeline remains operational even if DB is temporarily offline
             logger.warning(f"Database sync for session {session_id} skipped: {e}")
+
+    @classmethod
+    def _locate_raw_file(cls, raw_audio_path: Optional[str], session_id: str) -> Path:
+        """
+        Locate the raw audio file by explicit path or automatically by session_id wildcard.
+        Solves Swagger testing where users only provide session_id without full path.
+        """
+        # 1. If explicit path is provided and exists
+        if raw_audio_path:
+            path_obj = Path(raw_audio_path)
+            if path_obj.exists():
+                return path_obj
+            # Try resolving filename inside AUDIO_STORAGE_DIR
+            candidate = AUDIO_STORAGE_DIR / path_obj.name
+            if candidate.exists():
+                return candidate
+
+        # 2. Smart Wildcard Search by session_id (Fix for Swagger UI)
+        clean_session_id = Path(session_id).name.replace("raw_", "").split("_")[0]
+        matching_files = list(AUDIO_STORAGE_DIR.glob(f"raw_{clean_session_id}_*"))
+
+        if matching_files:
+            # Sort by modification time to pick the most recently uploaded file
+            matching_files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+            return matching_files[0]
+
+        raise FileNotFoundError(
+            f"Không tìm thấy file âm thanh cho phiên session_id: '{session_id}'. "
+            f"Vui lòng gọi API /upload để tải file âm thanh lên trước khi tiền xử lý."
+        )
 
     @classmethod
     def preprocess_to_16k_mono(
         cls,
-        raw_audio_path: str,
+        raw_audio_path: Optional[str],
         session_id: str,
         normalize_loudness: bool = True,
         filter_noise: bool = True
@@ -166,17 +226,12 @@ class AudioProcessingService:
         """
         Transcode any input audio format into standard 16kHz, 1-channel (Mono),
         16-bit PCM WAV with volume normalization and low-frequency rumble filtering.
+        Includes subprocess timeout and safe file resolution.
         """
-        raw_path = Path(raw_audio_path)
-        if not raw_path.exists():
-            # Attempt to resolve relative to storage dir
-            candidate = AUDIO_STORAGE_DIR / raw_path.name
-            if candidate.exists():
-                raw_path = candidate
-            else:
-                raise FileNotFoundError(f"Không tìm thấy file âm thanh nguồn tại: {raw_audio_path}")
+        raw_path = cls._locate_raw_file(raw_audio_path, session_id)
 
-        output_filename = f"processed_{session_id}.wav"
+        clean_session_id = Path(session_id).name.replace("raw_", "").split("_")[0]
+        output_filename = f"processed_{clean_session_id}.wav"
         output_path = AUDIO_STORAGE_DIR / output_filename
 
         # Build FFmpeg command pipeline
@@ -206,13 +261,20 @@ class AudioProcessingService:
 
         cmd.append(str(output_path))
 
-        # Execute transcoding process
+        # Execute transcoding process with timeout to prevent zombie process
         try:
             result = subprocess.run(
                 cmd,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
+                timeout=FFMPEG_TIMEOUT_SECONDS,
                 check=True
+            )
+        except subprocess.TimeoutExpired:
+            logger.error(f"FFmpeg timed out after {FFMPEG_TIMEOUT_SECONDS}s processing {raw_path}")
+            raise RuntimeError(
+                f"Quá thời gian xử lý âm thanh (FFmpeg timeout {FFMPEG_TIMEOUT_SECONDS}s). "
+                "Vui lòng thử lại với đoạn âm thanh ngắn hơn."
             )
         except subprocess.CalledProcessError as err:
             err_msg = err.stderr.decode("utf-8", errors="ignore")
@@ -223,7 +285,6 @@ class AudioProcessingService:
         duration = 0.0
         try:
             with wave.open(str(output_path), "rb") as wf:
-                channels = wf.getnchannels()
                 rate = wf.getframerate()
                 frames = wf.getnframes()
                 duration = round(frames / float(rate), 3) if rate > 0 else 0.0
@@ -233,7 +294,7 @@ class AudioProcessingService:
         output_size = output_path.stat().st_size
 
         return AudioPreprocessResponse(
-            session_id=session_id,
+            session_id=clean_session_id,
             processed_audio_path=str(output_path),
             sample_rate=16000,
             channels=1,
@@ -246,15 +307,16 @@ class AudioProcessingService:
 
 
 # ------------------------------------------------------------------------------
-# 3. Asynchronous Buffer Queue Worker (Concurrency Protection)
+# 3. Asynchronous Buffer Queue Worker (Concurrency & Memory-Safe)
 # ------------------------------------------------------------------------------
 class AudioJobQueue:
-    """In-memory async job queue to buffer audio requests and avoid server thrashing."""
+    """In-memory async job queue to buffer audio requests with LRU memory eviction."""
 
-    def __init__(self, max_concurrency: int = 3):
+    def __init__(self, max_concurrency: int = 3, max_jobs_history: int = 500):
         self._jobs: Dict[str, AudioQueueJobStatus] = {}
         self._queue: asyncio.Queue = asyncio.Queue()
         self._max_concurrency = max_concurrency
+        self._max_jobs_history = max_jobs_history
         self._worker_task: Optional[asyncio.Task] = None
 
     def start_worker(self):
@@ -292,12 +354,18 @@ class AudioJobQueue:
 
     async def enqueue(
         self,
-        raw_path: str,
+        raw_path: Optional[str],
         session_id: str,
         normalize: bool = True,
         filter_noise: bool = True
     ) -> str:
-        """Submit job to queue and return tracking job_id."""
+        """Submit job to queue and return tracking job_id (auto-pruning old jobs)."""
+        # Memory leak protection: Prune oldest jobs if exceeding max history
+        if len(self._jobs) >= self._max_jobs_history:
+            old_keys = list(self._jobs.keys())[:50]
+            for k in old_keys:
+                self._jobs.pop(k, None)
+
         job_id = f"job_{uuid.uuid4().hex[:12]}"
         status_item = AudioQueueJobStatus(
             job_id=job_id,

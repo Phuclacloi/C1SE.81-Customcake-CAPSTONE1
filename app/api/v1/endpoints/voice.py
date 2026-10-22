@@ -1,6 +1,7 @@
 import os
-from fastapi import APIRouter, UploadFile, File, Form, Depends, HTTPException, Query
+from fastapi import APIRouter, UploadFile, File, Form, Depends, HTTPException, Query, Header
 from fastapi.responses import FileResponse
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from typing import Optional, Dict, Any
 from pathlib import Path
 
@@ -18,8 +19,20 @@ from app.services.audio_service import (
     ALLOWED_EXTENSIONS,
     AUDIO_STORAGE_DIR,
 )
+from app.core.security import decode_token
 
 router = APIRouter()
+optional_bearer = HTTPBearer(auto_error=False)
+
+
+def get_optional_user(credentials: Optional[HTTPAuthorizationCredentials] = Depends(optional_bearer)) -> Optional[dict]:
+    """Extract authenticated customer payload if Bearer token is passed; otherwise allow anonymous guest."""
+    if not credentials:
+        return None
+    try:
+        return decode_token(credentials.credentials)
+    except Exception:
+        return None
 
 
 @router.post(
@@ -29,29 +42,36 @@ router = APIRouter()
     description="""
     **Mô tả nghiệp vụ:**
     * Tiếp nhận file thu âm giọng nói tiếng Việt từ micro trình duyệt của khách hàng trên giao diện Studio.
-    * Hỗ trợ định dạng âm thanh thô nhị phân: `.webm` (Opus), `.wav`, `.ogg`, `.mp3`, `.m4a`.
-    * Tự động lưu trữ file tạm thời vào `storage/audio_temp/` và liên kết với phiên thiết kế trong bảng `ai_design_sessions`.
+    * Hỗ trợ định dạng âm thanh nhị phân: `.webm` (Opus), `.wav`, `.ogg`, `.mp3`, `.m4a` (tối đa 15MB).
+    * Tự động lưu trữ file tạm vào `storage/audio_temp/` và liên kết với phiên thiết kế trong bảng `ai_design_sessions`.
+    * **Xác thực linh hoạt:** Khách vãng lai (Anonymous) hoặc Khách hàng đăng nhập (Bearer Token) đều sử dụng được.
+    
+    > **Lưu ý Swagger:** Hệ thống tuân theo chuẩn Unified JSON Envelope của dự án: phản hồi HTTP 200 kèm `{ status: 1, message, data }` khi thành công hoặc `{ status: 0, message }` khi có lỗi nghiệp vụ.
     """,
     responses={
         200: {
-            "description": "Tải lên thành công và đã lưu trữ file thô",
+            "description": "Kết quả xử lý theo mẫu chuẩn Envelope ApiResponse",
         }
     }
 )
 async def upload_voice_audio(
     file: UploadFile = File(..., description="File âm thanh thu từ mic trình duyệt (Webm, Ogg, Wav, Mp3, M4a, max 15MB)"),
-    session_id: Optional[str] = Form(None, description="UUID phiên thiết kế ai_design_sessions (nếu không có hệ thống tự tạo mới)")
+    session_id: Optional[str] = Form(None, description="UUID phiên thiết kế ai_design_sessions (để trống hệ thống sẽ tự sinh UUID mới)"),
+    current_user: Optional[dict] = Depends(get_optional_user)
 ):
     try:
         file_bytes = await file.read()
         if not file_bytes:
             return ApiResponse.error(message="File âm thanh rỗng hoặc không có dữ liệu nhị phân")
 
+        user_id = current_user.get("sub") if current_user else None
+
         result = AudioProcessingService.save_raw_audio(
             file_bytes=file_bytes,
             filename=file.filename or "recording.webm",
             session_id=session_id,
-            content_type=file.content_type
+            content_type=file.content_type,
+            user_id=user_id
         )
 
         return ApiResponse.success(
@@ -70,17 +90,18 @@ async def upload_voice_audio(
     summary="Chạy pipeline tiền xử lý âm thanh sang 16kHz Mono WAV (Chuẩn PhoWhisper ASR)",
     description="""
     **Pipeline tiền xử lý âm thanh tự động:**
-    1. **Transcoding:** Chuyển đổi từ định dạng nén bất kỳ sang **WAV 16,000 Hz, 1 Channel (Mono), 16-bit Linear PCM**.
-    2. **Noise Reduction:** Lọc bỏ tạp âm nền và tiếng ù micro bằng bộ lọc thông cao Highpass 80Hz.
-    3. **Loudness Normalization:** Chuẩn hóa độ lớn âm thanh theo chuẩn phát thanh quốc tế EBU R128 (-16 LUFS), giúp giọng nói rõ nét, không bị rè hoặc quá nhỏ.
-    4. **Async Buffer Queue:** Hỗ trợ đưa vào hàng đợi đệm để máy chủ không bị nghẽn khi có nhiều khách cùng nói chuyện với AI.
+    1. **Tự động tìm kiếm file:** Bạn chỉ cần cung cấp `session_id`, hệ thống sẽ tự động quét và tìm file thô mới nhất đã upload.
+    2. **Transcoding:** Chuyển đổi từ định dạng nén bất kỳ sang **WAV 16,000 Hz, 1 Channel (Mono), 16-bit Linear PCM**.
+    3. **Noise Reduction:** Lọc bỏ tạp âm nền và tiếng ù micro bằng bộ lọc thông cao Highpass 80Hz.
+    4. **Loudness Normalization:** Chuẩn hóa độ lớn âm thanh theo chuẩn phát thanh quốc tế EBU R128 (-16 LUFS), giúp giọng nói rõ nét, không bị rè hoặc quá nhỏ.
+    5. **Async Buffer Queue:** Hỗ trợ tham số `queue_async: true` để đưa vào hàng đợi đệm bất đồng bộ, tránh nghẽn server khi nhiều khách cùng nói.
     """
 )
 async def preprocess_voice_audio(req: AudioPreprocessRequest):
     # Hàng đợi bất đồng bộ (Celery / Async Buffer Queue)
     if req.queue_async:
         job_id = await audio_queue.enqueue(
-            raw_path=req.raw_audio_path or f"raw_{req.session_id}",
+            raw_path=req.raw_audio_path,
             session_id=req.session_id,
             normalize=req.normalize_loudness,
             filter_noise=req.filter_noise
@@ -102,9 +123,8 @@ async def preprocess_voice_audio(req: AudioPreprocessRequest):
 
     # Chạy tiền xử lý trực tiếp
     try:
-        raw_path = req.raw_audio_path or f"raw_{req.session_id}"
         result = AudioProcessingService.preprocess_to_16k_mono(
-            raw_audio_path=raw_path,
+            raw_audio_path=req.raw_audio_path,
             session_id=req.session_id,
             normalize_loudness=req.normalize_loudness,
             filter_noise=req.filter_noise
@@ -152,6 +172,7 @@ def check_audio_engine_health():
             "accepted_extensions": sorted(list(ALLOWED_EXTENSIONS)),
             "loudness_norm_standard": "EBU R128 (-16 LUFS)",
             "noise_filter": "High-pass 80Hz rumble cut",
+            "timeout_seconds": 30,
             "storage_temp_directory": str(AUDIO_STORAGE_DIR),
             "status": "OPERATIONAL"
         },
