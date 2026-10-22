@@ -24,27 +24,113 @@ export default function SignInView() {
     searchParams.get("forgot") === "true" || searchParams.get("mode") === "forgot"
   );
 
-  // Normal Form Submission
-  const handleSubmit = (e: React.FormEvent) => {
+  // Real Backend Authentication with Strict Activation Check
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
 
     if (!email || !password) {
-      setError("Please fill in both email/phone and password.");
+      setError("Please fill in both email and password.");
       return;
     }
 
     setLoading(true);
-    setTimeout(() => {
-      loginAsMember({
-        id: "cust-01",
-        name: email.split("@")[0] || "Thạch Hoài Trang",
-        email: email.includes("@") ? email : "thachtrang@example.com",
-        phone: email.includes("@") ? "0774568612" : email,
+
+    try {
+      const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+      const res = await fetch(`${apiBase}/client/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim(),
+          password: password,
+        }),
       });
+
+      const data = await res.json();
+
+      if (data.status === 1) {
+        loginAsMember({
+          id: data.data.user.user_id,
+          name: data.data.user.full_name,
+          email: data.data.user.email,
+          phone: data.data.user.phone || "",
+        });
+
+        if (typeof document !== "undefined") {
+          document.cookie = `cakeai_token=${data.data.access_token}; path=/;`;
+          document.cookie = `cakeai_role=CUSTOMER; path=/;`;
+        }
+
+        setLoading(false);
+        router.push(redirectPath);
+      } else {
+        setError(data.message || "Invalid credentials or inactive account.");
+        setLoading(false);
+      }
+    } catch (err) {
+      console.error("Login API error:", err);
+      setError("Unable to connect to backend server (http://localhost:8000). Please make sure the backend is running.");
       setLoading(false);
-      router.push(redirectPath);
-    }, 500);
+    }
+  };
+
+  // Google Sign-In via CustomCakeAI Backend (POST /api/v1/client/auth/google)
+  const handleGoogleSignIn = async () => {
+    setError("");
+    setLoading(true);
+
+    // DEV/TEST MODE: No real Google popup — send email+name directly for local testing
+    // When GOOGLE_CLIENT_ID is configured in .env.local, replace this with Google Identity Services popup
+    const devEmail = prompt(
+      "[DEV] Google Sign-In Test\n\nEnter your Gmail address to simulate Google login:"
+    );
+    if (!devEmail) {
+      setLoading(false);
+      return;
+    }
+    const devName = prompt(
+      "[DEV] Enter your display name (or press OK for default):"
+    ) || "Google Customer";
+
+    try {
+      const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+      const res = await fetch(`${apiBase}/client/auth/google`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id_token: "dev-mode-token",
+          email: devEmail.trim(),
+          full_name: devName.trim(),
+        }),
+      });
+
+      const data = await res.json();
+
+      if (data.status === 1) {
+        loginAsMember({
+          id: data.data.user.user_id,
+          name: data.data.user.full_name,
+          email: data.data.user.email,
+          phone: "",
+        });
+
+        if (typeof document !== "undefined") {
+          document.cookie = `cakeai_token=${data.data.access_token}; path=/;`;
+          document.cookie = `cakeai_role=CUSTOMER; path=/;`;
+        }
+
+        setLoading(false);
+        router.push(redirectPath);
+      } else {
+        setError(data.message || "Google sign-in failed. Please try again.");
+        setLoading(false);
+      }
+    } catch (err) {
+      console.error("Google auth API error:", err);
+      setError("Unable to connect to backend. Please make sure the backend is running.");
+      setLoading(false);
+    }
   };
 
   // Continue as Guest Customer
@@ -103,20 +189,9 @@ export default function SignInView() {
         {/* Fast Social Sign In */}
         <button
           type="button"
-          onClick={() => {
-            setLoading(true);
-            setTimeout(() => {
-              loginAsMember({
-                id: "cust-google-01",
-                name: "Thạch Hoài Trang",
-                email: "thachtrang@gmail.com",
-                phone: "0774568612",
-              });
-              setLoading(false);
-              router.push(redirectPath);
-            }, 400);
-          }}
-          className="w-full py-3 px-4 rounded-full border border-[#7A3E2D]/30 bg-white hover:bg-[#FFF8F4] text-xs sm:text-sm font-bold text-[#280006] shadow-xs hover:shadow transition-all flex items-center justify-center gap-3 cursor-pointer group"
+          onClick={handleGoogleSignIn}
+          disabled={loading}
+          className="w-full py-3 px-4 rounded-full border border-[#7A3E2D]/30 bg-white hover:bg-[#FFF8F4] text-xs sm:text-sm font-bold text-[#280006] shadow-xs hover:shadow transition-all flex items-center justify-center gap-3 cursor-pointer group disabled:opacity-60 disabled:cursor-not-allowed"
         >
           <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
             <path

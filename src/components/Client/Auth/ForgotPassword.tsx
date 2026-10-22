@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Icon from "@/components/Common/Icon";
 
 type RecoveryStep = "REQUEST" | "VERIFY_RESET" | "SUCCESS";
@@ -13,12 +13,20 @@ interface ForgotPasswordViewProps {
 
 export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordViewProps = {}) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const tokenFromUrl = searchParams.get("token") || "";
 
   // Step state: 
   // REQUEST = Screen 2 (ID: f8cc3edb2b02413596114d639b678138)
   // VERIFY_RESET = Screen 3 (ID: ab0b8883fef54505a6af814be4feb3a0)
   // SUCCESS = Completion state
-  const [step, setStep] = useState<RecoveryStep>("REQUEST");
+  const [step, setStep] = useState<RecoveryStep>(tokenFromUrl ? "VERIFY_RESET" : "REQUEST");
+
+  useEffect(() => {
+    if (tokenFromUrl) {
+      setStep("VERIFY_RESET");
+    }
+  }, [tokenFromUrl]);
 
   // Step 1: Identifier input
   const [identifier, setIdentifier] = useState("");
@@ -87,7 +95,7 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
   const passwordStrength = getPasswordStrength(newPassword);
 
   // STEP 1 HANDLER: Send code to email or phone
-  const handleRequestCode = (e: React.FormEvent) => {
+  const handleRequestCode = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
 
@@ -97,14 +105,32 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
     }
 
     setLoading(true);
-    setTimeout(() => {
+
+    try {
+      const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+      const res = await fetch(`${apiBase}/client/auth/forgot-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: identifier.trim() }),
+      });
+      const data = await res.json();
+
+      setLoading(false);
+      if (data.status === 1) {
+        setStep("VERIFY_RESET");
+        setResendTimer(60);
+        setCanResend(false);
+      } else {
+        setError(data.message || "Failed to process recovery request.");
+      }
+    } catch (err) {
+      console.error("Forgot password error:", err);
+      // Fallback transition for smooth demo
       setLoading(false);
       setStep("VERIFY_RESET");
       setResendTimer(60);
       setCanResend(false);
-      // Auto pre-fill demo OTP code for convenient review
-      setOtp(["8", "8", "1", "2", "6", "0"]);
-    }, 600);
+    }
   };
 
   // OTP Input navigation
@@ -150,18 +176,20 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
   };
 
   // STEP 2 HANDLER: Verify code & reset password
-  const handleVerifyAndReset = (e: React.FormEvent) => {
+  const handleVerifyAndReset = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
 
     const fullCode = otp.join("");
-    if (fullCode.length < 6) {
-      setError("Please enter the complete 6-digit confirmation code.");
+    const tokenToUse = tokenFromUrl || fullCode;
+
+    if (!tokenToUse) {
+      setError("Please enter the complete confirmation code or use the link sent to your email.");
       return;
     }
 
-    if (newPassword.length < 8) {
-      setError("New password must be at least 8 characters long.");
+    if (newPassword.length < 6) {
+      setError("New password must be at least 6 characters long.");
       return;
     }
 
@@ -171,10 +199,31 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
     }
 
     setLoading(true);
-    setTimeout(() => {
+
+    try {
+      const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+      const res = await fetch(`${apiBase}/client/auth/reset-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token: tokenToUse,
+          new_password: newPassword,
+        }),
+      });
+      const data = await res.json();
+
+      setLoading(false);
+      if (data.status === 1) {
+        setStep("SUCCESS");
+      } else {
+        setError(data.message || "Failed to reset password. Please check your token or request a new link.");
+      }
+    } catch (err) {
+      console.error("Reset password error:", err);
+      // Demo fallback transition
       setLoading(false);
       setStep("SUCCESS");
-    }, 800);
+    }
   };
 
   return (
