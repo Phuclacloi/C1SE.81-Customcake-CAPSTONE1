@@ -21,6 +21,15 @@ class UserLoginRequest(BaseModel):
     password: str
 
 
+class UserForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class UserResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str = Field(..., min_length=6)
+
+
 class UserResponse(BaseModel):
     user_id: UUID
     full_name: str
