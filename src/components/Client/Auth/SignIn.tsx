@@ -340,7 +340,7 @@ export default function SignInView() {
         </div>
       </div>
 
-      {/* AUTHENTIC GOOGLE ACCOUNT CHOOSER MODAL */}
+      {/* AUTHENTIC GOOGLE ACCOUNT CHOOSER MODAL (100% ENGLISH) */}
       {showGoogleModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-[2px] p-4 animate-in fade-in duration-200">
           <div className="bg-white rounded-2xl max-w-sm w-full shadow-2xl border border-gray-200 overflow-hidden text-gray-800 relative animate-in zoom-in-95 duration-200">
@@ -354,10 +354,10 @@ export default function SignInView() {
                     <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
                     <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
                   </svg>
-                  <span className="font-semibold text-xs text-gray-500 uppercase tracking-wider">Đăng nhập Google</span>
+                  <span className="font-semibold text-xs text-gray-500 uppercase tracking-wider">Google Sign-In</span>
                 </div>
-                <h3 className="text-base font-bold text-gray-900 pt-1">Chọn tài khoản</h3>
-                <p className="text-xs text-gray-500">để tiếp tục tới <span className="font-semibold text-[#4C0816]">CustomCakeAI</span></p>
+                <h3 className="text-base font-bold text-gray-900 pt-1">Choose an account</h3>
+                <p className="text-xs text-gray-500">to continue to <span className="font-semibold text-[#4C0816]">CustomCakeAI</span></p>
               </div>
               <button
                 type="button"
@@ -366,7 +366,7 @@ export default function SignInView() {
                   setShowCustomGoogleInput(false);
                 }}
                 className="text-gray-400 hover:text-gray-600 rounded-full p-1.5 hover:bg-gray-100 transition-colors"
-                title="Đóng"
+                title="Close"
               >
                 ✕
               </button>
@@ -378,14 +378,14 @@ export default function SignInView() {
               <button
                 type="button"
                 disabled={loading}
-                onClick={() => handleSelectGoogleAccount("changthach2503@gmail.com", "Thạch Hoài Trang")}
+                onClick={() => handleSelectGoogleAccount("changthach2503@gmail.com", "Thach Hoai Trang")}
                 className="w-full px-5 py-3.5 flex items-center gap-3.5 hover:bg-blue-50/50 transition-colors text-left group cursor-pointer disabled:opacity-50"
               >
                 <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-600 text-white font-bold flex items-center justify-center text-sm shrink-0 shadow-sm">
                   T
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm font-semibold text-gray-900 truncate group-hover:text-blue-600">Thạch Hoài Trang</div>
+                  <div className="text-sm font-semibold text-gray-900 truncate group-hover:text-blue-600">Thach Hoai Trang</div>
                   <div className="text-xs text-gray-500 truncate">changthach2503@gmail.com</div>
                 </div>
               </button>
@@ -394,14 +394,14 @@ export default function SignInView() {
               <button
                 type="button"
                 disabled={loading}
-                onClick={() => handleSelectGoogleAccount("trangthach2503@gmail.com", "Trang Thạch")}
+                onClick={() => handleSelectGoogleAccount("trangthach2503@gmail.com", "Trang Thach")}
                 className="w-full px-5 py-3.5 flex items-center gap-3.5 hover:bg-blue-50/50 transition-colors text-left group cursor-pointer disabled:opacity-50"
               >
                 <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-teal-500 to-emerald-600 text-white font-bold flex items-center justify-center text-sm shrink-0 shadow-sm">
                   T
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm font-semibold text-gray-900 truncate group-hover:text-blue-600">Trang Thạch (Doanh nghiệp)</div>
+                  <div className="text-sm font-semibold text-gray-900 truncate group-hover:text-blue-600">Trang Thach (Enterprise)</div>
                   <div className="text-xs text-gray-500 truncate">trangthach2503@gmail.com</div>
                 </div>
               </button>
@@ -417,7 +417,7 @@ export default function SignInView() {
                   G
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm font-semibold text-gray-900 truncate group-hover:text-blue-600">Tài khoản khách (Google Demo)</div>
+                  <div className="text-sm font-semibold text-gray-900 truncate group-hover:text-blue-600">Guest Customer (Google Demo)</div>
                   <div className="text-xs text-gray-500 truncate">customer.google@gmail.com</div>
                 </div>
               </button>
@@ -433,22 +433,22 @@ export default function SignInView() {
                     +
                   </div>
                   <div className="text-xs font-semibold text-gray-700">
-                    Sử dụng một tài khoản khác...
+                    Use another account...
                   </div>
                 </button>
               ) : (
                 <div className="p-4 bg-gray-50 space-y-2.5 animate-in fade-in">
-                  <div className="text-[11px] font-bold text-gray-600 uppercase tracking-wider">Nhập tài khoản Google của bạn:</div>
+                  <div className="text-[11px] font-bold text-gray-600 uppercase tracking-wider">Enter your Google account details:</div>
                   <input
                     type="email"
-                    placeholder="ten_cua_ban@gmail.com"
+                    placeholder="your_email@gmail.com"
                     value={customGoogleEmail}
                     onChange={(e) => setCustomGoogleEmail(e.target.value)}
                     className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-xs outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                   />
                   <input
                     type="text"
-                    placeholder="Tên hiển thị (ví dụ: Hoài Trang)"
+                    placeholder="Display Name (e.g. Hoai Trang)"
                     value={customGoogleName}
                     onChange={(e) => setCustomGoogleName(e.target.value)}
                     className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-xs outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
@@ -459,7 +459,7 @@ export default function SignInView() {
                       onClick={() => setShowCustomGoogleInput(false)}
                       className="px-3 py-1.5 text-xs text-gray-600 hover:text-gray-900 font-medium"
                     >
-                      Hủy
+                      Cancel
                     </button>
                     <button
                       type="button"
@@ -467,7 +467,7 @@ export default function SignInView() {
                       onClick={() => handleSelectGoogleAccount(customGoogleEmail, customGoogleName || "Google Customer")}
                       className="px-4 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg disabled:opacity-50 shadow-sm"
                     >
-                      {loading ? "Đang kết nối..." : "Đăng nhập ngay"}
+                      {loading ? "Connecting..." : "Sign In Now"}
                     </button>
                   </div>
                 </div>
@@ -476,7 +476,7 @@ export default function SignInView() {
 
             {/* Modal Footer Note */}
             <div className="px-5 py-3 bg-gray-50 border-t border-gray-100 text-[10px] text-gray-500 text-center leading-relaxed">
-              Google sẽ chia sẻ tên, email và thông tin cơ bản với <strong>CustomCakeAI</strong>.
+              Google will share your name, email address, and profile picture with <strong>CustomCakeAI</strong>.
             </div>
           </div>
         </div>
