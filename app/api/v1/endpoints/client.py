@@ -222,19 +222,30 @@ def activate_account(
 def login(req: UserLoginRequest):
     """
     Customer Sign In with Strict Activation Gate & JWT Generation.
+    - Supports authentication via registered email or phone number.
+    - Detects Google-only accounts and guides user to Google Sign-In.
     - Rejects authentication if is_active is False.
     - Generates signed JWT access token upon successful credentials match.
     """
+    identifier = req.email.strip()
+
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute("""
-                SELECT user_id, full_name, email, password_hash, role, is_active
-                FROM users WHERE email = %s;
-            """, (req.email,))
+                SELECT user_id, full_name, email, phone, password_hash, role, auth_provider, is_active
+                FROM users
+                WHERE LOWER(email) = LOWER(%s) OR phone = %s;
+            """, (identifier, identifier))
             user = cur.fetchone()
 
+            # Helpful UX guidance for Google OAuth users without local password
+            if user and not user["password_hash"] and user.get("auth_provider") == "GOOGLE":
+                return ApiResponse.error(
+                    message="This account was registered using Google. Please click 'Continue with Google' to sign in."
+                )
+
             if not user or not user["password_hash"] or not verify_password(req.password, user["password_hash"]):
-                return ApiResponse.error(message="Invalid email address or password.")
+                return ApiResponse.error(message="Invalid email address/phone number or password.")
 
             # Strict activation check
             if not user["is_active"]:
@@ -256,7 +267,9 @@ def login(req: UserLoginRequest):
                 "user_id": str(user["user_id"]),
                 "full_name": user["full_name"],
                 "email": user["email"],
+                "phone": user.get("phone") or "",
                 "role": user["role"],
+                "auth_provider": user.get("auth_provider") or "LOCAL",
                 "is_active": user["is_active"]
             }
         },

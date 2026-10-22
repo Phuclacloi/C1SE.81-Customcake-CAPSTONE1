@@ -17,8 +17,8 @@ class UserActivateRequest(BaseModel):
 
 
 class UserLoginRequest(BaseModel):
-    email: EmailStr
-    password: str
+    email: str = Field(..., min_length=3, description="Registered email address or phone number")
+    password: str = Field(..., min_length=1, description="Account password")
 
 
 class UserForgotPasswordRequest(BaseModel):
