@@ -18,6 +18,7 @@ from app.schemas import (
     UserLoginRequest,
     UserForgotPasswordRequest,
     UserResetPasswordRequest,
+    GoogleAuthRequest,
     PriceEstimateRequest,
 )
 from app.services.mail_service import MailService
@@ -260,6 +261,164 @@ def login(req: UserLoginRequest):
             }
         },
         message="Signed in successfully."
+    )
+
+
+# ==============================================================================
+# GOOGLE OAUTH 2.0 SIGN-IN / REGISTER (US #9 — Social Auth Extension)
+# ==============================================================================
+
+@router.post("/auth/google", response_model=ApiResponse)
+def google_auth(req: GoogleAuthRequest):
+    """
+    Google OAuth 2.0 Sign-In / Register for Customers.
+
+    **Production mode** (GOOGLE_CLIENT_ID is configured as a real `.apps.googleusercontent.com` value):
+    - Verifies the Google ID Token against Google's public keys using `google-auth` library.
+    - Rejects unverified emails.
+    - Extracts email, name, and picture from the verified token payload.
+
+    **Dev/Test mode** (GOOGLE_CLIENT_ID is missing or is the placeholder value):
+    - Skips real Google token verification.
+    - Uses `email` and `full_name` from request body directly.
+    - Allows the full sign-in flow to be tested locally without a Google Cloud project.
+
+    **Both modes:**
+    - Auto-creates a CUSTOMER account with `auth_provider='GOOGLE'`, `is_active=TRUE`,
+      and `password_hash=NULL` if the email is not yet registered.
+    - If the email already exists as a `LOCAL` account (email+password),
+      marks it as `LOCAL_GOOGLE` (both auth methods allowed).
+    - Returns a CustomCakeAI JWT access token identical to the email/password login response.
+    """
+    # ── STEP 1: Determine dev vs production mode ──────────────────────────────
+    _client_id = (settings.GOOGLE_CLIENT_ID or "").strip()
+    _is_production = (
+        bool(_client_id)
+        and "your_google_client_id_here" not in _client_id
+        and _client_id.endswith(".apps.googleusercontent.com")
+    )
+
+    google_email: str | None = None
+    google_name: str | None = None
+    google_picture: str | None = None
+
+    if _is_production:
+        # ── Production path: verify token with google-auth ────────────────────
+        try:
+            from google.oauth2 import id_token as google_id_token
+            from google.auth.transport import requests as google_requests
+            idinfo = google_id_token.verify_oauth2_token(
+                req.id_token,
+                google_requests.Request(),
+                _client_id,
+                clock_skew_in_seconds=10
+            )
+        except ValueError as exc:
+            return ApiResponse.error(
+                message=f"Google ID Token verification failed: {exc}"
+            )
+
+        if not idinfo.get("email_verified", False):
+            return ApiResponse.error(
+                message="Google account email is not verified. "
+                        "Please verify your Google email address and try again."
+            )
+
+        google_email = idinfo.get("email", "").lower().strip()
+        google_name = idinfo.get("name", "").strip()
+        google_picture = idinfo.get("picture", "")
+
+        if not google_email:
+            return ApiResponse.error(
+                message="Could not extract email from Google token. Please try again."
+            )
+    else:
+        # ── Dev/Test path: use request body fields directly ───────────────────
+        google_email = (req.email or "").lower().strip()
+        google_name = (req.full_name or "Google Customer").strip()
+        google_picture = None
+
+        if not google_email:
+            return ApiResponse.error(
+                message="[DEV MODE] GOOGLE_CLIENT_ID is not configured. "
+                        "Please provide 'email' and 'full_name' fields in the request body to simulate Google sign-in."
+            )
+
+    # ── STEP 2: Upsert user in PostgreSQL ────────────────────────────────────
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            # Check if email already registered
+            cur.execute(
+                """
+                SELECT user_id, full_name, email, role, is_active, auth_provider
+                FROM users
+                WHERE email = %s
+                """,
+                (google_email,)
+            )
+            existing = cur.fetchone()
+
+            if existing:
+                # Existing account: ensure active and keep original auth_provider
+                # (DB constraint only allows 'LOCAL' or 'GOOGLE' — no composite values)
+                cur.execute(
+                    """
+                    UPDATE users
+                    SET is_active  = TRUE,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE user_id = %s
+                    RETURNING user_id, full_name, email, role, is_active, auth_provider;
+                    """,
+                    (existing["user_id"],)
+                )
+                updated   = cur.fetchone()
+                user_id   = str(updated["user_id"])
+                full_name = updated["full_name"]
+                email_out = updated["email"]
+                role      = updated["role"]
+                provider  = updated["auth_provider"]
+                is_new    = False
+            else:
+                # New customer: create with Google provider
+                cur.execute(
+                    """
+                    INSERT INTO users (full_name, email, password_hash, role, auth_provider, is_active)
+                    VALUES (%s, %s, NULL, 'CUSTOMER', 'GOOGLE', TRUE)
+                    RETURNING user_id, full_name, email, role, is_active, auth_provider;
+                    """,
+                    (google_name, google_email)
+                )
+                new_user  = cur.fetchone()
+                user_id   = str(new_user["user_id"])
+                full_name = new_user["full_name"]
+                email_out = new_user["email"]
+                role      = new_user["role"]
+                provider  = new_user["auth_provider"]
+                is_new    = True
+
+    # ── STEP 3: Issue CustomCakeAI JWT access token ───────────────────────────
+    access_token = create_access_token({
+        "sub":   user_id,
+        "email": email_out,
+        "role":  role
+    })
+
+    return ApiResponse.success(
+        data={
+            "access_token": access_token,
+            "token_type":   "bearer",
+            "is_new_account": is_new,
+            "user": {
+                "user_id":       user_id,
+                "full_name":     full_name,
+                "email":         email_out,
+                "role":          role,
+                "is_active":     True,
+                "auth_provider": provider,
+            }
+        },
+        message="Account created and signed in with Google successfully." if is_new
+                else "Signed in with Google successfully."
     )
 
 

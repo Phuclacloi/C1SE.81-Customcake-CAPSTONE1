@@ -5,6 +5,7 @@ from app.schemas.user_schema import (
     UserLoginRequest,
     UserForgotPasswordRequest,
     UserResetPasswordRequest,
+    GoogleAuthRequest,
     UserResponse,
     UserTokenResponse,
 )
