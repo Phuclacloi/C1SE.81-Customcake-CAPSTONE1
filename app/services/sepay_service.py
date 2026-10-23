@@ -98,7 +98,11 @@ class SepayPaymentService:
                     order = cur.fetchone()
 
                 if not order:
-                    return {"status": 0, "message": f"Could not match order code in content: '{content}'"}
+                    return {
+                        "status": 1,
+                        "message": f"Webhook received successfully. No matching order found for content: '{content}' (Test ping / unmatched transaction acknowledged).",
+                        "acknowledged": True
+                    }
 
                 order_id = order["order_id"]
                 order_code = order["order_code"]
