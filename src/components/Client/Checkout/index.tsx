@@ -821,7 +821,7 @@ export default function CheckoutView() {
               <div className="relative p-4 bg-white rounded-2xl shadow-sm border border-[#7A3E2D]/20 group">
                 <div className="w-56 h-56 sm:w-64 sm:h-64 bg-white p-2 rounded-xl flex items-center justify-center relative">
                   <img
-                    src={vietQrInfo?.vietqr_url || `https://img.vietqr.io/image/MBBank-0774568612-compact2.png?amount=${totalAmount}&addInfo=${displayOrderCode.replace("#", "")}&accountName=CUSTOMCAKEAI`}
+                    src={vietQrInfo?.vietqr_url || `https://img.vietqr.io/image/VPBank-0909322844-compact2.png?amount=${totalAmount}&addInfo=${displayOrderCode.replace("#", "")}&accountName=NGO%20THI%20PHUONG%20UYEN`}
                     alt="Dynamic VietQR Code"
                     className="w-full h-full object-contain"
                   />
@@ -830,7 +830,7 @@ export default function CheckoutView() {
                 {/* Quick Action Buttons Below QR */}
                 <div className="flex items-center justify-center gap-3 mt-3 pt-1 border-t border-[#7A3E2D]/10">
                   <a
-                    href={vietQrInfo?.vietqr_url || `https://img.vietqr.io/image/MBBank-0774568612-compact2.png?amount=${totalAmount}&addInfo=${displayOrderCode.replace("#", "")}&accountName=CUSTOMCAKEAI`}
+                    href={vietQrInfo?.vietqr_url || `https://img.vietqr.io/image/VPBank-0909322844-compact2.png?amount=${totalAmount}&addInfo=${displayOrderCode.replace("#", "")}&accountName=NGO%20THI%20PHUONG%20UYEN`}
                     target="_blank"
                     rel="noreferrer"
                     className="flex items-center gap-1 text-xs font-bold text-[#4C0816] bg-[#F3EDE9] px-3.5 py-1.5 rounded-full hover:bg-[#EDCDBE] transition-all border border-[#7A3E2D]/20"
@@ -876,25 +876,25 @@ export default function CheckoutView() {
             <div className="bg-[#F9F2EE] rounded-xl p-4 border-[1.5px] border-[#7A3E2D] space-y-3">
               <div className="flex items-center justify-between pb-2 border-b border-[#7A3E2D]/15">
                 <span className="font-headline font-bold text-sm text-[#4C0816]">Manual Transfer Details</span>
-                <span className="text-xs text-[#71594D] font-medium">MBBank Napas 24/7</span>
+                <span className="text-xs text-[#71594D] font-medium">VPBank Napas 24/7</span>
               </div>
 
               <div className="divide-y divide-[#7A3E2D]/10 text-xs">
                 <div className="flex items-center justify-between py-2">
                   <span className="text-[#544243]">Bank Name</span>
-                  <span className="font-bold text-[#1D1B19] text-right">{vietQrInfo?.bank_name || "MBBank (Military Bank)"}</span>
+                  <span className="font-bold text-[#1D1B19] text-right">{vietQrInfo?.bank_name || "VPBank (Ngân hàng TMCP Việt Nam Thịnh Vượng)"}</span>
                 </div>
                 <div className="flex items-center justify-between py-2">
                   <span className="text-[#544243]">Account Holder</span>
-                  <span className="font-bold text-[#1D1B19] uppercase tracking-wide text-right">{vietQrInfo?.account_name || "VO QUOC PHUC / CUSTOMCAKEAI ATELIER"}</span>
+                  <span className="font-bold text-[#1D1B19] uppercase tracking-wide text-right">{vietQrInfo?.account_name || "NGO THI PHUONG UYEN"}</span>
                 </div>
                 <div className="flex items-center justify-between py-2">
                   <span className="text-[#544243]">Account Number</span>
                   <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-[#4C0816] text-sm">{vietQrInfo?.account_number || "0774568612"}</span>
+                    <span className="font-mono font-bold text-[#4C0816] text-sm">{vietQrInfo?.account_number || "0909322844"}</span>
                     <button
                       type="button"
-                      onClick={() => handleCopyToast(vietQrInfo?.account_number || "0774568612", "Account number copied!")}
+                      onClick={() => handleCopyToast(vietQrInfo?.account_number || "0909322844", "Account number copied!")}
                       className="inline-flex items-center text-xs font-bold text-[#4C0816] bg-white px-2 py-0.5 rounded shadow-xs border border-[#7A3E2D]/20 cursor-pointer hover:bg-[#FFF8F4]"
                     >
                       <Icon name="content_copy" className="text-[14px] mr-1" />
