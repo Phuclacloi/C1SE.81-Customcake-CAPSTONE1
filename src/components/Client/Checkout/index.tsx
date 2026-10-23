@@ -351,18 +351,19 @@ export default function CheckoutView() {
   const [createdOrderCode, setCreatedOrderCode] = useState<string>("");
   const [createdOrderId, setCreatedOrderId] = useState<string>("");
   const [vietQrInfo, setVietQrInfo] = useState<{
+    qr_data_url?: string;
     vietqr_url: string;
     sepay_qr_url: string;
     bank_name: string;
     account_number: string;
     account_name: string;
     transfer_content: string;
+    clean_memo?: string;
     amount: number;
   } | null>(null);
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
   const [isTest1dMode, setIsTest1dMode] = useState(true); // Default true for testing
   const [testAmountChoice, setTestAmountChoice] = useState<number>(2000); // 2000đ (recommended) or 1đ
-  const [qrFormat, setQrFormat] = useState<"SEPAY" | "VIETQR">("SEPAY");
 
   // 15-minute countdown timer for VietQR Screen
   useEffect(() => {
@@ -843,59 +844,34 @@ export default function CheckoutView() {
 
             {/* Dynamic VietQR Centerpiece */}
             <div className="flex flex-col items-center justify-center">
-              {/* QR Standard Switcher */}
-              <div className="mb-3 inline-flex p-1 bg-[#F3EDE9] rounded-xl border border-[#7A3E2D]/20 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setQrFormat("SEPAY")}
-                  className={`px-3 py-1 rounded-lg font-bold transition-all cursor-pointer ${
-                    qrFormat === "SEPAY"
-                      ? "bg-[#4C0816] text-white shadow-xs"
-                      : "text-[#71594D] hover:text-[#4C0816]"
-                  }`}
-                >
-                  ⚡ SePay Native QR (Khuyên dùng)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setQrFormat("VIETQR")}
-                  className={`px-3 py-1 rounded-lg font-bold transition-all cursor-pointer ${
-                    qrFormat === "VIETQR"
-                      ? "bg-[#4C0816] text-white shadow-xs"
-                      : "text-[#71594D] hover:text-[#4C0816]"
-                  }`}
-                >
-                  🏛️ VietQR Napas
-                </button>
-              </div>
-
-              <div className="relative p-4 bg-white rounded-2xl shadow-sm border border-[#7A3E2D]/20 group">
-                <div className="w-56 h-56 sm:w-64 sm:h-64 bg-white p-2 rounded-xl flex items-center justify-center relative">
+              <div className="relative p-5 bg-white rounded-2xl shadow-md border-[2px] border-[#7A3E2D]/30 group">
+                <div className="w-64 h-64 sm:w-72 sm:h-72 bg-white rounded-xl flex items-center justify-center relative p-2">
                   <img
                     src={
-                      qrFormat === "SEPAY"
-                        ? (vietQrInfo?.sepay_qr_url || `https://qr.sepay.vn/img?acc=0909322844&bank=VPBank&amount=${totalAmount}&des=${displayOrderCode.replace("#", "")}&template=compact`)
-                        : (vietQrInfo?.vietqr_url || `https://img.vietqr.io/image/970432-0909322844-compact2.png?amount=${totalAmount}&addInfo=${displayOrderCode.replace("#", "")}&accountName=NGO%20THI%20PHUONG%20UYEN`)
+                      vietQrInfo?.qr_data_url ||
+                      vietQrInfo?.sepay_qr_url ||
+                      `https://qr.sepay.vn/img?acc=0909322844&bank=VPBank&amount=${totalAmount}&des=${(createdOrderCode || displayOrderCode).replace(/#/g, "").replace(/-/g, "")}&template=qr_only`
                     }
-                    alt="Dynamic Payment QR Code"
+                    alt="VietQR Napas 24/7 Payment Code"
                     className="w-full h-full object-contain"
                   />
                 </div>
 
                 {/* Quick Action Buttons Below QR */}
-                <div className="flex items-center justify-center gap-3 mt-3 pt-1 border-t border-[#7A3E2D]/10">
+                <div className="flex items-center justify-center gap-3 mt-3 pt-2 border-t border-[#7A3E2D]/10">
                   <a
                     href={
-                      qrFormat === "SEPAY"
-                        ? (vietQrInfo?.sepay_qr_url || `https://qr.sepay.vn/img?acc=0909322844&bank=VPBank&amount=${totalAmount}&des=${displayOrderCode.replace("#", "")}&template=compact`)
-                        : (vietQrInfo?.vietqr_url || `https://img.vietqr.io/image/970432-0909322844-compact2.png?amount=${totalAmount}&addInfo=${displayOrderCode.replace("#", "")}&accountName=NGO%20THI%20PHUONG%20UYEN`)
+                      vietQrInfo?.qr_data_url ||
+                      vietQrInfo?.sepay_qr_url ||
+                      `https://qr.sepay.vn/img?acc=0909322844&bank=VPBank&amount=${totalAmount}&des=${(createdOrderCode || displayOrderCode).replace(/#/g, "").replace(/-/g, "")}&template=qr_only`
                     }
                     target="_blank"
                     rel="noreferrer"
-                    className="flex items-center gap-1 text-xs font-bold text-[#4C0816] bg-[#F3EDE9] px-3.5 py-1.5 rounded-full hover:bg-[#EDCDBE] transition-all border border-[#7A3E2D]/20"
+                    download={`VietQR_${(createdOrderCode || displayOrderCode).replace(/#/g, "")}.png`}
+                    className="flex items-center gap-1.5 text-xs font-bold text-[#4C0816] bg-[#F3EDE9] px-4 py-2 rounded-full hover:bg-[#EDCDBE] transition-all border border-[#7A3E2D]/20 cursor-pointer"
                   >
                     <Icon name="download" className="text-[16px]" />
-                    <span>Save QR Image</span>
+                    <span>Lưu ảnh QR</span>
                   </a>
                   <button
                     type="button"
@@ -907,13 +883,13 @@ export default function CheckoutView() {
                           url: window.location.href,
                         }).catch(() => {});
                       } else {
-                        handleCopyToast(orderCode.replace("#", ""), "QR Info copied to clipboard!");
+                        handleCopyToast(orderCode.replace("#", ""), "Đã sao chép mã đơn hàng!");
                       }
                     }}
-                    className="flex items-center gap-1 text-xs font-bold text-[#4C0816] bg-[#F3EDE9] px-3.5 py-1.5 rounded-full hover:bg-[#EDCDBE] transition-all border border-[#7A3E2D]/20 cursor-pointer"
+                    className="flex items-center gap-1.5 text-xs font-bold text-[#4C0816] bg-[#F3EDE9] px-4 py-2 rounded-full hover:bg-[#EDCDBE] transition-all border border-[#7A3E2D]/20 cursor-pointer"
                   >
                     <Icon name="share" className="text-[16px]" />
-                    <span>Share</span>
+                    <span>Chia sẻ</span>
                   </button>
                 </div>
               </div>
@@ -941,7 +917,7 @@ export default function CheckoutView() {
               <div className="divide-y divide-[#7A3E2D]/10 text-xs">
                 <div className="flex items-center justify-between py-2">
                   <span className="text-[#544243]">Bank Name</span>
-                  <span className="font-bold text-[#1D1B19] text-right">{vietQrInfo?.bank_name || "VPBank (Ngân hàng TMCP Việt Nam Thịnh Vượng)"}</span>
+                  <span className="font-bold text-[#1D1B19] text-right">{vietQrInfo?.bank_name || "VPBank"}</span>
                 </div>
                 <div className="flex items-center justify-between py-2">
                   <span className="text-[#544243]">Account Holder</span>
@@ -968,11 +944,11 @@ export default function CheckoutView() {
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="font-mono font-bold text-sm text-[#4C0816] bg-white px-2.5 py-0.5 rounded shadow-xs border border-[#7A3E2D]/20">
-                      {displayOrderCode.replace("#", "")}
+                      {vietQrInfo?.clean_memo || (createdOrderCode || displayOrderCode).replace(/#/g, "").replace(/-/g, "")}
                     </span>
                     <button
                       type="button"
-                      onClick={() => handleCopyToast(displayOrderCode.replace("#", ""), "Transfer memo copied!")}
+                      onClick={() => handleCopyToast(vietQrInfo?.clean_memo || (createdOrderCode || displayOrderCode).replace(/#/g, "").replace(/-/g, ""), "Transfer memo copied!")}
                       className="inline-flex items-center text-xs font-bold text-[#4C0816] bg-white px-2 py-0.5 rounded shadow-xs border border-[#7A3E2D]/20 cursor-pointer hover:bg-[#FFF8F4]"
                     >
                       <Icon name="content_copy" className="text-[14px] mr-1" />
@@ -986,7 +962,7 @@ export default function CheckoutView() {
               <div className="p-3 bg-[#FFDAD6]/40 rounded-lg flex items-start gap-2 border border-[#BA1A1A]/20">
                 <Icon name="error" className="text-[18px] text-[#BA1A1A] shrink-0 mt-0.5" />
                 <p className="text-xs text-[#544243] leading-relaxed">
-                  <strong className="text-[#BA1A1A]">Important:</strong> Please ensure your payment description contains strictly <code className="bg-white px-1 py-0.5 rounded font-mono font-bold text-[#BA1A1A] border border-[#BA1A1A]/20">{displayOrderCode.replace("#", "")}</code>. Our instant SePay automated webhook listener checks incoming balances to verify your reservation automatically.
+                  <strong className="text-[#BA1A1A]">Important:</strong> Please ensure your payment description contains strictly <code className="bg-white px-1 py-0.5 rounded font-mono font-bold text-[#BA1A1A] border border-[#BA1A1A]/20">{vietQrInfo?.clean_memo || (createdOrderCode || displayOrderCode).replace(/#/g, "").replace(/-/g, "")}</code>. Our instant SePay automated webhook listener checks incoming balances to verify your reservation automatically.
                 </p>
               </div>
             </div>
