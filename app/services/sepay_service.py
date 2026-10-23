@@ -19,8 +19,9 @@ class SepayPaymentService:
             f"https://qr.sepay.vn/img?acc={settings.SEPAY_ACCOUNT_NUMBER}"
             f"&bank={settings.SEPAY_BANK_NAME}&amount={amt_int}&des={order_code}&template=compact"
         )
+        bank_bin = "970432" if settings.SEPAY_BANK_NAME.upper() == "VPBANK" else settings.SEPAY_BANK_NAME
         vietqr_url = (
-            f"https://img.vietqr.io/image/{settings.SEPAY_BANK_NAME}-{settings.SEPAY_ACCOUNT_NUMBER}-compact2.png"
+            f"https://img.vietqr.io/image/{bank_bin}-{settings.SEPAY_ACCOUNT_NUMBER}-compact2.png"
             f"?amount={amt_int}&addInfo={order_code}&accountName=NGO%20THI%20PHUONG%20UYEN"
         )
         return {
