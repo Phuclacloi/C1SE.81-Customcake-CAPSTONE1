@@ -164,6 +164,71 @@ class MailService:
         return cls.send_email(to_email, subject, body)
 
     @classmethod
+    def send_password_reset_otp(cls, to_email: str, otp_code: str, user_name: str) -> bool:
+        """
+        Send a 6-digit verification code to the customer's Gmail for password recovery.
+        (100% English specification, strictly email-based, no SMS).
+        """
+        subject = f"Your CustomCake_AI Verification Code: {otp_code}"
+        body = f"""
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <title>{subject}</title>
+        </head>
+        <body style="margin: 0; padding: 24px; background-color: #FFF8F4; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #280006;">
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width: 560px; margin: 0 auto; background-color: #FFFFFF; border: 1px solid #EAE2D5; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 20px rgba(76, 8, 22, 0.06);">
+                <tr>
+                    <td style="background-color: #4C0816; padding: 28px 32px; text-align: center;">
+                        <h1 style="margin: 0; color: #FFF8F4; font-size: 24px; font-weight: 700; letter-spacing: 1px;">CustomCake_AI</h1>
+                        <p style="margin: 6px 0 0; color: #C9A45C; font-size: 13px; text-transform: uppercase; letter-spacing: 2px;">Account Security &amp; Recovery</p>
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding: 36px 32px;">
+                        <h2 style="margin: 0 0 16px; color: #4C0816; font-size: 20px; font-weight: 600;">Dear {user_name},</h2>
+                        <p style="margin: 0 0 20px; color: #544243; font-size: 15px; line-height: 1.6;">
+                            We received a request to reset your CustomCake_AI account password. Please enter the following 6-digit confirmation code on the password reset page:
+                        </p>
+                        
+                        <!-- 6-Digit OTP Box -->
+                        <div style="text-align: center; margin: 30px 0;">
+                            <div style="display: inline-block; background-color: #FFF8F4; border: 2px dashed #C9A45C; border-radius: 12px; padding: 18px 36px; box-shadow: 0 2px 8px rgba(201, 164, 92, 0.15);">
+                                <span style="font-family: 'Courier New', Courier, monospace; font-size: 36px; font-weight: 800; letter-spacing: 12px; color: #4C0816;">
+                                    {otp_code}
+                                </span>
+                            </div>
+                            <p style="margin: 12px 0 0; color: #71594D; font-size: 12px; font-weight: 600;">
+                                Verification Code (Valid for 15 minutes)
+                            </p>
+                        </div>
+
+                        <div style="background-color: #FFF8F4; border-left: 3px solid #BA1A1A; padding: 14px 16px; margin: 24px 0; border-radius: 4px;">
+                            <p style="margin: 0; color: #71594D; font-size: 13px; line-height: 1.5;">
+                                <strong>Security Notice:</strong> Never share this 6-digit code with anyone. CustomCake_AI staff will never ask for your verification code or password.
+                            </p>
+                        </div>
+
+                        <p style="margin: 20px 0 0; color: #71594D; font-size: 13px; line-height: 1.5;">
+                            If you did not initiate this request, you can safely ignore this email; your account password remains unchanged.
+                        </p>
+                    </td>
+                </tr>
+                <tr>
+                    <td style="background-color: #F9F2EE; padding: 20px 32px; text-align: center; border-top: 1px solid #EAE2D5;">
+                        <p style="margin: 0; color: #71594D; font-size: 12px;">CustomCake_AI &bull; 439 Phan Chau Trinh, Hai Chau, Da Nang City</p>
+                        <p style="margin: 4px 0 0; color: #8C6926; font-size: 11px;">Artisanal AI-Powered Custom Cake Experience</p>
+                    </td>
+                </tr>
+            </table>
+        </body>
+        </html>
+        """
+        return cls.send_email(to_email, subject, body)
+
+    @classmethod
     def send_order_confirmation(cls, to_email: str, order_code: str, grand_total: float) -> bool:
         """Send order confirmation email upon payment."""
         subject = f"Order Confirmation #{order_code} — CustomCake_AI Atelier"

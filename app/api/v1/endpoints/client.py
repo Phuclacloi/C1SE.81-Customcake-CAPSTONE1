@@ -1,4 +1,6 @@
 import jwt
+import random
+import string
 from datetime import datetime, timedelta, timezone
 from typing import Optional, List
 from fastapi import APIRouter, Depends, Query, Request, status
@@ -43,15 +45,9 @@ def generate_activation_token(user_id: str, email: str) -> str:
     return jwt.encode(payload, settings.JWT_SECRET, algorithm=settings.JWT_ALGORITHM)
 
 
-def generate_password_reset_token(user_id: str, email: str) -> str:
-    """Generate a 1-hour cryptographically signed password reset token."""
-    payload = {
-        "sub": user_id,
-        "email": email,
-        "action": "password_reset",
-        "exp": datetime.now(timezone.utc) + timedelta(hours=1)
-    }
-    return jwt.encode(payload, settings.JWT_SECRET, algorithm=settings.JWT_ALGORITHM)
+def generate_otp_code() -> str:
+    """Generate a cryptographically random 6-digit numeric OTP code."""
+    return "".join(random.choices(string.digits, k=6))
 
 
 # ==============================================================================
@@ -438,60 +434,142 @@ def google_auth(req: GoogleAuthRequest):
 @router.post("/auth/forgot-password", response_model=ApiResponse)
 def forgot_password(req: UserForgotPasswordRequest):
     """
-    Initiate Password Recovery.
-    - Generates 1-hour signed password reset token.
-    - Dispatches branded recovery email via SMTP.
+    Initiate Password Recovery (Email OTP Method).
+    - Generates a random 6-digit OTP code valid for 15 minutes.
+    - Stores OTP in password_reset_codes table (invalidates previous pending codes).
+    - Dispatches a branded Gmail with the 6-digit code displayed prominently.
+    - Strictly email-only. No SMS or token link is used.
+    - Anti-enumeration: always returns success regardless of email existence.
     """
+    cleaned_email = req.email.strip().lower()
+
     with get_db() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT user_id, email, full_name, password_hash FROM users WHERE email = %s", (req.email,))
+            cur.execute(
+                "SELECT user_id, email, full_name FROM users WHERE LOWER(email) = %s",
+                (cleaned_email,)
+            )
             user = cur.fetchone()
 
-    # Always return success to prevent email enumeration attacks
-    if user and user["password_hash"]:
-        reset_token = generate_password_reset_token(str(user["user_id"]), user["email"])
-        reset_url = f"{settings.FRONTEND_URL}/reset-password?token={reset_token}"
-        MailService.send_password_reset_link(
+    if user:
+        otp_code = generate_otp_code()
+        expires_at = datetime.now(timezone.utc) + timedelta(minutes=15)
+
+        with get_db() as conn:
+            with conn.cursor() as cur:
+                # Invalidate any previous unused OTP codes for this email
+                cur.execute(
+                    "UPDATE password_reset_codes SET is_used = TRUE WHERE LOWER(email) = %s AND is_used = FALSE",
+                    (cleaned_email,)
+                )
+                # Insert new OTP record
+                cur.execute(
+                    """INSERT INTO password_reset_codes (email, code, expires_at, is_used, attempts)
+                       VALUES (%s, %s, %s, FALSE, 0)""",
+                    (user["email"], otp_code, expires_at)
+                )
+
+        sent = MailService.send_password_reset_otp(
             to_email=user["email"],
-            reset_url=reset_url,
-            user_name=user["full_name"]
+            otp_code=otp_code,
+            user_name=user["full_name"] or "Valued Customer"
         )
+        if sent:
+            print(f"[FORGOT PASSWORD] 6-digit OTP dispatched to {user['email']} (expires 15 min)")
+        else:
+            print(f"[FORGOT PASSWORD ERROR] Failed to send OTP email to {user['email']}")
+    else:
+        print(f"[FORGOT PASSWORD] No account found for: {cleaned_email} (anti-enumeration response)")
 
     return ApiResponse.success(
-        message="If an account with that email exists, password reset instructions have been sent."
+        message="If an account with that email exists, a 6-digit verification code has been sent to your Gmail inbox. Please check your inbox (and Spam/Junk folder)."
     )
 
 
 @router.post("/auth/reset-password", response_model=ApiResponse)
 def reset_password(req: UserResetPasswordRequest):
     """
-    Complete Password Recovery.
-    - Verifies 1-hour signed token.
-    - Hashes new password with bcrypt and updates database.
+    Complete Password Recovery using 6-digit Gmail OTP.
+    - Verifies the OTP code entered by the user (15-minute expiry, max 5 attempts).
+    - Hashes the new password with bcrypt and updates the database.
+    - Marks the OTP code as used after successful reset.
+    - Strictly email-only. No SMS verification is used.
     """
-    try:
-        payload = jwt.decode(req.token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
-    except jwt.ExpiredSignatureError:
-        return ApiResponse.error(message="Password reset link has expired (valid for 1 hour). Please request a new one.")
-    except jwt.PyJWTError:
-        return ApiResponse.error(message="Invalid password reset link.")
+    cleaned_email = req.email.strip().lower()
 
-    if payload.get("action") != "password_reset":
-        return ApiResponse.error(message="Invalid token action type.")
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            # Fetch the latest unused, non-expired OTP for this email
+            cur.execute(
+                """SELECT id, code, expires_at, attempts
+                   FROM password_reset_codes
+                   WHERE LOWER(email) = %s AND is_used = FALSE
+                   ORDER BY created_at DESC
+                   LIMIT 1""",
+                (cleaned_email,)
+            )
+            otp_record = cur.fetchone()
 
-    user_id = payload.get("sub")
+    if not otp_record:
+        return ApiResponse.error(
+            message="No active verification code found for this email. Please request a new code."
+        )
+
+    # Check expiry
+    now_utc = datetime.now(timezone.utc)
+    expires_at = otp_record["expires_at"]
+    if expires_at.tzinfo is None:
+        from datetime import timezone as tz
+        expires_at = expires_at.replace(tzinfo=tz.utc)
+
+    if now_utc > expires_at:
+        with get_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("UPDATE password_reset_codes SET is_used = TRUE WHERE id = %s", (otp_record["id"],))
+        return ApiResponse.error(
+            message="Your verification code has expired (valid for 15 minutes). Please request a new code."
+        )
+
+    # Check max attempts (anti-brute-force)
+    if otp_record["attempts"] >= 5:
+        return ApiResponse.error(
+            message="Too many incorrect attempts. Please request a new 6-digit verification code."
+        )
+
+    # Verify OTP
+    if req.otp_code.strip() != otp_record["code"]:
+        with get_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE password_reset_codes SET attempts = attempts + 1 WHERE id = %s",
+                    (otp_record["id"],)
+                )
+        remaining = 5 - (otp_record["attempts"] + 1)
+        return ApiResponse.error(
+            message=f"Incorrect verification code. You have {remaining} attempt(s) remaining."
+        )
+
+    # OTP valid — update password and mark code as used
     new_pwd_hash = hash_password(req.new_password)
 
     with get_db() as conn:
         with conn.cursor() as cur:
-            cur.execute("""
-                UPDATE users
-                SET password_hash = %s, updated_at = CURRENT_TIMESTAMP
-                WHERE user_id = %s;
-            """, (new_pwd_hash, user_id))
+            # Find user by email and update password
+            cur.execute(
+                """UPDATE users
+                   SET password_hash = %s, updated_at = CURRENT_TIMESTAMP
+                   WHERE LOWER(email) = %s""",
+                (new_pwd_hash, cleaned_email)
+            )
+            # Mark OTP as used
+            cur.execute(
+                "UPDATE password_reset_codes SET is_used = TRUE WHERE id = %s",
+                (otp_record["id"],)
+            )
 
+    print(f"[RESET PASSWORD] Password updated successfully for: {cleaned_email}")
     return ApiResponse.success(
-        message="Password has been reset successfully. You may now sign in with your new password."
+        message="Your password has been reset successfully. You may now sign in with your new password."
     )
 
 

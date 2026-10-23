@@ -26,7 +26,9 @@ class UserForgotPasswordRequest(BaseModel):
 
 
 class UserResetPasswordRequest(BaseModel):
-    token: str
+    """Reset password using the 6-digit OTP code sent to Gmail (email-only, no SMS)."""
+    email: EmailStr
+    otp_code: str = Field(..., min_length=6, max_length=6, description="6-digit verification code from Gmail")
     new_password: str = Field(..., min_length=6)
 
 
