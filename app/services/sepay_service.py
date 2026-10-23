@@ -21,14 +21,14 @@ class SepayPaymentService:
         )
         vietqr_url = (
             f"https://img.vietqr.io/image/{settings.SEPAY_BANK_NAME}-{settings.SEPAY_ACCOUNT_NUMBER}-compact2.png"
-            f"?amount={amt_int}&addInfo={order_code}&accountName=CUSTOMCAKEAI"
+            f"?amount={amt_int}&addInfo={order_code}&accountName=NGO%20THI%20PHUONG%20UYEN"
         )
         return {
             "order_code": order_code,
             "amount": amt_int,
             "bank_name": settings.SEPAY_BANK_NAME,
             "account_number": settings.SEPAY_ACCOUNT_NUMBER,
-            "account_name": "CUSTOMCAKEAI ATELIER",
+            "account_name": "NGO THI PHUONG UYEN",
             "transfer_content": order_code,
             "sepay_qr_url": sepay_qr_url,
             "vietqr_url": vietqr_url
