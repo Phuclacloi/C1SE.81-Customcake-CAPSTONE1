@@ -35,6 +35,7 @@ class OrderCreateRequest(BaseModel):
     fulfillment_type: str = "HOME_DELIVERY"
     delivery_address: str
     due_time: datetime
+    test_amount: Optional[float] = None
     items: Optional[List[OrderItemCreate]] = []
 
 

@@ -173,38 +173,44 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_cur
                     discount_pct = float(v["discount_pct"])
 
             # 3. Calculate financial totals
-            cake_revenue = 0.0
-            # If custom cake blueprint
-            if req.blueprint_id:
-                cur.execute("""
-                    SELECT diameter_cm, tiers, sponge_flavor, frosting_color
-                    FROM design_blueprints WHERE blueprint_id = %s;
-                """, (req.blueprint_id,))
-                bp = cur.fetchone()
-                if bp:
-                    calc = PricingCalculationService.calculate_custom_cake(
-                        diameter_cm=float(bp["diameter_cm"]),
-                        tiers=bp["tiers"],
-                        flavor=bp["sponge_flavor"],
-                        frosting_color=bp["frosting_color"],
-                        discount_pct=discount_pct,
-                        fulfillment_type=fulfillment_norm
-                    )
-                    cake_revenue = calc["cake_revenue"]
-                else:
-                    cake_revenue = 350000.0
-            elif req.items:
-                for it in req.items:
-                    cur.execute("SELECT base_price FROM cakes WHERE cake_id = %s;", (it.cake_id,))
-                    c = cur.fetchone()
-                    price = float(c["base_price"]) if c else 250000.0
-                    cake_revenue += price * it.quantity
+            if req.test_amount is not None and req.test_amount > 0:
+                cake_revenue = float(req.test_amount)
+                discount_amount = 0.0
+                shipping_fee = 0.0
+                grand_total = float(req.test_amount)
             else:
-                cake_revenue = 250000.0
+                cake_revenue = 0.0
+                # If custom cake blueprint
+                if req.blueprint_id:
+                    cur.execute("""
+                        SELECT diameter_cm, tiers, sponge_flavor, frosting_color
+                        FROM design_blueprints WHERE blueprint_id = %s;
+                    """, (req.blueprint_id,))
+                    bp = cur.fetchone()
+                    if bp:
+                        calc = PricingCalculationService.calculate_custom_cake(
+                            diameter_cm=float(bp["diameter_cm"]),
+                            tiers=bp["tiers"],
+                            flavor=bp["sponge_flavor"],
+                            frosting_color=bp["frosting_color"],
+                            discount_pct=discount_pct,
+                            fulfillment_type=fulfillment_norm
+                        )
+                        cake_revenue = calc["cake_revenue"]
+                    else:
+                        cake_revenue = 350000.0
+                elif req.items:
+                    for it in req.items:
+                        cur.execute("SELECT base_price FROM cakes WHERE cake_id = %s;", (it.cake_id,))
+                        c = cur.fetchone()
+                        price = float(c["base_price"]) if c else 250000.0
+                        cake_revenue += price * it.quantity
+                else:
+                    cake_revenue = 250000.0
 
-            discount_amount = cake_revenue * (discount_pct / 100.0)
-            shipping_fee = 0.0 if fulfillment_norm == "PICKUP" else 15000.0
-            grand_total = max(0.0, cake_revenue - discount_amount) + shipping_fee
+                discount_amount = cake_revenue * (discount_pct / 100.0)
+                shipping_fee = 0.0 if fulfillment_norm == "PICKUP" else 15000.0
+                grand_total = max(0.0, cake_revenue - discount_amount) + shipping_fee
 
             # 4. Insert into orders table (Strict Historical Accounting Snapshots)
             cur.execute("""
