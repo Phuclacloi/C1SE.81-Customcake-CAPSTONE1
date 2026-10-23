@@ -55,9 +55,10 @@ class SepayPaymentService:
         if transfer_type != "in":
             return {"status": 0, "message": "Ignored: transferType is not 'in'"}
 
-        # 2. Extract order_code from content via regex
-        match = re.search(r"(CAKE-[A-Za-z0-9-]+)", content, re.IGNORECASE)
-        extracted_code = match.group(1).upper() if match else None
+        # 2. Extract order_code from content (supports banks that strip hyphens, e.g. CAKE20261024C150)
+        clean_content = content.replace("-", "").replace(" ", "").upper()
+        match = re.search(r"(CAKE\d+[A-Z0-9]+)", clean_content)
+        extracted_normalized = match.group(1) if match else None
 
         with get_db() as conn:
             with conn.cursor() as cur:
@@ -72,16 +73,19 @@ class SepayPaymentService:
                         "pay_status": existing["pay_status"]
                     }
 
-                # 4. Lookup order
+                # 4. Lookup order (tolerant of hyphens stripped by banking networks)
                 order = None
-                if extracted_code:
+                if extracted_normalized:
                     cur.execute("""
                         SELECT o.order_id, o.order_code, o.grand_total, o.order_status, o.user_id,
                                u.email as customer_email, u.full_name as customer_name
                         FROM orders o
                         JOIN users u ON o.user_id = u.user_id
-                        WHERE UPPER(o.order_code) = %s;
-                    """, (extracted_code,))
+                        WHERE REPLACE(UPPER(o.order_code), '-', '') = %s
+                           OR %s LIKE '%%' || REPLACE(UPPER(o.order_code), '-', '') || '%%'
+                        ORDER BY o.created_at DESC
+                        LIMIT 1;
+                    """, (extracted_normalized, clean_content))
                     order = cur.fetchone()
 
                 # Fallback matching with wildcard substring if regex did not find exact prefix
@@ -91,10 +95,11 @@ class SepayPaymentService:
                                u.email as customer_email, u.full_name as customer_name
                         FROM orders o
                         JOIN users u ON o.user_id = u.user_id
-                        WHERE %s ILIKE '%%' || o.order_code || '%%'
+                        WHERE %s LIKE '%%' || REPLACE(UPPER(o.order_code), '-', '') || '%%'
+                           OR %s ILIKE '%%' || o.order_code || '%%'
                         ORDER BY o.created_at DESC
                         LIMIT 1;
-                    """, (content,))
+                    """, (clean_content, content))
                     order = cur.fetchone()
 
                 if not order:
