@@ -9,11 +9,10 @@ import Icon from "@/components/Common/Icon";
 // Business Rule (US #9 — Password Recovery via Gmail OTP):
 //   Step 1 (REQUEST): Customer enters their registered Gmail address.
 //   Step 2 (VERIFY_RESET): Customer types the 6-digit code from their
-//                           Gmail inbox, then sets a new password.
+//                           Gmail inbox, then enters new password.
 //   Step 3 (SUCCESS): Confirmation screen with redirect to Sign In.
 //
-// No SMS. No magic link/token. Email OTP only.
-// All text strictly in English.
+// No SMS. No token link in URL. 100% English.
 // ============================================================
 
 type RecoveryStep = "REQUEST" | "VERIFY_RESET" | "SUCCESS";
@@ -48,7 +47,10 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
     if (step !== "VERIFY_RESET" || resendTimer <= 0) return;
     const interval = setInterval(() => {
       setResendTimer((prev) => {
-        if (prev <= 1) { setCanResend(true); return 0; }
+        if (prev <= 1) {
+          setCanResend(true);
+          return 0;
+        }
         return prev - 1;
       });
     }, 1000);
@@ -64,32 +66,51 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
     return `${name.slice(0, 2)}***${name.slice(-1)}@${domain}`;
   };
 
-  // ── Password strength ────────────────────────────────────
-  const getPasswordStrength = (pwd: string) => {
-    if (!pwd) return { score: 0, label: "", color: "" };
-    if (pwd.length < 6) return { score: 1, label: "Weak", color: "bg-[#BA1A1A] text-[#BA1A1A]" };
-    const hasNumber = /\d/.test(pwd);
-    const hasSpecial = /[!@#$%^&*(),.?":{}|<>]/.test(pwd);
-    const hasUpper = /[A-Z]/.test(pwd);
-    if (pwd.length >= 8 && (hasNumber || hasSpecial) && hasUpper) {
-      return { score: 3, label: "Strong", color: "bg-[#2D6A4F] text-[#2D6A4F]" };
-    }
-    return { score: 2, label: "Fair", color: "bg-[#C9A45C] text-[#C9A45C]" };
-  };
-  const passwordStrength = getPasswordStrength(newPassword);
-
   // ── OTP input handlers ───────────────────────────────────
-  const handleOtpChange = (index: number, value: string) => {
-    if (!/^\d*$/.test(value)) return;
+  const handleOtpChange = (index: number, rawVal: string) => {
+    // Extract only digits
+    const cleanDigits = rawVal.replace(/\D/g, "");
+    if (!cleanDigits && rawVal !== "") return;
+
     const next = [...otp];
-    next[index] = value.slice(-1);
+
+    // Multi-digit entry (paste or fast typing): distribute across inputs
+    if (cleanDigits.length > 1) {
+      for (let i = 0; i < cleanDigits.length && index + i < 6; i++) {
+        next[index + i] = cleanDigits[i];
+      }
+      setOtp(next);
+      const nextFocus = Math.min(index + cleanDigits.length, 5);
+      otpInputRefs.current[nextFocus]?.focus();
+      return;
+    }
+
+    // Single-digit entry:
+    next[index] = cleanDigits;
     setOtp(next);
-    if (value && index < 5) otpInputRefs.current[index + 1]?.focus();
+    if (cleanDigits && index < 5) {
+      otpInputRefs.current[index + 1]?.focus();
+    }
   };
 
   const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Backspace" && !otp[index] && index > 0) {
+    if (e.key === "Backspace") {
+      if (otp[index]) {
+        // Clear current box
+        const next = [...otp];
+        next[index] = "";
+        setOtp(next);
+      } else if (index > 0) {
+        // Step back to previous box and clear it
+        const next = [...otp];
+        next[index - 1] = "";
+        setOtp(next);
+        otpInputRefs.current[index - 1]?.focus();
+      }
+    } else if (e.key === "ArrowLeft" && index > 0) {
       otpInputRefs.current[index - 1]?.focus();
+    } else if (e.key === "ArrowRight" && index < 5) {
+      otpInputRefs.current[index + 1]?.focus();
     }
   };
 
@@ -98,7 +119,9 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
     const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
     if (!pasted) return;
     const next = [...otp];
-    for (let i = 0; i < 6; i++) next[i] = pasted[i] || "";
+    for (let i = 0; i < 6; i++) {
+      next[i] = pasted[i] || "";
+    }
     setOtp(next);
     otpInputRefs.current[Math.min(pasted.length, 5)]?.focus();
   };
@@ -128,7 +151,6 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
       const data = await res.json();
       setLoading(false);
 
-      // Always advance to VERIFY_RESET (anti-enumeration: backend always returns success)
       if (data.status === 1 || res.ok) {
         setStep("VERIFY_RESET");
         setOtp(["", "", "", "", "", ""]);
@@ -139,7 +161,6 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
       }
     } catch {
       setLoading(false);
-      // Network error — still advance so we don't reveal account existence
       setStep("VERIFY_RESET");
       setResendTimer(60);
       setCanResend(false);
@@ -162,7 +183,7 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
         body: JSON.stringify({ email: email.trim().toLowerCase() }),
       });
     } catch {
-      /* silent — anti-enumeration, no error shown */
+      /* anti-enumeration: silent */
     }
   };
 
@@ -203,7 +224,7 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
       if (data.status === 1) {
         setStep("SUCCESS");
       } else {
-        setError(data.message || "Failed to reset password. Please check your code and try again.");
+        setError(data.message || "Failed to reset password. Please check your verification code.");
       }
     } catch {
       setLoading(false);
@@ -211,7 +232,6 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
     }
   };
 
-  // ─────────────────────────────────────────────────────────
   return (
     <div className="min-h-[calc(100vh-160px)] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-[#FFF8F4]">
       <div className="w-full max-w-md bg-white rounded-3xl p-8 sm:p-10 border-2 border-[#7A3E2D]/20 shadow-xl space-y-6 relative overflow-hidden">
@@ -326,7 +346,7 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
                 </h1>
               </div>
               <p className="text-xs text-[#71594D] max-w-xs mx-auto">
-                We sent a 6-digit code to:
+                We sent a 6-digit verification code to:
               </p>
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/30 text-xs font-bold text-[#4C0816]">
                 <Icon name="mail" className="text-[13px] text-[#2D6A4F]" />
@@ -340,7 +360,7 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
               </div>
             )}
 
-            <form onSubmit={handleVerifyAndReset} className="space-y-5">
+            <form onSubmit={handleVerifyAndReset} className="space-y-4">
               {/* 6-Digit OTP Input */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
@@ -369,9 +389,11 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
                       key={idx}
                       ref={(el) => { otpInputRefs.current[idx] = el; }}
                       type="text"
-                      maxLength={1}
+                      maxLength={6}
                       inputMode="numeric"
+                      autoComplete="one-time-code"
                       value={digit}
+                      onFocus={(e) => e.target.select()}
                       onChange={(e) => handleOtpChange(idx, e.target.value)}
                       onKeyDown={(e) => handleOtpKeyDown(idx, e)}
                       className="w-full h-12 text-center text-lg font-mono font-bold rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-2 focus:ring-[#4C0816]/20 bg-[#FFF8F4]/50 text-[#280006] outline-none transition-all"
@@ -379,7 +401,7 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
                   ))}
                 </div>
                 <p className="text-[11px] text-[#71594D]">
-                  Enter the code exactly as shown in your Gmail inbox. Check Spam/Junk if not found.
+                  Enter the 6-digit code sent to your Gmail inbox. (Check Spam/Junk if not found).
                 </p>
               </div>
 
@@ -394,7 +416,7 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
                     required
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="At least 8 characters"
+                    placeholder="Enter new password (min. 6 characters)"
                     className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/50 text-sm text-[#280006] placeholder-[#71594D]/50 outline-none transition-all pr-16"
                   />
                   <button
@@ -405,23 +427,6 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
                     {showNewPassword ? "Hide" : "Show"}
                   </button>
                 </div>
-
-                {/* Password Strength Meter */}
-                {newPassword && (
-                  <div className="space-y-1 pt-1">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-[#71594D]">Strength:</span>
-                      <span className={`font-bold ${passwordStrength.color.split(" ")[1]}`}>
-                        {passwordStrength.label}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-3 gap-1.5 h-1.5 rounded-full overflow-hidden bg-[#E8E1DD]">
-                      <div className={`h-full rounded-full transition-all ${passwordStrength.score >= 1 ? passwordStrength.color.split(" ")[0] : "bg-transparent"}`} />
-                      <div className={`h-full rounded-full transition-all ${passwordStrength.score >= 2 ? passwordStrength.color.split(" ")[0] : "bg-transparent"}`} />
-                      <div className={`h-full rounded-full transition-all ${passwordStrength.score >= 3 ? passwordStrength.color.split(" ")[0] : "bg-transparent"}`} />
-                    </div>
-                  </div>
-                )}
               </div>
 
               {/* Confirm Password */}
@@ -457,7 +462,7 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
                 )}
               </div>
 
-              {/* Submit */}
+              {/* Submit Button */}
               <button
                 type="submit"
                 disabled={loading}
