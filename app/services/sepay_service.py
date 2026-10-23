@@ -9,28 +9,74 @@ from app.services.mail_service import MailService
 class SepayPaymentService:
     """Processes incoming SePay VietQR bank transfer webhooks with strict idempotency."""
 
+    @staticmethod
+    def build_vietqr_emvco(bank_bin: str, account_no: str, amount: int, memo: str) -> str:
+        """Construct standard Napas 24/7 EMVCo QR string."""
+        res = "000201010212"
+        guid = "0010A000000727"
+        ben = f"00{len(bank_bin):02d}{bank_bin}01{len(account_no):02d}{account_no}"
+        sub01 = f"01{len(ben):02d}{ben}"
+        sub02 = "0208QRIBFTTA"
+        tag38 = guid + sub01 + sub02
+        res += f"38{len(tag38):02d}{tag38}"
+        res += "5303704"
+        amt_str = str(amount)
+        res += f"54{len(amt_str):02d}{amt_str}"
+        res += "5802VN"
+        clean_memo = memo.replace("-", "").replace(" ", "").upper()
+        tag62 = f"08{len(clean_memo):02d}{clean_memo}"
+        res += f"62{len(tag62):02d}{tag62}"
+        res += "6304"
+        crc = 0xFFFF
+        for ch in res.encode("ascii"):
+            crc ^= (ch << 8)
+            for _ in range(8):
+                if crc & 0x8000:
+                    crc = ((crc << 1) ^ 0x1021) & 0xFFFF
+                else:
+                    crc = (crc << 1) & 0xFFFF
+        return res + f"{crc:04X}"
+
     @classmethod
     def generate_vietqr_info(cls, order_code: str, amount: float) -> Dict[str, Any]:
         """
         Generate dynamic VietQR and SePay QR payment details for an order.
         """
         amt_int = int(amount)
+        clean_memo = order_code.replace("-", "").replace(" ", "").upper()
+        bank_bin = "970432" if settings.SEPAY_BANK_NAME.upper() == "VPBANK" else settings.SEPAY_BANK_NAME
+        
+        # 1. Generate standard EMVCo string
+        emvco_str = cls.build_vietqr_emvco(bank_bin, settings.SEPAY_ACCOUNT_NUMBER, amt_int, clean_memo)
+
+        # 2. Render razor-sharp PNG data URI using native segno
+        try:
+            import segno
+            qr = segno.make(emvco_str, error="m")
+            qr_data_url = qr.png_data_uri(scale=8, border=2)
+        except Exception:
+            qr_data_url = ""
+
+        # 3. SePay Native Clean QR URL (backup direct PNG)
         sepay_qr_url = (
             f"https://qr.sepay.vn/img?acc={settings.SEPAY_ACCOUNT_NUMBER}"
-            f"&bank={settings.SEPAY_BANK_NAME}&amount={amt_int}&des={order_code}&template=compact"
+            f"&bank={settings.SEPAY_BANK_NAME}&amount={amt_int}&des={clean_memo}&template=qr_only"
         )
-        bank_bin = "970432" if settings.SEPAY_BANK_NAME.upper() == "VPBANK" else settings.SEPAY_BANK_NAME
         vietqr_url = (
             f"https://img.vietqr.io/image/{bank_bin}-{settings.SEPAY_ACCOUNT_NUMBER}-compact2.png"
-            f"?amount={amt_int}&addInfo={order_code}&accountName=NGO%20THI%20PHUONG%20UYEN"
+            f"?amount={amt_int}&addInfo={clean_memo}&accountName=NGO%20THI%20PHUONG%20UYEN"
         )
+
         return {
             "order_code": order_code,
+            "clean_memo": clean_memo,
             "amount": amt_int,
             "bank_name": settings.SEPAY_BANK_NAME,
+            "bank_bin": bank_bin,
             "account_number": settings.SEPAY_ACCOUNT_NUMBER,
             "account_name": "NGO THI PHUONG UYEN",
-            "transfer_content": order_code,
+            "transfer_content": clean_memo,
+            "qr_data_url": qr_data_url,
             "sepay_qr_url": sepay_qr_url,
             "vietqr_url": vietqr_url
         }
