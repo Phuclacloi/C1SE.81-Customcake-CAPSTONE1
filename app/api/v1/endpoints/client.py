@@ -9,11 +9,15 @@ from app.schemas import (
     UserActivateRequest,
     UserLoginRequest,
     PriceEstimateRequest,
+    OrderCreateRequest,
 )
 from app.services.mail_service import MailService
 from app.services.pricing_service import PricingCalculationService
 from app.services.feasibility_service import FeasibilityRuleEngine
+from app.services.sepay_service import SepayPaymentService
 import random
+import uuid
+from datetime import datetime
 
 router = APIRouter()
 
@@ -135,7 +139,158 @@ def check_feasibility(req: PriceEstimateRequest):
     result = FeasibilityRuleEngine.check_integrity(diameter_cm=req.diameter_cm, tiers=req.tiers)
     return ApiResponse.success(data=result)
 
-# --- ORDER TRACKING ---
+# --- ORDER TRACKING & PAYMENT ---
+@router.post("/orders", response_model=ApiResponse)
+def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_current_user)):
+    """
+    Create a new order (Custom cake blueprint or catalog cake line items).
+    Computes immutable accounting snapshots and returns dynamic VietQR details.
+    """
+    user_id = user["sub"] if user else None
+    order_code = f"CAKE-{datetime.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:4].upper()}"
+    fulfillment_norm = "PICKUP" if "PICKUP" in req.fulfillment_type.upper() else "DELIVERY"
+
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            # 1. Fallback user if unauthenticated
+            if not user_id:
+                cur.execute("SELECT user_id FROM users WHERE role = 'CUSTOMER' ORDER BY created_at ASC LIMIT 1;")
+                default_user = cur.fetchone()
+                user_id = default_user["user_id"] if default_user else None
+
+            # 2. Check Voucher
+            voucher_id = None
+            discount_pct = 0.0
+            if req.voucher_code:
+                cur.execute("""
+                    SELECT voucher_id, discount_pct 
+                    FROM vouchers 
+                    WHERE UPPER(code) = UPPER(%s) AND is_active = TRUE AND valid_until > CURRENT_TIMESTAMP;
+                """, (req.voucher_code,))
+                v = cur.fetchone()
+                if v:
+                    voucher_id = v["voucher_id"]
+                    discount_pct = float(v["discount_pct"])
+
+            # 3. Calculate financial totals
+            cake_revenue = 0.0
+            # If custom cake blueprint
+            if req.blueprint_id:
+                cur.execute("""
+                    SELECT diameter_cm, tiers, sponge_flavor, frosting_color
+                    FROM design_blueprints WHERE blueprint_id = %s;
+                """, (req.blueprint_id,))
+                bp = cur.fetchone()
+                if bp:
+                    calc = PricingCalculationService.calculate_custom_cake(
+                        diameter_cm=float(bp["diameter_cm"]),
+                        tiers=bp["tiers"],
+                        flavor=bp["sponge_flavor"],
+                        frosting_color=bp["frosting_color"],
+                        discount_pct=discount_pct,
+                        fulfillment_type=fulfillment_norm
+                    )
+                    cake_revenue = calc["cake_revenue"]
+                else:
+                    cake_revenue = 350000.0
+            elif req.items:
+                for it in req.items:
+                    cur.execute("SELECT base_price FROM cakes WHERE cake_id = %s;", (it.cake_id,))
+                    c = cur.fetchone()
+                    price = float(c["base_price"]) if c else 250000.0
+                    cake_revenue += price * it.quantity
+            else:
+                cake_revenue = 250000.0
+
+            discount_amount = cake_revenue * (discount_pct / 100.0)
+            shipping_fee = 0.0 if fulfillment_norm == "PICKUP" else 15000.0
+            grand_total = max(0.0, cake_revenue - discount_amount) + shipping_fee
+
+            # 4. Insert into orders table (Strict Historical Accounting Snapshots)
+            cur.execute("""
+                INSERT INTO orders (
+                    user_id, blueprint_id, voucher_id, order_code, fulfillment_type,
+                    delivery_address_snapshot, cake_revenue, shipping_fee, discount_amount,
+                    grand_total, due_time, order_status
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'SUBMITTED')
+                RETURNING order_id, order_code, grand_total, order_status;
+            """, (
+                user_id,
+                req.blueprint_id,
+                voucher_id,
+                order_code,
+                fulfillment_norm,
+                req.delivery_address,
+                cake_revenue,
+                shipping_fee,
+                discount_amount,
+                grand_total,
+                req.due_time
+            ))
+            new_order = cur.fetchone()
+            order_id = new_order["order_id"]
+
+            # 5. Insert order line items if any
+            if req.items:
+                for it in req.items:
+                    cur.execute("SELECT base_price FROM cakes WHERE cake_id = %s;", (it.cake_id,))
+                    c = cur.fetchone()
+                    item_price = float(c["base_price"]) if c else 250000.0
+                    cur.execute("""
+                        INSERT INTO order_items (
+                            order_id, cake_id, quantity, price_at_purchase,
+                            selected_size_cm, frosting_color, lettering_text
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s);
+                    """, (
+                        order_id,
+                        it.cake_id,
+                        it.quantity,
+                        item_price,
+                        it.selected_size_cm,
+                        it.frosting_color,
+                        it.lettering_text
+                    ))
+
+    # 6. Generate VietQR payment info
+    vietqr_info = SepayPaymentService.generate_vietqr_info(order_code, grand_total)
+
+    return ApiResponse.success(
+        data={
+            "order_id": str(order_id),
+            "order_code": order_code,
+            "grand_total": grand_total,
+            "cake_revenue": cake_revenue,
+            "shipping_fee": shipping_fee,
+            "discount_amount": discount_amount,
+            "order_status": "SUBMITTED",
+            "payment_vietqr": vietqr_info
+        },
+        message="Đặt đơn thành công! Vui lòng quét mã VietQR để thanh toán."
+    )
+
+
+@router.get("/payments/vietqr/{order_code}", response_model=ApiResponse)
+def get_order_vietqr(order_code: str):
+    """Retrieve dynamic VietQR payment code and banking instructions for an order."""
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT order_id, order_code, grand_total, order_status
+                FROM orders WHERE order_code = %s;
+            """, (order_code,))
+            order = cur.fetchone()
+            if not order:
+                return ApiResponse.error(message="Không tìm thấy đơn hàng với mã tra cứu này")
+
+    vietqr_info = SepayPaymentService.generate_vietqr_info(
+        order["order_code"],
+        float(order["grand_total"])
+    )
+    vietqr_info["order_status"] = order["order_status"]
+
+    return ApiResponse.success(data=vietqr_info, message="Tạo mã thanh toán VietQR thành công")
+
+
 @router.get("/orders/track/{order_code}", response_model=ApiResponse)
 def track_order(order_code: str):
     """Public order progress tracking."""

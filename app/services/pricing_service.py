@@ -1,5 +1,5 @@
 from decimal import Decimal
-from typing import Dict, Any
+from typing import Dict, Any, Union
 
 
 class PricingCalculationService:
@@ -22,8 +22,8 @@ class PricingCalculationService:
         tiers: int = 1,
         flavor: str = "Vanille de Madagascar",
         frosting_color: str = "Champagne Gold",
-        accessories_cost: Decimal = Decimal("0"),
-        discount_pct: Decimal = Decimal("0"),
+        accessories_cost: Union[Decimal, float] = Decimal("0"),
+        discount_pct: Union[Decimal, float] = Decimal("0"),
         distance_km: float = 0.0,
         fulfillment_type: str = "HOME_DELIVERY"
     ) -> Dict[str, Any]:
@@ -31,6 +31,9 @@ class PricingCalculationService:
         Calculates 5-part breakdown:
           Grand Total = (Base + Tiers + Flavor + Frosting + Accessories) * (1 - Discount) + Shipping
         """
+        acc_cost = Decimal(str(accessories_cost))
+        disc_pct = Decimal(str(discount_pct))
+
         # 1. Size base cost
         size_ratio = Decimal(str(max(diameter_cm, 12.0) / 12.0))
         base_calc = cls.BASE_PRICE_12CM * size_ratio
@@ -43,10 +46,10 @@ class PricingCalculationService:
         flavor_cost = cls.FLAVOR_SURCHARGE.get(flavor, Decimal("30000"))
 
         # 4. Total cake revenue before discount
-        cake_revenue = cake_structure_cost + flavor_cost + accessories_cost
+        cake_revenue = cake_structure_cost + flavor_cost + acc_cost
 
         # 5. Voucher discount
-        discount_amount = cake_revenue * (discount_pct / Decimal("100"))
+        discount_amount = cake_revenue * (disc_pct / Decimal("100"))
 
         # 6. Shipping fee calculation (Free within 3km, 5,000 VND/km afterwards; Free if pickup)
         if fulfillment_type == "SELF_PICKUP" or distance_km <= 3.0:
