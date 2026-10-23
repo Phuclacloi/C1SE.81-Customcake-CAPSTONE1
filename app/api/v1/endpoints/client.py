@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException, Depends, status
 from pydantic import BaseModel, EmailStr
 from typing import Optional, List
 from app.core.database import get_db
-from app.core.security import hash_password, verify_password, create_access_token, get_current_user
+from app.core.security import hash_password, verify_password, create_access_token, get_current_user, get_optional_current_user
 from app.schemas import (
     ApiResponse,
     UserRegisterRequest,
@@ -141,7 +141,7 @@ def check_feasibility(req: PriceEstimateRequest):
 
 # --- ORDER TRACKING & PAYMENT ---
 @router.post("/orders", response_model=ApiResponse)
-def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_current_user)):
+def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_optional_current_user)):
     """
     Create a new order (Custom cake blueprint or catalog cake line items).
     Computes immutable accounting snapshots and returns dynamic VietQR details.
