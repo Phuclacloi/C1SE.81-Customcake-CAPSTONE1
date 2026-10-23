@@ -7,6 +7,15 @@ from app.schemas.response_envelope import ApiResponse
 router = APIRouter()
 
 
+@router.get("/sepay", response_model=ApiResponse)
+async def check_sepay_webhook_health():
+    """Health check endpoint for SePay webhook URL verification."""
+    return ApiResponse.success(
+        data={"method_required": "POST", "status": "active"},
+        message="CustomCakeAI SePay Webhook endpoint is healthy and ready to receive POST requests."
+    )
+
+
 @router.post("/sepay", response_model=ApiResponse)
 async def handle_sepay_webhook(
     request: Request,
