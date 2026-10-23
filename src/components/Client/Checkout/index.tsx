@@ -362,6 +362,7 @@ export default function CheckoutView() {
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
   const [isTest1dMode, setIsTest1dMode] = useState(true); // Default true for testing
   const [testAmountChoice, setTestAmountChoice] = useState<number>(2000); // 2000đ (recommended) or 1đ
+  const [qrFormat, setQrFormat] = useState<"SEPAY" | "VIETQR">("SEPAY");
 
   // 15-minute countdown timer for VietQR Screen
   useEffect(() => {
@@ -842,11 +843,41 @@ export default function CheckoutView() {
 
             {/* Dynamic VietQR Centerpiece */}
             <div className="flex flex-col items-center justify-center">
+              {/* QR Standard Switcher */}
+              <div className="mb-3 inline-flex p-1 bg-[#F3EDE9] rounded-xl border border-[#7A3E2D]/20 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setQrFormat("SEPAY")}
+                  className={`px-3 py-1 rounded-lg font-bold transition-all cursor-pointer ${
+                    qrFormat === "SEPAY"
+                      ? "bg-[#4C0816] text-white shadow-xs"
+                      : "text-[#71594D] hover:text-[#4C0816]"
+                  }`}
+                >
+                  ⚡ SePay Native QR (Khuyên dùng)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQrFormat("VIETQR")}
+                  className={`px-3 py-1 rounded-lg font-bold transition-all cursor-pointer ${
+                    qrFormat === "VIETQR"
+                      ? "bg-[#4C0816] text-white shadow-xs"
+                      : "text-[#71594D] hover:text-[#4C0816]"
+                  }`}
+                >
+                  🏛️ VietQR Napas
+                </button>
+              </div>
+
               <div className="relative p-4 bg-white rounded-2xl shadow-sm border border-[#7A3E2D]/20 group">
                 <div className="w-56 h-56 sm:w-64 sm:h-64 bg-white p-2 rounded-xl flex items-center justify-center relative">
                   <img
-                    src={vietQrInfo?.vietqr_url || `https://img.vietqr.io/image/VPBank-0909322844-compact2.png?amount=${totalAmount}&addInfo=${displayOrderCode.replace("#", "")}&accountName=NGO%20THI%20PHUONG%20UYEN`}
-                    alt="Dynamic VietQR Code"
+                    src={
+                      qrFormat === "SEPAY"
+                        ? (vietQrInfo?.sepay_qr_url || `https://qr.sepay.vn/img?acc=0909322844&bank=VPBank&amount=${totalAmount}&des=${displayOrderCode.replace("#", "")}&template=compact`)
+                        : (vietQrInfo?.vietqr_url || `https://img.vietqr.io/image/970432-0909322844-compact2.png?amount=${totalAmount}&addInfo=${displayOrderCode.replace("#", "")}&accountName=NGO%20THI%20PHUONG%20UYEN`)
+                    }
+                    alt="Dynamic Payment QR Code"
                     className="w-full h-full object-contain"
                   />
                 </div>
@@ -854,13 +885,17 @@ export default function CheckoutView() {
                 {/* Quick Action Buttons Below QR */}
                 <div className="flex items-center justify-center gap-3 mt-3 pt-1 border-t border-[#7A3E2D]/10">
                   <a
-                    href={vietQrInfo?.vietqr_url || `https://img.vietqr.io/image/VPBank-0909322844-compact2.png?amount=${totalAmount}&addInfo=${displayOrderCode.replace("#", "")}&accountName=NGO%20THI%20PHUONG%20UYEN`}
+                    href={
+                      qrFormat === "SEPAY"
+                        ? (vietQrInfo?.sepay_qr_url || `https://qr.sepay.vn/img?acc=0909322844&bank=VPBank&amount=${totalAmount}&des=${displayOrderCode.replace("#", "")}&template=compact`)
+                        : (vietQrInfo?.vietqr_url || `https://img.vietqr.io/image/970432-0909322844-compact2.png?amount=${totalAmount}&addInfo=${displayOrderCode.replace("#", "")}&accountName=NGO%20THI%20PHUONG%20UYEN`)
+                    }
                     target="_blank"
                     rel="noreferrer"
                     className="flex items-center gap-1 text-xs font-bold text-[#4C0816] bg-[#F3EDE9] px-3.5 py-1.5 rounded-full hover:bg-[#EDCDBE] transition-all border border-[#7A3E2D]/20"
                   >
                     <Icon name="download" className="text-[16px]" />
-                    <span>Save VietQR Image</span>
+                    <span>Save QR Image</span>
                   </a>
                   <button
                     type="button"
