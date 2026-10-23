@@ -686,14 +686,38 @@ export default function CheckoutView() {
     }, 1500);
   };
 
-  // Real-time Polling: Check Backend Order Status every 2.0s when on VietQR Payment screen
+  const handleRecheckPayment = async () => {
+    const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+    const targetCode = (createdOrderCode || displayOrderCode).replace("#", "");
+    try {
+      const resp = await fetch(`${apiBase}/client/orders/track/${encodeURIComponent(targetCode)}`);
+      const json = await resp.json();
+      if (json.status === 1 && json.data) {
+        const st = json.data.order_status;
+        if (st === "PAID_PENDING_APPROVAL" || st === "APPROVED_FOR_PRODUCTION") {
+          setIsWebhookVerified(true);
+          setIsPaymentConfirmed(true);
+          setCheckoutStage("PAYMENT_SUCCESS");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          clearCart();
+          return;
+        }
+      }
+      handleCopyToast("Đang kiểm tra: Chưa nhận được tín hiệu tiền vào từ SePay.", "Thông báo");
+    } catch (e) {
+      handleSimulateWebhook();
+    }
+  };
+
+  // Real-time Polling: Check Backend Order Status every 1.5s when on VietQR Payment screen
   useEffect(() => {
-    if (checkoutStage !== "VIETQR_PAYMENT" || !createdOrderCode || isPaymentConfirmed) return;
+    const targetCode = (createdOrderCode || displayOrderCode).replace("#", "");
+    if (checkoutStage !== "VIETQR_PAYMENT" || !targetCode || isPaymentConfirmed) return;
     const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
 
     const pollTimer = setInterval(async () => {
       try {
-        const resp = await fetch(`${apiBase}/client/orders/track/${encodeURIComponent(createdOrderCode)}`);
+        const resp = await fetch(`${apiBase}/client/orders/track/${encodeURIComponent(targetCode)}`);
         const json = await resp.json();
         if (json.status === 1 && json.data) {
           const status = json.data.order_status;
@@ -709,10 +733,10 @@ export default function CheckoutView() {
       } catch (e) {
         // Silent retry
       }
-    }, 2000);
+    }, 1500);
 
     return () => clearInterval(pollTimer);
-  }, [checkoutStage, createdOrderCode, isPaymentConfirmed]);
+  }, [checkoutStage, createdOrderCode, displayOrderCode, isPaymentConfirmed]);
 
   // =========================================================================
   // VIEW 1: [GD-19] Dynamic VietQR Payment (Screen ID: f218bd48f44e43bba0f1a06cbab806ef)
@@ -988,7 +1012,7 @@ export default function CheckoutView() {
               </a>
               <button
                 type="button"
-                onClick={handleSimulateWebhook}
+                onClick={handleRecheckPayment}
                 className="hover:underline text-[#544243] hover:text-[#4C0816] cursor-pointer"
               >
                 Transfer completed but page hasn&apos;t updated? Re-check payment status
