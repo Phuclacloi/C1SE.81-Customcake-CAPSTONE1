@@ -333,10 +333,10 @@ class AudioProcessingService:
             "-c:a", "pcm_s16le",
         ]
 
-        # Audio filters: 80Hz highpass + EBU R128 loudness normalization
+        # Tier 2 Audio filters: 85Hz-7600Hz vocal bandpass + afftdn spectral noise gate + EBU R128 (-16 LUFS)
         filters = []
         if filter_noise:
-            filters.append("highpass=f=80")
+            filters.append("highpass=f=85,lowpass=f=7600,afftdn=nf=-25")
         if normalize_loudness:
             filters.append("loudnorm=I=-16:TP=-1.5:LRA=11")
 
