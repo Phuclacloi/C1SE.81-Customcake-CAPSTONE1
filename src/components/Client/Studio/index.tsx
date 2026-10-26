@@ -434,6 +434,7 @@ export default function StudioView() {
   const [concepts, setConcepts] = useState<AiConceptDraft[]>(AI_CONCEPTS);
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [toastNotification, setToastNotification] = useState<{ title: string; detail: string } | null>(null);
+  const [policeChiefAlert, setPoliceChiefAlert] = useState<{ title: string; message: string } | null>(null);
 
   // Decorating Canvas Interactive Stage (GD-14 [3f60afe1d3d840ada24019aacd2a7e20])
   const [chosenConcept, setChosenConcept] = useState<AiConceptDraft>(AI_CONCEPTS[0]);
@@ -691,9 +692,9 @@ export default function StudioView() {
       if (json.status === 0) {
         // Intercepted by Police Chief (e.g. Cash-Pull prohibited scope or unfeasible physics)
         setStage("CONFIRM_SPECS");
-        setToastNotification({
-          title: "⚠️ Cảnh báo từ Cảnh sát trưởng Quy chuẩn (OKF Gate)",
-          detail: json.message || "Yêu cầu bị từ chối do vi phạm quy chuẩn tiệm bánh.",
+        setPoliceChiefAlert({
+          title: "Cảnh Báo Từ Cảnh Sát Trưởng Quy Chuẩn (OKF Gate)",
+          message: json.message || "Yêu cầu bị từ chối do vi phạm quy chuẩn tiệm bánh.",
         });
         return;
       }
@@ -1007,6 +1008,32 @@ export default function StudioView() {
     }
   };
 
+  const renderPoliceChiefModal = () => {
+    if (!policeChiefAlert) return null;
+    return (
+      <div className="fixed inset-0 z-[999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
+        <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border-2 border-[#BA1A1A] text-center space-y-4 animate-in zoom-in-95">
+          <div className="w-16 h-16 rounded-full bg-[#FFDAD6] text-[#BA1A1A] flex items-center justify-center mx-auto">
+            <Icon name="shield" className="text-[32px]" />
+          </div>
+          <h3 className="font-headline font-bold text-lg text-[#BA1A1A]">
+            {policeChiefAlert.title}
+          </h3>
+          <p className="text-xs sm:text-sm text-[#544243] leading-relaxed text-left bg-[#FFF8F4] p-4 rounded-2xl border border-[#7A3E2D]/20">
+            {policeChiefAlert.message}
+          </p>
+          <button
+            type="button"
+            onClick={() => setPoliceChiefAlert(null)}
+            className="w-full py-3.5 px-6 rounded-full bg-[#4C0816] text-white font-bold text-sm hover:bg-[#280006] transition-all cursor-pointer shadow-md"
+          >
+            Tôi đã hiểu, để tôi điều chỉnh lại
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   // ===========================================================================
   // VIEW 1: [GD-10] Design Your Cake (Quick Form with Voice & Text Input)
   // Screen ID: 27784d9678bc42b0b1bf91b349aa31d8
@@ -1014,6 +1041,7 @@ export default function StudioView() {
   if (stage === "QUICK_FORM_VOICE_TEXT") {
     return (
       <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
+        {renderPoliceChiefModal()}
         <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-12 flex flex-col items-center">
           {/* Breadcrumb & Step Navigation */}
           <div className="w-full max-w-5xl mb-6">
@@ -2042,6 +2070,7 @@ export default function StudioView() {
   if (stage === "CONFIRM_SPECS") {
     return (
       <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
+        {renderPoliceChiefModal()}
         <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-12 flex flex-col items-center">
           {/* Breadcrumb & Kitchen Chip */}
           <div className="w-full max-w-2xl mb-6 flex items-center justify-between text-xs font-semibold text-[#71594D]">
