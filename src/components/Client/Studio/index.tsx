@@ -703,6 +703,14 @@ export default function StudioView() {
       setLoadingStatusText("Đang lưu trữ bản vẽ kỹ thuật & tính toán bảng giá 5 phần...");
 
       if (json.data && json.data.concepts && json.data.concepts.length > 0) {
+        if (json.data.feasibility) {
+          if (json.data.feasibility.tiers) {
+            setSelectedTiers(json.data.feasibility.tiers >= 2 ? 2 : 1);
+          }
+          if (json.data.feasibility.base_diameter_cm) {
+            setSelectedSizeCm(Math.round(json.data.feasibility.base_diameter_cm));
+          }
+        }
         const mappedConcepts = json.data.concepts.map((c: any) => ({
           id: c.id,
           title: c.title,
