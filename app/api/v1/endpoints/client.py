@@ -182,6 +182,9 @@ async def generate_form_concept(req: FormConceptRequest, user: Optional[dict] = 
 
     session_id = ai_data.get("session_id")
     concepts = ai_data.get("concepts", [])
+    feasibility = ai_data.get("feasibility", {})
+    effective_tiers = feasibility.get("tiers", req.tiers)
+    effective_diameter = feasibility.get("base_diameter_cm", req.diameter_cm)
     primary_img_url = concepts[0]["concept_img_url"] if concepts else None
 
     # Persist in PostgreSQL 16 3NF
@@ -208,8 +211,8 @@ async def generate_form_concept(req: FormConceptRequest, user: Optional[dict] = 
                 RETURNING blueprint_id;
             """, (
                 session_id,
-                req.diameter_cm,
-                req.tiers,
+                effective_diameter,
+                effective_tiers,
                 req.sponge_flavor,
                 req.frosting_color,
                 '{"mode": "FORM_AI_GROUNDED", "concepts_count": 3}'
