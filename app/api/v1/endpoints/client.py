@@ -10,13 +10,16 @@ from app.schemas import (
     UserLoginRequest,
     PriceEstimateRequest,
     OrderCreateRequest,
+    FormConceptRequest,
 )
+from app.core.config import settings
 from app.services.mail_service import MailService
 from app.services.pricing_service import PricingCalculationService
 from app.services.feasibility_service import FeasibilityRuleEngine
 from app.services.sepay_service import SepayPaymentService
 import random
 import uuid
+import httpx
 from datetime import datetime
 
 router = APIRouter()
@@ -138,6 +141,85 @@ def check_feasibility(req: PriceEstimateRequest):
     """Evaluate physical structural integrity (RQ3)."""
     result = FeasibilityRuleEngine.check_integrity(diameter_cm=req.diameter_cm, tiers=req.tiers)
     return ApiResponse.success(data=result)
+
+
+@router.post("/studio/generate-form-concept", response_model=ApiResponse)
+async def generate_form_concept(req: FormConceptRequest, user: Optional[dict] = Depends(get_optional_current_user)):
+    """
+    Generate 3 grounded artisanal cake concepts via dedicated AI Microservice (Port 8001).
+    Enforces OKF Police Chief gate (Cash-pull interception) & Physics feasibility.
+    Persists session and blueprint into PostgreSQL 16 3NF database.
+    """
+    user_id = user["sub"] if user else None
+    ai_url = f"{settings.AI_SERVICE_URL.rstrip('/')}/api/v1/ai/generate-form-concept"
+
+    payload = {
+        "occasion": req.occasion,
+        "tiers": req.tiers,
+        "diameter_cm": req.diameter_cm,
+        "sponge_flavor": req.sponge_flavor,
+        "frosting_color": req.frosting_color,
+        "lettering_text": req.lettering_text,
+        "prompt_text": req.prompt_text
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=45.0) as http_client:
+            resp = await http_client.post(ai_url, json=payload)
+            if resp.status_code == 400:
+                err_data = resp.json()
+                return ApiResponse.error(message=err_data.get("detail", "Yêu cầu bị từ chối do vi phạm quy chuẩn tiệm bánh."))
+            elif resp.status_code == 422:
+                err_data = resp.json()
+                warnings = err_data.get("detail", {}).get("warnings", ["Kết cấu không đạt chuẩn an toàn vật lý."])
+                return ApiResponse.error(message=" ".join(warnings), errors=err_data.get("detail"))
+            elif resp.status_code != 200:
+                return ApiResponse.error(message=f"Dịch vụ AI phản hồi mã lỗi: {resp.status_code}")
+
+            ai_data = resp.json()
+    except Exception as e:
+        return ApiResponse.error(message=f"Không thể kết nối đến Dịch vụ AI (Port 8001): {e}")
+
+    session_id = ai_data.get("session_id")
+    concepts = ai_data.get("concepts", [])
+    primary_img_url = concepts[0]["concept_img_url"] if concepts else None
+
+    # Persist in PostgreSQL 16 3NF
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            # 1. Fallback user if unauthenticated
+            if not user_id:
+                cur.execute("SELECT user_id FROM users WHERE role = 'CUSTOMER' ORDER BY created_at ASC LIMIT 1;")
+                default_user = cur.fetchone()
+                user_id = default_user["user_id"] if default_user else None
+
+            # 2. Insert into ai_design_sessions
+            cur.execute("""
+                INSERT INTO ai_design_sessions (session_id, user_id, prompt_text, concept_img_url)
+                VALUES (%s, %s, %s, %s)
+                ON CONFLICT (session_id) DO UPDATE SET concept_img_url = EXCLUDED.concept_img_url;
+            """, (session_id, user_id, req.prompt_text or req.occasion, primary_img_url))
+
+            # 3. Insert into design_blueprints
+            cur.execute("""
+                INSERT INTO design_blueprints (
+                    session_id, diameter_cm, tiers, sponge_flavor, frosting_color, canvas_data
+                ) VALUES (%s, %s, %s, %s, %s, %s)
+                RETURNING blueprint_id;
+            """, (
+                session_id,
+                req.diameter_cm,
+                req.tiers,
+                req.sponge_flavor,
+                req.frosting_color,
+                '{"mode": "FORM_AI_GROUNDED", "concepts_count": 3}'
+            ))
+            bp = cur.fetchone()
+            blueprint_id = str(bp["blueprint_id"]) if bp else None
+
+    ai_data["blueprint_id"] = blueprint_id
+    return ApiResponse.success(data=ai_data, message="Sinh mẫu bánh thành công!")
+
 
 # --- ORDER TRACKING & PAYMENT ---
 @router.post("/orders", response_model=ApiResponse)
