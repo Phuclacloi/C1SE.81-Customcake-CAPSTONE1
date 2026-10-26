@@ -656,34 +656,75 @@ export default function StudioView() {
   };
 
   // Transition from Screen 2 to Generation & 3 Drafts
-  const handleGenerateDrafts = () => {
+  const handleGenerateDrafts = async () => {
     setStage("GENERATING_CONCEPTS");
     window.scrollTo({ top: 0, behavior: "smooth" });
 
-    // Simulate multi-step GenAI pipeline matching GD-12 status ticker
+    // Multi-step GenAI pipeline tracking
     setLoadingProgress(25);
-    setLoadingStatusText("Shaping cake sponge & measuring tiers...");
+    setLoadingStatusText("Đang kết nối Cổng Cảnh sát trưởng Quy chuẩn (OKF Gate) kiểm tra an toàn...");
 
-    setTimeout(() => {
-      setLoadingProgress(52);
-      setLoadingStatusText("Mixing pastel cream & piping frills...");
-    }, 700);
+    const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
 
-    setTimeout(() => {
-      setLoadingProgress(78);
-      setLoadingStatusText("Rendering custom acrylic topper typography...");
-    }, 1400);
+    try {
+      setLoadingProgress(50);
+      setLoadingStatusText("Đang đối soát quy luật vật lý kết cấu & gọi Gemini 3.8 Flash High...");
 
-    setTimeout(() => {
-      setLoadingProgress(92);
-      setLoadingStatusText("Polishing 3 bespoke 2D atelier sketches...");
-    }, 2100);
+      const payload = {
+        occasion: effectiveOccasion,
+        tiers: selectedTiers,
+        diameter_cm: selectedSizeCm,
+        sponge_flavor: "Valrhona Chocolate 70%",
+        frosting_color: selectedColor.name,
+        lettering_text: letteringText,
+        prompt_text: promptText,
+      };
 
-    setTimeout(() => {
+      const resp = await fetch(`${apiBase}/client/studio/generate-form-concept`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      const json = await resp.json();
+
+      if (json.status === 0) {
+        // Intercepted by Police Chief (e.g. Cash-Pull prohibited scope or unfeasible physics)
+        setStage("CONFIRM_SPECS");
+        setToastNotification({
+          title: "⚠️ Cảnh báo từ Cảnh sát trưởng Quy chuẩn (OKF Gate)",
+          detail: json.message || "Yêu cầu bị từ chối do vi phạm quy chuẩn tiệm bánh.",
+        });
+        return;
+      }
+
+      setLoadingProgress(85);
+      setLoadingStatusText("Đang lưu trữ bản vẽ kỹ thuật & tính toán bảng giá 5 phần...");
+
+      if (json.data && json.data.concepts && json.data.concepts.length > 0) {
+        const mappedConcepts = json.data.concepts.map((c: any) => ({
+          id: c.id,
+          title: c.title,
+          structure: c.structure,
+          frostingStyle: c.frosting_style,
+          topper: c.topper,
+          imgUrl: c.concept_img_url,
+          cakePrice: c.cake_price_estimate,
+          tag: c.tag,
+        }));
+        setConcepts(mappedConcepts);
+        setChosenConcept(mappedConcepts[0]);
+      }
+
       setLoadingProgress(100);
       setStage("CHOOSE_CONCEPT");
       window.scrollTo({ top: 0, behavior: "smooth" });
-    }, 2800);
+    } catch (err) {
+      console.warn("AI generation network error, fallback to local concepts:", err);
+      setLoadingProgress(100);
+      setStage("CHOOSE_CONCEPT");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   };
 
   // Regenerate 3 variations (GD-13 interaction)
