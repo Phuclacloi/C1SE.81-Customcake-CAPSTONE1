@@ -57,6 +57,16 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
     return () => clearInterval(interval);
   }, [step, resendTimer]);
 
+  // ── Auto-focus first box upon arriving at Step 2 ─────────
+  useEffect(() => {
+    if (step === "VERIFY_RESET") {
+      const timer = setTimeout(() => {
+        otpInputRefs.current[0]?.focus();
+      }, 120);
+      return () => clearTimeout(timer);
+    }
+  }, [step]);
+
   // ── Masked email helper ───────────────────────────────────
   const getMaskedEmail = (val: string) => {
     const clean = val.trim();
@@ -70,47 +80,91 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
   const handleOtpChange = (index: number, rawVal: string) => {
     // Extract only digits
     const cleanDigits = rawVal.replace(/\D/g, "");
-    if (!cleanDigits && rawVal !== "") return;
 
-    const next = [...otp];
-
-    // Multi-digit entry (paste or fast typing): distribute across inputs
-    if (cleanDigits.length > 1) {
-      for (let i = 0; i < cleanDigits.length && index + i < 6; i++) {
-        next[index + i] = cleanDigits[i];
-      }
+    // User cleared the box (via Backspace/Delete)
+    if (rawVal === "") {
+      const next = [...otp];
+      next[index] = "";
       setOtp(next);
-      const nextFocus = Math.min(index + cleanDigits.length, 5);
-      otpInputRefs.current[nextFocus]?.focus();
       return;
     }
 
-    // Single-digit entry:
-    next[index] = cleanDigits;
+    // Ignore non-digit input
+    if (!cleanDigits) return;
+
+    // Multi-digit entry: Browser autofill / SMS one-time-code (3-6 digits)
+    if (cleanDigits.length >= 3) {
+      const digits = cleanDigits.slice(0, 6).split("");
+      const next = [...otp];
+      for (let i = 0; i < 6; i++) {
+        next[i] = digits[i] || "";
+      }
+      setOtp(next);
+      const nextFocus = Math.min(digits.length - 1, 5);
+      setTimeout(() => {
+        otpInputRefs.current[nextFocus]?.focus();
+      }, 0);
+      return;
+    }
+
+    // Single-digit entry or replacement:
+    // If a box already had a digit and user types a new one, cleanDigits.length is 2.
+    // We isolate ONLY the newly pressed character to replace this box.
+    let charToSet = cleanDigits;
+    if (cleanDigits.length === 2) {
+      const oldVal = otp[index] || "";
+      if (oldVal && cleanDigits.includes(oldVal)) {
+        const remaining = cleanDigits.replace(oldVal, "");
+        charToSet = remaining ? remaining.slice(-1) : cleanDigits.slice(-1);
+      } else {
+        charToSet = cleanDigits.slice(-1);
+      }
+    }
+
+    const next = [...otp];
+    next[index] = charToSet;
     setOtp(next);
-    if (cleanDigits && index < 5) {
-      otpInputRefs.current[index + 1]?.focus();
+
+    // Smoothly advance focus strictly by +1 box (never skips or double jumps)
+    if (charToSet && index < 5) {
+      setTimeout(() => {
+        otpInputRefs.current[index + 1]?.focus();
+      }, 0);
     }
   };
 
   const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Backspace") {
       if (otp[index]) {
-        // Clear current box
+        // Clear current box without changing focus
         const next = [...otp];
         next[index] = "";
         setOtp(next);
       } else if (index > 0) {
-        // Step back to previous box and clear it
+        // Current box is empty: step back to previous box and clear it
         const next = [...otp];
         next[index - 1] = "";
         setOtp(next);
-        otpInputRefs.current[index - 1]?.focus();
+        setTimeout(() => {
+          otpInputRefs.current[index - 1]?.focus();
+        }, 0);
       }
     } else if (e.key === "ArrowLeft" && index > 0) {
+      e.preventDefault();
       otpInputRefs.current[index - 1]?.focus();
     } else if (e.key === "ArrowRight" && index < 5) {
+      e.preventDefault();
       otpInputRefs.current[index + 1]?.focus();
+    } else if (e.key === "Enter") {
+      const fullCode = otp.join("");
+      if (fullCode.length < 6) {
+        // DEF-03: If code incomplete, jump focus to the first empty box
+        const firstEmpty = otp.findIndex((d) => !d);
+        if (firstEmpty !== -1 && firstEmpty !== index) {
+          e.preventDefault();
+          otpInputRefs.current[firstEmpty]?.focus();
+        }
+      }
     }
   };
 
@@ -118,12 +172,16 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
     e.preventDefault();
     const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
     if (!pasted) return;
+    const digits = pasted.split("");
     const next = [...otp];
     for (let i = 0; i < 6; i++) {
-      next[i] = pasted[i] || "";
+      next[i] = digits[i] || "";
     }
     setOtp(next);
-    otpInputRefs.current[Math.min(pasted.length, 5)]?.focus();
+    const nextFocus = Math.min(digits.length - 1, 5);
+    setTimeout(() => {
+      otpInputRefs.current[nextFocus]?.focus();
+    }, 0);
   };
 
   // ── STEP 1: Request OTP via Gmail ────────────────────────
@@ -389,14 +447,16 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
                       key={idx}
                       ref={(el) => { otpInputRefs.current[idx] = el; }}
                       type="text"
-                      maxLength={6}
+                      maxLength={idx === 0 ? 6 : 2}
                       inputMode="numeric"
-                      autoComplete="one-time-code"
+                      pattern="[0-9]*"
+                      autoComplete={idx === 0 ? "one-time-code" : "off"}
                       value={digit}
                       onFocus={(e) => e.target.select()}
+                      onClick={(e) => (e.target as HTMLInputElement).select()}
                       onChange={(e) => handleOtpChange(idx, e.target.value)}
                       onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                      className="w-full h-12 text-center text-lg font-mono font-bold rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-2 focus:ring-[#4C0816]/20 bg-[#FFF8F4]/50 text-[#280006] outline-none transition-all"
+                      className="w-full h-12 text-center text-lg font-mono font-bold rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-2 focus:ring-[#4C0816]/20 bg-[#FFF8F4]/50 text-[#280006] outline-none transition-all select-all"
                     />
                   ))}
                 </div>
