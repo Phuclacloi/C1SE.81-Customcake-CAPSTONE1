@@ -506,8 +506,8 @@ export default function StudioView() {
   const [canvasViewMode, setCanvasViewMode] = useState<"Front" | "BirdsEye">("Front");
   const [selectedTopperId, setSelectedTopperId] = useState<string | null>("acrylic");
 
-  // Dual-Path Creation Mode: Option 1 (Voice & Smart Form) vs Option 2 (2D Freehand Sketch Canvas)
-  const [creationMode, setCreationMode] = useState<"PROMPT_VOICE" | "SKETCH_CANVAS">("PROMPT_VOICE");
+  // 3-Option Studio Creation Mode: Option 1 (Form 3NF) vs Option 2 (Voice & Free Prompt) vs Option 3 (2D Sketch Canvas)
+  const [creationMode, setCreationMode] = useState<"FORM_SPECS" | "PROMPT_VOICE" | "SKETCH_CANVAS">("FORM_SPECS");
   const [sketchShape, setSketchShape] = useState<"round" | "heart" | "square">("round");
   const [sketchTiers, setSketchTiers] = useState<1 | 2>(1);
   const [sketchBottomSize, setSketchBottomSize] = useState<number>(24);
@@ -769,14 +769,16 @@ export default function StudioView() {
     else if (t.includes("28cm") || t.includes("28 cm")) setSelectedSizeCm(28);
   };
 
-  // Transition from Screen 1 to Screen 2 (runs NLP auto-sync before proceeding)
+  // Transition from Screen 1 to Screen 2
   const handleProceedToConfirmSpecs = () => {
-    syncSpecsFromText(promptText);
+    if (creationMode === "PROMPT_VOICE") {
+      syncSpecsFromText(promptText);
+    }
     setStage("CONFIRM_SPECS");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // Transition from Screen 2 to Generation & 3 Drafts
+  // Transition from Screen 2 to Generation & Single Master Draft
   const handleGenerateDrafts = async () => {
     setStage("GENERATING_CONCEPTS");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -791,6 +793,11 @@ export default function StudioView() {
       setLoadingProgress(50);
       setLoadingStatusText("Đang đối soát quy luật vật lý kết cấu & gọi Gemini 3.8 Flash High...");
 
+      const effectivePrompt =
+        creationMode === "FORM_SPECS"
+          ? `Bánh kem nghệ nhân ${selectedTiers} tầng, đường kính ${selectedSizeCm}cm, cốt bánh ${selectedSponge.name}, phủ kem tone ${selectedColor.name}${letteringText ? `, chữ viết "${letteringText}"` : ""}`
+          : promptText;
+
       const payload = {
         occasion: effectiveOccasion,
         tiers: selectedTiers,
@@ -798,7 +805,7 @@ export default function StudioView() {
         sponge_flavor: selectedSponge.name,
         frosting_color: selectedColor.name,
         lettering_text: letteringText,
-        prompt_text: promptText,
+        prompt_text: effectivePrompt,
       };
 
       const resp = await fetch(`${apiBase}/client/studio/generate-form-concept`, {
@@ -1242,62 +1249,99 @@ export default function StudioView() {
             </div>
           </div>
 
-          {/* DUAL-PATH CREATION MODE SWITCHER */}
-          <div className="w-full max-w-5xl mb-2">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-1.5 bg-[#F3EDE9] rounded-2xl border border-[#7A3E2D]/20 shadow-xs">
+          {/* 3 CREATIVE OPTIONS SWITCHER (ISOLATED WORKFLOWS) */}
+          <div className="w-full max-w-5xl mb-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-1.5 bg-[#F3EDE9] rounded-2xl border border-[#7A3E2D]/20 shadow-xs">
+              {/* Option 1: Form kỹ thuật chuẩn 3NF */}
+              <button
+                type="button"
+                onClick={() => setCreationMode("FORM_SPECS")}
+                className={`flex items-center gap-3 py-3.5 px-4 rounded-xl text-left transition-all cursor-pointer ${
+                  creationMode === "FORM_SPECS"
+                    ? "bg-[#4C0816] text-[#FFDEA4] shadow-md border border-[#C9A45C]/40"
+                    : "text-[#71594D] hover:text-[#4C0816] hover:bg-white/60"
+                }`}
+              >
+                <div
+                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                    creationMode === "FORM_SPECS"
+                      ? "bg-[#280006] text-[#FFDEA4]"
+                      : "bg-[#EDCDBE]/50 text-[#71594D]"
+                  }`}
+                >
+                  <Icon name="tune" className="text-[20px]" />
+                </div>
+                <div className="text-left flex flex-col">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-headline font-bold text-xs sm:text-sm">Option 1: Thông số 3NF</span>
+                    <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-[#2D6A4F] text-white">
+                      FORM
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-normal opacity-80">Chọn tầng, size, cốt bánh &amp; màu kem</span>
+                </div>
+              </button>
+
+              {/* Option 2: Giọng nói & Ý tưởng tự do */}
               <button
                 type="button"
                 onClick={() => setCreationMode("PROMPT_VOICE")}
-                className={`flex items-center justify-center gap-3 py-3.5 px-5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                className={`flex items-center gap-3 py-3.5 px-4 rounded-xl text-left transition-all cursor-pointer ${
                   creationMode === "PROMPT_VOICE"
                     ? "bg-[#4C0816] text-[#FFDEA4] shadow-md border border-[#C9A45C]/40"
                     : "text-[#71594D] hover:text-[#4C0816] hover:bg-white/60"
                 }`}
               >
                 <div
-                  className={`w-7 h-7 rounded-lg flex items-center justify-center ${
+                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
                     creationMode === "PROMPT_VOICE"
                       ? "bg-[#280006] text-[#FFDEA4]"
                       : "bg-[#EDCDBE]/50 text-[#71594D]"
                   }`}
                 >
-                  <Icon name="mic" className="text-[18px]" />
+                  <Icon name="mic" className="text-[20px]" />
                 </div>
                 <div className="text-left flex flex-col">
-                  <span className="font-headline tracking-wide">Option 1: AI Prompt &amp; Voice Wizard</span>
-                  <span className="text-[10px] font-normal opacity-80">Guided parameters &amp; voice description</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-headline font-bold text-xs sm:text-sm">Option 2: Giọng nói &amp; Prompt</span>
+                    <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-[#C9A45C] text-[#280006]">
+                      AI VOICE
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-normal opacity-80">Nói hoặc gõ tự nhiên, AI tự bóc tách</span>
                 </div>
               </button>
 
+              {/* Option 3: Vẽ phác thảo 2D Canvas */}
               <button
                 type="button"
                 onClick={() => {
                   setCreationMode("SKETCH_CANVAS");
                   setIsDrawMode(true);
                 }}
-                className={`flex items-center justify-center gap-3 py-3.5 px-5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                className={`flex items-center gap-3 py-3.5 px-4 rounded-xl text-left transition-all cursor-pointer ${
                   creationMode === "SKETCH_CANVAS"
                     ? "bg-[#4C0816] text-[#FFDEA4] shadow-md border border-[#C9A45C]/40"
                     : "text-[#71594D] hover:text-[#4C0816] hover:bg-white/60"
                 }`}
               >
                 <div
-                  className={`w-7 h-7 rounded-lg flex items-center justify-center ${
+                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
                     creationMode === "SKETCH_CANVAS"
                       ? "bg-[#280006] text-[#FFDEA4]"
                       : "bg-[#EDCDBE]/50 text-[#71594D]"
                   }`}
                 >
-                  <Icon name="palette" className="text-[18px]" />
+                  <Icon name="palette" className="text-[20px]" />
                 </div>
                 <div className="text-left flex flex-col">
-                  <div className="flex items-center gap-2">
-                    <span className="font-headline tracking-wide">Option 2: 2D Freehand Sketch Canvas</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-headline font-bold text-xs sm:text-sm">Option 3: Vẽ Canvas 2D</span>
                     <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-[#C9A45C] text-[#280006]">
-                      UNIQLO STYLE
+                      UNIQLO
                     </span>
                   </div>
-                  <span className="text-[10px] font-normal opacity-80">Draw freely on canvas &amp; let AI refine</span>
+                  <span className="text-[10px] font-normal opacity-80">Vẽ phác thảo trực tiếp &amp; AI dựng hình</span>
                 </div>
               </button>
             </div>
@@ -1741,18 +1785,18 @@ export default function StudioView() {
                 </div>
               </div>
             </div>
-          ) : (
-          /* Main 2-Column Workbench (Option 1: Prompt & Voice) */
-          <div className="w-full max-w-5xl bg-white rounded-3xl border-[1.5px] border-[#7A3E2D]/20 shadow-xl p-6 sm:p-8 lg:p-10 space-y-8">
+          ) : creationMode === "FORM_SPECS" ? (
+          /* OPTION 1 WORKBENCH: 3NF Technical Form (Isolated) */
+          <div className="w-full max-w-5xl bg-white rounded-3xl border-[1.5px] border-[#7A3E2D]/20 shadow-xl p-6 sm:p-8 lg:p-10 space-y-8 animate-in fade-in duration-300">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-              {/* LEFT COLUMN: Quick Helper Form (7 cols) */}
+              {/* LEFT COLUMN: Technical 3NF Form (7 cols) */}
               <div className="lg:col-span-7 space-y-6">
                 <div className="flex items-center justify-between pb-3 border-b border-[#7A3E2D]/15">
                   <h2 className="font-headline font-bold text-lg text-[#4C0816] flex items-center gap-2">
                     <div className="w-7 h-7 rounded-lg bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
                       <Icon name="tune" className="text-[18px]" />
                     </div>
-                    <span>1. Thông số kỹ thuật bánh (3NF Database)</span>
+                    <span>Option 1: Thông số kỹ thuật bánh (3NF Database)</span>
                   </h2>
                   <span className="text-xs text-[#71594D]">Quy chuẩn xưởng bánh</span>
                 </div>
@@ -2001,198 +2045,227 @@ export default function StudioView() {
                 </div>
               </div>
 
-              {/* RIGHT COLUMN: AI Voice & Prompt Studio (5 cols) */}
-              <div className="lg:col-span-5 space-y-6">
-                <div className="flex items-center justify-between pb-3 border-b border-[#7A3E2D]/15">
-                  <h2 className="font-headline font-bold text-lg text-[#4C0816] flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
-                      <Icon name="mic" className="text-[18px]" />
+              {/* RIGHT COLUMN: Option 1 Specifications Summary & Pricing (5 cols) */}
+              <div className="lg:col-span-5 space-y-5 bg-[#FFF8F4] p-6 sm:p-7 rounded-3xl border border-[#7A3E2D]/20">
+                <div className="flex items-center gap-2 pb-3 border-b border-[#7A3E2D]/15">
+                  <Icon name="receipt_long" className="text-[20px] text-[#4C0816]" />
+                  <h3 className="font-headline font-bold text-base text-[#4C0816]">
+                    Tóm Tắt Kỹ Thuật (Option 1)
+                  </h3>
+                </div>
+
+                <ul className="space-y-3 text-xs text-[#544243]">
+                  <li className="flex justify-between pb-2 border-b border-[#7A3E2D]/10">
+                    <span className="text-[#71594D]">Số tầng bánh:</span>
+                    <strong className="text-[#280006]">{selectedTiers} Tầng</strong>
+                  </li>
+                  <li className="flex justify-between pb-2 border-b border-[#7A3E2D]/10">
+                    <span className="text-[#71594D]">Kích thước:</span>
+                    <strong className="text-[#280006]">{selectedSizeCm} cm ({currentSizeObj.servings})</strong>
+                  </li>
+                  <li className="flex justify-between pb-2 border-b border-[#7A3E2D]/10">
+                    <span className="text-[#71594D]">Vị cốt bánh:</span>
+                    <strong className="text-[#280006]">{selectedSponge.name}</strong>
+                  </li>
+                  <li className="flex justify-between pb-2 border-b border-[#7A3E2D]/10">
+                    <span className="text-[#71594D]">Màu kem phủ:</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="w-3 h-3 rounded-full border border-black/10" style={{ backgroundColor: selectedColor.hex }} />
+                      <strong className="text-[#280006]">{selectedColor.name}</strong>
                     </div>
-                    <span>2. Ý tưởng thiết kế (Tiếng Việt &amp; Voice)</span>
-                  </h2>
-                  <span className="text-[10px] font-bold text-[#C9A45C] uppercase tracking-wider">
-                    PhoWhisper &amp; AI Dual-Path
-                  </span>
-                </div>
+                  </li>
+                  <li className="flex justify-between pb-2 border-b border-[#7A3E2D]/10">
+                    <span className="text-[#71594D]">Chữ viết bánh:</span>
+                    <strong className="text-[#4C0816] italic">&ldquo;{letteringText}&rdquo;</strong>
+                  </li>
+                </ul>
 
-                {/* Quick Occasion Context Pill Bar for AI */}
-                <div className="space-y-1.5">
-                  <span className="text-[11px] font-bold text-[#280006] uppercase tracking-wider block">
-                    Gợi ý ngữ cảnh dịp tiệc (Ngữ cảnh cho AI):
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {OCCASIONS.map((occ) => {
-                      const isSelected = selectedOccasion === occ.name && !isCustomOccasionActive;
-                      return (
-                        <button
-                          key={occ.id}
-                          type="button"
-                          onClick={() => {
-                            setSelectedOccasion(occ.name);
-                            setIsCustomOccasionActive(false);
-                            if (!promptText.includes(occ.name)) {
-                              setPromptText((prev) => `${prev ? prev + ", " : ""}Dịp: ${occ.name}`);
-                            }
-                          }}
-                          className={`px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer ${
-                            isSelected
-                              ? "bg-[#4C0816] text-white shadow-xs"
-                              : "bg-[#FFF8F4] text-[#544243] border border-[#7A3E2D]/20 hover:border-[#4C0816]"
-                          }`}
-                        >
-                          {occ.name}
-                        </button>
-                      );
-                    })}
+                <div className="space-y-2 pt-2 border-t border-[#7A3E2D]/15">
+                  <div className="flex justify-between text-xs text-[#544243]">
+                    <span>Bánh cốt ({selectedSizeCm}cm):</span>
+                    <span className="font-bold">{currentSizeObj.basePrice.toLocaleString("vi-VN")} VND</span>
                   </div>
-                </div>
-
-                {/* Vietnamese Voice Recording Hub Card */}
-                <div className="relative rounded-2xl bg-gradient-to-b from-[#FFF8F4] to-[#F9F2EE] border-[1.5px] border-[#7A3E2D]/25 p-6 flex flex-col items-center text-center shadow-sm overflow-hidden">
-                  <span className="px-3 py-0.5 rounded-full bg-white text-[#4C0816] text-[10px] font-bold border border-[#7A3E2D]/15 mb-4 shadow-xs">
-                    Thu âm tiếng Việt tự nhiên (PhoWhisper)
-                  </span>
-
-                  {/* Pulsing Mic Circle Button */}
-                  <div className="relative mb-3">
-                    {isRecording && (
-                      <div className="absolute -inset-3 rounded-full bg-[#BA1A1A]/20 animate-ping pointer-events-none" />
-                    )}
-                    <button
-                      type="button"
-                      onClick={handleToggleVoice}
-                      className={`relative w-16 h-16 rounded-full flex items-center justify-center transition-all cursor-pointer shadow-lg active:scale-95 ${
-                        isRecording
-                          ? "bg-[#BA1A1A] text-white animate-pulse"
-                          : "bg-[#4C0816] text-[#FFF8F4] hover:bg-[#280006]"
-                      }`}
-                      title={isRecording ? "Dừng ghi âm" : "Bắt đầu nói tiếng Việt"}
-                    >
-                      <Icon
-                        name={isRecording ? "stop" : "mic"}
-                        className="text-[32px] text-[#C9A45C]"
-                      />
-                    </button>
-                  </div>
-
-                  {/* Status Label */}
-                  <p className="text-xs font-bold text-[#4C0816]">
-                    {isRecording
-                      ? `Đang lắng nghe tiếng Việt... (${recordingSeconds}s)`
-                      : "Chạm vào Micro để nói bằng tiếng Việt"}
-                  </p>
-                  <p className="text-[11px] text-[#71594D] mt-0.5">
-                    (Ví dụ: &ldquo;Bánh kem 2 tầng chủ đề Batman màu đen vàng có logo dơi&rdquo;)
-                  </p>
-
-                  {/* Animated Waveform Visualizer */}
-                  <div className="flex items-center justify-center gap-1.5 h-8 w-full mt-3 px-4">
-                    {[12, 28, 40, 32, 40, 24, 12].map((height, i) => (
-                      <div
-                        key={i}
-                        className={`w-1 rounded-full transition-all duration-300 ${
-                          isRecording ? "bg-[#BA1A1A] animate-bounce" : "bg-[#C9A45C]/60"
-                        }`}
-                        style={{
-                          height: isRecording ? `${height}px` : "12px",
-                          animationDelay: `${i * 0.1}s`,
-                        }}
-                      />
-                    ))}
-                  </div>
-
-                  {voiceTranscript && (
-                    <div className="w-full mt-3 p-2.5 rounded-xl bg-white border border-[#2D6A4F]/30 text-left text-xs text-[#2D6A4F] animate-in fade-in flex items-start gap-1.5">
-                      <Icon name="check" className="text-[16px] shrink-0 mt-0.5" />
-                      <span>
-                        <strong>Voice captured:</strong> &ldquo;{voiceTranscript}&rdquo;
-                      </span>
+                  {tierExtraFee > 0 && (
+                    <div className="flex justify-between text-xs text-[#544243]">
+                      <span>Nâng cấp 2 tầng (Dowel):</span>
+                      <span className="font-bold">+{tierExtraFee.toLocaleString("vi-VN")} VND</span>
                     </div>
                   )}
-                </div>
-
-                {/* Free Text Description Area */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
-                      Mô tả ý tưởng bánh bằng Tiếng Việt (Text &amp; Voice)
-                    </label>
-                    {promptText && (
-                      <button
-                        type="button"
-                        onClick={() => setPromptText("")}
-                        className="text-[11px] text-[#BA1A1A] hover:underline cursor-pointer"
-                      >
-                        Xóa chữ
-                      </button>
-                    )}
-                  </div>
-                  <textarea
-                    rows={4}
-                    value={promptText}
-                    onChange={(e) => setPromptText(e.target.value)}
-                    placeholder="Mô tả ý tưởng bánh bằng tiếng Việt (Ví dụ: Bánh kem 2 tầng chủ đề Batman màu đen vàng, có logo dơi và nơ lụa satin)..."
-                    className="w-full p-3.5 rounded-2xl bg-[#FFF8F4] border border-[#7A3E2D]/30 text-xs text-[#1D1B19] placeholder:text-[#877273] focus:outline-none focus:border-[#4C0816] focus:ring-1 focus:ring-[#C9A45C] leading-relaxed"
-                  />
-                </div>
-
-                {/* Quick Inspiration Clickable Tags */}
-                <div className="space-y-1.5">
-                  <span className="text-[11px] uppercase tracking-wider text-[#71594D] font-bold block">
-                    Gợi ý phụ kiện &amp; phong cách nghệ nhân:
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {INSPIRATION_TAGS.map((tag) => (
-                      <button
-                        key={tag}
-                        type="button"
-                        onClick={() => handleAddInspirationTag(tag)}
-                        className="px-3 py-1 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/20 text-[#280006] text-xs font-semibold hover:bg-[#EDCDBE]/50 transition-colors cursor-pointer"
-                      >
-                        {tag}
-                      </button>
-                    ))}
+                  {spongeSurcharge > 0 && (
+                    <div className="flex justify-between text-xs text-[#544243]">
+                      <span>Phụ phí cốt bánh ({selectedSponge.name}):</span>
+                      <span className="font-bold">+{spongeSurcharge.toLocaleString("vi-VN")} VND</span>
+                    </div>
+                  )}
+                  <div className="pt-3 border-t border-[#7A3E2D]/15 flex justify-between items-baseline">
+                    <span className="font-headline font-bold text-sm text-[#4C0816]">Giá ước tính:</span>
+                    <span className="font-headline font-extrabold text-2xl text-[#4C0816] tabular-nums">
+                      {baseCakeTotal.toLocaleString("vi-VN")} VND
+                    </span>
                   </div>
                 </div>
-              </div>
-            </div>
 
-            {/* Sticky Bottom Action Ribbon (Within Card) */}
-            <div className="pt-6 border-t-[1.5px] border-[#7A3E2D]/20 flex flex-col md:flex-row items-center justify-between gap-4 bg-[#F9F2EE] -mx-6 sm:-mx-8 lg:-mx-10 -mb-6 sm:-mb-8 lg:-mb-10 p-6 sm:p-8 rounded-b-3xl">
-              {/* Live Configuration Summary */}
-              <div className="space-y-1 w-full md:w-auto text-left">
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#2D6A4F] animate-pulse" />
-                  <span className="text-[10px] uppercase font-bold text-[#71594D] tracking-wider">
-                    Real-Time Config Ledger
-                  </span>
-                </div>
-                <p className="font-headline font-bold text-sm text-[#4C0816]">
-                  Selected: {selectedTiers} Tier {selectedSizeCm}cm • {selectedColor.name}
-                </p>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-xs text-[#544243]">Estimated Cake Total:</span>
-                  <span className="font-headline font-extrabold text-lg text-[#4C0816] tabular-nums">
-                    {baseCakeTotal.toLocaleString("vi-VN")} VND
-                  </span>
-                </div>
-              </div>
-
-              {/* Primary CTA Action -> Screen 2 */}
-              <div className="flex flex-col items-center md:items-end w-full md:w-auto gap-1">
                 <button
                   type="button"
                   onClick={handleProceedToConfirmSpecs}
-                  className="w-full md:w-auto h-12 px-8 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white font-headline font-bold text-sm shadow-lg hover:shadow-xl active:translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full h-12 rounded-full bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] font-headline font-bold text-sm shadow-md hover:shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer mt-4"
                 >
                   <Icon name="auto_awesome" className="text-[18px] text-[#C9A45C]" />
-                  <span>Create 2D Cake Sketches →</span>
+                  <span>Xác Nhận Thông Số Kỹ Thuật →</span>
                 </button>
-                <span className="text-[10px] text-[#71594D] flex items-center gap-1">
-                  <Icon name="check" className="text-[14px] text-[#2D6A4F]" />
-                  Free instant generation • 3 clean sketches crafted by CustomCakeAI
-                </span>
               </div>
+            </div>
+
+          </div>
+          ) : (
+          /* OPTION 2 WORKBENCH: Pure Voice & Prompt Studio (Isolated) */
+          <div className="w-full max-w-4xl bg-white rounded-3xl border-[1.5px] border-[#7A3E2D]/20 shadow-xl p-6 sm:p-8 lg:p-10 space-y-6 animate-in fade-in duration-300">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-[#7A3E2D]/15 gap-2">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#4C0816] text-[#FFDEA4] flex items-center justify-center shadow-xs">
+                  <Icon name="mic" className="text-[22px]" />
+                </div>
+                <div>
+                  <h2 className="font-headline font-bold text-lg sm:text-xl text-[#4C0816]">
+                    Option 2: Sáng Tạo Bằng Giọng Nói &amp; Mô Tả Tự Do (AI Dual-Path)
+                  </h2>
+                  <p className="text-xs text-[#71594D]">
+                    Không cần điền form phức tạp. Bạn chỉ cần nói hoặc gõ tự do (Ví dụ: &ldquo;tạo cho tôi chiếc bánh kem màu vàng chủ đề phim minion&rdquo;), AI Gemini sẽ tự động bóc tách và định hình chiếc bánh!
+                  </p>
+                </div>
+              </div>
+              <span className="text-[10px] font-bold px-3 py-1 rounded-full bg-[#fddccc] text-[#4C0816] border border-[#7A3E2D]/20 flex items-center gap-1 shrink-0">
+                <Icon name="auto_awesome" className="text-[13px] text-[#C9A45C]" />
+                <span>PhoWhisper &amp; Gemini 3.8</span>
+              </span>
+            </div>
+
+            {/* Vietnamese Voice Recording Hub Card */}
+            <div className="relative rounded-2xl bg-gradient-to-b from-[#FFF8F4] to-[#F9F2EE] border-[1.5px] border-[#7A3E2D]/25 p-8 flex flex-col items-center text-center shadow-sm overflow-hidden">
+              <span className="px-3 py-0.5 rounded-full bg-white text-[#4C0816] text-[10px] font-bold border border-[#7A3E2D]/15 mb-4 shadow-xs">
+                Thu âm tiếng Việt tự nhiên (PhoWhisper)
+              </span>
+
+              {/* Pulsing Mic Circle Button */}
+              <div className="relative mb-3">
+                {isRecording && (
+                  <div className="absolute -inset-3 rounded-full bg-[#BA1A1A]/20 animate-ping pointer-events-none" />
+                )}
+                <button
+                  type="button"
+                  onClick={handleToggleVoice}
+                  className={`relative w-20 h-20 rounded-full flex items-center justify-center transition-all cursor-pointer shadow-xl active:scale-95 ${
+                    isRecording
+                      ? "bg-[#BA1A1A] text-white animate-pulse"
+                      : "bg-[#4C0816] text-[#FFF8F4] hover:bg-[#280006]"
+                  }`}
+                  title={isRecording ? "Dừng ghi âm" : "Bắt đầu nói tiếng Việt"}
+                >
+                  <Icon
+                    name={isRecording ? "stop" : "mic"}
+                    className="text-[40px] text-[#C9A45C]"
+                  />
+                </button>
+              </div>
+
+              {/* Status Label */}
+              <p className="text-sm font-bold text-[#4C0816]">
+                {isRecording
+                  ? `Đang lắng nghe tiếng Việt... (${recordingSeconds}s)`
+                  : "Chạm vào Micro để nói bằng tiếng Việt"}
+              </p>
+              <p className="text-xs text-[#71594D] mt-1">
+                (Ví dụ: &ldquo;Bánh kem màu vàng chủ đề phim Minion cho bé sinh nhật 5 tuổi&rdquo;)
+              </p>
+
+              {/* Animated Waveform Visualizer */}
+              <div className="flex items-center justify-center gap-1.5 h-8 w-full mt-3 px-4">
+                {[12, 28, 40, 32, 40, 24, 12, 35, 20].map((height, i) => (
+                  <div
+                    key={i}
+                    className={`w-1 rounded-full transition-all duration-300 ${
+                      isRecording ? "bg-[#BA1A1A] animate-bounce" : "bg-[#C9A45C]/60"
+                    }`}
+                    style={{
+                      height: isRecording ? `${height}px` : "12px",
+                      animationDelay: `${i * 0.08}s`,
+                    }}
+                  />
+                ))}
+              </div>
+
+              {voiceTranscript && (
+                <div className="w-full mt-3 p-3 rounded-xl bg-white border border-[#2D6A4F]/30 text-left text-xs text-[#2D6A4F] animate-in fade-in flex items-start gap-2">
+                  <Icon name="check" className="text-[18px] shrink-0 mt-0.5" />
+                  <span>
+                    <strong>Giọng nói thu được:</strong> &ldquo;{voiceTranscript}&rdquo;
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Free Text Description Area */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
+                  Hoặc gõ mô tả ý tưởng chi tiết (Text Prompt)
+                </label>
+                {promptText && (
+                  <button
+                    type="button"
+                    onClick={() => setPromptText("")}
+                    className="text-xs text-[#BA1A1A] hover:underline cursor-pointer"
+                  >
+                    Xóa chữ
+                  </button>
+                )}
+              </div>
+              <textarea
+                rows={4}
+                value={promptText}
+                onChange={(e) => setPromptText(e.target.value)}
+                placeholder="Mô tả ý tưởng bánh bằng tiếng Việt (Ví dụ: Bánh kem màu vàng chủ đề phim minion, có chuối sô-cô-la và nơ lụa)..."
+                className="w-full p-4 rounded-2xl bg-[#FFF8F4] border border-[#7A3E2D]/30 text-xs sm:text-sm text-[#1D1B19] placeholder:text-[#877273] focus:outline-none focus:border-[#4C0816] focus:ring-1 focus:ring-[#C9A45C] leading-relaxed shadow-xs"
+              />
+            </div>
+
+            {/* Quick Inspiration Clickable Tags */}
+            <div className="space-y-2">
+              <span className="text-xs uppercase tracking-wider text-[#71594D] font-bold block">
+                Gợi ý chủ đề &amp; phong cách phổ biến:
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {INSPIRATION_TAGS.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => handleAddInspirationTag(tag)}
+                    className="px-3.5 py-1.5 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/20 text-[#280006] text-xs font-semibold hover:bg-[#EDCDBE]/50 transition-colors cursor-pointer"
+                  >
+                    {tag}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Action Ribbon */}
+            <div className="pt-6 border-t-[1.5px] border-[#7A3E2D]/20 flex flex-col sm:flex-row items-center justify-between gap-4 bg-[#F9F2EE] -mx-6 sm:-mx-8 lg:-mx-10 -mb-6 sm:-mb-8 lg:-mb-10 p-6 sm:p-8 rounded-b-3xl">
+              <div className="space-y-1">
+                <p className="text-xs font-semibold text-[#4C0816]">
+                  ✨ AI sẽ tự động phân tích màu sắc, tầng và cốt bánh từ câu nói của bạn.
+                </p>
+                <p className="text-[11px] text-[#71594D]">
+                  Không cần cấu hình phức tạp, chỉ cần nêu ý tưởng bánh bạn muốn!
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleProceedToConfirmSpecs}
+                className="w-full sm:w-auto h-12 px-8 rounded-full bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] font-headline font-bold text-sm shadow-md hover:shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0"
+              >
+                <Icon name="auto_awesome" className="text-[18px] text-[#C9A45C]" />
+                <span>Xác Nhận Ý Tưởng Sáng Tạo AI →</span>
+              </button>
             </div>
           </div>
           )}
@@ -2900,20 +2973,20 @@ export default function StudioView() {
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#fddccc] text-[#4C0816] text-xs font-bold mb-2">
               <Icon name="auto_awesome" className="text-[15px] text-[#C9A45C]" />
               <span className="whitespace-nowrap uppercase tracking-wider">
-                AI 2D ATELIER • 3 Bespoke Concepts Ready
+                AI 2D ATELIER • Kiệt Tác Nghệ Nhân Độc Bản
               </span>
             </div>
             <h1 className="font-headline text-2xl sm:text-4xl font-extrabold text-[#4C0816] mb-2">
-              Choose Your Favorite Sketch
+              Bản Vẽ Phác Thảo Bánh Kem Hoàn Chỉnh
             </h1>
             <p className="text-xs sm:text-base text-[#71594D] mb-4">
-              Select your favorite bespoke concept to review size options and transparent pricing, or compare with in-stock catalog matches.
+              AI Gemini 3.8 Flash High đã tạo tác thành công 1 kiệt tác bánh nghệ nhân duy nhất dựa trên ý tưởng của bạn.
             </p>
 
             {creationMode === "SKETCH_CANVAS" && (
               <div className="mb-4 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#D1FAE5] text-[#065F46] border border-[#A7F3D0] text-xs font-bold shadow-xs animate-in fade-in">
                 <Icon name="draw" className="text-[16px]" />
-                <span>Synthesized from your 2D Freehand Canvas Sketch</span>
+                <span>Tổng hợp từ nét vẽ phác thảo Canvas 2D của bạn</span>
               </div>
             )}
 
@@ -2921,17 +2994,108 @@ export default function StudioView() {
             <div className="inline-flex flex-wrap items-center justify-center gap-2 px-4 py-1.5 bg-[#f3ede9] rounded-full text-[#544243] text-xs">
               <span className="flex items-center gap-1 text-[#4C0816] font-semibold">
                 <Icon name="palette" className="text-[16px] text-[#C9A45C]" />
-                Theme: {selectedColor.name} &amp; {effectiveOccasion}
+                Tone: {selectedColor.name}
               </span>
               <span className="hidden sm:inline text-[#71594D]">•</span>
               <span className="flex items-center gap-1">
                 <Icon name="straighten" className="text-[16px] text-[#71594D]" />
-                {selectedTiers} Tier {selectedSizeCm}cm
+                {selectedTiers} Tầng • {selectedSizeCm}cm
+              </span>
+              <span className="hidden sm:inline text-[#71594D]">•</span>
+              <span className="flex items-center gap-1">
+                <Icon name="bakery_dining" className="text-[16px] text-[#71594D]" />
+                {selectedSponge.name}
               </span>
             </div>
           </header>
 
-          {/* 3-Column Concept Cards Grid */}
+          {/* Masterpiece Single Concept Card */}
+          {concepts.length === 1 ? (
+            <div className="w-full max-w-4xl bg-white rounded-3xl border-2 border-[#C9A45C] shadow-2xl overflow-hidden my-6 group animate-in zoom-in-95 duration-300">
+              <div className="grid grid-cols-1 md:grid-cols-12 items-stretch">
+                {/* Left 6 cols: High-Res Master Image */}
+                <div className="md:col-span-6 relative aspect-square bg-[#FFF8F4] p-4 flex items-center justify-center overflow-hidden border-b md:border-b-0 md:border-r border-[#7A3E2D]/15">
+                  <Image
+                    src={concepts[0].imgUrl}
+                    alt={concepts[0].title}
+                    fill
+                    unoptimized={true}
+                    className="object-contain p-4 transition-transform duration-500 group-hover:scale-105"
+                  />
+                  <div className="absolute top-4 left-4 z-10">
+                    <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#4C0816] text-[#FFDEA4] text-xs font-bold shadow-md border border-[#C9A45C]/40">
+                      <Icon name="auto_awesome" className="text-[14px] text-[#C9A45C]" />
+                      Master Artisan Concept ✦
+                    </span>
+                  </div>
+                  <div className="absolute bottom-4 left-4 bg-white/95 backdrop-blur-sm px-3 py-1 rounded-xl text-[#71594D] text-[11px] font-semibold flex items-center gap-1.5 border border-[#7A3E2D]/15 shadow-sm">
+                    <Icon name="verified" className="text-[15px] text-[#2D6A4F]" />
+                    <span>Gemini 3.8 Flash High &amp; MinIO S3 Verified</span>
+                  </div>
+                </div>
+
+                {/* Right 6 cols: Masterpiece Specifications & Ordering Action */}
+                <div className="md:col-span-6 p-6 sm:p-8 flex flex-col justify-between space-y-6">
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-[#C9A45C] uppercase tracking-wider">
+                        Bản thiết kế độc bản
+                      </span>
+                      <span className="text-xs font-bold text-[#2D6A4F] bg-[#D8F3DC] px-2.5 py-0.5 rounded-full">
+                        Đạt chuẩn vật lý RQ3
+                      </span>
+                    </div>
+
+                    <h2 className="font-headline font-extrabold text-xl sm:text-2xl text-[#280006] leading-tight">
+                      {concepts[0].title}
+                    </h2>
+
+                    <ul className="flex flex-col gap-3 text-xs sm:text-sm text-[#544243] bg-[#FFF8F4] p-4 rounded-2xl border border-[#7A3E2D]/15">
+                      <li className="flex items-start gap-2.5">
+                        <Icon name="cake" className="text-[20px] text-[#4C0816] shrink-0 mt-0.5" />
+                        <span><strong>Kết cấu tầng:</strong> {concepts[0].structure || `${selectedTiers} Tầng (${selectedSizeCm}cm)`}</span>
+                      </li>
+                      <li className="flex items-start gap-2.5">
+                        <Icon name="bakery_dining" className="text-[20px] text-[#4C0816] shrink-0 mt-0.5" />
+                        <span><strong>Cốt bánh:</strong> {selectedSponge.name}</span>
+                      </li>
+                      <li className="flex items-start gap-2.5">
+                        <Icon name="brush" className="text-[20px] text-[#4C0816] shrink-0 mt-0.5" />
+                        <span><strong>Kiểu kem phủ:</strong> {concepts[0].frostingStyle}</span>
+                      </li>
+                      <li className="flex items-start gap-2.5">
+                        <Icon name="star" className="text-[20px] text-[#C9A45C] shrink-0 mt-0.5" />
+                        <span><strong>Topper nghệ nhân:</strong> {concepts[0].topper}</span>
+                      </li>
+                    </ul>
+                  </div>
+
+                  {/* Pricing Breakdown & Direct CTA */}
+                  <div className="pt-4 border-t border-[#7A3E2D]/15 space-y-4">
+                    <div className="bg-[#F9F2EE] p-4 rounded-2xl flex items-baseline justify-between border border-[#7A3E2D]/10">
+                      <div>
+                        <span className="text-xs font-semibold text-[#71594D] block">Giá dự kiến hoàn chỉnh:</span>
+                        <span className="text-[10px] text-[#71594D]">Đã gồm cốt bánh, kem bơ &amp; topper</span>
+                      </div>
+                      <span className="font-headline font-extrabold text-2xl text-[#4C0816] tabular-nums">
+                        {concepts[0].cakePrice.toLocaleString("vi-VN")} VND
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleSelectAndDecorate(concepts[0])}
+                      className="w-full py-4 px-6 rounded-full bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] font-headline font-bold text-sm sm:text-base shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer border border-[#C9A45C]/40"
+                    >
+                      <Icon name="palette" className="text-[20px] text-[#C9A45C]" />
+                      <span>Chọn Kiệt Tác Này &amp; Tiếp Tục Trang Trí →</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+          /* Multi-Column Concept Cards Grid Fallback */
           <div className="w-full grid grid-cols-1 md:grid-cols-3 gap-6 my-6">
             {concepts.map((concept, idx) => {
               const isRecommended = idx === 0;
@@ -3024,6 +3188,7 @@ export default function StudioView() {
               );
             })}
           </div>
+          )}
 
           {/* Bottom Utility & Navigation Links */}
           <div className="flex flex-col items-center justify-center gap-4 mt-4 mb-10 w-full">
