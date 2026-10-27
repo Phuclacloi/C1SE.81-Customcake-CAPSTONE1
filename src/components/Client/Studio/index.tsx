@@ -2808,6 +2808,7 @@ export default function StudioView() {
                       src={concept.imgUrl}
                       alt={concept.title}
                       fill
+                      unoptimized={true}
                       className="object-contain rounded-2xl transition-transform duration-500 group-hover:scale-105"
                     />
                     <div className="absolute bottom-3 left-3 bg-white/90 backdrop-blur-sm px-2.5 py-1 rounded-lg text-[#71594D] text-[11px] font-semibold flex items-center gap-1 border border-[#7A3E2D]/15">
