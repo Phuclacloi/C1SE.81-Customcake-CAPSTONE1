@@ -708,8 +708,70 @@ export default function StudioView() {
     }
   };
 
-  // Transition from Screen 1 to Screen 2
+  // Real-time NLP Sync: Extract Color, Tiers, Sponge from Vietnamese prompt/voice
+  const syncSpecsFromText = (text: string) => {
+    if (!text) return;
+    const t = text.toLowerCase();
+
+    // 1. Color extraction
+    if (t.includes("màu vàng") || t.includes("vang") || t.includes("yellow") || t.includes("minion")) {
+      const yellowColor = PASTEL_PALETTE.find((c) => c.name === "Butter Cream") || PASTEL_PALETTE[3];
+      setSelectedColor(yellowColor);
+    } else if (t.includes("màu hồng") || t.includes("hong") || t.includes("pink") || t.includes("pastel rose")) {
+      const pinkColor = PASTEL_PALETTE.find((c) => c.name === "Blush Pink") || PASTEL_PALETTE[0];
+      setSelectedColor(pinkColor);
+    } else if (t.includes("màu xanh lá") || t.includes("matcha") || t.includes("xanh mint") || t.includes("mint")) {
+      const greenColor = PASTEL_PALETTE.find((c) => c.name === "Fresh Mint") || PASTEL_PALETTE[5];
+      setSelectedColor(greenColor);
+    } else if (t.includes("màu xanh dương") || t.includes("xanh biển") || t.includes("sky blue") || t.includes("elsa")) {
+      const blueColor = PASTEL_PALETTE.find((c) => c.name === "Sky Blue") || PASTEL_PALETTE[7];
+      setSelectedColor(blueColor);
+    } else if (t.includes("màu đen") || t.includes("den") || t.includes("batman") || t.includes("socola đen")) {
+      const darkColor = PASTEL_PALETTE.find((c) => c.name === "Soft Ganache") || PASTEL_PALETTE[11];
+      setSelectedColor(darkColor);
+    } else if (t.includes("màu trắng") || t.includes("trang") || t.includes("white")) {
+      const whiteColor = PASTEL_PALETTE.find((c) => c.name === "Pure White") || PASTEL_PALETTE[10];
+      setSelectedColor(whiteColor);
+    } else if (t.includes("màu tím") || t.includes("tim") || t.includes("lavender")) {
+      const purpleColor = PASTEL_PALETTE.find((c) => c.name === "Baby Lavender") || PASTEL_PALETTE[8];
+      setSelectedColor(purpleColor);
+    }
+
+    // 2. Tiers extraction
+    if (t.includes("2 tầng") || t.includes("hai tầng") || t.includes("double tier") || t.includes("2-tier")) {
+      setSelectedTiers(2);
+    } else if (t.includes("1 tầng") || t.includes("một tầng") || t.includes("single tier") || t.includes("1-tier")) {
+      setSelectedTiers(1);
+    }
+
+    // 3. Sponge flavor extraction
+    if (t.includes("socola") || t.includes("chocolate") || t.includes("sô cô la")) {
+      const choc = SPONGE_FLAVORS.find((s) => s.id === "sp-choc");
+      if (choc) setSelectedSponge(choc);
+    } else if (t.includes("vani") || t.includes("vanilla")) {
+      const vani = SPONGE_FLAVORS.find((s) => s.id === "sp-vani");
+      if (vani) setSelectedSponge(vani);
+    } else if (t.includes("red velvet") || t.includes("nhung đỏ")) {
+      const rv = SPONGE_FLAVORS.find((s) => s.id === "sp-redvelvet");
+      if (rv) setSelectedSponge(rv);
+    } else if (t.includes("matcha") || t.includes("trà xanh")) {
+      const mt = SPONGE_FLAVORS.find((s) => s.id === "sp-matcha");
+      if (mt) setSelectedSponge(mt);
+    } else if (t.includes("bá tước") || t.includes("earl grey")) {
+      const eg = SPONGE_FLAVORS.find((s) => s.id === "sp-earlgrey");
+      if (eg) setSelectedSponge(eg);
+    }
+
+    // 4. Diameter size extraction
+    if (t.includes("16cm") || t.includes("16 cm")) setSelectedSizeCm(16);
+    else if (t.includes("20cm") || t.includes("20 cm")) setSelectedSizeCm(20);
+    else if (t.includes("24cm") || t.includes("24 cm")) setSelectedSizeCm(24);
+    else if (t.includes("28cm") || t.includes("28 cm")) setSelectedSizeCm(28);
+  };
+
+  // Transition from Screen 1 to Screen 2 (runs NLP auto-sync before proceeding)
   const handleProceedToConfirmSpecs = () => {
+    syncSpecsFromText(promptText);
     setStage("CONFIRM_SPECS");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -2226,13 +2288,36 @@ export default function StudioView() {
 
             {/* Parameter Checklist Ledger */}
             <div className="w-full rounded-2xl bg-[#F9F2EE] p-2 flex flex-col gap-2">
+              {/* Row 0: Thematic AI Vision Focus (Customer's Prompt & Voice - HIGHEST PRIORITY) */}
+              <div className="p-4 bg-gradient-to-r from-[#FFF8F4] to-[#fddccc]/40 rounded-xl border border-[#C9A45C]/40 shadow-xs space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-[#C9A45C] animate-pulse" />
+                    <span className="text-xs font-bold text-[#4C0816] uppercase tracking-wider flex items-center gap-1.5">
+                      <Icon name="auto_awesome" className="text-[16px] text-[#C9A45C]" />
+                      Ý Tưởng Chủ Đạo Của Khách (Voice &amp; Prompt Focus)
+                    </span>
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#4C0816] text-[#FFDEA4] text-[10px] font-bold">
+                    Ưu tiên cao nhất ✦
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm font-semibold text-[#280006] italic bg-white/80 p-2.5 rounded-lg border border-[#7A3E2D]/15">
+                  &ldquo;{promptText || "Chưa nhập mô tả tự do"}&rdquo;
+                </p>
+                <div className="flex items-center gap-2 text-[11px] text-[#71594D]">
+                  <Icon name="sync_saved_locally" className="text-[14px] text-[#2D6A4F]" />
+                  <span>AI đã tự động bóc tách &amp; đồng bộ thông số kỹ thuật bên dưới theo mô tả này.</span>
+                </div>
+              </div>
+
               {/* Row 1: Occasion */}
               <div className="flex items-center justify-between p-3.5 bg-white rounded-xl shadow-xs">
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
                     <Icon name="celebration" className="text-[18px]" />
                   </div>
-                  <span className="text-xs font-semibold text-[#71594D]">Celebration Occasion</span>
+                  <span className="text-xs font-semibold text-[#71594D]">Dịp Kỷ Niệm (Ngữ Cảnh)</span>
                 </div>
                 <span className="px-3 py-1 rounded-full bg-[#4C0816] text-white text-xs font-bold shadow-xs">
                   {effectiveOccasion}
