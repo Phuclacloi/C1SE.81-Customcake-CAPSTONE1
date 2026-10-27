@@ -29,10 +29,10 @@ interface OccasionOption {
 }
 
 const OCCASIONS: OccasionOption[] = [
-  { id: "kids", name: "Kids Birthday" },
-  { id: "romantic", name: "Romantic / Anniversary" },
-  { id: "family", name: "Family Celebration" },
-  { id: "cute", name: "Cute & Fun" },
+  { id: "birthday", name: "Sinh nhật" },
+  { id: "wedding", name: "Tiệc cưới" },
+  { id: "anniversary", name: "Kỷ niệm" },
+  { id: "party", name: "Tiệc họp mặt" },
 ];
 
 interface SizeOption {
@@ -60,6 +60,7 @@ interface ColorSwatch {
 const PASTEL_PALETTE: ColorSwatch[] = [
   { name: "Blush Pink", hex: "#F8BBD0", dotColor: "#F8BBD0" },
   { name: "Pastel Rose", hex: "#F4C2C2", dotColor: "#F4C2C2" },
+  { name: "Ruby Red", hex: "#D32F2F", dotColor: "#D32F2F", textColor: "#ffffff" },
   { name: "Peach Apricot", hex: "#FFCCBC", dotColor: "#FFCCBC" },
   { name: "Butter Cream", hex: "#FFF8E7", dotColor: "#FFF8E7" },
   { name: "Pastel Lemon", hex: "#FFF9C4", dotColor: "#FFF9C4" },
@@ -465,7 +466,7 @@ export default function StudioView() {
   const [letteringText, setLetteringTextInput] = useState("Happy 5th Birthday An");
 
   // Auxiliary Context for AI prompt understanding (Occasion guidance)
-  const [selectedOccasion, setSelectedOccasion] = useState("Sinh nhật bé");
+  const [selectedOccasion, setSelectedOccasion] = useState("Sinh nhật");
   const [customOccasionNote, setCustomOccasionNote] = useState("");
   const [isCustomOccasionActive, setIsCustomOccasionActive] = useState(false);
 
@@ -714,44 +715,61 @@ export default function StudioView() {
     const t = text.toLowerCase();
 
     // 0. Intelligent Lettering Text Extraction
-    // Patterns: "chữ ...", "lời chúc ...", "ghi ...", "viết ...", "chúc mừng sinh nhật ..."
-    const letteringMatch = text.match(/(?:chữ|ghi|viết|lời chúc)\s*[:"“]?\s*([^,.\n]+)/i);
-    if (letteringMatch && letteringMatch[1]) {
-      const extracted = letteringMatch[1].replace(/["”]/g, "").trim();
-      if (extracted.length >= 2) {
-        const cleaned = extracted.charAt(0).toUpperCase() + extracted.slice(1);
-        setLetteringTextInput(cleaned);
-      }
+    // Patterns: "lời chúc ...", "chữ ...", "ghi ...", "viết ...", "chúc mừng sinh nhật ..."
+    let extractedLettering = "";
+    const loiChucMatch = text.match(/(?:lời chúc|loi chuc|chữ|chu|ghi|viết|viet)\s*[:"“]?\s*([^,.\n]+)/i);
+    if (loiChucMatch && loiChucMatch[1]) {
+      extractedLettering = loiChucMatch[1].replace(/["”]/g, "").trim();
     } else {
-      const bdayMatch = text.match(/(chúc mừng sinh nhật\s+[^,.\n]+)/i);
+      const bdayMatch = text.match(/(chúc mừng sinh nhật\s+[^,.\n]+|sinh nhật\s+[^,.\n]+)/i);
       if (bdayMatch && bdayMatch[1]) {
-        const extracted = bdayMatch[1].replace(/["”]/g, "").trim();
-        const cleaned = extracted.charAt(0).toUpperCase() + extracted.slice(1);
-        setLetteringTextInput(cleaned);
+        extractedLettering = bdayMatch[1].replace(/["”]/g, "").trim();
       }
     }
 
+    if (extractedLettering.length >= 2) {
+      // Clean up common trailing conversational words
+      const cleanedWords = extractedLettering.replace(/\b(dễ thương|cute|đẹp|nha|nhé|nhe|ạ|ạ\b)/gi, "").trim();
+      const finalLettering = (cleanedWords || extractedLettering).trim();
+      const capitalized = finalLettering.charAt(0).toUpperCase() + finalLettering.slice(1);
+      setLetteringTextInput(capitalized);
+    }
+
+    // 0.1 Context Occasion Detection (General categories only: Sinh nhật, Tiệc cưới, Kỷ niệm)
+    if (t.includes("sinh nhật") || t.includes("birthday")) {
+      setSelectedOccasion("Sinh nhật");
+    } else if (t.includes("cưới") || t.includes("wedding")) {
+      setSelectedOccasion("Tiệc cưới");
+    } else if (t.includes("kỷ niệm") || t.includes("anniversary")) {
+      setSelectedOccasion("Kỷ niệm");
+    } else if (t.includes("tiệc") || t.includes("party")) {
+      setSelectedOccasion("Tiệc họp mặt");
+    }
+
     // 1. Color extraction
-    if (t.includes("màu đen") || t.includes("đen") || t.includes("batman") || t.includes("black") || t.includes("socola đen")) {
-      const darkColor = PASTEL_PALETTE.find((c) => c.name === "Soft Ganache") || PASTEL_PALETTE[11];
+    if (t.includes("màu đỏ") || t.includes("đỏ") || t.includes("do") || t.includes("red") || t.includes("spiderman") || t.includes("spider-man") || t.includes("người nhện")) {
+      const redColor = PASTEL_PALETTE.find((c) => c.name === "Ruby Red") || PASTEL_PALETTE[2];
+      setSelectedColor(redColor);
+    } else if (t.includes("màu đen") || t.includes("đen") || t.includes("batman") || t.includes("black") || t.includes("socola đen")) {
+      const darkColor = PASTEL_PALETTE.find((c) => c.name === "Soft Ganache") || PASTEL_PALETTE[12];
       setSelectedColor(darkColor);
     } else if (t.includes("màu vàng") || t.includes("vang") || t.includes("yellow") || t.includes("minion")) {
-      const yellowColor = PASTEL_PALETTE.find((c) => c.name === "Butter Cream") || PASTEL_PALETTE[3];
+      const yellowColor = PASTEL_PALETTE.find((c) => c.name === "Butter Cream") || PASTEL_PALETTE[4];
       setSelectedColor(yellowColor);
     } else if (t.includes("màu hồng") || t.includes("hong") || t.includes("pink") || t.includes("pastel rose")) {
       const pinkColor = PASTEL_PALETTE.find((c) => c.name === "Blush Pink") || PASTEL_PALETTE[0];
       setSelectedColor(pinkColor);
     } else if (t.includes("màu xanh lá") || t.includes("matcha") || t.includes("xanh mint") || t.includes("mint")) {
-      const greenColor = PASTEL_PALETTE.find((c) => c.name === "Fresh Mint") || PASTEL_PALETTE[5];
+      const greenColor = PASTEL_PALETTE.find((c) => c.name === "Fresh Mint") || PASTEL_PALETTE[6];
       setSelectedColor(greenColor);
     } else if (t.includes("màu xanh dương") || t.includes("xanh biển") || t.includes("sky blue") || t.includes("elsa")) {
-      const blueColor = PASTEL_PALETTE.find((c) => c.name === "Sky Blue") || PASTEL_PALETTE[7];
+      const blueColor = PASTEL_PALETTE.find((c) => c.name === "Sky Blue") || PASTEL_PALETTE[8];
       setSelectedColor(blueColor);
     } else if (t.includes("màu trắng") || t.includes("trang") || t.includes("white")) {
-      const whiteColor = PASTEL_PALETTE.find((c) => c.name === "Pure White") || PASTEL_PALETTE[10];
+      const whiteColor = PASTEL_PALETTE.find((c) => c.name === "Pure White") || PASTEL_PALETTE[11];
       setSelectedColor(whiteColor);
     } else if (t.includes("màu tím") || t.includes("tim") || t.includes("lavender")) {
-      const purpleColor = PASTEL_PALETTE.find((c) => c.name === "Baby Lavender") || PASTEL_PALETTE[8];
+      const purpleColor = PASTEL_PALETTE.find((c) => c.name === "Baby Lavender") || PASTEL_PALETTE[9];
       setSelectedColor(purpleColor);
     }
 
@@ -763,13 +781,16 @@ export default function StudioView() {
     }
 
     // 3. Sponge flavor extraction & smart theme pairing
-    if (t.includes("socola") || t.includes("chocolate") || t.includes("sô cô la") || t.includes("batman") || t.includes("đen")) {
+    if (t.includes("spiderman") || t.includes("spider-man") || t.includes("người nhện") || t.includes("màu đỏ") || t.includes("đỏ") || t.includes("red velvet") || t.includes("nhung đỏ")) {
+      const rv = SPONGE_FLAVORS.find((s) => s.id === "sp-redvelvet");
+      if (rv) setSelectedSponge(rv);
+    } else if (t.includes("socola") || t.includes("chocolate") || t.includes("sô cô la") || t.includes("batman") || t.includes("đen")) {
       const choc = SPONGE_FLAVORS.find((s) => s.id === "sp-choc");
       if (choc) setSelectedSponge(choc);
     } else if (t.includes("matcha") || t.includes("trà xanh")) {
       const mt = SPONGE_FLAVORS.find((s) => s.id === "sp-matcha");
       if (mt) setSelectedSponge(mt);
-    } else if (t.includes("red velvet") || t.includes("nhung đỏ") || t.includes("công chúa") || t.includes("lãng mạn")) {
+    } else if (t.includes("công chúa") || t.includes("lãng mạn")) {
       const rv = SPONGE_FLAVORS.find((s) => s.id === "sp-redvelvet");
       if (rv) setSelectedSponge(rv);
     } else if (t.includes("bá tước") || t.includes("earl grey")) {
