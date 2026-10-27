@@ -3066,30 +3066,23 @@ export default function StudioView() {
           {/* Masterpiece Single Concept Card */}
           {concepts.length === 1 ? (
             <div className="w-full max-w-4xl bg-white rounded-3xl border-2 border-[#C9A45C] shadow-2xl overflow-hidden my-6 group animate-in zoom-in-95 duration-300">
-              <div className="grid grid-cols-1 md:grid-cols-12 items-stretch">
-                {/* Left 6 cols: High-Res Master Image */}
-                <div className="md:col-span-6 relative aspect-square bg-[#FFF8F4] p-4 flex items-center justify-center overflow-hidden border-b md:border-b-0 md:border-r border-[#7A3E2D]/15">
-                  <Image
-                    src={concepts[0].imgUrl}
-                    alt={concepts[0].title}
-                    fill
-                    unoptimized={true}
-                    className="object-contain p-4 transition-transform duration-500 group-hover:scale-105"
-                  />
-                  <div className="absolute top-4 left-4 z-10">
-                    <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#4C0816] text-[#FFDEA4] text-xs font-bold shadow-md border border-[#C9A45C]/40">
-                      <Icon name="auto_awesome" className="text-[14px] text-[#C9A45C]" />
-                      Master Artisan Concept ✦
-                    </span>
-                  </div>
-                  <div className="absolute bottom-4 left-4 bg-white/95 backdrop-blur-sm px-3 py-1 rounded-xl text-[#71594D] text-[11px] font-semibold flex items-center gap-1.5 border border-[#7A3E2D]/15 shadow-sm">
-                    <Icon name="verified" className="text-[15px] text-[#2D6A4F]" />
-                    <span>Gemini 3.8 Flash High &amp; MinIO S3 Verified</span>
+              <div className="grid grid-cols-1 md:grid-cols-2 items-stretch">
+                {/* Left col: High-Res Master Image */}
+                <div className="relative min-w-0 w-full aspect-square bg-[#FFF8F4] p-4 sm:p-6 flex items-center justify-center overflow-hidden border-b md:border-b-0 md:border-r border-[#7A3E2D]/15">
+                  <div className="relative w-full h-full flex items-center justify-center">
+                    <Image
+                      src={concepts[0].imgUrl}
+                      alt={concepts[0].title}
+                      fill
+                      unoptimized={true}
+                      className="object-contain p-2 transition-transform duration-500 group-hover:scale-105"
+                      sizes="(max-width: 768px) 100vw, 50vw"
+                    />
                   </div>
                 </div>
 
-                {/* Right 6 cols: Masterpiece Specifications & Ordering Action */}
-                <div className="md:col-span-6 p-6 sm:p-8 flex flex-col justify-between space-y-6">
+                {/* Right col: Masterpiece Specifications & Ordering Action */}
+                <div className="min-w-0 p-6 sm:p-8 flex flex-col justify-between space-y-6">
                   <div className="space-y-4">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-bold text-[#C9A45C] uppercase tracking-wider">
