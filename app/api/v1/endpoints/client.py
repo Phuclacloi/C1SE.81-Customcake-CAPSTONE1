@@ -164,7 +164,7 @@ async def generate_form_concept(req: FormConceptRequest, user: Optional[dict] = 
     }
 
     try:
-        async with httpx.AsyncClient(timeout=45.0) as http_client:
+        async with httpx.AsyncClient(timeout=75.0) as http_client:
             resp = await http_client.post(ai_url, json=payload)
             if resp.status_code == 400:
                 err_data = resp.json()

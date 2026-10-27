@@ -13,7 +13,7 @@ class AiDesignSession(Base):
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.user_id", ondelete="SET NULL"), nullable=True, index=True)
     prompt_text = Column(Text, nullable=True)
     voice_stt = Column(Text, nullable=True)
-    concept_img_url = Column(String(500), nullable=True)
+    concept_img_url = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     # Relationships
