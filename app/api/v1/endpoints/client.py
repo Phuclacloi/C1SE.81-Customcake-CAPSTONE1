@@ -164,7 +164,7 @@ async def generate_form_concept(req: FormConceptRequest, user: Optional[dict] = 
     }
 
     try:
-        async with httpx.AsyncClient(timeout=75.0) as http_client:
+        async with httpx.AsyncClient(timeout=120.0) as http_client:
             resp = await http_client.post(ai_url, json=payload)
             if resp.status_code == 400:
                 err_data = resp.json()
@@ -174,7 +174,12 @@ async def generate_form_concept(req: FormConceptRequest, user: Optional[dict] = 
                 warnings = err_data.get("detail", {}).get("warnings", ["Kết cấu không đạt chuẩn an toàn vật lý."])
                 return ApiResponse.error(message=" ".join(warnings), errors=err_data.get("detail"))
             elif resp.status_code != 200:
-                return ApiResponse.error(message=f"Dịch vụ AI phản hồi mã lỗi: {resp.status_code}")
+                try:
+                    err_data = resp.json()
+                    err_msg = err_data.get("detail", f"Dịch vụ AI phản hồi mã lỗi: {resp.status_code}")
+                except Exception:
+                    err_msg = f"Dịch vụ AI phản hồi mã lỗi: {resp.status_code}"
+                return ApiResponse.error(message=err_msg)
 
             ai_data = resp.json()
     except Exception as e:
