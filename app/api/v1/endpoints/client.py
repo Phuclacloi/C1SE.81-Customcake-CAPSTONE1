@@ -20,7 +20,10 @@ from app.services.sepay_service import SepayPaymentService
 import random
 import uuid
 import httpx
+import logging
 from datetime import datetime
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -141,6 +144,33 @@ def check_feasibility(req: PriceEstimateRequest):
     """Evaluate physical structural integrity (RQ3)."""
     result = FeasibilityRuleEngine.check_integrity(diameter_cm=req.diameter_cm, tiers=req.tiers)
     return ApiResponse.success(data=result)
+
+
+@router.post("/studio/intercept-scope", response_model=ApiResponse)
+async def intercept_scope(req: dict):
+    """
+    Fast-path zero-latency OKF scope & policy interception.
+    Validates user prompt directly at Stage 1 before allowing transition to Stage 2.
+    """
+    text_to_check = req.get("text", "")
+    ai_url = f"{settings.AI_SERVICE_URL.rstrip('/')}/api/v1/ai/intercept-scope"
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as http_client:
+            resp = await http_client.post(ai_url, json={"text": text_to_check})
+            if resp.status_code == 200:
+                data = resp.json()
+                if data.get("allowed") is False or data.get("status") == 0:
+                    violation = data.get("violation", {})
+                    return ApiResponse.error(
+                        message=violation.get("message_vi", "Yêu cầu bị từ chối do vi phạm quy chuẩn tiệm bánh."),
+                        errors=violation
+                    )
+                return ApiResponse.success(message="Ý tưởng hoàn toàn hợp lệ.")
+            else:
+                return ApiResponse.success(message="Cho phép tiếp tục.")
+    except Exception as e:
+        logger.warning(f"[INTERCEPT SCOPE WARNING] {e}")
+        return ApiResponse.success(message="Cho phép tiếp tục.")
 
 
 @router.post("/studio/generate-form-concept", response_model=ApiResponse)
