@@ -708,13 +708,34 @@ export default function StudioView() {
     }
   };
 
-  // Real-time NLP Sync: Extract Color, Tiers, Sponge from Vietnamese prompt/voice
+  // Real-time NLP Sync: Extract Lettering, Color, Tiers, Sponge from Vietnamese prompt/voice
   const syncSpecsFromText = (text: string) => {
     if (!text) return;
     const t = text.toLowerCase();
 
+    // 0. Intelligent Lettering Text Extraction
+    // Patterns: "chữ ...", "lời chúc ...", "ghi ...", "viết ...", "chúc mừng sinh nhật ..."
+    const letteringMatch = text.match(/(?:chữ|ghi|viết|lời chúc)\s*[:"“]?\s*([^,.\n]+)/i);
+    if (letteringMatch && letteringMatch[1]) {
+      const extracted = letteringMatch[1].replace(/["”]/g, "").trim();
+      if (extracted.length >= 2) {
+        const cleaned = extracted.charAt(0).toUpperCase() + extracted.slice(1);
+        setLetteringTextInput(cleaned);
+      }
+    } else {
+      const bdayMatch = text.match(/(chúc mừng sinh nhật\s+[^,.\n]+)/i);
+      if (bdayMatch && bdayMatch[1]) {
+        const extracted = bdayMatch[1].replace(/["”]/g, "").trim();
+        const cleaned = extracted.charAt(0).toUpperCase() + extracted.slice(1);
+        setLetteringTextInput(cleaned);
+      }
+    }
+
     // 1. Color extraction
-    if (t.includes("màu vàng") || t.includes("vang") || t.includes("yellow") || t.includes("minion")) {
+    if (t.includes("màu đen") || t.includes("đen") || t.includes("batman") || t.includes("black") || t.includes("socola đen")) {
+      const darkColor = PASTEL_PALETTE.find((c) => c.name === "Soft Ganache") || PASTEL_PALETTE[11];
+      setSelectedColor(darkColor);
+    } else if (t.includes("màu vàng") || t.includes("vang") || t.includes("yellow") || t.includes("minion")) {
       const yellowColor = PASTEL_PALETTE.find((c) => c.name === "Butter Cream") || PASTEL_PALETTE[3];
       setSelectedColor(yellowColor);
     } else if (t.includes("màu hồng") || t.includes("hong") || t.includes("pink") || t.includes("pastel rose")) {
@@ -726,9 +747,6 @@ export default function StudioView() {
     } else if (t.includes("màu xanh dương") || t.includes("xanh biển") || t.includes("sky blue") || t.includes("elsa")) {
       const blueColor = PASTEL_PALETTE.find((c) => c.name === "Sky Blue") || PASTEL_PALETTE[7];
       setSelectedColor(blueColor);
-    } else if (t.includes("màu đen") || t.includes("den") || t.includes("batman") || t.includes("socola đen")) {
-      const darkColor = PASTEL_PALETTE.find((c) => c.name === "Soft Ganache") || PASTEL_PALETTE[11];
-      setSelectedColor(darkColor);
     } else if (t.includes("màu trắng") || t.includes("trang") || t.includes("white")) {
       const whiteColor = PASTEL_PALETTE.find((c) => c.name === "Pure White") || PASTEL_PALETTE[10];
       setSelectedColor(whiteColor);
@@ -737,29 +755,29 @@ export default function StudioView() {
       setSelectedColor(purpleColor);
     }
 
-    // 2. Tiers extraction
-    if (t.includes("2 tầng") || t.includes("hai tầng") || t.includes("double tier") || t.includes("2-tier")) {
+    // 2. Tiers extraction & smart recommendation
+    if (t.includes("2 tầng") || t.includes("hai tầng") || t.includes("double tier") || t.includes("2-tier") || t.includes("cưới") || t.includes("wedding") || t.includes("hoàng gia")) {
       setSelectedTiers(2);
-    } else if (t.includes("1 tầng") || t.includes("một tầng") || t.includes("single tier") || t.includes("1-tier")) {
+    } else {
       setSelectedTiers(1);
     }
 
-    // 3. Sponge flavor extraction
-    if (t.includes("socola") || t.includes("chocolate") || t.includes("sô cô la")) {
+    // 3. Sponge flavor extraction & smart theme pairing
+    if (t.includes("socola") || t.includes("chocolate") || t.includes("sô cô la") || t.includes("batman") || t.includes("đen")) {
       const choc = SPONGE_FLAVORS.find((s) => s.id === "sp-choc");
       if (choc) setSelectedSponge(choc);
-    } else if (t.includes("vani") || t.includes("vanilla")) {
-      const vani = SPONGE_FLAVORS.find((s) => s.id === "sp-vani");
-      if (vani) setSelectedSponge(vani);
-    } else if (t.includes("red velvet") || t.includes("nhung đỏ")) {
-      const rv = SPONGE_FLAVORS.find((s) => s.id === "sp-redvelvet");
-      if (rv) setSelectedSponge(rv);
     } else if (t.includes("matcha") || t.includes("trà xanh")) {
       const mt = SPONGE_FLAVORS.find((s) => s.id === "sp-matcha");
       if (mt) setSelectedSponge(mt);
+    } else if (t.includes("red velvet") || t.includes("nhung đỏ") || t.includes("công chúa") || t.includes("lãng mạn")) {
+      const rv = SPONGE_FLAVORS.find((s) => s.id === "sp-redvelvet");
+      if (rv) setSelectedSponge(rv);
     } else if (t.includes("bá tước") || t.includes("earl grey")) {
       const eg = SPONGE_FLAVORS.find((s) => s.id === "sp-earlgrey");
       if (eg) setSelectedSponge(eg);
+    } else if (t.includes("vani") || t.includes("vanilla") || t.includes("minion") || t.includes("vàng")) {
+      const vani = SPONGE_FLAVORS.find((s) => s.id === "sp-vani");
+      if (vani) setSelectedSponge(vani);
     }
 
     // 4. Diameter size extraction
@@ -2361,27 +2379,42 @@ export default function StudioView() {
 
             {/* Parameter Checklist Ledger */}
             <div className="w-full rounded-2xl bg-[#F9F2EE] p-2 flex flex-col gap-2">
-              {/* Row 0: Thematic AI Vision Focus (Customer's Prompt & Voice - HIGHEST PRIORITY) */}
-              <div className="p-4 bg-gradient-to-r from-[#FFF8F4] to-[#fddccc]/40 rounded-xl border border-[#C9A45C]/40 shadow-xs space-y-1.5">
+              {/* Row 0: Thematic AI Vision Focus & AI Recommendation */}
+              <div className="p-4 bg-gradient-to-r from-[#FFF8F4] to-[#fddccc]/40 rounded-xl border border-[#C9A45C]/40 shadow-xs space-y-2">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-[#C9A45C] animate-pulse" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#C9A45C] animate-pulse" />
                     <span className="text-xs font-bold text-[#4C0816] uppercase tracking-wider flex items-center gap-1.5">
                       <Icon name="auto_awesome" className="text-[16px] text-[#C9A45C]" />
-                      Ý Tưởng Chủ Đạo Của Khách (Voice &amp; Prompt Focus)
+                      {creationMode === "FORM_SPECS"
+                        ? "Khởi tạo từ Option 1: Thông số kỹ thuật chuẩn (3NF Form)"
+                        : "Khởi tạo từ Option 2: Giọng nói & Ý tưởng tự do (AI Dual-Path)"}
                     </span>
                   </div>
                   <span className="px-2.5 py-0.5 rounded-full bg-[#4C0816] text-[#FFDEA4] text-[10px] font-bold">
-                    Ưu tiên cao nhất ✦
+                    {creationMode === "FORM_SPECS" ? "3NF Verified ✦" : "AI Đề xuất thông minh ✦"}
                   </span>
                 </div>
-                <p className="text-xs sm:text-sm font-semibold text-[#280006] italic bg-white/80 p-2.5 rounded-lg border border-[#7A3E2D]/15">
-                  &ldquo;{promptText || "Chưa nhập mô tả tự do"}&rdquo;
-                </p>
-                <div className="flex items-center gap-2 text-[11px] text-[#71594D]">
-                  <Icon name="sync_saved_locally" className="text-[14px] text-[#2D6A4F]" />
-                  <span>AI đã tự động bóc tách &amp; đồng bộ thông số kỹ thuật bên dưới theo mô tả này.</span>
-                </div>
+
+                {creationMode === "PROMPT_VOICE" && (
+                  <>
+                    <p className="text-xs sm:text-sm font-semibold text-[#280006] italic bg-white/90 p-3 rounded-xl border border-[#7A3E2D]/15">
+                      &ldquo;{promptText || "Chưa nhập mô tả tự do"}&rdquo;
+                    </p>
+                    <div className="bg-[#D8F3DC]/70 p-3 rounded-xl border border-[#2D6A4F]/20 text-xs text-[#2D6A4F] flex items-start gap-2">
+                      <Icon name="tips_and_updates" className="text-[18px] shrink-0 mt-0.5" />
+                      <div className="leading-relaxed">
+                        <strong>AI Đã Tự Động Phân Tích &amp; Đề Xuất:</strong>
+                        <ul className="list-disc list-inside mt-1 space-y-0.5 text-[11px] text-[#2D6A4F]">
+                          <li>Chữ viết trên bánh: <strong>&ldquo;{letteringText}&rdquo;</strong></li>
+                          <li>Màu kem chủ đạo: <strong>{selectedColor.name}</strong></li>
+                          <li>Đề xuất cốt bánh: <strong>{selectedSponge.name}</strong> <em>(Hài hòa với tone màu &amp; chủ đề)</em></li>
+                          <li>Đề xuất số tầng: <strong>{selectedTiers} Tầng ({selectedSizeCm}cm)</strong> <em>(Chuẩn tỷ lệ vật lý RQ3)</em></li>
+                        </ul>
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
 
               {/* Row 1: Occasion */}
