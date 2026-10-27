@@ -809,8 +809,33 @@ export default function StudioView() {
   };
 
   // Transition from Screen 1 to Screen 2
-  const handleProceedToConfirmSpecs = () => {
-    if (creationMode === "PROMPT_VOICE") {
+  const [isValidatingPrompt, setIsValidatingPrompt] = useState(false);
+
+  const handleProceedToConfirmSpecs = async () => {
+    if (creationMode === "PROMPT_VOICE" && promptText.trim()) {
+      setIsValidatingPrompt(true);
+      try {
+        const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+        const resp = await fetch(`${apiBase}/client/studio/intercept-scope`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: promptText }),
+        });
+        const json = await resp.json();
+        if (json.status === 0) {
+          // Block immediately right here at Stage 1 before transitioning!
+          setPoliceChiefAlert({
+            title: "Cảnh Báo Từ Cảnh Sát Trưởng Quy Chuẩn (OKF Gate)",
+            message: json.message || "Yêu cầu bị từ chối do vi phạm quy chuẩn tiệm bánh.",
+          });
+          setIsValidatingPrompt(false);
+          return;
+        }
+      } catch (err) {
+        console.warn("Scope pre-check network warning:", err);
+      } finally {
+        setIsValidatingPrompt(false);
+      }
       syncSpecsFromText(promptText);
     }
     setStage("CONFIRM_SPECS");
@@ -856,11 +881,13 @@ export default function StudioView() {
       const json = await resp.json();
 
       if (json.status === 0) {
-        // Intercepted by Police Chief (e.g. Cash-Pull prohibited scope or unfeasible physics)
+        // Intercepted or error notification
         setStage("CONFIRM_SPECS");
+        const msg = json.message || "Yêu cầu bị từ chối do vi phạm quy chuẩn tiệm bánh.";
+        const isPolicyViolation = msg.includes("CẢNH BÁO") || msg.includes("TỪ CHỐI") || msg.includes("OKF") || msg.includes("quy chuẩn") || msg.includes("vật lý");
         setPoliceChiefAlert({
-          title: "Cảnh Báo Từ Cảnh Sát Trưởng Quy Chuẩn (OKF Gate)",
-          message: json.message || "Yêu cầu bị từ chối do vi phạm quy chuẩn tiệm bánh.",
+          title: isPolicyViolation ? "Cảnh Báo Từ Cảnh Sát Trưởng Quy Chuẩn (OKF Gate)" : "Thông Báo Hệ Thống Tạo Ảnh AI",
+          message: msg,
         });
         return;
       }
@@ -2300,10 +2327,11 @@ export default function StudioView() {
               <button
                 type="button"
                 onClick={handleProceedToConfirmSpecs}
-                className="w-full sm:w-auto h-12 px-8 rounded-full bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] font-headline font-bold text-sm shadow-md hover:shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0"
+                disabled={isValidatingPrompt}
+                className="w-full sm:w-auto h-12 px-8 rounded-full bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] font-headline font-bold text-sm shadow-md hover:shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0 disabled:opacity-60"
               >
                 <Icon name="auto_awesome" className="text-[18px] text-[#C9A45C]" />
-                <span>Xác Nhận Ý Tưởng Sáng Tạo AI →</span>
+                <span>{isValidatingPrompt ? "Đang xác thực ý tưởng..." : "Xác Nhận Ý Tưởng Sáng Tạo AI →"}</span>
               </button>
             </div>
           </div>
