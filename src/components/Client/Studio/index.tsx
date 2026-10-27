@@ -80,11 +80,65 @@ const DRAWING_PASTEL_PALETTE: ColorSwatch[] = [
 
 
 const INSPIRATION_TAGS = [
-  "+ Princess Crown",
-  "+ Vintage Buttercream Ruffles",
-  "+ Silk Bows",
-  "+ Gold Leaf Flakes",
-  "+ Fresh Strawberries",
+  "+ Vương miện công chúa",
+  "+ Ren bèo Lambeth cổ điển",
+  "+ Nơ lụa satin thủ công",
+  "+ Dát vàng lá 24K thực phẩm",
+  "+ Dâu tây tươi & Macaron",
+  "+ Biểu tượng Batman dơi",
+  "+ Phong cách Cyberpunk",
+];
+
+export interface SpongeFlavorOption {
+  id: string;
+  name: string;
+  subtext: string;
+  surcharge: number;
+  densityClass: "Class A (Chịu lực cao)" | "Class B (Tiêu chuẩn)" | "Class C (Mềm xốp nhẹ)";
+  icon: string;
+}
+
+export const SPONGE_FLAVORS: SpongeFlavorOption[] = [
+  {
+    id: "sp-choc",
+    name: "Valrhona Chocolate 70%",
+    subtext: "Sô-cô-la Bỉ nguyên chất đậm đà, chịu lực tầng bánh xuất sắc",
+    surcharge: 35000,
+    densityClass: "Class A (Chịu lực cao)",
+    icon: "cookie",
+  },
+  {
+    id: "sp-vani",
+    name: "Vanille de Madagascar",
+    subtext: "Cốt Chiffon vani AOP thơm dịu truyền thống, xốp mịn vừa vặn",
+    surcharge: 0,
+    densityClass: "Class B (Tiêu chuẩn)",
+    icon: "cake",
+  },
+  {
+    id: "sp-redvelvet",
+    name: "Red Velvet & Cream Cheese",
+    subtext: "Nhung đỏ quý phái kết hợp phô mai kem béo ngậy cân bằng",
+    surcharge: 30000,
+    densityClass: "Class A (Chịu lực cao)",
+    icon: "favorite",
+  },
+  {
+    id: "sp-matcha",
+    name: "Kyoto Uji Matcha Organic",
+    subtext: "Trà xanh Uji thượng hạng thanh mát, béo nhẹ vị kem tươi",
+    surcharge: 30000,
+    densityClass: "Class C (Mềm xốp nhẹ)",
+    icon: "eco",
+  },
+  {
+    id: "sp-earlgrey",
+    name: "Earl Grey Lavender Infusion",
+    subtext: "Trà bá tước hương cam Bergamot & hoa oải hương thư thái",
+    surcharge: 25000,
+    densityClass: "Class B (Tiêu chuẩn)",
+    icon: "local_florist",
+  },
 ];
 
 interface AiConceptDraft {
@@ -403,14 +457,17 @@ export default function StudioView() {
   // Workflow Progression Stage
   const [stage, setStage] = useState<StudioStep>("QUICK_FORM_VOICE_TEXT");
 
-  // Form selections (Screen 1 state)
-  const [selectedOccasion, setSelectedOccasion] = useState("Kids Birthday");
-  const [customOccasionNote, setCustomOccasionNote] = useState("");
-  const [isCustomOccasionActive, setIsCustomOccasionActive] = useState(false);
+  // Form selections (Screen 1 state - strict 3NF database aligned)
   const [selectedTiers, setSelectedTiers] = useState<1 | 2>(1);
   const [selectedSizeCm, setSelectedSizeCm] = useState(20);
+  const [selectedSponge, setSelectedSponge] = useState<SpongeFlavorOption>(SPONGE_FLAVORS[0]);
   const [selectedColor, setSelectedColor] = useState<ColorSwatch>(PASTEL_PALETTE[0]);
   const [letteringText, setLetteringTextInput] = useState("Happy 5th Birthday An");
+
+  // Auxiliary Context for AI prompt understanding (Occasion guidance)
+  const [selectedOccasion, setSelectedOccasion] = useState("Sinh nhật bé");
+  const [customOccasionNote, setCustomOccasionNote] = useState("");
+  const [isCustomOccasionActive, setIsCustomOccasionActive] = useState(false);
 
   // Computed active occasion label
   const effectiveOccasion =
@@ -418,9 +475,9 @@ export default function StudioView() {
       ? customOccasionNote.trim()
       : selectedOccasion;
 
-  // AI Voice & Prompt states
+  // AI Voice & Prompt states (Vietnamese-focused)
   const [promptText, setPromptText] = useState(
-    "Pink celebration cake with vintage buttercream ruffles, pearl beading and gold accents"
+    "Bánh kem sinh nhật tone hồng pastel ren hoa vintage đính nơ lụa satin"
   );
   const [isRecording, setIsRecording] = useState(false);
   const [voiceTranscript, setVoiceTranscript] = useState<string | null>(null);
@@ -523,11 +580,12 @@ export default function StudioView() {
   const historyStackRef = useRef<ImageData[]>([]);
   const redoStackRef = useRef<ImageData[]>([]);
 
-  // Calculations
+  // Calculations (5-Part Pricing Formula aligned with Database & Admin)
   const currentSizeObj =
     SIZE_OPTIONS.find((s) => s.cm === selectedSizeCm) || SIZE_OPTIONS[1];
   const tierExtraFee = selectedTiers === 2 ? 80000 : 0;
-  const baseCakeTotal = currentSizeObj.basePrice + tierExtraFee;
+  const spongeSurcharge = selectedSponge.surcharge || 0;
+  const baseCakeTotal = currentSizeObj.basePrice + tierExtraFee + spongeSurcharge;
   const grandTotalEstimate = baseCakeTotal;
 
   // Dynamic decorations calculations for GD-14 Canvas
@@ -675,7 +733,7 @@ export default function StudioView() {
         occasion: effectiveOccasion,
         tiers: selectedTiers,
         diameter_cm: selectedSizeCm,
-        sponge_flavor: "Valrhona Chocolate 70%",
+        sponge_flavor: selectedSponge.name,
         frosting_color: selectedColor.name,
         lettering_text: letteringText,
         prompt_text: promptText,
@@ -1632,78 +1690,56 @@ export default function StudioView() {
                     <div className="w-7 h-7 rounded-lg bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
                       <Icon name="tune" className="text-[18px]" />
                     </div>
-                    <span>1. Quick Cake Basics</span>
+                    <span>1. Thông số kỹ thuật bánh (3NF Database)</span>
                   </h2>
-                  <span className="text-xs text-[#71594D]">Step-by-step guidance</span>
+                  <span className="text-xs text-[#71594D]">Quy chuẩn xưởng bánh</span>
                 </div>
 
-                {/* 1.1 Celebration Occasion */}
+                {/* 1.1 Vị Cốt Bánh & Độ Chịu Lực (sponge_flavor - NOT NULL in DB) */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
-                      Celebration Occasion
+                      Vị Cốt Bánh (Sponge Flavor)
                     </label>
-                    {effectiveOccasion && (
-                      <span className="text-[11px] font-semibold text-[#4C0816] truncate max-w-[200px]">
-                        {effectiveOccasion}
-                      </span>
-                    )}
+                    <span className="text-[10px] font-bold text-[#4C0816] bg-[#fddccc] px-2 py-0.5 rounded-full">
+                      {selectedSponge.densityClass}
+                    </span>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    {OCCASIONS.map((occ) => {
-                      const isSelected = selectedOccasion === occ.name && !isCustomOccasionActive;
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {SPONGE_FLAVORS.map((sp) => {
+                      const isSelected = selectedSponge.id === sp.id;
                       return (
                         <button
-                          key={occ.id}
+                          key={sp.id}
                           type="button"
-                          onClick={() => {
-                            setSelectedOccasion(occ.name);
-                            setIsCustomOccasionActive(false);
-                          }}
-                          className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                          onClick={() => setSelectedSponge(sp)}
+                          className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
                             isSelected
-                              ? "bg-[#4C0816] text-white shadow-sm"
-                              : "bg-[#FFF8F4] text-[#544243] border border-[#7A3E2D]/20 hover:border-[#4C0816]"
+                              ? "bg-[#4C0816] text-white border-[#4C0816] shadow-sm"
+                              : "bg-[#FFF8F4] border-[#7A3E2D]/20 hover:border-[#4C0816] text-[#280006]"
                           }`}
                         >
-                          {isSelected && <Icon name="check_circle" className="text-[14px]" />}
-                          <span>{occ.name}</span>
+                          <div className="flex items-center justify-between w-full mb-1">
+                            <span className="font-headline font-bold text-xs sm:text-sm flex items-center gap-1.5 truncate">
+                              <Icon name={sp.icon} className={`text-[16px] ${isSelected ? "text-[#C9A45C]" : "text-[#71594D]"}`} />
+                              {sp.name}
+                            </span>
+                            {sp.surcharge > 0 && (
+                              <span className={`text-[10px] font-bold shrink-0 ml-1 ${isSelected ? "text-[#FFDEA4]" : "text-[#4C0816]"}`}>
+                                +{sp.surcharge.toLocaleString("vi-VN")}₫
+                              </span>
+                            )}
+                          </div>
+                          <p className={`text-[11px] leading-tight line-clamp-2 ${isSelected ? "text-white/80" : "text-[#71594D]"}`}>
+                            {sp.subtext}
+                          </p>
                         </button>
                       );
                     })}
                   </div>
-
-                  {/* Custom Occasion / Note Field */}
-                  <div className="relative pt-1">
-                    <input
-                      type="text"
-                      value={customOccasionNote}
-                      onChange={(e) => {
-                        setCustomOccasionNote(e.target.value);
-                        if (e.target.value.trim()) {
-                          setIsCustomOccasionActive(true);
-                        }
-                      }}
-                      onFocus={() => {
-                        if (customOccasionNote.trim()) {
-                          setIsCustomOccasionActive(true);
-                        }
-                      }}
-                      placeholder="Or specify custom occasion / note (e.g. Baby Shower, Graduation, Farewell)..."
-                      className={`w-full h-10 px-3.5 pr-9 rounded-xl bg-[#FFF8F4] border text-xs text-[#1D1B19] placeholder:text-[#877273] focus:outline-none transition-all ${
-                        isCustomOccasionActive && customOccasionNote.trim()
-                          ? "border-[#4C0816] ring-1 ring-[#C9A45C]"
-                          : "border-[#7A3E2D]/25 focus:border-[#4C0816]"
-                      }`}
-                    />
-                    <Icon
-                      name="edit_note"
-                      className="absolute right-3 top-3 text-[#71594D] text-[18px]"
-                    />
-                  </div>
                 </div>
 
-                {/* 1.2 Cake Structure & Tiers */}
+                {/* 1.2 Cake Structure & Tiers (tiers in DB) */}
                 <div className="space-y-2">
                   <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
                     Cake Structure &amp; Tiers
@@ -1910,17 +1946,49 @@ export default function StudioView() {
                     <div className="w-7 h-7 rounded-lg bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
                       <Icon name="mic" className="text-[18px]" />
                     </div>
-                    <span>2. Describe Your Vision</span>
+                    <span>2. Ý tưởng thiết kế (Tiếng Việt &amp; Voice)</span>
                   </h2>
                   <span className="text-[10px] font-bold text-[#C9A45C] uppercase tracking-wider">
-                    AI Voice Studio
+                    PhoWhisper &amp; AI Dual-Path
                   </span>
+                </div>
+
+                {/* Quick Occasion Context Pill Bar for AI */}
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-bold text-[#280006] uppercase tracking-wider block">
+                    Gợi ý ngữ cảnh dịp tiệc (Ngữ cảnh cho AI):
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {OCCASIONS.map((occ) => {
+                      const isSelected = selectedOccasion === occ.name && !isCustomOccasionActive;
+                      return (
+                        <button
+                          key={occ.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedOccasion(occ.name);
+                            setIsCustomOccasionActive(false);
+                            if (!promptText.includes(occ.name)) {
+                              setPromptText((prev) => `${prev ? prev + ", " : ""}Dịp: ${occ.name}`);
+                            }
+                          }}
+                          className={`px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                            isSelected
+                              ? "bg-[#4C0816] text-white shadow-xs"
+                              : "bg-[#FFF8F4] text-[#544243] border border-[#7A3E2D]/20 hover:border-[#4C0816]"
+                          }`}
+                        >
+                          {occ.name}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {/* Vietnamese Voice Recording Hub Card */}
                 <div className="relative rounded-2xl bg-gradient-to-b from-[#FFF8F4] to-[#F9F2EE] border-[1.5px] border-[#7A3E2D]/25 p-6 flex flex-col items-center text-center shadow-sm overflow-hidden">
                   <span className="px-3 py-0.5 rounded-full bg-white text-[#4C0816] text-[10px] font-bold border border-[#7A3E2D]/15 mb-4 shadow-xs">
-                    Vietnamese Natural Voice Supported
+                    Thu âm tiếng Việt tự nhiên (PhoWhisper)
                   </span>
 
                   {/* Pulsing Mic Circle Button */}
@@ -1936,7 +2004,7 @@ export default function StudioView() {
                           ? "bg-[#BA1A1A] text-white animate-pulse"
                           : "bg-[#4C0816] text-[#FFF8F4] hover:bg-[#280006]"
                       }`}
-                      title={isRecording ? "Stop recording" : "Start speaking"}
+                      title={isRecording ? "Dừng ghi âm" : "Bắt đầu nói tiếng Việt"}
                     >
                       <Icon
                         name={isRecording ? "stop" : "mic"}
@@ -1948,11 +2016,11 @@ export default function StudioView() {
                   {/* Status Label */}
                   <p className="text-xs font-bold text-[#4C0816]">
                     {isRecording
-                      ? `Listening in Vietnamese... (${recordingSeconds}s)`
-                      : "Tap microphone to speak"}
+                      ? `Đang lắng nghe tiếng Việt... (${recordingSeconds}s)`
+                      : "Chạm vào Micro để nói bằng tiếng Việt"}
                   </p>
                   <p className="text-[11px] text-[#71594D] mt-0.5">
-                    (e.g. &ldquo;Bánh kem sinh nhật công chúa màu hồng có nơ ruy băng&rdquo;)
+                    (Ví dụ: &ldquo;Bánh kem 2 tầng chủ đề Batman màu đen vàng có logo dơi&rdquo;)
                   </p>
 
                   {/* Animated Waveform Visualizer */}
@@ -1985,7 +2053,7 @@ export default function StudioView() {
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
-                      Free-Form Cake Prompt (Text &amp; Voice)
+                      Mô tả ý tưởng bánh bằng Tiếng Việt (Text &amp; Voice)
                     </label>
                     {promptText && (
                       <button
@@ -1993,7 +2061,7 @@ export default function StudioView() {
                         onClick={() => setPromptText("")}
                         className="text-[11px] text-[#BA1A1A] hover:underline cursor-pointer"
                       >
-                        Clear
+                        Xóa chữ
                       </button>
                     )}
                   </div>
@@ -2001,7 +2069,7 @@ export default function StudioView() {
                     rows={4}
                     value={promptText}
                     onChange={(e) => setPromptText(e.target.value)}
-                    placeholder="Describe cake theme, colors, frosting piping or toppers in detail (e.g., Pink crown cake with satin ribbons and strawberry slices)..."
+                    placeholder="Mô tả ý tưởng bánh bằng tiếng Việt (Ví dụ: Bánh kem 2 tầng chủ đề Batman màu đen vàng, có logo dơi và nơ lụa satin)..."
                     className="w-full p-3.5 rounded-2xl bg-[#FFF8F4] border border-[#7A3E2D]/30 text-xs text-[#1D1B19] placeholder:text-[#877273] focus:outline-none focus:border-[#4C0816] focus:ring-1 focus:ring-[#C9A45C] leading-relaxed"
                   />
                 </div>
@@ -2009,7 +2077,7 @@ export default function StudioView() {
                 {/* Quick Inspiration Clickable Tags */}
                 <div className="space-y-1.5">
                   <span className="text-[11px] uppercase tracking-wider text-[#71594D] font-bold block">
-                    Quick Atelier Inspiration Elements:
+                    Gợi ý phụ kiện &amp; phong cách nghệ nhân:
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {INSPIRATION_TAGS.map((tag) => (
@@ -2201,7 +2269,7 @@ export default function StudioView() {
                   <span className="text-xs font-semibold text-[#71594D]">Sponge Flavor</span>
                 </div>
                 <span className="text-xs font-bold text-[#280006]">
-                  Soft Vanilla Chiffon <span className="text-[11px] font-normal text-[#71594D]">(Airy &amp; Light)</span>
+                  {selectedSponge.name} <span className="text-[11px] font-normal text-[#71594D]">({selectedSponge.densityClass})</span>
                 </span>
               </div>
 
