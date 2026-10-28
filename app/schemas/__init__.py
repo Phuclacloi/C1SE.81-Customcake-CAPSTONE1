@@ -3,6 +3,9 @@ from app.schemas.user_schema import (
     UserRegisterRequest,
     UserActivateRequest,
     UserLoginRequest,
+    UserForgotPasswordRequest,
+    UserResetPasswordRequest,
+    GoogleAuthRequest,
     UserResponse,
     UserTokenResponse,
 )
@@ -44,6 +47,8 @@ __all__ = [
     "UserRegisterRequest",
     "UserActivateRequest",
     "UserLoginRequest",
+    "UserForgotPasswordRequest",
+    "UserResetPasswordRequest",
     "UserResponse",
     "UserTokenResponse",
     "PriceEstimateRequest",

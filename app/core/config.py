@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     APP_NAME: str = "CustomCakeAI-Backend"
     APP_ENV: str = "local"
     APP_DEBUG: bool = True
+    APP_URL: str = "http://localhost:8000"
     APP_PORT: int = 8000
     FRONTEND_URL: str = "http://localhost:3000"
 

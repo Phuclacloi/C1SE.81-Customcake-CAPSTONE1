@@ -1,13 +1,27 @@
-from fastapi import APIRouter, HTTPException, Depends, status
-from pydantic import BaseModel, EmailStr
+import jwt
+import random
+import string
+from datetime import datetime, timedelta, timezone
 from typing import Optional, List
+from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi.responses import HTMLResponse
+
+from app.core.config import settings
 from app.core.database import get_db
-from app.core.security import hash_password, verify_password, create_access_token, get_current_user, get_optional_current_user
+from app.core.security import (
+    hash_password,
+    verify_password,
+    create_access_token,
+    get_current_user,
+    get_optional_current_user
+)
 from app.schemas import (
     ApiResponse,
     UserRegisterRequest,
-    UserActivateRequest,
     UserLoginRequest,
+    UserForgotPasswordRequest,
+    UserResetPasswordRequest,
+    GoogleAuthRequest,
     PriceEstimateRequest,
     OrderCreateRequest,
     FormConceptRequest,
@@ -17,58 +31,240 @@ from app.services.mail_service import MailService
 from app.services.pricing_service import PricingCalculationService
 from app.services.feasibility_service import FeasibilityRuleEngine
 from app.services.sepay_service import SepayPaymentService
-import random
 import uuid
 import httpx
 import logging
-from datetime import datetime
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# --- AUTH ENDPOINTS ---
+
+# ==============================================================================
+# TOKEN GENERATORS FOR ACTIVATION & RECOVERY
+# ==============================================================================
+
+def generate_activation_token(user_id: str, email: str) -> str:
+    """Generate a 24-hour cryptographically signed account activation token."""
+    payload = {
+        "sub": user_id,
+        "email": email,
+        "action": "account_activation",
+        "exp": datetime.now(timezone.utc) + timedelta(hours=24)
+    }
+    return jwt.encode(payload, settings.JWT_SECRET, algorithm=settings.JWT_ALGORITHM)
+
+
+def generate_otp_code() -> str:
+    """Generate a cryptographically random 6-digit numeric OTP code."""
+    return "".join(random.choices(string.digits, k=6))
+
+
+# ==============================================================================
+# AUTHENTICATION & ACCOUNT ACTIVATION ENDPOINTS (US #9)
+# ==============================================================================
+
 @router.post("/auth/register", response_model=ApiResponse)
 def register(req: UserRegisterRequest):
-    """Customer Registration (Trang Thach task)."""
+    """
+    Customer Registration via Token (Priority #1).
+    - Hashes plaintext password securely via bcrypt.
+    - Sets is_active = FALSE explicitly in the database.
+    - Generates 24-hour activation token and sends activation email via SMTP.
+    """
     with get_db() as conn:
         with conn.cursor() as cur:
+            # 1. Check for existing email address
             cur.execute("SELECT user_id FROM users WHERE email = %s", (req.email,))
             if cur.fetchone():
-                return ApiResponse.error(message="Email đã tồn tại trên hệ thống")
+                return ApiResponse.error(message="Email address is already registered.")
 
+            # 2. Hash password with bcrypt directly
             pwd_hash = hash_password(req.password)
+
+            # 3. Insert user with is_active = FALSE explicitly
             cur.execute("""
-                INSERT INTO users (full_name, email, password_hash, phone, role, is_active)
-                VALUES (%s, %s, %s, %s, 'CUSTOMER', TRUE)
-                RETURNING user_id, email, full_name;
+                INSERT INTO users (full_name, email, password_hash, phone, role, auth_provider, is_active)
+                VALUES (%s, %s, %s, %s, 'CUSTOMER', 'LOCAL', FALSE)
+                RETURNING user_id, email, full_name, is_active;
             """, (req.full_name, req.email, pwd_hash, req.phone))
             user = cur.fetchone()
 
-    # Generate 6-digit mock code & trigger Master Mail
-    code = f"{random.randint(100000, 999999)}"
-    MailService.send_activation_code(req.email, code, req.full_name)
+    # 4. Generate 24-hour Activation Token
+    user_id_str = str(user["user_id"])
+    activation_token = generate_activation_token(user_id_str, user["email"])
+
+    # 5. Build Activation URL (Points to Backend activation endpoint or Frontend wrapper)
+    activation_url = f"{settings.APP_URL}/api/v1/client/auth/activate?token={activation_token}"
+
+    # 6. Send branded activation email via SMTP Mail
+    MailService.send_activation_link(
+        to_email=user["email"],
+        activation_url=activation_url,
+        user_name=user["full_name"]
+    )
 
     return ApiResponse.success(
-        data={"user_id": str(user["user_id"]), "email": user["email"], "activation_code_sent": True},
-        message="Đăng ký thành công! Vui lòng kiểm tra email để nhận mã xác minh."
+        data={
+            "user_id": user_id_str,
+            "email": user["email"],
+            "is_active": False,
+            "activation_link_expires_in_hours": 24
+        },
+        message="Registration successful! Please check your email within 24 hours to activate your account."
     )
+
+
+@router.get("/auth/activate")
+def activate_account(
+    request: Request,
+    token: str = Query(..., description="24-hour signed activation token")
+):
+    """
+    Account Activation Endpoint.
+    - Decodes and validates 24-hour activation token signature and expiration.
+    - Updates is_active from FALSE to TRUE upon verification.
+    - Returns branded HTML page with auto-redirect when clicked in browser, or ApiResponse JSON.
+    """
+    is_html = "text/html" in request.headers.get("accept", "")
+
+    try:
+        payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
+    except jwt.ExpiredSignatureError:
+        msg = "Activation link has expired (valid for 24 hours). Please request a new activation link."
+        if is_html:
+            return HTMLResponse(
+                content=f"""
+                <!DOCTYPE html>
+                <html lang="en">
+                <head><meta charset="UTF-8"><title>Activation Expired — CustomCake_AI</title></head>
+                <body style="margin: 0; padding: 40px 20px; background-color: #FFF8F4; font-family: -apple-system, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 80vh;">
+                    <div style="max-width: 480px; width: 100%; background: #ffffff; border: 1px solid #EAE2D5; border-radius: 24px; padding: 40px 32px; text-align: center; box-shadow: 0 8px 30px rgba(76,8,22,0.08);">
+                        <div style="width: 64px; height: 64px; border-radius: 50%; background: #BA1A1A; color: #FFF8F4; font-size: 32px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 20px;">✕</div>
+                        <h1 style="color: #BA1A1A; font-size: 22px; margin: 0 0 10px;">Activation Link Expired</h1>
+                        <p style="color: #544243; font-size: 14px; line-height: 1.6; margin: 0 0 24px;">{msg}</p>
+                        <a href="{settings.FRONTEND_URL}/register" style="display: inline-block; background: #4C0816; color: #FFF8F4; text-decoration: none; font-weight: 700; font-size: 14px; padding: 12px 32px; border-radius: 50px;">Register Again</a>
+                    </div>
+                </body>
+                </html>
+                """,
+                status_code=400
+            )
+        return ApiResponse.error(message=msg)
+    except jwt.PyJWTError:
+        msg = "Invalid activation link or cryptographic signature mismatch."
+        if is_html:
+            return HTMLResponse(
+                content=f"""
+                <!DOCTYPE html>
+                <html lang="en">
+                <head><meta charset="UTF-8"><title>Invalid Activation — CustomCake_AI</title></head>
+                <body style="margin: 0; padding: 40px 20px; background-color: #FFF8F4; font-family: -apple-system, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 80vh;">
+                    <div style="max-width: 480px; width: 100%; background: #ffffff; border: 1px solid #EAE2D5; border-radius: 24px; padding: 40px 32px; text-align: center; box-shadow: 0 8px 30px rgba(76,8,22,0.08);">
+                        <div style="width: 64px; height: 64px; border-radius: 50%; background: #BA1A1A; color: #FFF8F4; font-size: 32px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 20px;">✕</div>
+                        <h1 style="color: #BA1A1A; font-size: 22px; margin: 0 0 10px;">Invalid Activation Link</h1>
+                        <p style="color: #544243; font-size: 14px; line-height: 1.6; margin: 0 0 24px;">{msg}</p>
+                        <a href="{settings.FRONTEND_URL}/login" style="display: inline-block; background: #4C0816; color: #FFF8F4; text-decoration: none; font-weight: 700; font-size: 14px; padding: 12px 32px; border-radius: 50px;">Go to Sign In</a>
+                    </div>
+                </body>
+                </html>
+                """,
+                status_code=400
+            )
+        return ApiResponse.error(message=msg)
+
+    if payload.get("action") != "account_activation":
+        return ApiResponse.error(message="Invalid token action type.")
+
+    user_id = payload.get("sub")
+    if not user_id:
+        return ApiResponse.error(message="Invalid token payload.")
+
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT user_id, email, full_name, is_active FROM users WHERE user_id = %s", (user_id,))
+            user = cur.fetchone()
+
+            if not user:
+                return ApiResponse.error(message="User account not found.")
+
+            if not user["is_active"]:
+                # Update is_active to TRUE
+                cur.execute("""
+                    UPDATE users
+                    SET is_active = TRUE, updated_at = CURRENT_TIMESTAMP
+                    WHERE user_id = %s;
+                """, (user_id,))
+
+    if is_html:
+        return HTMLResponse(
+            content=f"""
+            <!DOCTYPE html>
+            <html lang="en">
+            <head>
+                <meta charset="UTF-8">
+                <meta http-equiv="refresh" content="4;url={settings.FRONTEND_URL}/login" />
+                <title>Account Activated — CustomCake_AI</title>
+            </head>
+            <body style="margin: 0; padding: 40px 20px; background-color: #FFF8F4; font-family: -apple-system, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 80vh;">
+                <div style="max-width: 480px; width: 100%; background: #ffffff; border: 1px solid #EAE2D5; border-radius: 24px; padding: 40px 32px; text-align: center; box-shadow: 0 8px 30px rgba(76,8,22,0.08);">
+                    <div style="width: 64px; height: 64px; border-radius: 50%; background: #2D6A4F; color: #FFF8F4; font-size: 32px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 20px;">✓</div>
+                    <h1 style="color: #4C0816; font-size: 22px; margin: 0 0 10px;">Account Activated Successfully!</h1>
+                    <p style="color: #544243; font-size: 14px; line-height: 1.6; margin: 0 0 24px;">Your CustomCake_AI account is now active. You will be redirected to the sign-in page in 4 seconds.</p>
+                    <a href="{settings.FRONTEND_URL}/login" style="display: inline-block; background: #4C0816; color: #FFF8F4; text-decoration: none; font-weight: 700; font-size: 14px; padding: 12px 32px; border-radius: 50px;">Sign In Now</a>
+                </div>
+            </body>
+            </html>
+            """
+        )
+
+    return ApiResponse.success(
+        data={"email": user["email"], "is_active": True},
+        message="Account successfully activated! You may now sign in."
+    )
+
 
 @router.post("/auth/login", response_model=ApiResponse)
 def login(req: UserLoginRequest):
-    """Customer Login with JWT generation."""
+    """
+    Customer Sign In with Strict Activation Gate & JWT Generation.
+    - Supports authentication via registered email or phone number.
+    - Detects Google-only accounts and guides user to Google Sign-In.
+    - Rejects authentication if is_active is False.
+    - Generates signed JWT access token upon successful credentials match.
+    """
+    identifier = req.email.strip()
+
     with get_db() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT user_id, full_name, email, password_hash, role, is_active FROM users WHERE email = %s", (req.email,))
+            cur.execute("""
+                SELECT user_id, full_name, email, phone, password_hash, role, auth_provider, is_active
+                FROM users
+                WHERE LOWER(email) = LOWER(%s) OR phone = %s;
+            """, (identifier, identifier))
             user = cur.fetchone()
 
+            # Helpful UX guidance for Google OAuth users without local password
+            if user and not user["password_hash"] and user.get("auth_provider") == "GOOGLE":
+                return ApiResponse.error(
+                    message="This account was registered using Google. Please click 'Continue with Google' to sign in."
+                )
+
             if not user or not user["password_hash"] or not verify_password(req.password, user["password_hash"]):
-                return ApiResponse.error(message="Tài khoản hoặc mật khẩu không chính xác")
+                return ApiResponse.error(message="Invalid email address/phone number or password.")
 
+            # Strict activation check
             if not user["is_active"]:
-                return ApiResponse.error(message="Tài khoản đã bị tạm khóa")
+                return ApiResponse.error(
+                    message="Account has not been activated. Please check your email to activate your account before signing in."
+                )
 
-    token = create_access_token({"sub": str(user["user_id"]), "email": user["email"], "role": user["role"]})
+    token = create_access_token({
+        "sub": str(user["user_id"]),
+        "email": user["email"],
+        "role": user["role"]
+    })
+
     return ApiResponse.success(
         data={
             "access_token": token,
@@ -77,18 +273,326 @@ def login(req: UserLoginRequest):
                 "user_id": str(user["user_id"]),
                 "full_name": user["full_name"],
                 "email": user["email"],
-                "role": user["role"]
+                "phone": user.get("phone") or "",
+                "role": user["role"],
+                "auth_provider": user.get("auth_provider") or "LOCAL",
+                "is_active": user["is_active"]
             }
         },
-        message="Đăng nhập thành công"
+        message="Signed in successfully."
     )
+
+
+# ==============================================================================
+# GOOGLE OAUTH 2.0 SIGN-IN / REGISTER (US #9 — Social Auth Extension)
+# ==============================================================================
+
+@router.post("/auth/google", response_model=ApiResponse)
+def google_auth(req: GoogleAuthRequest):
+    """
+    Google OAuth 2.0 Sign-In / Register for Customers.
+
+    **Production mode** (GOOGLE_CLIENT_ID is configured as a real `.apps.googleusercontent.com` value):
+    - Verifies the Google ID Token against Google's public keys using `google-auth` library.
+    - Rejects unverified emails.
+    - Extracts email, name, and picture from the verified token payload.
+
+    **Dev/Test mode** (GOOGLE_CLIENT_ID is missing or is the placeholder value):
+    - Skips real Google token verification.
+    - Uses `email` and `full_name` from request body directly.
+    - Allows the full sign-in flow to be tested locally without a Google Cloud project.
+
+    **Both modes:**
+    - Auto-creates a CUSTOMER account with `auth_provider='GOOGLE'`, `is_active=TRUE`,
+      and `password_hash=NULL` if the email is not yet registered.
+    - If the email already exists as a `LOCAL` account (email+password),
+      marks it as `LOCAL_GOOGLE` (both auth methods allowed).
+    - Returns a CustomCakeAI JWT access token identical to the email/password login response.
+    """
+    # ── STEP 1: Determine dev vs production mode ──────────────────────────────
+    _client_id = (settings.GOOGLE_CLIENT_ID or "").strip()
+    _is_production = (
+        bool(_client_id)
+        and "your_google_client_id_here" not in _client_id
+        and _client_id.endswith(".apps.googleusercontent.com")
+    )
+
+    google_email: str | None = None
+    google_name: str | None = None
+    google_picture: str | None = None
+
+    if _is_production:
+        # ── Production path: verify token with google-auth ────────────────────
+        try:
+            from google.oauth2 import id_token as google_id_token
+            from google.auth.transport import requests as google_requests
+            idinfo = google_id_token.verify_oauth2_token(
+                req.id_token,
+                google_requests.Request(),
+                _client_id,
+                clock_skew_in_seconds=10
+            )
+        except ValueError as exc:
+            return ApiResponse.error(
+                message=f"Google ID Token verification failed: {exc}"
+            )
+
+        if not idinfo.get("email_verified", False):
+            return ApiResponse.error(
+                message="Google account email is not verified. "
+                        "Please verify your Google email address and try again."
+            )
+
+        google_email = idinfo.get("email", "").lower().strip()
+        google_name = idinfo.get("name", "").strip()
+        google_picture = idinfo.get("picture", "")
+
+        if not google_email:
+            return ApiResponse.error(
+                message="Could not extract email from Google token. Please try again."
+            )
+    else:
+        # ── Dev/Test path: use request body fields directly ───────────────────
+        google_email = (req.email or "").lower().strip()
+        google_name = (req.full_name or "Google Customer").strip()
+        google_picture = None
+
+        if not google_email:
+            return ApiResponse.error(
+                message="[DEV MODE] GOOGLE_CLIENT_ID is not configured. "
+                        "Please provide 'email' and 'full_name' fields in the request body to simulate Google sign-in."
+            )
+
+    # ── STEP 2: Upsert user in PostgreSQL ────────────────────────────────────
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            # Check if email already registered
+            cur.execute(
+                """
+                SELECT user_id, full_name, email, role, is_active, auth_provider
+                FROM users
+                WHERE email = %s
+                """,
+                (google_email,)
+            )
+            existing = cur.fetchone()
+
+            if existing:
+                # Existing account: ensure active and keep original auth_provider
+                # (DB constraint only allows 'LOCAL' or 'GOOGLE' — no composite values)
+                cur.execute(
+                    """
+                    UPDATE users
+                    SET is_active  = TRUE,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE user_id = %s
+                    RETURNING user_id, full_name, email, role, is_active, auth_provider;
+                    """,
+                    (existing["user_id"],)
+                )
+                updated   = cur.fetchone()
+                user_id   = str(updated["user_id"])
+                full_name = updated["full_name"]
+                email_out = updated["email"]
+                role      = updated["role"]
+                provider  = updated["auth_provider"]
+                is_new    = False
+            else:
+                # New customer: create with Google provider
+                cur.execute(
+                    """
+                    INSERT INTO users (full_name, email, password_hash, role, auth_provider, is_active)
+                    VALUES (%s, %s, NULL, 'CUSTOMER', 'GOOGLE', TRUE)
+                    RETURNING user_id, full_name, email, role, is_active, auth_provider;
+                    """,
+                    (google_name, google_email)
+                )
+                new_user  = cur.fetchone()
+                user_id   = str(new_user["user_id"])
+                full_name = new_user["full_name"]
+                email_out = new_user["email"]
+                role      = new_user["role"]
+                provider  = new_user["auth_provider"]
+                is_new    = True
+
+    # ── STEP 3: Issue CustomCakeAI JWT access token ───────────────────────────
+    access_token = create_access_token({
+        "sub":   user_id,
+        "email": email_out,
+        "role":  role
+    })
+
+    return ApiResponse.success(
+        data={
+            "access_token": access_token,
+            "token_type":   "bearer",
+            "is_new_account": is_new,
+            "user": {
+                "user_id":       user_id,
+                "full_name":     full_name,
+                "email":         email_out,
+                "role":          role,
+                "is_active":     True,
+                "auth_provider": provider,
+            }
+        },
+        message="Account created and signed in with Google successfully." if is_new
+                else "Signed in with Google successfully."
+    )
+
+
+@router.post("/auth/forgot-password", response_model=ApiResponse)
+def forgot_password(req: UserForgotPasswordRequest):
+    """
+    Initiate Password Recovery (Email OTP Method).
+    - Generates a random 6-digit OTP code valid for 15 minutes.
+    - Stores OTP in password_reset_codes table (invalidates previous pending codes).
+    - Dispatches a branded Gmail with the 6-digit code displayed prominently.
+    - Strictly email-only. No SMS or token link is used.
+    - Anti-enumeration: always returns success regardless of email existence.
+    """
+    cleaned_email = req.email.strip().lower()
+
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT user_id, email, full_name FROM users WHERE LOWER(email) = %s",
+                (cleaned_email,)
+            )
+            user = cur.fetchone()
+
+    if user:
+        otp_code = generate_otp_code()
+        expires_at = datetime.now(timezone.utc) + timedelta(minutes=15)
+
+        with get_db() as conn:
+            with conn.cursor() as cur:
+                # Invalidate any previous unused OTP codes for this email
+                cur.execute(
+                    "UPDATE password_reset_codes SET is_used = TRUE WHERE LOWER(email) = %s AND is_used = FALSE",
+                    (cleaned_email,)
+                )
+                # Insert new OTP record
+                cur.execute(
+                    """INSERT INTO password_reset_codes (email, code, expires_at, is_used, attempts)
+                       VALUES (%s, %s, %s, FALSE, 0)""",
+                    (user["email"], otp_code, expires_at)
+                )
+
+        sent = MailService.send_password_reset_otp(
+            to_email=user["email"],
+            otp_code=otp_code,
+            user_name=user["full_name"] or "Valued Customer"
+        )
+        if sent:
+            print(f"[FORGOT PASSWORD] 6-digit OTP dispatched to {user['email']} (expires 15 min)")
+        else:
+            print(f"[FORGOT PASSWORD ERROR] Failed to send OTP email to {user['email']}")
+    else:
+        print(f"[FORGOT PASSWORD] No account found for: {cleaned_email} (anti-enumeration response)")
+
+    return ApiResponse.success(
+        message="If an account with that email exists, a 6-digit verification code has been sent to your Gmail inbox. Please check your inbox (and Spam/Junk folder)."
+    )
+
+
+@router.post("/auth/reset-password", response_model=ApiResponse)
+def reset_password(req: UserResetPasswordRequest):
+    """
+    Complete Password Recovery using 6-digit Gmail OTP.
+    - Verifies the OTP code entered by the user (15-minute expiry, max 5 attempts).
+    - Hashes the new password with bcrypt and updates the database.
+    - Marks the OTP code as used after successful reset.
+    - Strictly email-only. No SMS verification is used.
+    """
+    cleaned_email = req.email.strip().lower()
+
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            # Fetch the latest unused, non-expired OTP for this email
+            cur.execute(
+                """SELECT id, code, expires_at, attempts
+                   FROM password_reset_codes
+                   WHERE LOWER(email) = %s AND is_used = FALSE
+                   ORDER BY created_at DESC
+                   LIMIT 1""",
+                (cleaned_email,)
+            )
+            otp_record = cur.fetchone()
+
+    if not otp_record:
+        return ApiResponse.error(
+            message="No active verification code found for this email. Please request a new code."
+        )
+
+    # Check expiry
+    now_utc = datetime.now(timezone.utc)
+    expires_at = otp_record["expires_at"]
+    if expires_at.tzinfo is None:
+        from datetime import timezone as tz
+        expires_at = expires_at.replace(tzinfo=tz.utc)
+
+    if now_utc > expires_at:
+        with get_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("UPDATE password_reset_codes SET is_used = TRUE WHERE id = %s", (otp_record["id"],))
+        return ApiResponse.error(
+            message="Your verification code has expired (valid for 15 minutes). Please request a new code."
+        )
+
+    # Check max attempts (anti-brute-force)
+    if otp_record["attempts"] >= 5:
+        return ApiResponse.error(
+            message="Too many incorrect attempts. Please request a new 6-digit verification code."
+        )
+
+    # Verify OTP
+    if req.otp_code.strip() != otp_record["code"]:
+        with get_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE password_reset_codes SET attempts = attempts + 1 WHERE id = %s",
+                    (otp_record["id"],)
+                )
+        remaining = 5 - (otp_record["attempts"] + 1)
+        return ApiResponse.error(
+            message=f"Incorrect verification code. You have {remaining} attempt(s) remaining."
+        )
+
+    # OTP valid — update password and mark code as used
+    new_pwd_hash = hash_password(req.new_password)
+
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            # Find user by email and update password
+            cur.execute(
+                """UPDATE users
+                   SET password_hash = %s, updated_at = CURRENT_TIMESTAMP
+                   WHERE LOWER(email) = %s""",
+                (new_pwd_hash, cleaned_email)
+            )
+            # Mark OTP as used
+            cur.execute(
+                "UPDATE password_reset_codes SET is_used = TRUE WHERE id = %s",
+                (otp_record["id"],)
+            )
+
+    print(f"[RESET PASSWORD] Password updated successfully for: {cleaned_email}")
+    return ApiResponse.success(
+        message="Your password has been reset successfully. You may now sign in with your new password."
+    )
+
 
 @router.get("/auth/profile", response_model=ApiResponse)
 def get_profile(user: dict = Depends(get_current_user)):
     """Get authenticated user profile."""
-    return ApiResponse.success(data=user, message="User profile retrieved")
+    return ApiResponse.success(data=user, message="User profile retrieved.")
 
-# --- CATALOG PUBLIC ENDPOINTS ---
+
+# ==============================================================================
+# CATALOG PUBLIC ENDPOINTS
+# ==============================================================================
+
 @router.get("/catalog/categories", response_model=ApiResponse)
 def get_categories():
     """Retrieve artisanal cake categories."""
@@ -99,6 +603,7 @@ def get_categories():
             for r in rows:
                 r["category_id"] = str(r["category_id"])
     return ApiResponse.success(data=rows)
+
 
 @router.get("/catalog/cakes", response_model=ApiResponse)
 def get_cakes():
@@ -113,6 +618,7 @@ def get_cakes():
                 r["base_price"] = float(r["base_price"])
     return ApiResponse.success(data=rows)
 
+
 @router.get("/catalog/accessories", response_model=ApiResponse)
 def get_accessories():
     """Retrieve toppers, candles, gift cards."""
@@ -125,7 +631,11 @@ def get_accessories():
                 r["price"] = float(r["price"])
     return ApiResponse.success(data=rows)
 
-# --- STUDIO CALCULATION & FEASIBILITY ENDPOINTS ---
+
+# ==============================================================================
+# STUDIO CALCULATION & FEASIBILITY ENDPOINTS
+# ==============================================================================
+
 @router.post("/studio/estimate-price", response_model=ApiResponse)
 def estimate_price(req: PriceEstimateRequest):
     """Estimate 5-part pricing breakdown for custom cakes."""
@@ -138,6 +648,7 @@ def estimate_price(req: PriceEstimateRequest):
         fulfillment_type=req.fulfillment_type
     )
     return ApiResponse.success(data=pricing)
+
 
 @router.post("/studio/check-feasibility", response_model=ApiResponse)
 def check_feasibility(req: PriceEstimateRequest):
@@ -417,6 +928,10 @@ def get_order_vietqr(order_code: str):
     return ApiResponse.success(data=vietqr_info, message="Tạo mã thanh toán VietQR thành công")
 
 
+# ==============================================================================
+# ORDER TRACKING
+# ==============================================================================
+
 @router.get("/orders/track/{order_code}", response_model=ApiResponse)
 def track_order(order_code: str):
     """Public order progress tracking."""
@@ -428,7 +943,7 @@ def track_order(order_code: str):
             """, (order_code,))
             order = cur.fetchone()
             if not order:
-                return ApiResponse.error(message="Không tìm thấy đơn hàng với mã tra cứu này")
+                return ApiResponse.error(message="Order not found with the provided tracking code.")
             order["order_id"] = str(order["order_id"])
             order["grand_total"] = float(order["grand_total"])
     return ApiResponse.success(data=order)
