@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import Icon from "@/components/Common/Icon";
 import { useCakeStudioStore } from "@/stores/cakeStudioStore";
 import { useCartStore } from "@/stores/cartStore";
+import { VoiceRecordingManager, uploadAndTranscribeAudio } from "@/services/voiceService";
 
 // =============================================================================
 // TYPES & CONSTANTS
@@ -481,8 +482,10 @@ export default function StudioView() {
     "Bánh kem sinh nhật tone hồng pastel ren hoa vintage đính nơ lụa satin"
   );
   const [isRecording, setIsRecording] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
   const [voiceTranscript, setVoiceTranscript] = useState<string | null>(null);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const voiceManagerRef = useRef<VoiceRecordingManager | null>(null);
 
   // Generation loading states
   const [loadingProgress, setLoadingProgress] = useState(25);
@@ -670,35 +673,67 @@ export default function StudioView() {
     setLettering(letteringText);
   }, [selectedSizeCm, selectedTiers, selectedColor, letteringText, setSize, setTiers, setFrostingColor, setLettering]);
 
-  // Voice recording simulation effect
+  // Real voice recording timer
   useEffect(() => {
     let interval: NodeJS.Timeout;
     if (isRecording) {
       interval = setInterval(() => {
-        setRecordingSeconds((prev) => {
-          if (prev >= 4) {
-            setIsRecording(false);
-            setVoiceTranscript("Bánh kem sinh nhật công chúa màu hồng có nơ ruy băng và vương miện");
-            setPromptText(
-              "Bánh kem sinh nhật công chúa màu hồng pastel, viền kem cổ điển ruffles, có nơ ruy băng satin và vương miện hoàng gia"
-            );
-            return 0;
-          }
-          return prev + 1;
-        });
+        setRecordingSeconds((prev) => prev + 1);
       }, 1000);
     }
     return () => clearInterval(interval);
   }, [isRecording]);
 
-  const handleToggleVoice = () => {
+  const handleToggleVoice = async () => {
     if (isRecording) {
       setIsRecording(false);
-      setRecordingSeconds(0);
+      setIsTranscribing(true);
+      try {
+        const manager = voiceManagerRef.current;
+        const audioBlob = manager ? await manager.stopRecording() : null;
+        const liveText = manager ? manager.getLiveTranscript() : "";
+        if (audioBlob) {
+          const result = await uploadAndTranscribeAudio(audioBlob, undefined, liveText);
+          if (result && result.transcript) {
+            setVoiceTranscript(result.transcript);
+            setPromptText(result.transcript);
+            syncSpecsFromText(result.transcript);
+          }
+        }
+      } catch (err) {
+        console.warn("Voice transcribe network warning:", err);
+      } finally {
+        setIsTranscribing(false);
+        setRecordingSeconds(0);
+      }
     } else {
-      setIsRecording(true);
       setRecordingSeconds(0);
       setVoiceTranscript(null);
+      if (typeof window !== "undefined" && VoiceRecordingManager.isSupported()) {
+        try {
+          const manager = new VoiceRecordingManager();
+          voiceManagerRef.current = manager;
+          await manager.startRecording({
+            onLivePreview: (interim) => {
+              setVoiceTranscript(interim);
+              syncSpecsFromText(interim);
+            },
+            onSilenceAutoStop: () => {
+              handleToggleVoice();
+            },
+          });
+          setIsRecording(true);
+        } catch (e) {
+          console.warn("Microphone start failed:", e);
+          setIsRecording(false);
+        }
+      } else {
+        setToastNotification({
+          title: "Microphone Not Supported",
+          detail: "Your browser does not support audio recording or permissions were denied.",
+        });
+        setTimeout(() => setToastNotification(null), 4000);
+      }
     }
   };
 
@@ -872,9 +907,24 @@ export default function StudioView() {
         prompt_text: effectivePrompt,
       };
 
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("cakeai_token") ||
+            localStorage.getItem("access_token") ||
+            document.cookie
+              .split("; ")
+              .find((row) => row.startsWith("cakeai_token="))
+              ?.split("=")[1]
+          : null;
+
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) {
+        headers["Authorization"] = `Bearer ${token}`;
+      }
+
       const resp = await fetch(`${apiBase}/client/studio/generate-form-concept`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify(payload),
       });
 

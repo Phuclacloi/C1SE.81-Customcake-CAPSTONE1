@@ -66,6 +66,10 @@ export default function SignInView() {
         if (typeof document !== "undefined") {
           document.cookie = `cakeai_token=${data.data.access_token}; path=/;`;
           document.cookie = `cakeai_role=CUSTOMER; path=/;`;
+          try {
+            localStorage.setItem("cakeai_token", data.data.access_token);
+            localStorage.setItem("access_token", data.data.access_token);
+          } catch (_) {}
         }
 
         setLoading(false);
@@ -118,6 +122,10 @@ export default function SignInView() {
         if (typeof document !== "undefined") {
           document.cookie = `cakeai_token=${data.data.access_token}; path=/;`;
           document.cookie = `cakeai_role=CUSTOMER; path=/;`;
+          try {
+            localStorage.setItem("cakeai_token", data.data.access_token);
+            localStorage.setItem("access_token", data.data.access_token);
+          } catch (_) {}
         }
 
         setShowGoogleModal(false);
