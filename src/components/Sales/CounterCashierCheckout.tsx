@@ -546,12 +546,12 @@ export const CounterCashierCheckout: React.FC = () => {
                 </p>
                 <div className="w-40 h-40 bg-white p-2 rounded-xl shadow-sm border border-[#7A3E2D]/20 flex items-center justify-center">
                   <img
-                    src={`https://api.vietqr.io/image/970422-0774568612-compact2.jpg?amount=${subtotal}&addInfo=POS%20CHECKOUT`}
-                    alt="VietQR"
+                    src={`https://api.vietqr.io/image/970432-0909322844-compact2.jpg?amount=${subtotal}&addInfo=SALES%20CHECKOUT&accountName=NGO%20THI%20PHUONG%20UYEN`}
+                    alt="VietQR Napas"
                     className="w-full h-full object-contain"
                   />
                 </div>
-                <p className="text-[11px] text-[#71594D] font-mono">Account: CUSTOM CAKE AI • MBBank</p>
+                <p className="text-[11px] text-[#71594D] font-mono">Account: NGO THI PHUONG UYEN • VPBank</p>
               </div>
             )}
 
