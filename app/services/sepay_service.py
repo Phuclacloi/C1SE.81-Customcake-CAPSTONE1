@@ -86,7 +86,7 @@ class SepayPaymentService:
         """
         Payload fields from SePay:
           id: transaction id (int)
-          gateway: e.g. "MBBank"
+          gateway: e.g. "VPBank"
           transactionDate: timestamp
           accountNumber: store bank account
           transferType: "in" or "out"
