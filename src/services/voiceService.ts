@@ -404,6 +404,7 @@ export async function uploadAndTranscribeAudio(
       body: JSON.stringify({
         session_id: activeSessionId,
         language: language,
+        live_text: liveFallbackText || "",
       }),
     });
 
@@ -413,10 +414,7 @@ export async function uploadAndTranscribeAudio(
 
     const transcribeData = await transcribeRes.json();
     const data = transcribeData?.data || {};
-    const transcriptText =
-      data.voice_stt ||
-      liveFallbackText ||
-      "Bánh kem sinh nhật công chúa màu hồng pastel, viền kem cổ điển ruffles, có nơ ruy băng satin và vương miện hoàng gia";
+    const transcriptText = data.voice_stt || liveFallbackText || "";
 
     // Step 3: Dual-guardrail Check against Cash-Pull / Money Cakes (AC-05)
     let guardrail = checkCashPullKeyword(transcriptText);
@@ -439,10 +437,8 @@ export async function uploadAndTranscribeAudio(
       guardrail,
     };
   } catch (error: unknown) {
-    // Fallback: If backend is unreachable, use live speech text or domain fallback
-    const fallbackText =
-      liveFallbackText ||
-      "Bánh kem sinh nhật công chúa màu hồng pastel, viền kem cổ điển ruffles, có nơ ruy băng satin và vương miện hoàng gia";
+    // Fallback: If backend is unreachable, use live speech text
+    const fallbackText = liveFallbackText || "";
 
     const guardrail = checkCashPullKeyword(fallbackText);
 

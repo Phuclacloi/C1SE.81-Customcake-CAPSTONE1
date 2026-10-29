@@ -478,9 +478,7 @@ export default function StudioView() {
       : selectedOccasion;
 
   // AI Voice & Prompt states (Vietnamese-focused)
-  const [promptText, setPromptText] = useState(
-    "Bánh kem sinh nhật tone hồng pastel ren hoa vintage đính nơ lụa satin"
-  );
+  const [promptText, setPromptText] = useState("");
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [voiceTranscript, setVoiceTranscript] = useState<string | null>(null);
@@ -694,11 +692,16 @@ export default function StudioView() {
         const liveText = manager ? manager.getLiveTranscript() : "";
         if (audioBlob) {
           const result = await uploadAndTranscribeAudio(audioBlob, undefined, liveText);
-          if (result && result.transcript) {
-            setVoiceTranscript(result.transcript);
-            setPromptText(result.transcript);
-            syncSpecsFromText(result.transcript);
+          const finalSpeech = result?.transcript || liveText;
+          if (finalSpeech) {
+            setVoiceTranscript(finalSpeech);
+            setPromptText(finalSpeech);
+            syncSpecsFromText(finalSpeech);
           }
+        } else if (liveText) {
+          setVoiceTranscript(liveText);
+          setPromptText(liveText);
+          syncSpecsFromText(liveText);
         }
       } catch (err) {
         console.warn("Voice transcribe network warning:", err);
@@ -716,6 +719,7 @@ export default function StudioView() {
           await manager.startRecording({
             onLivePreview: (interim) => {
               setVoiceTranscript(interim);
+              setPromptText(interim);
               syncSpecsFromText(interim);
             },
             onSilenceAutoStop: () => {
@@ -2246,12 +2250,11 @@ export default function StudioView() {
                     Option 2: Sáng Tạo Bằng Giọng Nói &amp; Mô Tả Tự Do (AI Dual-Path)
                   </h2>
                   <p className="text-xs text-[#71594D]">
-                    Không cần điền form phức tạp. Bạn chỉ cần nói hoặc gõ tự do (Ví dụ: &ldquo;tạo cho tôi chiếc bánh kem màu vàng chủ đề phim minion&rdquo;), AI Gemini sẽ tự động bóc tách và định hình chiếc bánh!
+                    Không cần điền form phức tạp. Bạn chỉ cần nói hoặc gõ tự do mô tả chiếc bánh bạn mong muốn, AI sẽ tự động bóc tách và định hình chiếc bánh!
                   </p>
                 </div>
               </div>
               <span className="text-[10px] font-bold px-3 py-1 rounded-full bg-[#fddccc] text-[#4C0816] border border-[#7A3E2D]/20 flex items-center gap-1 shrink-0">
-                <Icon name="auto_awesome" className="text-[13px] text-[#C9A45C]" />
                 <span>PhoWhisper &amp; Gemini 3.8</span>
               </span>
             </div>
@@ -2290,9 +2293,6 @@ export default function StudioView() {
                   ? `Đang lắng nghe tiếng Việt... (${recordingSeconds}s)`
                   : "Chạm vào Micro để nói bằng tiếng Việt"}
               </p>
-              <p className="text-xs text-[#71594D] mt-1">
-                (Ví dụ: &ldquo;Bánh kem màu vàng chủ đề phim Minion cho bé sinh nhật 5 tuổi&rdquo;)
-              </p>
 
               {/* Animated Waveform Visualizer */}
               <div className="flex items-center justify-center gap-1.5 h-8 w-full mt-3 px-4">
@@ -2309,15 +2309,6 @@ export default function StudioView() {
                   />
                 ))}
               </div>
-
-              {voiceTranscript && (
-                <div className="w-full mt-3 p-3 rounded-xl bg-white border border-[#2D6A4F]/30 text-left text-xs text-[#2D6A4F] animate-in fade-in flex items-start gap-2">
-                  <Icon name="check" className="text-[18px] shrink-0 mt-0.5" />
-                  <span>
-                    <strong>Giọng nói thu được:</strong> &ldquo;{voiceTranscript}&rdquo;
-                  </span>
-                </div>
-              )}
             </div>
 
             {/* Free Text Description Area */}
@@ -2340,47 +2331,19 @@ export default function StudioView() {
                 rows={4}
                 value={promptText}
                 onChange={(e) => setPromptText(e.target.value)}
-                placeholder="Mô tả ý tưởng bánh bằng tiếng Việt (Ví dụ: Bánh kem màu vàng chủ đề phim minion, có chuối sô-cô-la và nơ lụa)..."
+                placeholder="Mô tả ý tưởng bánh bằng tiếng Việt..."
                 className="w-full p-4 rounded-2xl bg-[#FFF8F4] border border-[#7A3E2D]/30 text-xs sm:text-sm text-[#1D1B19] placeholder:text-[#877273] focus:outline-none focus:border-[#4C0816] focus:ring-1 focus:ring-[#C9A45C] leading-relaxed shadow-xs"
               />
             </div>
 
-            {/* Quick Inspiration Clickable Tags */}
-            <div className="space-y-2">
-              <span className="text-xs uppercase tracking-wider text-[#71594D] font-bold block">
-                Gợi ý chủ đề &amp; phong cách phổ biến:
-              </span>
-              <div className="flex flex-wrap gap-2">
-                {INSPIRATION_TAGS.map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => handleAddInspirationTag(tag)}
-                    className="px-3.5 py-1.5 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/20 text-[#280006] text-xs font-semibold hover:bg-[#EDCDBE]/50 transition-colors cursor-pointer"
-                  >
-                    {tag}
-                  </button>
-                ))}
-              </div>
-            </div>
-
             {/* Action Ribbon */}
-            <div className="pt-6 border-t-[1.5px] border-[#7A3E2D]/20 flex flex-col sm:flex-row items-center justify-between gap-4 bg-[#F9F2EE] -mx-6 sm:-mx-8 lg:-mx-10 -mb-6 sm:-mb-8 lg:-mb-10 p-6 sm:p-8 rounded-b-3xl">
-              <div className="space-y-1">
-                <p className="text-xs font-semibold text-[#4C0816]">
-                  ✨ AI sẽ tự động phân tích màu sắc, tầng và cốt bánh từ câu nói của bạn.
-                </p>
-                <p className="text-[11px] text-[#71594D]">
-                  Không cần cấu hình phức tạp, chỉ cần nêu ý tưởng bánh bạn muốn!
-                </p>
-              </div>
+            <div className="pt-6 border-t-[1.5px] border-[#7A3E2D]/20 flex items-center justify-end bg-[#F9F2EE] -mx-6 sm:-mx-8 lg:-mx-10 -mb-6 sm:-mb-8 lg:-mb-10 p-6 sm:p-8 rounded-b-3xl">
               <button
                 type="button"
                 onClick={handleProceedToConfirmSpecs}
                 disabled={isValidatingPrompt}
                 className="w-full sm:w-auto h-12 px-8 rounded-full bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] font-headline font-bold text-sm shadow-md hover:shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0 disabled:opacity-60"
               >
-                <Icon name="auto_awesome" className="text-[18px] text-[#C9A45C]" />
                 <span>{isValidatingPrompt ? "Đang xác thực ý tưởng..." : "Xác Nhận Ý Tưởng Sáng Tạo AI →"}</span>
               </button>
             </div>
