@@ -7,6 +7,7 @@ from app.schemas.response_envelope import ApiResponse
 router = APIRouter()
 
 
+@router.head("/sepay")
 @router.get("/sepay", response_model=ApiResponse)
 async def check_sepay_webhook_health():
     """Health check endpoint for SePay webhook URL verification."""
