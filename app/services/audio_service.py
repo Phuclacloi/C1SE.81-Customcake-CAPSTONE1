@@ -412,8 +412,25 @@ class AudioProcessingService:
         raw_transcript = (live_text or "").strip()
         phowhisper_ok = bool(raw_transcript)
 
-        # Step 2: Bridge to PhoWhisper microservice if live_text not supplied
-        if not raw_transcript:
+        # Step 2: Google Cloud Speech Recognition (Free public endpoint via SpeechRecognition library)
+        if not raw_transcript and wav_path.exists():
+            try:
+                import speech_recognition as sr
+                recognizer = sr.Recognizer()
+                with sr.AudioFile(str(wav_path)) as source:
+                    audio_data = recognizer.record(source)
+                google_text = recognizer.recognize_google(audio_data, language="vi-VN")
+                if google_text:
+                    raw_transcript = google_text.strip()
+                    phowhisper_ok = True
+                    logger.info(f"[GOOGLE SPEECH-TO-TEXT] Successfully transcribed: '{raw_transcript}'")
+            except sr.UnknownValueError:
+                logger.info("[GOOGLE SPEECH-TO-TEXT] Audio contained no discernible speech.")
+            except Exception as e:
+                logger.info(f"[GOOGLE SPEECH-TO-TEXT] Failed or offline: {e}")
+
+        # Step 2b: Fallback to PhoWhisper microservice if available
+        if not raw_transcript and wav_path.exists():
             from app.core.config import settings
             import httpx
 
