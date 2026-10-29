@@ -173,7 +173,8 @@ async def transcribe_voice_audio(req: AudioPreprocessRequest):
         result = AudioProcessingService.transcribe_with_phowhisper(
             session_id=req.session_id,
             raw_audio_path=req.raw_audio_path,
-            language=req.language or "vi"
+            language=req.language or "vi",
+            live_text=req.live_text
         )
         msg = (
             "Nhận dạng giọng nói tiếng Việt thành công!" 
