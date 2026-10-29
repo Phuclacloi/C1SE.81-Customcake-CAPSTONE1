@@ -614,12 +614,29 @@ export default function StudioView() {
   const [paymentMethod, setPaymentMethod] = useState<"VIETQR" | "COD">("VIETQR");
   const [copiedSpecId, setCopiedSpecId] = useState(false);
   const [vietQrCountdown, setVietQrCountdown] = useState(15 * 60);
+  const [isDemo2kMode, setIsDemo2kMode] = useState(true); // Default 2.000đ demo for Mentor Huy
+  const [createdOrderCode, setCreatedOrderCode] = useState<string>("");
+  const [createdOrderId, setCreatedOrderId] = useState<string>("");
+  const [vietQrInfo, setVietQrInfo] = useState<{
+    qr_data_url?: string;
+    vietqr_url: string;
+    sepay_qr_url: string;
+    bank_name: string;
+    account_number: string;
+    account_name: string;
+    transfer_content: string;
+    clean_memo?: string;
+    amount: number;
+  } | null>(null);
+  const [isWebhookVerified, setIsWebhookVerified] = useState(false);
+  const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
 
   // Financial Computations for Checkout & Delivery (Clean Atelier Confectionery Revenue, Zero Cash-Pull)
   const deliveryFee = fulfillmentType === "delivery" ? 25000 : 0;
   const voucherDiscount = isVoucherApplied ? Math.round(canvasBakeryTotal * 0.1) : 0;
-  const finalDue = canvasBakeryTotal - voucherDiscount + deliveryFee;
-  const gd16PreviewTotal = canvasBakeryTotal + 25000;
+  const rawFinalDue = canvasBakeryTotal - voucherDiscount + deliveryFee;
+  const finalDue = isDemo2kMode ? 2000 : rawFinalDue;
+  const gd16PreviewTotal = isDemo2kMode ? 2000 : (canvasBakeryTotal + 25000);
 
   // 15-minute countdown timer for VietQR Screen
   useEffect(() => {
@@ -629,6 +646,34 @@ export default function StudioView() {
     }, 1000);
     return () => clearInterval(timer);
   }, [stage]);
+
+  // Real-time Polling: Check Backend Order Status every 1.5s when on VietQR Payment screen
+  useEffect(() => {
+    const targetCode = (createdOrderCode || "").replace("#", "");
+    if (stage !== "VIETQR_PAYMENT" || !targetCode || isWebhookVerified) return;
+    const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+
+    const pollTimer = setInterval(async () => {
+      try {
+        const resp = await fetch(`${apiBase}/client/orders/track/${encodeURIComponent(targetCode)}`);
+        const json = await resp.json();
+        if (json.status === 1 && json.data) {
+          const st = json.data.order_status;
+          if (st === "PAID_PENDING_APPROVAL" || st === "APPROVED_FOR_PRODUCTION") {
+            setIsWebhookVerified(true);
+            setStage("PAYMENT_SUCCESS");
+            if (typeof window !== "undefined") {
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }
+          }
+        }
+      } catch (e) {
+        // Silent retry
+      }
+    }, 1500);
+
+    return () => clearInterval(pollTimer);
+  }, [stage, createdOrderCode, isWebhookVerified]);
 
   const formatCountdown = (secs: number) => {
     const mins = Math.floor(secs / 60);
@@ -1229,7 +1274,8 @@ export default function StudioView() {
   };
 
   // Confirm and submit order from GD-18
-  const handleConfirmOrder = () => {
+  const handleConfirmOrder = async () => {
+    setIsSubmittingOrder(true);
     addItem({
       id: `bespoke-canvas-${chosenConcept.id}-${Date.now()}`,
       cakeId: `BESPOKE-CANVAS-${chosenConcept.id}`,
@@ -1259,14 +1305,67 @@ export default function StudioView() {
       },
     });
 
-    if (paymentMethod === "VIETQR") {
-      setStage("VIETQR_PAYMENT");
-    } else {
-      setStage("PAYMENT_SUCCESS");
-    }
+    try {
+      const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+      const token = typeof window !== "undefined" ? localStorage.getItem("accessToken") || localStorage.getItem("auth_token") : null;
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
 
-    if (typeof window !== "undefined") {
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      const payload = {
+        fulfillment_type: fulfillmentType === "delivery" ? "DELIVERY" : "PICKUP",
+        delivery_address: deliveryStreet ? `${deliveryStreet}, ${deliveryDistrict}` : "439 Phan Châu Trinh, Hải Châu, Đà Nẵng",
+        due_time: new Date(Date.now() + 86400000).toISOString(),
+        test_amount: isDemo2kMode ? 2000 : null,
+        recipient_name: recipientName || "Khách hàng Studio",
+        recipient_phone: recipientPhone || "0909322844",
+        delivery_notes: deliveryNotes,
+        items: []
+      };
+
+      const res = await fetch(`${apiBase}/client/orders`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload),
+      });
+
+      const json = await res.json();
+      if (json.status === 1 && json.data) {
+        setCreatedOrderCode(json.data.order_code);
+        setCreatedOrderId(json.data.order_id);
+        setVietQrInfo(json.data.payment_vietqr);
+
+        if (paymentMethod === "VIETQR") {
+          setStage("VIETQR_PAYMENT");
+        } else {
+          setStage("PAYMENT_SUCCESS");
+        }
+      } else {
+        throw new Error(json.message || "Order creation fallback");
+      }
+    } catch (err) {
+      console.warn("Could not create real order via API, fallback generated:", err);
+      const fallbackCode = `CC-${Date.now().toString().slice(-6)}`;
+      setCreatedOrderCode(fallbackCode);
+      setVietQrInfo({
+        bank_name: "VPBank",
+        account_number: "0909322844",
+        account_name: "NGO THI PHUONG UYEN",
+        transfer_content: fallbackCode.replace(/-/g, ""),
+        clean_memo: fallbackCode.replace(/-/g, ""),
+        vietqr_url: `https://api.vietqr.io/image/970432-0909322844-compact2.jpg?amount=${finalDue}&addInfo=${fallbackCode.replace(/-/g, "")}&accountName=NGO%20THI%20PHUONG%20UYEN`,
+        sepay_qr_url: `https://qr.sepay.vn/img?acc=0909322844&bank=VPBank&amount=${finalDue}&des=${fallbackCode.replace(/-/g, "")}&template=qr_only`,
+        amount: finalDue
+      });
+      if (paymentMethod === "VIETQR") {
+        setStage("VIETQR_PAYMENT");
+      } else {
+        setStage("PAYMENT_SUCCESS");
+      }
+    } finally {
+      setIsSubmittingOrder(false);
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
     }
   };
 
@@ -5630,7 +5729,12 @@ export default function StudioView() {
   // Screen ID: f218bd48f44e43bba0f1a06cbab806ef
   // ===========================================================================
   if (stage === "VIETQR_PAYMENT") {
-    const qrUrl = `https://api.vietqr.io/image/970436-103888999999-compact2.png?amount=${finalDue}&addInfo=CAKEAI%20CC881&accountName=CONG%20TY%20CP%20CUSTOMCAKEAI`;
+    const displayCode = createdOrderCode || "#CC-2610-881";
+    const cleanMemo = vietQrInfo?.clean_memo || displayCode.replace(/#/g, "").replace(/-/g, "");
+    const qrDisplayUrl =
+      vietQrInfo?.qr_data_url ||
+      vietQrInfo?.sepay_qr_url ||
+      `https://qr.sepay.vn/img?acc=0909322844&bank=VPBank&amount=${finalDue}&des=${cleanMemo}&template=qr_only`;
 
     return (
       <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
@@ -5647,199 +5751,227 @@ export default function StudioView() {
           </div>
         )}
 
-        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-6">
-          {/* Breadcrumbs */}
-          <div className="flex items-center justify-between border-b border-[#7a3e2d]/15 pb-3">
-            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#71594D]">
-              <Link href="/home" className="hover:text-[#4C0816] transition-colors">
-                Home
-              </Link>
-              <span>/</span>
+        {/* Breadcrumb & Security Verification Bar */}
+        <section className="w-full bg-[#F9F2EE] py-3.5 border-b border-[#7A3E2D]/10 px-4 sm:px-6 lg:px-12 mb-6">
+          <div className="max-w-5xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="flex items-center flex-wrap gap-2 text-xs font-medium text-[#71594D]">
               <button
                 type="button"
                 onClick={() => setStage("DELIVERY_ORDER_CONFIRM")}
-                className="hover:text-[#4C0816] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 font-bold text-[#4C0816] hover:underline mr-2 cursor-pointer"
               >
-                Checkout
+                <Icon name="arrow_back" className="text-[16px]" />
+                <span>Quay lại chi tiết đơn hàng</span>
               </button>
-              <span>/</span>
-              <span className="text-[#4C0816] font-bold">VietQR Payment</span>
-            </nav>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-xs font-semibold shadow-xs">
-              <Icon name="verified_user" className="text-[16px]" />
-              <span>NAPAS 24/7 Fast Transfer</span>
+              <span className="text-[#dac1c1]">/</span>
+              <Link href="/home" className="hover:text-[#4C0816]">Trang chủ</Link>
+              <Icon name="chevron_right" className="text-[14px]" />
+              <span className="font-bold text-[#4C0816]">Thanh Toán VietQR SePay</span>
+            </div>
+
+            <div className="flex items-center gap-2 text-xs text-[#2D6A4F] font-semibold bg-[#D8F3DC] px-3.5 py-1 rounded-full border border-[#2D6A4F]/20 w-fit">
+              <Icon name="verified_user" className="text-[15px]" />
+              <span>Chuyển Khoản Tức Thì NAPAS 24/7 (SePay Gateway)</span>
             </div>
           </div>
+        </section>
 
-          {/* Stepper */}
-          <div className="w-full bg-[#f8f2ee] border border-[#ecd8ce] rounded-2xl shadow-xs px-4 sm:px-10 py-5">
-            <div className="relative w-full max-w-[1200px] mx-auto">
-              <div className="absolute top-5 left-[5%] right-[5%] h-[2.5px] -translate-y-1/2 z-0 pointer-events-none">
-                <div className="absolute left-0 top-0 h-full w-full bg-[#4C0816]" />
-              </div>
-              <div className="relative z-10 grid grid-cols-5 text-center">
-                {["1. Concept", "2. Confirm Specs", "3. 2D Sketch", "4. Size & Pricing"].map((stepTitle) => (
-                  <div key={stepTitle} className="flex flex-col items-center">
-                    <div className="w-10 h-10 rounded-full bg-[#4C0816] text-white flex items-center justify-center shadow-sm ring-4 ring-[#f8f2ee]">
-                      <Icon name="check" className="text-[19px] font-bold" />
-                    </div>
-                    <span className="text-xs sm:text-[13px] text-[#280006] font-semibold mt-2.5 whitespace-nowrap">
-                      {stepTitle}
-                    </span>
-                  </div>
-                ))}
-                <div className="flex flex-col items-center">
-                  <div className="w-10 h-10 rounded-full bg-[#fde8e1] border-[1.5px] border-[#4C0816] text-[#4C0816] flex items-center justify-center shadow-sm ring-4 ring-[#f8f2ee]">
-                    <Icon name="qr_code_2" className="text-[20px]" />
-                  </div>
-                  <span className="text-xs sm:text-[13px] text-[#4C0816] font-bold mt-2.5 whitespace-nowrap">
-                    5. VietQR Payment
-                  </span>
-                </div>
-              </div>
+        <div className="w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-6">
+          {/* Top Order Digest Header */}
+          <div className="w-full text-center mb-2">
+            <div className="inline-flex items-center gap-2 bg-[#F3EDE9] px-4 py-1.5 rounded-full mb-3 border border-[#7A3E2D]/20">
+              <span className="text-xs font-bold text-[#71594D] tracking-wider uppercase">
+                MÃ ĐƠN HÀNG:
+              </span>
+              <span className="font-mono text-sm font-bold text-[#4C0816]">
+                {displayCode}
+              </span>
+              <button
+                type="button"
+                aria-label="Copy order reference"
+                onClick={() => handleCopyClipboardText(displayCode.replace("#", ""), "Đã sao chép mã đơn hàng!")}
+                className="text-[#4C0816] hover:text-[#280006] transition-colors inline-flex items-center cursor-pointer"
+              >
+                <Icon name="content_copy" className="text-[15px]" />
+              </button>
             </div>
-          </div>
 
-          {/* Page Hero */}
-          <div className="flex flex-col gap-1.5 text-center max-w-2xl mx-auto">
-            <span className="text-[11px] uppercase tracking-wider px-3 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] font-bold inline-block mx-auto">
-              Automated Bank Verification
-            </span>
-            <h1 className="font-headline text-2xl sm:text-3xl font-bold text-[#4C0816] tracking-tight">
-              Scan Dynamic VietQR to Confirm Cake Order
+            <h1 className="font-headline text-3xl sm:text-4xl lg:text-5xl font-bold text-[#4C0816] tracking-tight">
+              {finalDue.toLocaleString("vi-VN")} VND
             </h1>
-            <p className="text-xs sm:text-sm text-[#544243] leading-relaxed">
-              Open your banking app or e-wallet (Vietcombank, MB Bank, Techcombank, MoMo, etc.) and scan the QR below. System verifies payment automatically via NAPAS 24/7 webhook.
+            <p className="text-xs sm:text-sm text-[#544243] max-w-lg mx-auto mt-2 leading-relaxed">
+              Mở ứng dụng ngân hàng hoặc ví điện tử (VPBank, Vietcombank, MB Bank, Techcombank, MoMo...) và quét mã VietQR bên dưới. Hệ thống SePay sẽ tự động đối soát trong 3–5 giây.
             </p>
           </div>
 
-          {/* Main 2-Panel VietQR Container */}
-          <div className="max-w-4xl mx-auto w-full grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-            {/* Left: QR Code Box */}
-            <div className="md:col-span-6 bg-white rounded-3xl p-6 border border-[#7a3e2d]/20 shadow-md flex flex-col items-center gap-4 text-center">
-              <div className="flex items-center justify-between w-full pb-2 border-b border-[#f3ede9]">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-[#4C0816]">
-                  <Icon name="timer" className="text-[18px] text-[#ba1a1a]" />
-                  <span>Expires in:</span>
-                  <span className="font-mono text-sm text-[#ba1a1a] font-bold">{formatCountdown(vietQrCountdown)}</span>
-                </div>
-                <span className="text-[10px] px-2 py-0.5 rounded bg-[#fddccc] text-[#785f53] font-bold">
-                  Order #CC-2609-881
-                </span>
+          {/* Main Payment Card */}
+          <div className="w-full bg-white rounded-2xl p-6 sm:p-8 shadow-[0_12px_32px_-4px_rgba(76,8,22,0.08)] relative overflow-hidden border-[1.5px] border-[#7A3E2D] space-y-6">
+            {/* Supported Bank Network Logos Ribbon */}
+            <div className="w-full bg-[#F9F2EE] rounded-xl px-4 py-2.5 flex items-center justify-between overflow-x-auto gap-4 border border-[#7A3E2D]/15">
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="text-xs font-bold text-[#4C0816] tracking-wider">VietQR</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-[#71594D]"></span>
+                <span className="text-xs text-[#71594D] font-medium">NAPAS 24/7 Real-Time</span>
               </div>
-
-              {/* Dynamic QR Image */}
-              <div className="p-3 bg-white rounded-2xl border-2 border-[#4C0816] shadow-sm max-w-[280px] w-full aspect-square flex items-center justify-center">
-                <img
-                  src={qrUrl}
-                  alt="Dynamic VietQR Code"
-                  className="w-full h-full object-contain"
-                />
-              </div>
-
-              <div className="flex items-center gap-2 text-xs text-[#2D6A4F] font-semibold bg-[#D8F3DC] px-3 py-1.5 rounded-full animate-pulse">
-                <span className="w-2 h-2 rounded-full bg-[#2D6A4F]" />
-                <span>Listening for bank webhook confirmation...</span>
+              <div className="flex items-center gap-2 shrink-0 text-xs font-bold">
+                <span className="px-2 py-0.5 rounded bg-white text-[#008744] border border-[#7A3E2D]/15">VPBank</span>
+                <span className="px-2 py-0.5 rounded bg-white text-[#008744] border border-[#7A3E2D]/15">VCB</span>
+                <span className="px-2 py-0.5 rounded bg-white text-[#003B70] border border-[#7A3E2D]/15">MB</span>
+                <span className="px-2 py-0.5 rounded bg-white text-[#DA291C] border border-[#7A3E2D]/15">TCB</span>
+                <span className="px-2 py-0.5 rounded bg-[#FDDCCC] text-[#4C0816] border border-[#7A3E2D]/20">MoMo</span>
               </div>
             </div>
 
-            {/* Right: Bank Transfer Credentials */}
-            <div className="md:col-span-6 bg-white rounded-3xl p-6 border border-[#7a3e2d]/20 shadow-md flex flex-col gap-4">
-              <h3 className="font-headline text-lg font-bold text-[#4C0816] pb-2 border-b border-[#f3ede9]">
-                Bank Transfer Information
-              </h3>
-
-              <div className="space-y-3 text-xs">
-                {/* Bank */}
-                <div className="flex items-center justify-between p-3 rounded-xl bg-[#FFF8F4] border border-[#7a3e2d]/10">
-                  <span className="text-[#71594D]">Beneficiary Bank:</span>
-                  <span className="font-bold text-[#1d1b19]">Vietcombank (Da Nang)</span>
+            {/* Dynamic VietQR Centerpiece */}
+            <div className="flex flex-col items-center justify-center">
+              <div className="relative p-5 bg-white rounded-2xl shadow-md border-[2px] border-[#7A3E2D]/30 group">
+                <div className="w-64 h-64 sm:w-72 sm:h-72 bg-white rounded-xl flex items-center justify-center relative p-2">
+                  <img
+                    src={qrDisplayUrl}
+                    alt="VietQR Napas 24/7 Payment Code"
+                    className="w-full h-full object-contain"
+                  />
                 </div>
 
-                {/* Account Number */}
-                <div className="flex items-center justify-between p-3 rounded-xl bg-[#FFF8F4] border border-[#7a3e2d]/10">
-                  <div>
-                    <span className="text-[#71594D] block">Account Number:</span>
-                    <span className="font-mono font-bold text-sm text-[#4C0816]">1038 8899 9999</span>
-                  </div>
+                {/* Quick Action Buttons Below QR */}
+                <div className="flex items-center justify-center gap-3 mt-3 pt-2 border-t border-[#7A3E2D]/10">
+                  <a
+                    href={qrDisplayUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    download={`VietQR_${cleanMemo}.png`}
+                    className="flex items-center gap-1.5 text-xs font-bold text-[#4C0816] bg-[#F3EDE9] px-4 py-2 rounded-full hover:bg-[#EDCDBE] transition-all border border-[#7A3E2D]/20 cursor-pointer"
+                  >
+                    <Icon name="download" className="text-[16px]" />
+                    <span>Lưu ảnh QR</span>
+                  </a>
                   <button
                     type="button"
-                    onClick={() => handleCopyClipboardText("103888999999", "Account number copied!")}
-                    className="px-2.5 py-1 rounded-lg bg-[#f3ede9] hover:bg-[#EDCDBE] text-[#4C0816] text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                    onClick={() => handleCopyClipboardText(displayCode.replace("#", ""), "Đã sao chép mã đơn hàng!")}
+                    className="flex items-center gap-1.5 text-xs font-bold text-[#4C0816] bg-[#F3EDE9] px-4 py-2 rounded-full hover:bg-[#EDCDBE] transition-all border border-[#7A3E2D]/20 cursor-pointer"
                   >
-                    <Icon name="content_copy" className="text-[14px]" /> Copy
+                    <Icon name="share" className="text-[16px]" />
+                    <span>Chia sẻ</span>
                   </button>
                 </div>
+              </div>
 
-                {/* Account Holder */}
-                <div className="flex items-center justify-between p-3 rounded-xl bg-[#FFF8F4] border border-[#7a3e2d]/10">
-                  <span className="text-[#71594D]">Account Name:</span>
-                  <span className="font-bold text-[#1d1b19]">CONG TY CP CUSTOMCAKEAI</span>
+              {/* Live Dynamic Countdown Pill */}
+              <div className="mt-4 flex flex-col items-center text-center space-y-1.5">
+                <div className="inline-flex items-center gap-2 bg-[#FEF3C7] text-[#B45309] px-4 py-1.5 rounded-full text-xs font-bold shadow-xs border border-[#B45309]/20">
+                  <span className="w-2 h-2 rounded-full bg-[#B45309] animate-ping"></span>
+                  <Icon name="schedule" className="text-[16px]" />
+                  <span>Đang lắng nghe SePay webhook... (Mã hiệu lực trong <span className="font-mono">{formatCountdown(vietQrCountdown)}</span>)</span>
                 </div>
+                <p className="text-xs text-[#544243] max-w-sm leading-snug">
+                  Quý khách không cần tắt trang này. Khi tiền vào tài khoản VPBank, hệ thống SePay tự động xác nhận và chuyển sang hoá đơn thành công.
+                </p>
+              </div>
+            </div>
 
-                {/* Amount */}
-                <div className="flex items-center justify-between p-3 rounded-xl bg-[#FFF8F4] border border-[#7a3e2d]/10">
-                  <div>
-                    <span className="text-[#71594D] block">Amount to Transfer:</span>
-                    <span className="font-mono font-bold text-base text-[#4C0816]">
-                      {finalDue.toLocaleString("vi-VN")} VND
+            {/* Manual Bank Transfer Details Table */}
+            <div className="bg-[#F9F2EE] rounded-xl p-4 border-[1.5px] border-[#7A3E2D] space-y-3">
+              <div className="flex items-center justify-between pb-2 border-b border-[#7A3E2D]/15">
+                <span className="font-headline font-bold text-sm text-[#4C0816]">Thông Tin Chuyển Khoản Thủ Công</span>
+                <span className="text-xs text-[#71594D] font-medium">VPBank Napas 24/7</span>
+              </div>
+
+              <div className="divide-y divide-[#7A3E2D]/10 text-xs">
+                <div className="flex items-center justify-between py-2">
+                  <span className="text-[#544243]">Ngân hàng</span>
+                  <span className="font-bold text-[#1D1B19] text-right">{vietQrInfo?.bank_name || "VPBank"}</span>
+                </div>
+                <div className="flex items-center justify-between py-2">
+                  <span className="text-[#544243]">Chủ tài khoản</span>
+                  <span className="font-bold text-[#1D1B19] uppercase tracking-wide text-right">{vietQrInfo?.account_name || "NGO THI PHUONG UYEN"}</span>
+                </div>
+                <div className="flex items-center justify-between py-2">
+                  <span className="text-[#544243]">Số tài khoản</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-bold text-[#4C0816] text-sm">{vietQrInfo?.account_number || "0909322844"}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyClipboardText(vietQrInfo?.account_number || "0909322844", "Đã sao chép số tài khoản!")}
+                      className="inline-flex items-center text-xs font-bold text-[#4C0816] bg-white px-2 py-0.5 rounded shadow-xs border border-[#7A3E2D]/20 cursor-pointer hover:bg-[#FFF8F4]"
+                    >
+                      <Icon name="content_copy" className="text-[14px] mr-1" />
+                      <span>Sao chép</span>
+                    </button>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between py-2">
+                  <div className="flex flex-col">
+                    <span className="text-[#544243]">Nội dung chuyển khoản</span>
+                    <span className="text-[10px] text-[#BA1A1A] font-semibold">Bắt buộc nhập chính xác</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-bold text-sm text-[#4C0816] bg-white px-2.5 py-0.5 rounded shadow-xs border border-[#7A3E2D]/20">
+                      {cleanMemo}
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyClipboardText(cleanMemo, "Đã sao chép nội dung chuyển khoản!")}
+                      className="inline-flex items-center text-xs font-bold text-[#4C0816] bg-white px-2 py-0.5 rounded shadow-xs border border-[#7A3E2D]/20 cursor-pointer hover:bg-[#FFF8F4]"
+                    >
+                      <Icon name="content_copy" className="text-[14px] mr-1" />
+                      <span>Sao chép</span>
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleCopyClipboardText(String(finalDue), "Amount copied!")}
-                    className="px-2.5 py-1 rounded-lg bg-[#f3ede9] hover:bg-[#EDCDBE] text-[#4C0816] text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
-                  >
-                    <Icon name="content_copy" className="text-[14px]" /> Copy
-                  </button>
-                </div>
-
-                {/* Transfer Content */}
-                <div className="flex items-center justify-between p-3 rounded-xl bg-[#fddccc]/40 border border-[#7a3e2d]/20">
-                  <div>
-                    <span className="text-[#785f53] font-semibold block">Transfer Memo / Content:</span>
-                    <span className="font-mono font-bold text-sm text-[#4C0816]">CAKEAI CC881</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleCopyClipboardText("CAKEAI CC881", "Transfer memo copied!")}
-                    className="px-2.5 py-1 rounded-lg bg-[#4C0816] text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer hover:bg-[#280006] transition-colors"
-                  >
-                    <Icon name="content_copy" className="text-[14px]" /> Copy
-                  </button>
                 </div>
               </div>
 
-              <p className="text-[11px] text-[#71594D] italic leading-tight">
-                * Please do not modify the transfer content so that our SePay system can instantly verify your order in 3 seconds.
-              </p>
-
-              {/* Action Buttons */}
-              <div className="flex flex-col gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStage("PAYMENT_SUCCESS");
-                    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
-                  }}
-                  className="w-full h-12 rounded-full bg-[#2D6A4F] hover:bg-[#245740] text-white font-headline text-xs sm:text-sm font-bold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Icon name="check_circle" className="text-[20px]" />
-                  <span>I Have Completed Bank Transfer (Confirm Order)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStage("DELIVERY_ORDER_CONFIRM");
-                    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
-                  }}
-                  className="w-full h-10 rounded-full border border-[#7a3e2d]/30 text-[#71594D] hover:text-[#4C0816] text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Icon name="arrow_back" className="text-[16px]" />
-                  <span>Change Payment Method or Edit Details</span>
-                </button>
+              {/* Red note banner */}
+              <div className="p-3 bg-[#FFDAD6]/40 rounded-lg flex items-start gap-2 border border-[#BA1A1A]/20">
+                <Icon name="error" className="text-[18px] text-[#BA1A1A] shrink-0 mt-0.5" />
+                <p className="text-xs text-[#544243] leading-relaxed">
+                  <strong className="text-[#BA1A1A]">Lưu ý quan trọng:</strong> Vui lòng giữ nguyên nội dung chuyển khoản <code className="bg-white px-1 py-0.5 rounded font-mono font-bold text-[#BA1A1A] border border-[#BA1A1A]/20">{cleanMemo}</code> để SePay tự động khớp giao dịch trong 3 giây.
+                </p>
               </div>
+            </div>
+
+            {/* Automated SePay Webhook Listener status card */}
+            <div className="w-full bg-[#F4FBF7] border-[1.5px] border-[#2D6A4F] rounded-2xl p-4 sm:p-5 flex flex-col items-center justify-center text-center shadow-xs relative overflow-hidden space-y-3">
+              <div className="inline-flex items-center gap-2 bg-[#D8F3DC] text-[#2D6A4F] px-3.5 py-1.5 rounded-full text-xs font-bold shadow-xs border border-[#2D6A4F]/25">
+                <span className="relative flex h-2.5 w-2.5">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-600"></span>
+                </span>
+                <span>Cổng SePay Webhook: <span className="font-mono">live-da-nang-cluster-04</span></span>
+                <span className="text-[#2D6A4F]/60">•</span>
+                <span>Tự động kiểm tra: <span className="font-mono">1.5s</span></span>
+              </div>
+
+              {isWebhookVerified ? (
+                <div className="p-4 bg-[#D8F3DC] border border-[#2D6A4F] rounded-xl text-center text-[#2D6A4F] w-full animate-in fade-in">
+                  <div className="flex items-center justify-center gap-2 font-bold text-sm">
+                    <Icon name="verified" className="text-[20px]" />
+                    <span>Đã nhận thanh toán thành công qua SePay Webhook!</span>
+                  </div>
+                  <p className="text-xs text-[#2D6A4F]/90 mt-1">
+                    Đang chuyển hướng sang biên nhận hoá đơn trong giây lát...
+                  </p>
+                </div>
+              ) : (
+                <div className="flex items-center justify-center gap-2 text-[#2D6A4F] font-bold text-sm">
+                  <Icon name="sync" className="text-[18px] animate-spin text-[#2D6A4F]" />
+                  <span>Đang chờ thông báo giao dịch từ mạng lưới NAPAS...</span>
+                </div>
+              )}
+            </div>
+
+            {/* Action Buttons */}
+            <div className="flex flex-col gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setStage("DELIVERY_ORDER_CONFIRM");
+                  if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+                className="w-full h-11 rounded-full border border-[#7a3e2d]/30 text-[#71594D] hover:text-[#4C0816] text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Icon name="arrow_back" className="text-[16px]" />
+                <span>Thay đổi thông tin giao hàng hoặc phương thức</span>
+              </button>
             </div>
           </div>
         </div>

@@ -707,7 +707,7 @@ export default function CheckoutView() {
       }
       handleCopyToast("Đang kiểm tra: Chưa nhận được tín hiệu tiền vào từ SePay.", "Thông báo");
     } catch (e) {
-      handleSimulateWebhook();
+      handleCopyToast("Đang kết nối cổng SePay...", "Thông báo");
     }
   };
 
@@ -754,19 +754,6 @@ export default function CheckoutView() {
             <span className="text-xs font-semibold">{toastMessage}</span>
           </div>
         )}
-
-        {/* Developer / Evaluator Sandbox Corner Pill */}
-        <div className="fixed bottom-6 left-6 z-40 hidden sm:flex items-center gap-2 bg-white/95 border border-[#7A3E2D]/30 backdrop-blur shadow-lg rounded-full px-3.5 py-2 text-xs">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
-          <span className="font-mono text-[11px] font-semibold text-[#4C0816]">SePay Sandbox:</span>
-          <button
-            type="button"
-            onClick={handleSimulateWebhook}
-            className="font-bold underline text-[#7A3E2D] hover:text-[#4C0816] transition-colors cursor-pointer"
-          >
-            Simulate Incoming Bank Webhook
-          </button>
-        </div>
 
         {/* Breadcrumb & Security Verification Bar */}
         <section className="w-full bg-[#F9F2EE] py-3.5 border-b border-[#7A3E2D]/10 px-4 sm:px-6 lg:px-12">
@@ -1000,14 +987,6 @@ export default function CheckoutView() {
                   <p className="text-xs text-[#544243] max-w-md">
                     No action needed on this screen. Transfers are automatically detected within 3–8 seconds.
                   </p>
-                  <button
-                    type="button"
-                    onClick={handleSimulateWebhook}
-                    className="px-4 py-2 rounded-full bg-[#2D6A4F] hover:bg-[#1B4332] text-white text-xs font-bold shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer mt-1"
-                  >
-                    <Icon name="check_circle" className="text-[16px]" />
-                    <span>Simulate Incoming Bank Webhook (Auto-Detect Paid)</span>
-                  </button>
                 </>
               )}
             </div>
