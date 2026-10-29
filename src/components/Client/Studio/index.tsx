@@ -851,7 +851,14 @@ export default function StudioView() {
   const [isValidatingPrompt, setIsValidatingPrompt] = useState(false);
 
   const handleProceedToConfirmSpecs = async () => {
-    if (creationMode === "PROMPT_VOICE" && promptText.trim()) {
+    if (creationMode === "PROMPT_VOICE") {
+      if (!promptText.trim()) {
+        setPoliceChiefAlert({
+          title: "Thiếu Ý Tưởng Thiết Kế Bánh",
+          message: "Quý khách vui lòng nhập hoặc thu âm ý tưởng chiếc bánh mong muốn trước khi tiếp tục!",
+        });
+        return;
+      }
       setIsValidatingPrompt(true);
       try {
         const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
