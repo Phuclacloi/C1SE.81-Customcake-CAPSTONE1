@@ -193,8 +193,13 @@ class SepayPaymentService:
                         f"/track/{order_code}"
                     ))
 
-                    # 8. Trigger Master Mail Confirmation
-                    MailService.send_order_confirmation(customer_email, order_code, float(amount))
+                    # 8. Trigger Master Mail Confirmation (Background thread to prevent webhook timeout)
+                    import threading
+                    threading.Thread(
+                        target=MailService.send_order_confirmation,
+                        args=(customer_email, order_code, float(amount)),
+                        daemon=True
+                    ).start()
 
         return {
             "status": 1,
