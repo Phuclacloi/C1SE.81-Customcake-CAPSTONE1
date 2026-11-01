@@ -6,7 +6,6 @@ import OccasionCollections from "./OccasionCollections";
 import StudioWorkflowSteps from "./StudioWorkflowSteps";
 import SignatureBestsellersGrid from "./SignatureBestsellersGrid";
 import ArtisanalTrustPillars from "./ArtisanalTrustPillars";
-import IntroArrivalAnnouncement from "./IntroArrivalAnnouncement";
 import {
   HERO_SLIDES,
   OCCASIONS,
@@ -21,24 +20,6 @@ export interface HomeViewProps {
 
 export default function HomeView({ className = "" }: HomeViewProps) {
   const [currentSlide, setCurrentSlide] = useState(0);
-  const [isIntroModalOpen, setIsIntroModalOpen] = useState(false);
-
-  // Check if arrived from Intro page or first session landing on Home
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const fromIntro = sessionStorage.getItem("customcakeai_from_intro");
-        const hasSeen = sessionStorage.getItem("customcakeai_seen_notice");
-        if (fromIntro === "true" || !hasSeen) {
-          setIsIntroModalOpen(true);
-          sessionStorage.removeItem("customcakeai_from_intro");
-          sessionStorage.setItem("customcakeai_seen_notice", "true");
-        }
-      } catch {
-        // Fallback for private browsing
-      }
-    }
-  }, []);
 
   const rotateSlide = useCallback((delta: number) => {
     setCurrentSlide((prev) => (prev + delta + HERO_SLIDES.length) % HERO_SLIDES.length);
@@ -57,13 +38,6 @@ export default function HomeView({ className = "" }: HomeViewProps) {
 
   return (
     <div className={`w-full flex flex-col bg-[#FFF8F4] ${className}`}>
-      {/* Entrance Arrival Announcement Modal (Triggered when entering Home from Intro) */}
-      <IntroArrivalAnnouncement
-        isOpen={isIntroModalOpen}
-        onClose={() => setIsIntroModalOpen(false)}
-        autoDismissSeconds={9}
-      />
-
       {/* 1. Dynamic Hero Carousel Section (3-State Morphing & Unboxed Presentation) */}
       <HeroCarousel
         slides={HERO_SLIDES}
