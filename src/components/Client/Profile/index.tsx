@@ -31,15 +31,23 @@ export default function ProfileView() {
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
+  // Handle Phone change (strictly numeric digits up to 10)
+  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const digits = e.target.value.replace(/\D/g, "");
+    if (digits.length <= 10) {
+      setPhone(digits);
+    }
+  };
+
   // Sync initial user data into form
   useEffect(() => {
     if (user) {
       setName(user.name || "");
       setPhone(user.phone || "");
-      const addr = user.fixedAddress || DEFAULT_FIXED_ADDRESS;
-      setStreetAddress(addr.streetAddress || "");
-      setDistrict(addr.district || "Hai Chau District");
-      setNotes(addr.notes || "");
+      const addr = user.fixedAddress;
+      setStreetAddress(addr?.streetAddress || "");
+      setDistrict(addr?.district || "Hai Chau District");
+      setNotes(addr?.notes || "");
     }
   }, [user]);
 
@@ -56,6 +64,11 @@ export default function ProfileView() {
 
     if (!phone.trim()) {
       setErrorMsg("Please enter your contact phone number.");
+      return;
+    }
+
+    if (!/^\d{10}$/.test(phone.trim())) {
+      setErrorMsg("Phone number must contain exactly 10 digits (e.g. 0909322844).");
       return;
     }
 
@@ -105,10 +118,10 @@ export default function ProfileView() {
     if (user) {
       setName(user.name || "");
       setPhone(user.phone || "");
-      const addr = user.fixedAddress || DEFAULT_FIXED_ADDRESS;
-      setStreetAddress(addr.streetAddress || "");
-      setDistrict(addr.district || "Hai Chau District");
-      setNotes(addr.notes || "");
+      const addr = user.fixedAddress;
+      setStreetAddress(addr?.streetAddress || "");
+      setDistrict(addr?.district || "Hai Chau District");
+      setNotes(addr?.notes || "");
       setErrorMsg("");
     }
   };
@@ -195,15 +208,15 @@ export default function ProfileView() {
         <div className="bg-white rounded-2xl p-6 sm:p-7 border border-[#7A3E2D]/20 shadow-sm relative overflow-hidden">
           <div className="flex items-center gap-4 sm:gap-6">
             <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-[#4C0816] text-[#FFF8F4] flex items-center justify-center text-2xl sm:text-3xl font-headline font-bold shadow-md ring-4 ring-[#FFF8F4] shrink-0">
-              {user.name.charAt(0)}
+              {user.name ? user.name.charAt(0) : "M"}
             </div>
             <div className="space-y-1 min-w-0">
               <div className="flex items-center gap-2.5 flex-wrap">
                 <h2 className="font-headline text-xl sm:text-2xl font-bold text-[#4C0816] truncate">
-                  {user.name}
+                  {user.name || "Member Customer"}
                 </h2>
                 <span className="px-3 py-0.5 rounded-full bg-[#EDCDBE]/50 border border-[#7A3E2D]/20 text-[#4C0816] text-xs font-bold inline-flex items-center">
-                  Member Customer
+                  {user.authProvider === "GOOGLE" ? "Google Member" : "Member Customer"}
                 </span>
               </div>
               <p className="text-xs text-[#71594D] flex items-center gap-3 flex-wrap">
@@ -275,9 +288,6 @@ export default function ProfileView() {
               <h3 className="font-headline text-xl font-bold text-[#4C0816]">
                 Personal Profile Details
               </h3>
-              <p className="text-xs text-[#71594D] mt-1">
-                Keep your contact details up to date for order notifications and recipient verification.
-              </p>
             </div>
 
             <form onSubmit={handleSave} className="space-y-5">
@@ -307,19 +317,20 @@ export default function ProfileView() {
                       Phone Number *
                     </label>
                     <span className="text-[10px] font-bold text-[#2D6A4F] bg-[#D8F3DC] px-2 py-0.5 rounded-full inline-flex items-center gap-1">
-                      <span>✓</span> Verified Contact
+                      <span>✓</span> Exactly 10 Digits
                     </span>
                   </div>
                   <input
                     type="tel"
                     required
+                    maxLength={10}
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="e.g. 0774568612"
+                    onChange={handlePhoneChange}
+                    placeholder="e.g. 0909322844"
                     className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/40 text-sm text-[#280006] outline-none transition-all font-mono"
                   />
                   <span className="text-[11px] text-[#71594D]">
-                    Primary contact for order verification and dispatch calls.
+                    Primary contact for order verification and dispatch calls (10 digits only).
                   </span>
                 </div>
               </div>
@@ -347,13 +358,20 @@ export default function ProfileView() {
 
               {/* Action Buttons */}
               <div className="pt-4 border-t border-[#7A3E2D]/15 flex items-center justify-between gap-3 flex-wrap">
-                <Link
-                  href="/forgot-password"
-                  className="px-5 py-2.5 rounded-full border border-[#4C0816] text-[#4C0816] hover:bg-[#4C0816] hover:text-white text-xs font-bold transition-all inline-flex items-center gap-1.5"
-                >
-                  <Icon name="lock_reset" className="text-[16px]" />
-                  <span>Change Password</span>
-                </Link>
+                {user.authProvider !== "GOOGLE" ? (
+                  <Link
+                    href="/forgot-password"
+                    className="px-5 py-2.5 rounded-full border border-[#4C0816] text-[#4C0816] hover:bg-[#4C0816] hover:text-white text-xs font-bold transition-all inline-flex items-center gap-1.5"
+                  >
+                    <Icon name="lock_reset" className="text-[16px]" />
+                    <span>Change Password</span>
+                  </Link>
+                ) : (
+                  <div className="px-4 py-2 rounded-full bg-[#F3EDE9] text-[#71594D] text-xs font-medium inline-flex items-center gap-1.5 border border-[#7A3E2D]/15">
+                    <Icon name="verified" className="text-[16px] text-[#2D6A4F]" />
+                    <span>Google Account (Password Managed by Google)</span>
+                  </div>
+                )}
 
                 <div className="flex items-center gap-3">
                   <button
@@ -390,9 +408,6 @@ export default function ProfileView() {
               <h3 className="font-headline text-xl font-bold text-[#4C0816]">
                 Fixed Delivery Address (Da Nang City)
               </h3>
-              <p className="text-xs text-[#71594D] mt-1">
-                Your primary destination address auto-fills during checkout to calculate Google Maps courier fees.
-              </p>
             </div>
 
             <form onSubmit={handleSave} className="space-y-5">
@@ -411,37 +426,22 @@ export default function ProfileView() {
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* District */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-[#280006] block">
-                    District (Da Nang) *
-                  </label>
-                  <select
-                    value={district}
-                    onChange={(e) => setDistrict(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/40 text-sm text-[#280006] outline-none transition-all cursor-pointer"
-                  >
-                    {DA_NANG_DISTRICTS.map((dist) => (
-                      <option key={dist} value={dist}>
-                        {dist}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* City */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-[#280006] block">
-                    City / Province
-                  </label>
-                  <input
-                    type="text"
-                    disabled
-                    value="Da Nang City"
-                    className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/20 bg-[#F3EDE9]/60 text-sm text-[#71594D] cursor-not-allowed outline-none"
-                  />
-                </div>
+              {/* District */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[#280006] block">
+                  District (Da Nang City) *
+                </label>
+                <select
+                  value={district}
+                  onChange={(e) => setDistrict(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/40 text-sm text-[#280006] outline-none transition-all cursor-pointer"
+                >
+                  {DA_NANG_DISTRICTS.map((dist) => (
+                    <option key={dist} value={dist}>
+                      {dist}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               {/* Delivery Notes */}
@@ -456,20 +456,6 @@ export default function ProfileView() {
                   placeholder="e.g. Deliver during office hours, call 15 mins in advance, building has elevator..."
                   className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/40 text-sm text-[#280006] outline-none transition-all"
                 />
-              </div>
-
-              {/* Live Preview Card */}
-              <div className="p-4 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/15 space-y-1 text-xs text-[#544243]">
-                <p className="font-bold text-[#4C0816] flex items-center gap-1.5">
-                  <Icon name="place" className="text-[16px] text-[#7A3E2D]" />
-                  <span>Selected Courier Destination</span>
-                </p>
-                <p className="text-[#280006] font-medium pl-5">
-                  {streetAddress || "Your street address"}, {district}, Da Nang City
-                </p>
-                <p className="text-[11px] text-[#71594D] pl-5">
-                  📍 Verified within Da Nang inner-city radius from 439 Phan Chau Trinh Atelier.
-                </p>
               </div>
 
               {/* Action Buttons */}

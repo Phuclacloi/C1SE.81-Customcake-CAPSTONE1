@@ -66,6 +66,7 @@ export default function SignInView() {
           name: data.data.user.full_name,
           email: data.data.user.email,
           phone: data.data.user.phone || "",
+          authProvider: "GOOGLE",
         });
 
         if (typeof document !== "undefined") {
