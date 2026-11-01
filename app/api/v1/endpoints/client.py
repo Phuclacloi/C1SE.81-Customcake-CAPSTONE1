@@ -947,3 +947,43 @@ def track_order(order_code: str):
             order["order_id"] = str(order["order_id"])
             order["grand_total"] = float(order["grand_total"])
     return ApiResponse.success(data=order)
+
+
+@router.post("/orders/{order_code}/simulate-payment", response_model=ApiResponse)
+def simulate_order_payment(order_code: str):
+    """
+    Developer / QA Demo utility:
+    Simulates incoming SePay VietQR payment webhook directly for this order.
+    Transitions order to PAID_PENDING_APPROVAL without requiring real mobile banking transfer.
+    """
+    import time
+    from datetime import datetime
+
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT order_id, order_code, grand_total, order_status
+                FROM orders WHERE order_code = %s;
+            """, (order_code,))
+            order = cur.fetchone()
+            if not order:
+                return ApiResponse.error(message="Order not found with the provided code.")
+
+    fake_payload = {
+        "id": f"SIM_PAY_{int(time.time() * 1000)}",
+        "gateway": "VPBank",
+        "transactionDate": datetime.now().isoformat(),
+        "accountNumber": settings.SEPAY_ACCOUNT_NUMBER,
+        "subAccount": None,
+        "transferType": "in",
+        "transferAmount": float(order["grand_total"]),
+        "accumulated": 50000000,
+        "referenceCode": f"SIM_{order_code.replace('-', '')}",
+        "content": f"SEPAY {order_code}"
+    }
+
+    result = SepayPaymentService.process_webhook_payload(fake_payload)
+    if result.get("status") == 1:
+        return ApiResponse.success(data=result, message="Giả lập thanh toán thành công! Đơn hàng đã chuyển sang trạng thái đã thanh toán.")
+    else:
+        return ApiResponse.error(message=result.get("message", "Giả lập thanh toán thất bại."))
