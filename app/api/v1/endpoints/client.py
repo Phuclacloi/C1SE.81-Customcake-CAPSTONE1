@@ -332,7 +332,7 @@ def google_auth(req: GoogleAuthRequest):
                 _client_id,
                 clock_skew_in_seconds=10
             )
-        except ValueError as exc:
+        except Exception as exc:
             return ApiResponse.error(
                 message=f"Google ID Token verification failed: {exc}"
             )
