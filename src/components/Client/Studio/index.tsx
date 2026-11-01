@@ -30,10 +30,10 @@ interface OccasionOption {
 }
 
 const OCCASIONS: OccasionOption[] = [
-  { id: "birthday", name: "Sinh nhật" },
-  { id: "wedding", name: "Tiệc cưới" },
-  { id: "anniversary", name: "Kỷ niệm" },
-  { id: "party", name: "Tiệc họp mặt" },
+  { id: "birthday", name: "Birthday" },
+  { id: "wedding", name: "Wedding Banquet" },
+  { id: "anniversary", name: "Anniversary" },
+  { id: "party", name: "Celebration & Party" },
 ];
 
 interface SizeOption {
@@ -82,13 +82,13 @@ const DRAWING_PASTEL_PALETTE: ColorSwatch[] = [
 
 
 const INSPIRATION_TAGS = [
-  "+ Vương miện công chúa",
-  "+ Ren bèo Lambeth cổ điển",
-  "+ Nơ lụa satin thủ công",
-  "+ Dát vàng lá 24K thực phẩm",
-  "+ Dâu tây tươi & Macaron",
-  "+ Biểu tượng Batman dơi",
-  "+ Phong cách Cyberpunk",
+  "+ Princess Crown",
+  "+ Classic Lambeth Frills",
+  "+ Handcrafted Satin Bows",
+  "+ 24K Edible Gold Leaf",
+  "+ Fresh Strawberries & Macarons",
+  "+ Batman Gotham Crest",
+  "+ Cyberpunk Aesthetic",
 ];
 
 export interface SpongeFlavorOption {
@@ -96,7 +96,7 @@ export interface SpongeFlavorOption {
   name: string;
   subtext: string;
   surcharge: number;
-  densityClass: "Class A (Chịu lực cao)" | "Class B (Tiêu chuẩn)" | "Class C (Mềm xốp nhẹ)";
+  densityClass: "Class A (High Load-Bearing)" | "Class B (Standard)" | "Class C (Light & Tender)";
   icon: string;
 }
 
@@ -104,41 +104,41 @@ export const SPONGE_FLAVORS: SpongeFlavorOption[] = [
   {
     id: "sp-choc",
     name: "Valrhona Chocolate 70%",
-    subtext: "Sô-cô-la Bỉ nguyên chất đậm đà, chịu lực tầng bánh xuất sắc",
+    subtext: "Rich 70% pure Belgian dark chocolate, exceptional structural support for multi-tier cakes",
     surcharge: 35000,
-    densityClass: "Class A (Chịu lực cao)",
+    densityClass: "Class A (High Load-Bearing)",
     icon: "cookie",
   },
   {
     id: "sp-vani",
     name: "Vanille de Madagascar",
-    subtext: "Cốt Chiffon vani AOP thơm dịu truyền thống, xốp mịn vừa vặn",
+    subtext: "Traditional fragrant AOP vanilla chiffon, airy and delicate crumb",
     surcharge: 0,
-    densityClass: "Class B (Tiêu chuẩn)",
+    densityClass: "Class B (Standard)",
     icon: "cake",
   },
   {
     id: "sp-redvelvet",
     name: "Red Velvet & Cream Cheese",
-    subtext: "Nhung đỏ quý phái kết hợp phô mai kem béo ngậy cân bằng",
+    subtext: "Aristocratic cocoa crumb paired with rich, balanced cream cheese frosting",
     surcharge: 30000,
-    densityClass: "Class A (Chịu lực cao)",
+    densityClass: "Class A (High Load-Bearing)",
     icon: "favorite",
   },
   {
     id: "sp-matcha",
     name: "Kyoto Uji Matcha Organic",
-    subtext: "Trà xanh Uji thượng hạng thanh mát, béo nhẹ vị kem tươi",
+    subtext: "Ceremonial Uji green tea, crisp and refreshing with light sweet dairy cream",
     surcharge: 30000,
-    densityClass: "Class C (Mềm xốp nhẹ)",
+    densityClass: "Class C (Light & Tender)",
     icon: "eco",
   },
   {
     id: "sp-earlgrey",
     name: "Earl Grey Lavender Infusion",
-    subtext: "Trà bá tước hương cam Bergamot & hoa oải hương thư thái",
+    subtext: "Aromatic black tea infused with Bergamot citrus & soothing French lavender",
     surcharge: 25000,
-    densityClass: "Class B (Tiêu chuẩn)",
+    densityClass: "Class B (Standard)",
     icon: "local_florist",
   },
 ];
@@ -467,7 +467,7 @@ export default function StudioView() {
   const [letteringText, setLetteringTextInput] = useState("Happy 5th Birthday An");
 
   // Auxiliary Context for AI prompt understanding (Occasion guidance)
-  const [selectedOccasion, setSelectedOccasion] = useState("Sinh nhật");
+  const [selectedOccasion, setSelectedOccasion] = useState("Birthday");
   const [customOccasionNote, setCustomOccasionNote] = useState("");
   const [isCustomOccasionActive, setIsCustomOccasionActive] = useState(false);
 
@@ -936,15 +936,15 @@ export default function StudioView() {
       setLetteringTextInput(capitalized);
     }
 
-    // 0.1 Context Occasion Detection (General categories only: Sinh nhật, Tiệc cưới, Kỷ niệm)
+    // 0.1 Context Occasion Detection (General categories only: Birthday, Wedding, Anniversary, Celebration)
     if (t.includes("sinh nhật") || t.includes("birthday")) {
-      setSelectedOccasion("Sinh nhật");
+      setSelectedOccasion("Birthday");
     } else if (t.includes("cưới") || t.includes("wedding")) {
-      setSelectedOccasion("Tiệc cưới");
+      setSelectedOccasion("Wedding Banquet");
     } else if (t.includes("kỷ niệm") || t.includes("anniversary")) {
-      setSelectedOccasion("Kỷ niệm");
+      setSelectedOccasion("Anniversary");
     } else if (t.includes("tiệc") || t.includes("party")) {
-      setSelectedOccasion("Tiệc họp mặt");
+      setSelectedOccasion("Celebration & Party");
     }
 
     // 1. Color extraction
@@ -1016,8 +1016,8 @@ export default function StudioView() {
     if (creationMode === "PROMPT_VOICE") {
       if (!promptText.trim()) {
         setPoliceChiefAlert({
-          title: "Thiếu Ý Tưởng Thiết Kế Bánh",
-          message: "Quý khách vui lòng nhập hoặc thu âm ý tưởng chiếc bánh mong muốn trước khi tiếp tục!",
+          title: "Missing Cake Design Concept",
+          message: "Please speak or enter your cake design ideas before proceeding!",
         });
         return;
       }
@@ -1033,8 +1033,8 @@ export default function StudioView() {
         if (json.status === 0) {
           // Block immediately right here at Stage 1 before transitioning!
           setPoliceChiefAlert({
-            title: "Cảnh Báo Từ Cảnh Sát Trưởng Quy Chuẩn (OKF Gate)",
-            message: json.message || "Yêu cầu bị từ chối do vi phạm quy chuẩn tiệm bánh.",
+            title: "Bakery Standards Policy Gate Notice",
+            message: json.message || "Request declined due to bakery confectionery standards.",
           });
           setIsValidatingPrompt(false);
           return;
@@ -1057,17 +1057,17 @@ export default function StudioView() {
 
     // Multi-step GenAI pipeline tracking
     setLoadingProgress(25);
-    setLoadingStatusText("Đang kết nối Cổng Cảnh sát trưởng Quy chuẩn (OKF Gate) kiểm tra an toàn...");
+    setLoadingStatusText("Connecting to Bakery Standards Policy Gate for validation...");
 
     const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
 
     try {
       setLoadingProgress(50);
-      setLoadingStatusText("Đang đối soát quy luật vật lý kết cấu & gọi Gemini 3.8 Flash High...");
+      setLoadingStatusText("Validating structural physics & rendering bespoke concept...");
 
       const effectivePrompt =
         creationMode === "FORM_SPECS"
-          ? `Bánh kem nghệ nhân ${selectedTiers} tầng, đường kính ${selectedSizeCm}cm, cốt bánh ${selectedSponge.name}, phủ kem tone ${selectedColor.name}${letteringText ? `, chữ viết "${letteringText}"` : ""}`
+          ? `Artisan bespoke cake, ${selectedTiers} tier(s), ${selectedSizeCm}cm diameter, ${selectedSponge.name} sponge, ${selectedColor.name} frosting${letteringText ? `, inscribed "${letteringText}"` : ""}`
           : promptText;
 
       const payload = {
@@ -1106,17 +1106,17 @@ export default function StudioView() {
       if (json.status === 0) {
         // Intercepted or error notification
         setStage("CONFIRM_SPECS");
-        const msg = json.message || "Yêu cầu bị từ chối do vi phạm quy chuẩn tiệm bánh.";
-        const isPolicyViolation = msg.includes("CẢNH BÁO") || msg.includes("TỪ CHỐI") || msg.includes("OKF") || msg.includes("quy chuẩn") || msg.includes("vật lý");
+        const msg = json.message || "Request declined due to bakery confectionery standards.";
+        const isPolicyViolation = msg.includes("CẢNH BÁO") || msg.includes("TỪ CHỐI") || msg.includes("OKF") || msg.includes("quy chuẩn") || msg.includes("vật lý") || msg.includes("Policy") || msg.includes("Declined");
         setPoliceChiefAlert({
-          title: isPolicyViolation ? "Cảnh Báo Từ Cảnh Sát Trưởng Quy Chuẩn (OKF Gate)" : "Thông Báo Hệ Thống Tạo Ảnh AI",
+          title: isPolicyViolation ? "Bakery Standards Policy Gate Notice" : "Atelier Generation System Notice",
           message: msg,
         });
         return;
       }
 
       setLoadingProgress(85);
-      setLoadingStatusText("Đang lưu trữ bản vẽ kỹ thuật & tính toán bảng giá 5 phần...");
+      setLoadingStatusText("Saving architectural blueprint & computing itemized ledger...");
 
       if (json.data && json.data.concepts && json.data.concepts.length > 0) {
         if (json.data.feasibility) {
@@ -1433,7 +1433,7 @@ export default function StudioView() {
         delivery_address: deliveryStreet ? `${deliveryStreet}, ${deliveryDistrict}` : "439 Phan Châu Trinh, Hải Châu, Đà Nẵng",
         due_time: new Date(Date.now() + 86400000).toISOString(),
         test_amount: isDemo2kMode ? 2000 : null,
-        recipient_name: recipientName || "Khách hàng Studio",
+        recipient_name: recipientName || "Atelier Guest",
         recipient_phone: recipientPhone || "0909322844",
         delivery_notes: deliveryNotes,
         items: []
@@ -1505,7 +1505,7 @@ export default function StudioView() {
             onClick={() => setPoliceChiefAlert(null)}
             className="w-full py-3.5 px-6 rounded-full bg-[#4C0816] text-white font-bold text-sm hover:bg-[#280006] transition-all cursor-pointer shadow-md"
           >
-            Tôi đã hiểu, để tôi điều chỉnh lại
+            I Understand, Let Me Adjust
           </button>
         </div>
       </div>
@@ -1716,12 +1716,12 @@ export default function StudioView() {
                 </div>
                 <div className="text-left flex flex-col">
                   <div className="flex items-center gap-1.5">
-                    <span className="font-headline font-bold text-xs sm:text-sm">Option 1: Thông số 3NF</span>
+                    <span className="font-headline font-bold text-xs sm:text-sm">Option 1: Specs Form (3NF)</span>
                     <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-[#2D6A4F] text-white">
                       FORM
                     </span>
                   </div>
-                  <span className="text-[10px] font-normal opacity-80">Chọn tầng, size, cốt bánh &amp; màu kem</span>
+                  <span className="text-[10px] font-normal opacity-80">Select tiers, size, sponge flavor &amp; color</span>
                 </div>
               </button>
 
@@ -1746,12 +1746,12 @@ export default function StudioView() {
                 </div>
                 <div className="text-left flex flex-col">
                   <div className="flex items-center gap-1.5">
-                    <span className="font-headline font-bold text-xs sm:text-sm">Option 2: Giọng nói &amp; Prompt</span>
+                    <span className="font-headline font-bold text-xs sm:text-sm">Option 2: Voice &amp; Prompt</span>
                     <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-[#C9A45C] text-[#280006]">
                       AI VOICE
                     </span>
                   </div>
-                  <span className="text-[10px] font-normal opacity-80">Nói hoặc gõ tự nhiên, AI tự bóc tách</span>
+                  <span className="text-[10px] font-normal opacity-80">Speak or type freely, AI extracts specs</span>
                 </div>
               </button>
 
@@ -1779,12 +1779,12 @@ export default function StudioView() {
                 </div>
                 <div className="text-left flex flex-col">
                   <div className="flex items-center gap-1.5">
-                    <span className="font-headline font-bold text-xs sm:text-sm">Option 3: Vẽ Canvas 2D</span>
+                    <span className="font-headline font-bold text-xs sm:text-sm">Option 3: 2D Canvas Sketch</span>
                     <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-[#C9A45C] text-[#280006]">
                       UNIQLO
                     </span>
                   </div>
-                  <span className="text-[10px] font-normal opacity-80">Vẽ phác thảo trực tiếp &amp; AI dựng hình</span>
+                  <span className="text-[10px] font-normal opacity-80">Sketch directly &amp; render concept</span>
                 </div>
               </button>
             </div>
@@ -1838,7 +1838,7 @@ export default function StudioView() {
                               : "bg-white text-[#71594D] border-[#7A3E2D]/20 hover:bg-[#F3EDE9]"
                           }`}
                         >
-                          {t === 1 ? "Single Tier (1 Tầng)" : "Two Tiers (2 Tầng)"}
+                          {t === 1 ? "Single Tier" : "Two Tiers"}
                         </button>
                       ))}
                     </div>
@@ -2239,16 +2239,16 @@ export default function StudioView() {
                     <div className="w-7 h-7 rounded-lg bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
                       <Icon name="tune" className="text-[18px]" />
                     </div>
-                    <span>Option 1: Thông số kỹ thuật bánh (3NF Database)</span>
+                    <span>Option 1: Culinary Cake Specifications (3NF Schema)</span>
                   </h2>
-                  <span className="text-xs text-[#71594D]">Quy chuẩn xưởng bánh</span>
+                  <span className="text-xs text-[#71594D]">Atelier Kitchen Standards</span>
                 </div>
 
                 {/* 1.1 Vị Cốt Bánh & Độ Chịu Lực (sponge_flavor - NOT NULL in DB) */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
-                      Vị Cốt Bánh (Sponge Flavor)
+                      Sponge Flavor &amp; Crumb Density
                     </label>
                     <span className="text-[10px] font-bold text-[#4C0816] bg-[#fddccc] px-2 py-0.5 rounded-full">
                       {selectedSponge.densityClass}
@@ -2493,55 +2493,55 @@ export default function StudioView() {
                 <div className="flex items-center gap-2 pb-3 border-b border-[#7A3E2D]/15">
                   <Icon name="receipt_long" className="text-[20px] text-[#4C0816]" />
                   <h3 className="font-headline font-bold text-base text-[#4C0816]">
-                    Tóm Tắt Kỹ Thuật (Option 1)
+                    Technical Summary (Option 1)
                   </h3>
                 </div>
 
                 <ul className="space-y-3 text-xs text-[#544243]">
                   <li className="flex justify-between pb-2 border-b border-[#7A3E2D]/10">
-                    <span className="text-[#71594D]">Số tầng bánh:</span>
-                    <strong className="text-[#280006]">{selectedTiers} Tầng</strong>
+                    <span className="text-[#71594D]">Tier Architecture:</span>
+                    <strong className="text-[#280006]">{selectedTiers === 1 ? "1 Tier" : "2 Tiers"}</strong>
                   </li>
                   <li className="flex justify-between pb-2 border-b border-[#7A3E2D]/10">
-                    <span className="text-[#71594D]">Kích thước:</span>
+                    <span className="text-[#71594D]">Diameter &amp; Servings:</span>
                     <strong className="text-[#280006]">{selectedSizeCm} cm ({currentSizeObj.servings})</strong>
                   </li>
                   <li className="flex justify-between pb-2 border-b border-[#7A3E2D]/10">
-                    <span className="text-[#71594D]">Vị cốt bánh:</span>
+                    <span className="text-[#71594D]">Sponge Flavor:</span>
                     <strong className="text-[#280006]">{selectedSponge.name}</strong>
                   </li>
                   <li className="flex justify-between pb-2 border-b border-[#7A3E2D]/10">
-                    <span className="text-[#71594D]">Màu kem phủ:</span>
+                    <span className="text-[#71594D]">Frosting Tone:</span>
                     <div className="flex items-center gap-1.5">
                       <span className="w-3 h-3 rounded-full border border-black/10" style={{ backgroundColor: selectedColor.hex }} />
                       <strong className="text-[#280006]">{selectedColor.name}</strong>
                     </div>
                   </li>
                   <li className="flex justify-between pb-2 border-b border-[#7A3E2D]/10">
-                    <span className="text-[#71594D]">Chữ viết bánh:</span>
+                    <span className="text-[#71594D]">Board Lettering:</span>
                     <strong className="text-[#4C0816] italic">&ldquo;{letteringText}&rdquo;</strong>
                   </li>
                 </ul>
 
                 <div className="space-y-2 pt-2 border-t border-[#7A3E2D]/15">
                   <div className="flex justify-between text-xs text-[#544243]">
-                    <span>Bánh cốt ({selectedSizeCm}cm):</span>
+                    <span>Base Tier ({selectedSizeCm}cm):</span>
                     <span className="font-bold">{currentSizeObj.basePrice.toLocaleString("vi-VN")} VND</span>
                   </div>
                   {tierExtraFee > 0 && (
                     <div className="flex justify-between text-xs text-[#544243]">
-                      <span>Nâng cấp 2 tầng (Dowel):</span>
+                      <span>2-Tier Dowel Reinforcement:</span>
                       <span className="font-bold">+{tierExtraFee.toLocaleString("vi-VN")} VND</span>
                     </div>
                   )}
                   {spongeSurcharge > 0 && (
                     <div className="flex justify-between text-xs text-[#544243]">
-                      <span>Phụ phí cốt bánh ({selectedSponge.name}):</span>
+                      <span>Sponge Surcharge ({selectedSponge.name}):</span>
                       <span className="font-bold">+{spongeSurcharge.toLocaleString("vi-VN")} VND</span>
                     </div>
                   )}
                   <div className="pt-3 border-t border-[#7A3E2D]/15 flex justify-between items-baseline">
-                    <span className="font-headline font-bold text-sm text-[#4C0816]">Giá ước tính:</span>
+                    <span className="font-headline font-bold text-sm text-[#4C0816]">Estimated Subtotal:</span>
                     <span className="font-headline font-extrabold text-2xl text-[#4C0816] tabular-nums">
                       {baseCakeTotal.toLocaleString("vi-VN")} VND
                     </span>
@@ -2554,7 +2554,7 @@ export default function StudioView() {
                   className="w-full h-12 rounded-full bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] font-headline font-bold text-sm shadow-md hover:shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer mt-4"
                 >
                   <Icon name="auto_awesome" className="text-[18px] text-[#C9A45C]" />
-                  <span>Xác Nhận Thông Số Kỹ Thuật →</span>
+                  <span>Confirm Culinary Specifications →</span>
                 </button>
               </div>
             </div>
@@ -2570,10 +2570,10 @@ export default function StudioView() {
                 </div>
                 <div>
                   <h2 className="font-headline font-bold text-lg sm:text-xl text-[#4C0816]">
-                    Option 2: Sáng Tạo Bằng Giọng Nói &amp; Mô Tả Tự Do (AI Dual-Path)
+                    Option 2: Natural Voice &amp; Creative Prompt (Dual-Path Studio)
                   </h2>
                   <p className="text-xs text-[#71594D]">
-                    Không cần điền form phức tạp. Bạn chỉ cần nói hoặc gõ tự do mô tả chiếc bánh bạn mong muốn, AI sẽ tự động bóc tách và định hình chiếc bánh!
+                    No complex forms needed. Simply speak or describe your celebration cake in natural language, and our system will analyze and draft your bespoke design!
                   </p>
                 </div>
               </div>
@@ -2585,7 +2585,7 @@ export default function StudioView() {
             {/* Vietnamese Voice Recording Hub Card */}
             <div className="relative rounded-2xl bg-gradient-to-b from-[#FFF8F4] to-[#F9F2EE] border-[1.5px] border-[#7A3E2D]/25 p-8 flex flex-col items-center text-center shadow-sm overflow-hidden">
               <span className="px-3 py-0.5 rounded-full bg-white text-[#4C0816] text-[10px] font-bold border border-[#7A3E2D]/15 mb-4 shadow-xs">
-                Thu âm tiếng Việt tự nhiên (PhoWhisper)
+                Natural Voice Input (Web Speech / PhoWhisper DSP)
               </span>
 
               {/* Pulsing Mic Circle Button */}
@@ -2601,7 +2601,7 @@ export default function StudioView() {
                       ? "bg-[#BA1A1A] text-white animate-pulse"
                       : "bg-[#4C0816] text-[#FFF8F4] hover:bg-[#280006]"
                   }`}
-                  title={isRecording ? "Dừng ghi âm" : "Bắt đầu nói tiếng Việt"}
+                  title={isRecording ? "Stop Recording" : "Start Voice Input"}
                 >
                   <Icon
                     name={isRecording ? "stop" : "mic"}
@@ -2613,8 +2613,8 @@ export default function StudioView() {
               {/* Status Label */}
               <p className="text-sm font-bold text-[#4C0816]">
                 {isRecording
-                  ? `Đang lắng nghe tiếng Việt... (${recordingSeconds}s)`
-                  : "Chạm vào Micro để nói bằng tiếng Việt"}
+                  ? `Listening... (${recordingSeconds}s)`
+                  : "Tap microphone to speak your cake idea"}
               </p>
 
               {/* Animated Waveform Visualizer */}
@@ -2638,7 +2638,7 @@ export default function StudioView() {
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
-                  Hoặc gõ mô tả ý tưởng chi tiết (Text Prompt)
+                  Or Type Your Creative Prompt (Text Prompt)
                 </label>
                 {promptText && (
                   <button
@@ -2646,7 +2646,7 @@ export default function StudioView() {
                     onClick={() => setPromptText("")}
                     className="text-xs text-[#BA1A1A] hover:underline cursor-pointer"
                   >
-                    Xóa chữ
+                    Clear
                   </button>
                 )}
               </div>
@@ -2654,7 +2654,7 @@ export default function StudioView() {
                 rows={4}
                 value={promptText}
                 onChange={(e) => setPromptText(e.target.value)}
-                placeholder="Mô tả ý tưởng bánh bằng tiếng Việt..."
+                placeholder="Describe your cake concept (e.g. 2-tier pastel pink cake with golden crown and roses)..."
                 className="w-full p-4 rounded-2xl bg-[#FFF8F4] border border-[#7A3E2D]/30 text-xs sm:text-sm text-[#1D1B19] placeholder:text-[#877273] focus:outline-none focus:border-[#4C0816] focus:ring-1 focus:ring-[#C9A45C] leading-relaxed shadow-xs"
               />
             </div>
@@ -2667,7 +2667,7 @@ export default function StudioView() {
                 disabled={isValidatingPrompt}
                 className="w-full sm:w-auto h-12 px-8 rounded-full bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] font-headline font-bold text-sm shadow-md hover:shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0 disabled:opacity-60"
               >
-                <span>{isValidatingPrompt ? "Đang xác thực ý tưởng..." : "Xác Nhận Ý Tưởng Sáng Tạo AI →"}</span>
+                <span>{isValidatingPrompt ? "Validating prompt..." : "Confirm & Generate Cake Concept →"}</span>
               </button>
             </div>
           </div>
@@ -2772,29 +2772,29 @@ export default function StudioView() {
                     <span className="text-xs font-bold text-[#4C0816] uppercase tracking-wider flex items-center gap-1.5">
                       <Icon name="auto_awesome" className="text-[16px] text-[#C9A45C]" />
                       {creationMode === "FORM_SPECS"
-                        ? "Khởi tạo từ Option 1: Thông số kỹ thuật chuẩn (3NF Form)"
-                        : "Khởi tạo từ Option 2: Giọng nói & Ý tưởng tự do (AI Dual-Path)"}
+                        ? "Derived from Option 1: Culinary Specs (3NF Form)"
+                        : "Derived from Option 2: Natural Voice & Prompt (AI Dual-Path)"}
                     </span>
                   </div>
                   <span className="px-2.5 py-0.5 rounded-full bg-[#4C0816] text-[#FFDEA4] text-[10px] font-bold">
-                    {creationMode === "FORM_SPECS" ? "3NF Verified ✦" : "AI Đề xuất thông minh ✦"}
+                    {creationMode === "FORM_SPECS" ? "3NF Verified ✦" : "Smart Recommendation ✦"}
                   </span>
                 </div>
 
                 {creationMode === "PROMPT_VOICE" && (
                   <>
                     <p className="text-xs sm:text-sm font-semibold text-[#280006] italic bg-white/90 p-3 rounded-xl border border-[#7A3E2D]/15">
-                      &ldquo;{promptText || "Chưa nhập mô tả tự do"}&rdquo;
+                      &ldquo;{promptText || "No prompt entered"}&rdquo;
                     </p>
                     <div className="bg-[#D8F3DC]/70 p-3 rounded-xl border border-[#2D6A4F]/20 text-xs text-[#2D6A4F] flex items-start gap-2">
                       <Icon name="tips_and_updates" className="text-[18px] shrink-0 mt-0.5" />
                       <div className="leading-relaxed">
-                        <strong>AI Đã Tự Động Phân Tích &amp; Đề Xuất:</strong>
+                        <strong>Smart Parameter Extraction Summary:</strong>
                         <ul className="list-disc list-inside mt-1 space-y-0.5 text-[11px] text-[#2D6A4F]">
-                          <li>Chữ viết trên bánh: <strong>&ldquo;{letteringText}&rdquo;</strong></li>
-                          <li>Màu kem chủ đạo: <strong>{selectedColor.name}</strong></li>
-                          <li>Đề xuất cốt bánh: <strong>{selectedSponge.name}</strong> <em>(Hài hòa với tone màu &amp; chủ đề)</em></li>
-                          <li>Đề xuất số tầng: <strong>{selectedTiers} Tầng ({selectedSizeCm}cm)</strong> <em>(Chuẩn tỷ lệ vật lý RQ3)</em></li>
+                          <li>Board Inscription: <strong>&ldquo;{letteringText}&rdquo;</strong></li>
+                          <li>Primary Frosting Tone: <strong>{selectedColor.name}</strong></li>
+                          <li>Recommended Sponge: <strong>{selectedSponge.name}</strong> <em>(Harmonious pairing for color &amp; theme)</em></li>
+                          <li>Recommended Tiers: <strong>{selectedTiers === 1 ? "1 Tier" : "2 Tiers"} ({selectedSizeCm}cm)</strong> <em>(Structural stability verified)</em></li>
                         </ul>
                       </div>
                     </div>
@@ -2808,7 +2808,7 @@ export default function StudioView() {
                   <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
                     <Icon name="celebration" className="text-[18px]" />
                   </div>
-                  <span className="text-xs font-semibold text-[#71594D]">Dịp Kỷ Niệm (Ngữ Cảnh)</span>
+                  <span className="text-xs font-semibold text-[#71594D]">Celebration Occasion (Context)</span>
                 </div>
                 <span className="px-3 py-1 rounded-full bg-[#4C0816] text-white text-xs font-bold shadow-xs">
                   {effectiveOccasion}
@@ -3392,20 +3392,20 @@ export default function StudioView() {
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#fddccc] text-[#4C0816] text-xs font-bold mb-2">
               <Icon name="auto_awesome" className="text-[15px] text-[#C9A45C]" />
               <span className="whitespace-nowrap uppercase tracking-wider">
-                AI 2D ATELIER • Kiệt Tác Nghệ Nhân Độc Bản
+                ATELIER ARCHITECTURE • Bespoke 2D Concept Master
               </span>
             </div>
             <h1 className="font-headline text-2xl sm:text-4xl font-extrabold text-[#4C0816] mb-2">
-              Bản Vẽ Phác Thảo Bánh Kem Hoàn Chỉnh
+              Master Artisanal Cake Elevation Blueprint
             </h1>
             <p className="text-xs sm:text-base text-[#71594D] mb-4">
-              AI Gemini 3.8 Flash High đã tạo tác thành công 1 kiệt tác bánh nghệ nhân duy nhất dựa trên ý tưởng của bạn.
+              Our atelier diffusion engine has rendered your custom celebration cake based on your confirmed specifications.
             </p>
 
             {creationMode === "SKETCH_CANVAS" && (
               <div className="mb-4 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#D1FAE5] text-[#065F46] border border-[#A7F3D0] text-xs font-bold shadow-xs animate-in fade-in">
                 <Icon name="draw" className="text-[16px]" />
-                <span>Tổng hợp từ nét vẽ phác thảo Canvas 2D của bạn</span>
+                <span>Synthesized from your 2D Canvas freehand sketch</span>
               </div>
             )}
 
@@ -3418,7 +3418,7 @@ export default function StudioView() {
               <span className="hidden sm:inline text-[#71594D]">•</span>
               <span className="flex items-center gap-1">
                 <Icon name="straighten" className="text-[16px] text-[#71594D]" />
-                {selectedTiers} Tầng • {selectedSizeCm}cm
+                {selectedTiers === 1 ? "Single Tier" : "Double Tier"} • {selectedSizeCm}cm
               </span>
               <span className="hidden sm:inline text-[#71594D]">•</span>
               <span className="flex items-center gap-1">
@@ -3459,10 +3459,10 @@ export default function StudioView() {
                   <div className="space-y-4">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-bold text-[#C9A45C] uppercase tracking-wider">
-                        Bản thiết kế độc bản
+                        Bespoke Atelier Design
                       </span>
                       <span className="text-xs font-bold text-[#2D6A4F] bg-[#D8F3DC] px-2.5 py-0.5 rounded-full">
-                        Đạt chuẩn vật lý RQ3
+                        Structural Stability Verified
                       </span>
                     </div>
 
@@ -3473,19 +3473,19 @@ export default function StudioView() {
                     <ul className="flex flex-col gap-3 text-xs sm:text-sm text-[#544243] bg-[#FFF8F4] p-4 rounded-2xl border border-[#7A3E2D]/15">
                       <li className="flex items-start gap-2.5">
                         <Icon name="cake" className="text-[20px] text-[#4C0816] shrink-0 mt-0.5" />
-                        <span><strong>Kết cấu tầng:</strong> {concepts[0].structure || `${selectedTiers} Tầng (${selectedSizeCm}cm)`}</span>
+                        <span><strong>Tier Architecture:</strong> {concepts[0].structure || `${selectedTiers === 1 ? "1 Tier" : "2 Tiers"} (${selectedSizeCm}cm)`}</span>
                       </li>
                       <li className="flex items-start gap-2.5">
                         <Icon name="bakery_dining" className="text-[20px] text-[#4C0816] shrink-0 mt-0.5" />
-                        <span><strong>Cốt bánh:</strong> {selectedSponge.name}</span>
+                        <span><strong>Sponge Flavor:</strong> {selectedSponge.name}</span>
                       </li>
                       <li className="flex items-start gap-2.5">
                         <Icon name="brush" className="text-[20px] text-[#4C0816] shrink-0 mt-0.5" />
-                        <span><strong>Kiểu kem phủ:</strong> {concepts[0].frostingStyle}</span>
+                        <span><strong>Frosting Palette:</strong> {concepts[0].frostingStyle}</span>
                       </li>
                       <li className="flex items-start gap-2.5">
                         <Icon name="star" className="text-[20px] text-[#C9A45C] shrink-0 mt-0.5" />
-                        <span><strong>Topper nghệ nhân:</strong> {concepts[0].topper}</span>
+                        <span><strong>Artisan Accents:</strong> {concepts[0].topper}</span>
                       </li>
                     </ul>
                   </div>
@@ -3494,8 +3494,8 @@ export default function StudioView() {
                   <div className="pt-4 border-t border-[#7A3E2D]/15 space-y-4">
                     <div className="bg-[#F9F2EE] p-4 rounded-2xl flex items-baseline justify-between border border-[#7A3E2D]/10">
                       <div>
-                        <span className="text-xs font-semibold text-[#71594D] block">Giá dự kiến hoàn chỉnh:</span>
-                        <span className="text-[10px] text-[#71594D]">Đã gồm cốt bánh, kem bơ &amp; topper</span>
+                        <span className="text-xs font-semibold text-[#71594D] block">Estimated Blueprint Total:</span>
+                        <span className="text-[10px] text-[#71594D]">Includes sponge crumb, outer frosting &amp; decor accents</span>
                       </div>
                       <span className="font-headline font-extrabold text-2xl text-[#4C0816] tabular-nums">
                         {concepts[0].cakePrice.toLocaleString("vi-VN")} VND
@@ -3508,7 +3508,7 @@ export default function StudioView() {
                       className="w-full py-4 px-6 rounded-full bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] font-headline font-bold text-sm sm:text-base shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer border border-[#C9A45C]/40"
                     >
                       <Icon name="palette" className="text-[20px] text-[#C9A45C]" />
-                      <span>Chọn Kiệt Tác Này &amp; Tiếp Tục Trang Trí →</span>
+                      <span>Select This Concept &amp; Proceed to 2D Canvas →</span>
                     </button>
                   </div>
                 </div>

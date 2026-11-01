@@ -1614,7 +1614,7 @@ export default function CheckoutView() {
                     onClick={() => continueAsGuest()}
                     className="px-3.5 py-1.5 rounded-full border border-[#7A3E2D]/30 text-[#71594D] text-xs hover:border-[#4C0816] hover:text-[#4C0816] transition-colors cursor-pointer shrink-0"
                   >
-                    Switch to Guest (Khách vãng lai)
+                    Switch to Guest Checkout
                   </button>
                 </div>
               ) : (
@@ -1627,7 +1627,7 @@ export default function CheckoutView() {
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-headline font-bold text-sm text-[#4C0816]">
-                            Guest Customer (Khách vãng lai)
+                            Guest Customer
                           </span>
                           <span className="text-[10px] bg-[#EDCDBE]/60 text-[#4C0816] px-2 py-0.5 rounded-full font-bold">
                             No Login Required
@@ -1872,15 +1872,15 @@ export default function CheckoutView() {
                             <div className="p-2.5 bg-[#f8f9fa] flex items-center justify-between text-[11px] font-bold text-[#5f6368]">
                               <span className="flex items-center gap-1.5">
                                 <Icon name="search" className="text-[14px] text-[#1A73E8]" />
-                                <span>Gợi ý địa chỉ (Đà Nẵng)</span>
+                                <span>Suggested Addresses (Da Nang)</span>
                               </span>
-                              <span>Khoảng cách từ tiệm</span>
+                              <span>Distance from Atelier</span>
                             </div>
 
                             {isLoadingPlaces && (
                               <div className="p-4 text-center text-xs text-[#5f6368] flex items-center justify-center gap-2">
                                 <Icon name="sync" className="text-[16px] animate-spin text-[#1A73E8]" />
-                                <span>Đang tìm địa chỉ tại Đà Nẵng...</span>
+                                <span>Searching address in Da Nang...</span>
                               </div>
                             )}
 
@@ -1931,7 +1931,7 @@ export default function CheckoutView() {
                             ) : (
                               !isLoadingPlaces && (
                                 <div className="p-4 text-center text-xs text-[#5f6368]">
-                                  Không tìm thấy địa chỉ phù hợp. Nhấn Enter hoặc nút Locate để định vị trực tiếp.
+                                  No matching address found. Press Enter or click Locate to pin directly.
                                 </div>
                               )
                             )}
@@ -1943,9 +1943,9 @@ export default function CheckoutView() {
                               <div className="p-2.5 bg-[#f8f9fa] flex items-center justify-between text-[11px] font-bold text-[#5f6368]">
                                 <span className="flex items-center gap-1.5">
                                   <Icon name="bookmark" className="text-[14px] text-[#1A73E8]" />
-                                  <span>Địa chỉ đã lưu trong hồ sơ</span>
+                                  <span>Saved Profile Addresses</span>
                                 </span>
-                                <span>Khoảng cách</span>
+                                <span>Distance</span>
                               </div>
                               {user.savedAddresses.map((addr) => (
                                 <button
@@ -1984,15 +1984,15 @@ export default function CheckoutView() {
                       </div>
                     )}
 
-                    {/* Clean Address Helper Hint (Zero popup suggestions, zero weather/traffic fluff) */}
+                    {/* Clean Address Helper Hint */}
                     <div className="flex items-center justify-between text-[11px] text-[#5f6368] pt-1 px-1">
                       <span className="flex items-center gap-1.5">
                         <Icon name="place" className="text-[#EA4335] text-[16px]" />
-                        <span>Nhập địa chỉ tại Đà Nẵng rồi nhấn <strong>Enter</strong> hoặc nút <strong>Locate</strong> để ghim vị trí.</span>
+                        <span>Enter Da Nang address and press <strong>Enter</strong> or click <strong>Locate</strong> to pin location.</span>
                       </span>
                       {currentDistance > 0 && (
                         <span className="font-bold text-[#1A73E8] bg-blue-50 px-2.5 py-0.5 rounded-full">
-                          {currentDistance.toFixed(1)} km từ tiệm
+                          {currentDistance.toFixed(1)} km from atelier
                         </span>
                       )}
                     </div>
@@ -2004,7 +2004,7 @@ export default function CheckoutView() {
                     <div className="bg-[#1A73E8] text-white px-4 py-2.5 flex items-center justify-between text-xs">
                       <div className="flex items-center gap-2">
                         <Icon name="explore" className="text-white text-[18px]" />
-                        <span className="font-bold tracking-tight">Google Maps Live Target Locator (Đà Nẵng)</span>
+                        <span className="font-bold tracking-tight">Google Maps Live Target Locator (Da Nang)</span>
                       </div>
                       <span className="text-[11px] text-white font-mono font-bold bg-white/20 px-2.5 py-0.5 rounded-full">
                         {currentDistance.toFixed(1)} km Road Distance
@@ -2443,8 +2443,8 @@ export default function CheckoutView() {
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
                     <div>
-                      <p className="text-xs font-bold text-[#92400E]">🧪 Chế độ Test Chuyển Khoản Trực Tiếp</p>
-                      <p className="text-[10px] text-[#B45309]">Bật để test VietQR &amp; Webhook SePay với giá tối thiểu</p>
+                      <p className="text-xs font-bold text-[#92400E]">Live Bank Transfer Test Mode</p>
+                      <p className="text-[10px] text-[#B45309]">Enable to verify VietQR &amp; SePay Webhook with a real micro-transfer</p>
                     </div>
                   </div>
                   <label className="relative inline-flex items-center cursor-pointer">
@@ -2460,7 +2460,7 @@ export default function CheckoutView() {
 
                 {isTest1dMode && (
                   <div className="pt-2 border-t border-[#F59E0B]/20 flex items-center justify-between text-xs">
-                    <span className="text-[#92400E] text-[11px] font-medium">Mệnh giá test:</span>
+                    <span className="text-[#92400E] text-[11px] font-medium">Test Amount:</span>
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
@@ -2471,7 +2471,7 @@ export default function CheckoutView() {
                             : "bg-white text-[#92400E] border-[#F59E0B]/40 hover:bg-[#FEF3C7]"
                         }`}
                       >
-                        1 VNĐ
+                        1 VND
                       </button>
                       <button
                         type="button"
@@ -2482,7 +2482,7 @@ export default function CheckoutView() {
                             : "bg-white text-[#92400E] border-[#F59E0B]/40 hover:bg-[#FEF3C7]"
                         }`}
                       >
-                        2.000 VNĐ ⭐ (Khuyên dùng)
+                        2,000 VND ⭐ (Recommended)
                       </button>
                     </div>
                   </div>
