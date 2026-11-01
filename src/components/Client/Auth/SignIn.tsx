@@ -110,6 +110,7 @@ export default function SignInView() {
               text: "continue_with",
               shape: "pill",
               logo_alignment: "left",
+              locale: "en",
             });
           }
         } catch (e) {
@@ -118,19 +119,21 @@ export default function SignInView() {
       }
     };
 
-    if (window.google?.accounts?.id) {
+    const existingScript = document.getElementById("google-gsi-client") as HTMLScriptElement | null;
+    if (existingScript && !existingScript.src.includes("hl=en")) {
+      existingScript.remove();
+    }
+
+    if (window.google?.accounts?.id && existingScript?.src.includes("hl=en")) {
       initGis();
     } else {
-      const existingScript = document.getElementById("google-gsi-client");
-      if (!existingScript) {
-        const script = document.createElement("script");
-        script.id = "google-gsi-client";
-        script.src = "https://accounts.google.com/gsi/client";
-        script.async = true;
-        script.defer = true;
-        script.onload = initGis;
-        document.head.appendChild(script);
-      }
+      const script = document.createElement("script");
+      script.id = "google-gsi-client";
+      script.src = "https://accounts.google.com/gsi/client?hl=en";
+      script.async = true;
+      script.defer = true;
+      script.onload = initGis;
+      document.head.appendChild(script);
     }
   }, []);
 
