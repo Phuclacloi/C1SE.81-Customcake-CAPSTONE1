@@ -4586,147 +4586,60 @@ export default function StudioView() {
                   </div>
                 </div>
 
-                {/* 2D Canvas Snapshot Vector Illustration Display */}
-                <div className="w-full bg-[#f9f2ee] rounded-2xl p-4 sm:p-6 border border-[#7a3e2d]/15 relative overflow-hidden flex flex-col items-center justify-center">
-                  {/* Blueprint Dimension Overlays */}
-                  <div className="w-full flex items-center justify-between text-xs text-[#71594D] border-b border-[#7a3e2d]/15 pb-2 mb-3">
-                    <span className="flex items-center gap-1 font-semibold text-[#4C0816]">
-                      <Icon name="architecture" className="text-[16px]" />
-                      Scale 1:5 • Elevation Vector
-                    </span>
-                    <span className="px-2 py-0.5 rounded bg-[#e8e1dd] font-mono text-[#1d1b19] font-bold text-xs">
-                      Ø {selectedSizeCm * 10}mm × H {selectedTiers === 1 ? "120mm" : "200mm"}
-                    </span>
-                  </div>
-
-                  {/* Technical 2D Cake Vector Canvas */}
-                  <div className="w-full max-w-[420px] aspect-[4/3] relative flex items-center justify-center py-2">
-                    <svg className="w-full h-full drop-shadow-md select-none" viewBox="0 0 400 320" xmlns="http://www.w3.org/2000/svg">
-                      <defs>
-                        <path id="specBoardTextPath" d="M 80 234 Q 200 248 320 234" fill="none" />
-                      </defs>
-                      {/* Stand shadow */}
-                      <ellipse cx="200" cy="290" fill="#000000" opacity="0.08" rx="140" ry="14" />
-                      {/* Stand base & pillar */}
-                      <path d="M165 285 L235 285 L220 230 L180 230 Z" fill="#F3EDE9" stroke="#7A3E2D" strokeWidth="1.5" />
-                      <ellipse cx="200" cy="285" fill="#E8E1DD" rx="45" ry="8" stroke="#7A3E2D" strokeWidth="1.5" />
-                      {/* Top platter plate */}
-                      <ellipse cx="200" cy="230" fill="#FFFFFF" rx="160" ry="24" stroke="#7A3E2D" strokeWidth="2" />
-                      <ellipse cx="200" cy="226" fill="#F9F2EE" rx="150" ry="20" />
-                      {/* Board Calligraphy on Cake Baseboard */}
-                      <text fill="#7A3E2D" fontFamily="'Playfair Display', serif" fontSize="11" fontWeight="600" textAnchor="middle">
-                        <textPath href="#specBoardTextPath" startOffset="50%">
-                          ✦ {letteringText} ✦
-                        </textPath>
-                      </text>
-                      {/* Cylinder Shadow Base */}
-                      <ellipse cx="200" cy="205" fill="#4C0816" opacity="0.12" rx="115" ry="24" />
-                      {/* Cake Body: Frosting tone from selected color */}
-                      <path
-                        d="M 85 130 C 85 150 85 190 85 205 C 85 220 135 232 200 232 C 265 232 315 220 315 205 C 315 190 315 150 315 130 Z"
-                        fill={selectedColor.hex}
-                        stroke="#7A3E2D"
-                        strokeWidth="1.5"
-                      />
-                      {/* Vertical Frosted Texture Lines */}
-                      <path d="M 120 142 L 120 216" opacity="0.5" stroke="#7A3E2D" strokeDasharray="3 3" strokeWidth="1.5" />
-                      <path d="M 160 148 L 160 224" opacity="0.5" stroke="#7A3E2D" strokeDasharray="3 3" strokeWidth="1.5" />
-                      <path d="M 240 148 L 240 224" opacity="0.5" stroke="#7A3E2D" strokeDasharray="3 3" strokeWidth="1.5" />
-                      <path d="M 280 142 L 280 216" opacity="0.5" stroke="#7A3E2D" strokeDasharray="3 3" strokeWidth="1.5" />
-                      {/* Bottom Decorative Shell Beading */}
-                      <g fill="#FAD4D4" stroke="#7A3E2D" strokeWidth="0.8">
-                        <circle cx="95" cy="214" r="5" />
-                        <circle cx="112" cy="220" r="5" />
-                        <circle cx="132" cy="225" r="5" />
-                        <circle cx="154" cy="229" r="5" />
-                        <circle cx="177" cy="231" r="5" />
-                        <circle cx="200" cy="232" r="5" />
-                        <circle cx="223" cy="231" r="5" />
-                        <circle cx="246" cy="229" r="5" />
-                        <circle cx="268" cy="225" r="5" />
-                        <circle cx="288" cy="220" r="5" />
-                        <circle cx="305" cy="214" r="5" />
-                      </g>
-                      {/* Top Face Ellipse */}
-                      <ellipse cx="200" cy="130" fill={selectedColor.hex} rx="115" ry="24" stroke="#7A3E2D" strokeWidth="1.5" />
-
-                      {/* Double Satin Silk Ribbon wrap & bow if attached */}
-                      {attachedAccessories.includes("acc-silk-bow") && (
-                        <g>
-                          <path
-                            d="M 85 190 Q 200 205 315 190 L 315 197 Q 200 212 85 197 Z"
-                            fill={ribbonColor}
-                            opacity="0.9"
-                            stroke="#7A3E2D"
-                            strokeWidth="1"
-                          />
-                          <g transform="translate(182, 190)">
-                            <ellipse cx="8" cy="4" rx="7" ry="5" fill={ribbonColor} stroke="#7A3E2D" strokeWidth="1" />
-                            <ellipse cx="28" cy="4" rx="7" ry="5" fill={ribbonColor} stroke="#7A3E2D" strokeWidth="1" />
-                            <circle cx="18" cy="5" r="4.5" fill={ribbonColor} stroke="#7A3E2D" strokeWidth="1" />
-                          </g>
-                        </g>
-                      )}
-
-                      {/* Number 5 Birthday Candle if attached */}
-                      {attachedAccessories.some((a) => a.includes("candle")) && (
-                        <g transform="translate(150, 62)">
-                          <rect fill="#DFD9D5" height="20" width="4" x="12" y="38" />
-                          <path
-                            d="M 8 20 C 8 10, 20 10, 20 18 C 20 26, 6 30, 6 42 L 24 42"
-                            fill="none"
-                            stroke="#EDCDBE"
-                            strokeLinecap="round"
-                            strokeWidth="5"
-                          />
-                          <line stroke="#33302D" strokeWidth="1.5" x1="14" x2="14" y1="12" y2="8" />
-                          <path d="M 14 0 C 10 4, 11 8, 14 8 C 17 8, 18 4, 14 0 Z" fill="#FFAA00" />
-                          <circle cx="14" cy="5" fill="#FFEE55" r="2" />
-                        </g>
-                      )}
-
-                      {/* Gold Acrylic Topper Script if attached */}
-                      {attachedAccessories.some((a) => a.includes("topper") || a.includes("script")) && (
-                        <g transform="translate(195, 35)">
-                          <line stroke="#7A3E2D" strokeWidth="2.5" x1="30" x2="30" y1="50" y2="85" />
-                          <circle cx="30" cy="85" fill="#2D6A4F" r="3" />
-                          <circle cx="30" cy="30" fill="#E8C176" fillOpacity="0.25" r="32" stroke="#C9A45C" strokeWidth="2.5" />
-                          <text fill="#5D4200" fontFamily="'Playfair Display', serif" fontSize="12" fontStyle="italic" fontWeight="700" textAnchor="middle" x="30" y="26">
-                            Happy
-                          </text>
-                          <text fill="#5D4200" fontFamily="'Playfair Display', serif" fontSize="11" fontWeight="700" textAnchor="middle" x="30" y="40">
-                            Birthday
-                          </text>
-                        </g>
-                      )}
-
-                      {/* Dimension Marker Lines (Height and Width) */}
-                      <line stroke="#7A3E2D" strokeDasharray="2 2" strokeWidth="1" x1="60" x2="60" y1="130" y2="225" />
-                      <line stroke="#7A3E2D" strokeWidth="1" x1="56" x2="64" y1="130" y2="130" />
-                      <line stroke="#7A3E2D" strokeWidth="1" x1="56" x2="64" y1="225" y2="225" />
-                      <text fill="#7A3E2D" fontFamily="'Plus Jakarta Sans', sans-serif" fontSize="9" fontWeight="700" textAnchor="middle" transform="rotate(-90 50 180)" x="50" y="180">
-                        120 mm
-                      </text>
-                      <line stroke="#7A3E2D" strokeDasharray="2 2" strokeWidth="1" x1="85" x2="315" y1="250" y2="250" />
-                      <line stroke="#7A3E2D" strokeWidth="1" x1="85" x2="85" y1="246" y2="254" />
-                      <line stroke="#7A3E2D" strokeWidth="1" x1="315" x2="315" y1="246" y2="254" />
-                      <text fill="#7A3E2D" fontFamily="'Plus Jakarta Sans', sans-serif" fontSize="9" fontWeight="700" textAnchor="middle" x="200" y="264">
-                        Ø {selectedSizeCm * 10} mm ({selectedSizeCm} cm)
-                      </text>
-                    </svg>
-                  </div>
-
-                  {/* Blueprint Footer Annotations */}
-                  <div className="grid grid-cols-2 gap-3 w-full mt-3 pt-3 border-t border-[#7a3e2d]/15 text-center">
-                    <div className="p-2.5 rounded-xl bg-white border border-[#7a3e2d]/10 flex flex-col items-center">
-                      <span className="text-[11px] text-[#71594D]">Proportion Guidance</span>
-                      <span className="text-xs sm:text-sm font-bold text-[#4C0816]">
-                        {currentSizeObj.servings} ({currentSizeObj.paxLabel})
+                {/* AI Concept Visual Showcase & Proportions */}
+                <div className="w-full flex flex-col gap-4">
+                  <div className="relative w-full rounded-2xl overflow-hidden aspect-[4/3] bg-[#f9f2ee] border border-[#7a3e2d]/20 shadow-md group">
+                    <img
+                      src={chosenConcept.imgUrl}
+                      alt={chosenConcept.title}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
+                    {/* Top badges overlay */}
+                    <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none">
+                      <span className="px-3 py-1 rounded-full bg-[#4C0816]/90 backdrop-blur-md text-[#FFDEA4] text-xs font-bold shadow-md">
+                        {selectedTiers === 1 ? "Single Tier" : "Double Tier"} • {selectedSizeCm}cm
+                      </span>
+                      <span className="px-3 py-1 rounded-full bg-white/95 backdrop-blur-md text-[#2D6A4F] text-xs font-bold shadow-md flex items-center gap-1">
+                        <Icon name="verified" className="text-[15px]" />
+                        AI Concept Master
                       </span>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-white border border-[#7a3e2d]/10 flex flex-col items-center">
-                      <span className="text-[11px] text-[#71594D]">Atelier Standard</span>
-                      <span className="text-xs sm:text-sm font-bold text-[#2d6a4f]">Food-Grade Confectionery</span>
+                    {/* Bottom caption overlay */}
+                    <div className="absolute bottom-0 inset-x-0 p-4 bg-gradient-to-t from-black/80 via-black/40 to-transparent text-white">
+                      <h3 className="font-headline font-bold text-base sm:text-lg text-white drop-shadow-sm">
+                        {chosenConcept.title}
+                      </h3>
+                      {letteringText && (
+                        <p className="text-xs text-[#FFDEA4] italic mt-0.5 font-serif">
+                          Board Inscription: &ldquo;{letteringText}&rdquo;
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Proportion & Standard Metrics */}
+                  <div className="grid grid-cols-2 gap-3 w-full">
+                    <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7a3e2d]/15 flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center shrink-0">
+                        <Icon name="group" className="text-[18px]" />
+                      </div>
+                      <div>
+                        <span className="text-[11px] text-[#71594D] block">Proportion Guidance</span>
+                        <span className="text-xs sm:text-sm font-bold text-[#4C0816]">
+                          {currentSizeObj.servings} ({currentSizeObj.paxLabel})
+                        </span>
+                      </div>
+                    </div>
+                    <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7a3e2d]/15 flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-full bg-[#d8f3dc] text-[#2d6a4f] flex items-center justify-center shrink-0">
+                        <Icon name="check_circle" className="text-[18px]" />
+                      </div>
+                      <div>
+                        <span className="text-[11px] text-[#71594D] block">Atelier Standard</span>
+                        <span className="text-xs sm:text-sm font-bold text-[#2d6a4f]">
+                          100% Food-Grade Confectionery
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -4800,36 +4713,6 @@ export default function StudioView() {
                     <Icon name="edit_note" className="text-[18px]" />
                     Change Selected Concept or Design
                   </button>
-                </div>
-              </div>
-
-              {/* Visual Atelier Bakery Showcase (Contextual Photography) */}
-              <div className="w-full bg-white rounded-3xl border border-[#7a3e2d]/25 p-5 sm:p-6 flex flex-col gap-3 shadow-sm">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-headline text-base text-[#4C0816] font-bold">Atelier Quality Assurance</h3>
-                  <span className="text-xs text-[#71594D] font-medium">Da Nang Metro Kitchen</span>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="relative rounded-2xl overflow-hidden aspect-[4/3] border border-[#7a3e2d]/15 shadow-xs">
-                    <img
-                      className="w-full h-full object-cover"
-                      alt="Pastry chef assembling cake with diplomat cream"
-                      src="https://lh3.googleusercontent.com/aida-public/AB6AXuAHSHbHfwnmow_O7t7K58HBHRCLQHT87JELowBdpW6-qd9ltP7STcZYZYMDgREvghGuoTHazDGdDFEM29rj5v8z-t5F0c86keVk7djRsgXB3VmFBYWvYQsqVnlV2aSsoCf-NLfVj_TrBfZNl8_BJ73l_xMd45Rns9vuNICRghr55hK3poPmHY8crd55mBLqCFYxt5lqIfBP7KoOjWYmTt5qm06aWkx45jfjPARnMP2SRhMGhew-WiY"
-                    />
-                    <div className="absolute bottom-2 left-2 right-2 px-2.5 py-1 rounded-lg bg-white/90 backdrop-blur-xs text-[#4C0816] text-[11px] font-bold shadow-xs">
-                      Diplomat Cream Assembly
-                    </div>
-                  </div>
-                  <div className="relative rounded-2xl overflow-hidden aspect-[4/3] border border-[#7a3e2d]/15 shadow-xs">
-                    <img
-                      className="w-full h-full object-cover"
-                      alt="Artisan cake box with ribbons and packaging rig"
-                      src="https://lh3.googleusercontent.com/aida-public/AB6AXuAPCc5vDDX4vAu64xd4BfGv0z-Yvlv6z3knTorWgQC12ljK-yznh7eh8XK4hRvulh2hxLp3ugxvrwFHK71Aqi1QiZRSyAXfwNagGKhUjmxOm6gjB2bJYmzNZ2_3TComd8QAb91cezGaSewkoyEISWDniynpW2LjAJNCDus5Sko5kj-Gnp_RrgoKWOPliLlwgp3VBD2EnN9p2hxh-wmfcP8bYSdgWXbbUwKv1XD6WZYFzg0c4Y_fF8Q"
-                    />
-                    <div className="absolute bottom-2 left-2 right-2 px-2.5 py-1 rounded-lg bg-white/90 backdrop-blur-xs text-[#4C0816] text-[11px] font-bold shadow-xs">
-                      Insulated Courier Rig
-                    </div>
-                  </div>
                 </div>
               </div>
             </section>
@@ -5028,52 +4911,6 @@ export default function StudioView() {
                 </div>
               </div>
             </section>
-          </div>
-
-          {/* BOTTOM ATELIER TRUST & FEASIBILITY FAQ ACCORDION */}
-          <div className="w-full bg-[#f3ede9] rounded-3xl p-5 sm:p-6 border border-[#7a3e2d]/20 flex flex-col gap-4 mt-2">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <h3 className="font-headline text-lg text-[#4C0816] font-bold">Frequently Asked Size &amp; Pricing Questions</h3>
-                <p className="text-xs text-[#544243]">Clear transparency regarding ingredients, food safety standards, and refrigerated metro delivery.</p>
-              </div>
-              <Link
-                href="/menu"
-                className="inline-flex items-center gap-1 text-xs font-bold text-[#71594D] hover:text-[#4C0816] transition-colors whitespace-nowrap"
-              >
-                <span>Read Allergen Standards</span>
-                <Icon name="chevron_right" className="text-[16px]" />
-              </Link>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="p-4 rounded-2xl bg-white border border-[#7a3e2d]/15 flex flex-col gap-2">
-                <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
-                  <Icon name="lock" className="text-[18px]" />
-                </div>
-                <h4 className="font-headline text-sm text-[#4C0816] font-bold">Food-Grade Decor Standards</h4>
-                <p className="text-xs text-[#544243] leading-relaxed">
-                  All toppers, candles, and ribbons adhere to HACCP confectionery standards with food-safe insulation sleeves before insertion.
-                </p>
-              </div>
-              <div className="p-4 rounded-2xl bg-white border border-[#7a3e2d]/15 flex flex-col gap-2">
-                <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
-                  <Icon name="severe_cold" className="text-[18px]" />
-                </div>
-                <h4 className="font-headline text-sm text-[#4C0816] font-bold">Refrigerated Metro Dispatch</h4>
-                <p className="text-xs text-[#544243] leading-relaxed">
-                  All cakes travel in air-conditioned thermo-lock storage cubes to keep delicate Italian meringue and Swiss buttercreams structurally stable in Da Nang warmth.
-                </p>
-              </div>
-              <div className="p-4 rounded-2xl bg-white border border-[#7a3e2d]/15 flex flex-col gap-2">
-                <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
-                  <Icon name="restart_alt" className="text-[18px]" />
-                </div>
-                <h4 className="font-headline text-sm text-[#4C0816] font-bold">Reschedule &amp; Cancellation</h4>
-                <p className="text-xs text-[#544243] leading-relaxed">
-                  Full refund guaranteed if order cancelled prior to oven preparation (12 hours before scheduled bake). Minor adjustments to calligraphy are free of charge.
-                </p>
-              </div>
-            </div>
           </div>
         </div>
       </main>
