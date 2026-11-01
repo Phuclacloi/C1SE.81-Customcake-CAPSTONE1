@@ -72,25 +72,37 @@ export default function CakeDetailView({ cakeId }: CakeDetailViewProps) {
     MENU_CAKES[0];
 
   // Gallery images: main cake, slice cross-section, luxury packaging
+  const DEFAULT_SLICE = "/images/cakes/cake_layer_slice_cross_section.jpg";
+  const DEFAULT_BOX = "/images/cakes/cake_luxury_gift_packaging_box.jpg";
+  const FALLBACK_CAKE = "/images/cakes/vanilla_bean_fresh_cream.jpg";
+
   const galleryImages = [
     {
-      src: cake.img,
+      src: cake.img || FALLBACK_CAKE,
       alt: `${cake.name} - Full artisan presentation`,
       label: "Full Cake",
     },
     {
-      src: "https://lh3.googleusercontent.com/aida-public/AB6AXuDRwGbWuZNdiP0yWFisbGUHHP26yYQQruTUc9_ggGp95ZNymxbnHnzbU5lRci_RONy8fq9r0zurAkVJp5fUoP_2wMkzxIwpHaGoxWdLiXjrNsjm546PBvTl6ou7x2xGsElQn3f-9BLx_4UknDewqle95BMmTpMfN208oc0LztvijDxmHd0v4-bKEnEmezqMKbSieFLaqgz-aAa7BTefWZal75reM2NxfOVUlcudW69GJ7M9YB3_sGU",
+      src: DEFAULT_SLICE,
       alt: `${cake.name} - Luscious layered slice cross section`,
       label: "Layer Slice",
     },
     {
-      src: "https://lh3.googleusercontent.com/aida-public/AB6AXuAdpxVFf_hxnH37uYDS05QGH2iS7AxOTvRIQuttc2kMkAnW57y1dcZu500mG0f3dEh7x2MVLW6M_CKuXUusSLJ5CwyytuYYKsXBNjTOuH737JSE8opFi_jTlL38xlqFhJvlSziUvV0zfAShDUfGblZmBO07W4rPM6hIkE7pW3cvwr4Onq9dVsRnJMuUQuZi7zJxdwNyKadI3LF70uBjgKmiRMRXS2SIEbfsWMui7wt2B8zFj7HOS6w",
+      src: DEFAULT_BOX,
       alt: `${cake.name} - Luxury transparent gift presentation box`,
       label: "Gift Packaging",
     },
   ];
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [imgErrors, setImgErrors] = useState<Record<number, boolean>>({});
+
+  const getCurrentImageSrc = (idx: number) => {
+    if (imgErrors[idx]) {
+      return idx === 1 ? DEFAULT_SLICE : idx === 2 ? DEFAULT_BOX : FALLBACK_CAKE;
+    }
+    return galleryImages[idx]?.src || FALLBACK_CAKE;
+  };
   const [selectedSizeIndex, setSelectedSizeIndex] = useState(0);
   const [selectedFrosting, setSelectedFrosting] = useState<FrostingOption>(FROSTING_OPTIONS[2]);
   const [lettering, setLettering] = useState("");
@@ -274,12 +286,13 @@ export default function CakeDetailView({ cakeId }: CakeDetailViewProps) {
             onDoubleClick={() => (modalZoomScale === 1 ? setModalZoomScale(2) : handleModalZoomReset())}
           >
             <img
-              src={galleryImages[activeImageIndex].src}
+              src={getCurrentImageSrc(activeImageIndex)}
               alt={galleryImages[activeImageIndex].alt}
               className="max-w-[92vw] max-h-[76vh] object-contain rounded-2xl shadow-2xl transition-transform duration-75 ease-out pointer-events-none"
               style={{
                 transform: `translate(${modalPanOffset.x}px, ${modalPanOffset.y}px) scale(${modalZoomScale})`,
               }}
+              onError={() => setImgErrors((prev) => ({ ...prev, [activeImageIndex]: true }))}
             />
           </div>
 
@@ -359,12 +372,14 @@ export default function CakeDetailView({ cakeId }: CakeDetailViewProps) {
                 title="Click to view full-screen & zoom"
               >
                 <Image
-                  src={galleryImages[activeImageIndex].src}
+                  src={getCurrentImageSrc(activeImageIndex)}
                   alt={galleryImages[activeImageIndex].alt}
                   fill
+                  unoptimized={true}
                   sizes="(max-width: 1024px) 100vw, 60vw"
                   className="object-cover transition-transform duration-500 group-hover:scale-105"
                   priority
+                  onError={() => setImgErrors((prev) => ({ ...prev, [activeImageIndex]: true }))}
                 />
                 {/* Click to Zoom indicator */}
                 <div className="absolute bottom-4 right-4 bg-black/75 backdrop-blur-xs text-white text-xs font-bold px-3.5 py-1.5 rounded-full flex items-center gap-1.5 shadow-md pointer-events-none group-hover:bg-black/90 transition-all">
@@ -389,11 +404,13 @@ export default function CakeDetailView({ cakeId }: CakeDetailViewProps) {
                       }`}
                     >
                       <Image
-                        src={img.src}
+                        src={getCurrentImageSrc(idx)}
                         alt={img.alt}
                         fill
+                        unoptimized={true}
                         sizes="(max-width: 640px) 33vw, 160px"
                         className="object-cover"
+                        onError={() => setImgErrors((prev) => ({ ...prev, [idx]: true }))}
                       />
                       <span className="absolute bottom-1.5 right-1.5 bg-[#280006]/85 text-white text-[10px] font-bold px-2 py-0.5 rounded shadow-sm">
                         {img.label}

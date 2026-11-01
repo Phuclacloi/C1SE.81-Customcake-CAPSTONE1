@@ -37,6 +37,7 @@ export default function QuickOrderModal({
   const [quantity, setQuantity] = useState(1);
   const [lettering, setLettering] = useState("");
   const [isSuccess, setIsSuccess] = useState(false);
+  const [modalImgSrc, setModalImgSrc] = useState(cake?.img || "/images/cakes/vanilla_bean_fresh_cream.jpg");
 
   // Reset state when opening a new cake
   useEffect(() => {
@@ -45,6 +46,7 @@ export default function QuickOrderModal({
       setQuantity(1);
       setLettering("");
       setIsSuccess(false);
+      setModalImgSrc(cake?.img || "/images/cakes/vanilla_bean_fresh_cream.jpg");
       document.body.style.overflow = "hidden";
     } else {
       document.body.style.overflow = "";
@@ -129,11 +131,13 @@ export default function QuickOrderModal({
         {/* Left Column: Cake Image */}
         <div className="relative w-full md:w-5/12 aspect-[4/3] md:aspect-auto bg-[#F3EDE9] min-h-[240px]">
           <Image
-            src={cake.img}
+            src={modalImgSrc}
             alt={cake.alt}
             fill
+            unoptimized={true}
             sizes="(max-width: 768px) 100vw, 300px"
             className="object-cover"
+            onError={() => setModalImgSrc("/images/cakes/vanilla_bean_fresh_cream.jpg")}
           />
           <div className="absolute top-4 left-4">
             <span className="px-3 py-1 rounded-full bg-white/95 text-[#4C0816] font-bold text-xs shadow-sm border border-[#7A3E2D]/15">
