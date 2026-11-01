@@ -675,6 +675,34 @@ export default function StudioView() {
     return () => clearInterval(pollTimer);
   }, [stage, createdOrderCode, isWebhookVerified]);
 
+  const [isSimulatingPayment, setIsSimulatingPayment] = useState(false);
+
+  const handleSimulateWebhook = async () => {
+    setIsSimulatingPayment(true);
+    setIsWebhookVerified(true);
+    const targetCode = (createdOrderCode || "").replace("#", "");
+    const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+
+    try {
+      if (targetCode) {
+        await fetch(`${apiBase}/client/orders/${encodeURIComponent(targetCode)}/simulate-payment`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+    } catch (e) {
+      console.warn("Simulate payment error (fallback local):", e);
+    }
+
+    setTimeout(() => {
+      setStage("PAYMENT_SUCCESS");
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+      setIsSimulatingPayment(false);
+    }, 1200);
+  };
+
   const formatCountdown = (secs: number) => {
     const mins = Math.floor(secs / 60);
     const remainingSecs = secs % 60;
@@ -5952,9 +5980,26 @@ export default function StudioView() {
                   </p>
                 </div>
               ) : (
-                <div className="flex items-center justify-center gap-2 text-[#2D6A4F] font-bold text-sm">
-                  <Icon name="sync" className="text-[18px] animate-spin text-[#2D6A4F]" />
-                  <span>Đang chờ thông báo giao dịch từ mạng lưới NAPAS...</span>
+                <div className="flex flex-col items-center gap-2">
+                  <div className="flex items-center justify-center gap-2 text-[#2D6A4F] font-bold text-sm">
+                    <Icon name="sync" className="text-[18px] animate-spin text-[#2D6A4F]" />
+                    <span>Đang chờ thông báo giao dịch từ mạng lưới NAPAS...</span>
+                  </div>
+                  <div className="pt-1 w-full flex flex-col items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleSimulateWebhook}
+                      disabled={isSimulatingPayment}
+                      className="w-full sm:w-auto px-6 py-2.5 rounded-full bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] text-xs font-bold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer border border-[#C9A45C]/40 active:scale-95 disabled:opacity-60"
+                      title="Giả lập hệ thống SePay xác nhận chuyển khoản thành công"
+                    >
+                      <Icon name="bolt" className="text-[18px] text-[#C9A45C]" />
+                      <span>{isSimulatingPayment ? "Đang xác thực giả lập..." : "⚡ Giả Lập Đã Chuyển Khoản (Pass Đơn Nhanh)"}</span>
+                    </button>
+                    <span className="text-[11px] text-[#71594D] italic">
+                      (Dành cho kiểm thử &amp; demo: Bấm vào để kích hoạt đơn thanh toán thành công ngay mà không cần chuyển khoản)
+                    </span>
+                  </div>
                 </div>
               )}
             </div>

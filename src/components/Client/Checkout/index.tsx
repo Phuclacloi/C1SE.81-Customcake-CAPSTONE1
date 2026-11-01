@@ -671,8 +671,25 @@ export default function CheckoutView() {
     }
   };
 
-  const handleSimulateWebhook = () => {
+  const [isSimulatingPayment, setIsSimulatingPayment] = useState(false);
+
+  const handleSimulateWebhook = async () => {
+    setIsSimulatingPayment(true);
     setIsWebhookVerified(true);
+    const targetCode = (createdOrderCode || displayOrderCode).replace("#", "");
+    const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+
+    try {
+      if (targetCode) {
+        await fetch(`${apiBase}/client/orders/${encodeURIComponent(targetCode)}/simulate-payment`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+    } catch (e) {
+      console.warn("Simulate payment error (fallback local):", e);
+    }
+
     setTimeout(() => {
       setIsPaymentConfirmed(true);
       setCheckoutStage("PAYMENT_SUCCESS");
@@ -685,7 +702,8 @@ export default function CheckoutView() {
         });
       }
       clearCart();
-    }, 1500);
+      setIsSimulatingPayment(false);
+    }, 1200);
   };
 
   const handleRecheckPayment = async () => {
@@ -987,6 +1005,23 @@ export default function CheckoutView() {
                   <p className="text-xs text-[#544243] max-w-md">
                     No action needed on this screen. Transfers are automatically detected within 3–8 seconds.
                   </p>
+                  
+                  {/* GIẢ LẬP THANH TOÁN (PASS ĐƠN NHANH) */}
+                  <div className="pt-2 w-full flex flex-col items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleSimulateWebhook}
+                      disabled={isSimulatingPayment}
+                      className="w-full sm:w-auto px-6 py-2.5 rounded-full bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] text-xs font-bold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer border border-[#C9A45C]/40 active:scale-95 disabled:opacity-60"
+                      title="Giả lập hệ thống SePay xác nhận chuyển khoản thành công"
+                    >
+                      <Icon name="bolt" className="text-[18px] text-[#C9A45C]" />
+                      <span>{isSimulatingPayment ? "Đang xác thực giả lập..." : "⚡ Giả Lập Đã Chuyển Khoản (Pass Đơn Nhanh)"}</span>
+                    </button>
+                    <span className="text-[11px] text-[#71594D] italic">
+                      (Dành cho kiểm thử &amp; demo: Bấm vào để kích hoạt đơn thanh toán thành công ngay mà không cần chuyển khoản)
+                    </span>
+                  </div>
                 </>
               )}
             </div>
