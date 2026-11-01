@@ -63,8 +63,8 @@ class FormConceptRequest(BaseModel):
     occasion: str = "Birthday"
     tiers: int = 1
     diameter_cm: float = 20.0
-    sponge_flavor: str = "Valrhona Chocolate 70%"
-    frosting_color: str = "Blush Pink"
+    sponge_flavor: str = "Vanille de Madagascar"
+    frosting_color: str = "Butter Cream"
     lettering_text: Optional[str] = None
     prompt_text: Optional[str] = ""
 
