@@ -456,10 +456,16 @@ def forgot_password(req: UserForgotPasswordRequest):
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT user_id, email, full_name FROM users WHERE LOWER(email) = %s",
+                "SELECT user_id, email, full_name, auth_provider, password_hash FROM users WHERE LOWER(email) = %s",
                 (cleaned_email,)
             )
             user = cur.fetchone()
+
+    # Google-only accounts do not have a password to recover
+    if user and not user.get("password_hash") and user.get("auth_provider") == "GOOGLE":
+        return ApiResponse.error(
+            message="This account is registered via Google Sign-In and does not use a password. Please sign in with Google directly."
+        )
 
     if user:
         otp_code = generate_otp_code()
