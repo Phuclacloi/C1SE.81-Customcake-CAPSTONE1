@@ -709,6 +709,7 @@ export default function StudioView() {
   const [isModalPanning, setIsModalPanning] = useState(false);
   const [modalPanOffset, setModalPanOffset] = useState({ x: 0, y: 0 });
   const [modalDragStart, setModalDragStart] = useState({ x: 0, y: 0 });
+  const lightboxStageRef = useRef<HTMLDivElement>(null);
 
   const openLightbox = (url: string, title: string) => {
     setLightboxImage({ url, title });
@@ -727,15 +728,6 @@ export default function StudioView() {
   const handleModalZoomReset = () => {
     setModalZoomScale(1);
     setModalPanOffset({ x: 0, y: 0 });
-  };
-
-  const handleModalWheelZoom = (e: React.WheelEvent) => {
-    e.stopPropagation();
-    if (e.deltaY < 0) {
-      handleModalZoomIn();
-    } else {
-      handleModalZoomOut();
-    }
   };
 
   const handleModalMouseDown = (e: React.MouseEvent) => {
@@ -761,6 +753,28 @@ export default function StudioView() {
 
   useEffect(() => {
     if (!lightboxImage) return;
+
+    // 1. Lock background page scrolling completely
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    // 2. Intercept non-passive wheel events to prevent any background page scroll
+    const stageEl = lightboxStageRef.current;
+    const handleNativeWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.deltaY < 0) {
+        handleModalZoomIn();
+      } else {
+        handleModalZoomOut();
+      }
+    };
+
+    if (stageEl) {
+      stageEl.addEventListener("wheel", handleNativeWheel, { passive: false });
+    }
+
+    // 3. Keyboard shortcuts
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") closeLightbox();
       if (e.key === "+" || e.key === "=") handleModalZoomIn();
@@ -768,7 +782,14 @@ export default function StudioView() {
       if (e.key === "0") handleModalZoomReset();
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = originalOverflow;
+      if (stageEl) {
+        stageEl.removeEventListener("wheel", handleNativeWheel);
+      }
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [lightboxImage]);
 
   const formatCountdown = (secs: number) => {
@@ -1526,8 +1547,8 @@ export default function StudioView() {
 
         {/* Center Interactive Image Stage */}
         <div
+          ref={lightboxStageRef}
           className="relative flex-1 w-full flex items-center justify-center overflow-hidden my-3"
-          onWheel={handleModalWheelZoom}
           onMouseDown={handleModalMouseDown}
           onMouseMove={handleModalMouseMove}
           onMouseUp={handleModalMouseUp}
