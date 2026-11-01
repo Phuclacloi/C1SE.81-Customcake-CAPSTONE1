@@ -3569,7 +3569,10 @@ export default function StudioView() {
                     <ul className="flex flex-col gap-3 text-xs sm:text-sm text-[#544243] bg-[#FFF8F4] p-4 rounded-2xl border border-[#7A3E2D]/15">
                       <li className="flex items-start gap-2.5">
                         <Icon name="cake" className="text-[20px] text-[#4C0816] shrink-0 mt-0.5" />
-                        <span><strong>Tier Architecture:</strong> {concepts[0].structure || `${selectedTiers === 1 ? "1 Tier" : "2 Tiers"} (${selectedSizeCm}cm)`}</span>
+                        <span>
+                          <strong>Tier Architecture:</strong>{" "}
+                          {selectedTiers === 1 ? "1 Tier" : "2 Tiers"} ({selectedSizeCm}cm) • {currentSizeObj.servings}
+                        </span>
                       </li>
                       <li className="flex items-start gap-2.5">
                         <Icon name="bakery_dining" className="text-[20px] text-[#4C0816] shrink-0 mt-0.5" />
@@ -3577,12 +3580,21 @@ export default function StudioView() {
                       </li>
                       <li className="flex items-start gap-2.5">
                         <Icon name="brush" className="text-[20px] text-[#4C0816] shrink-0 mt-0.5" />
-                        <span><strong>Frosting Palette:</strong> {concepts[0].frostingStyle}</span>
+                        <span>
+                          <strong>Frosting Palette:</strong> {selectedColor.name}
+                          {concepts[0].frostingStyle && !concepts[0].frostingStyle.includes("Kem bơ") ? ` (${concepts[0].frostingStyle})` : ""}
+                        </span>
                       </li>
                       <li className="flex items-start gap-2.5">
                         <Icon name="star" className="text-[20px] text-[#C9A45C] shrink-0 mt-0.5" />
                         <span><strong>Artisan Accents:</strong> {concepts[0].topper}</span>
                       </li>
+                      {letteringText && (
+                        <li className="flex items-start gap-2.5">
+                          <Icon name="draw" className="text-[20px] text-[#4C0816] shrink-0 mt-0.5" />
+                          <span><strong>Board Inscription:</strong> &ldquo;{letteringText}&rdquo;</span>
+                        </li>
+                      )}
                     </ul>
                   </div>
 
@@ -3666,7 +3678,7 @@ export default function StudioView() {
                         <li className="flex items-start gap-2">
                           <Icon name="cake" className="text-[18px] text-[#71594D] shrink-0 mt-0.5" />
                           <span>
-                            <strong>Structure:</strong> {selectedTiers} Tier {selectedSizeCm}cm (8–10 servings)
+                            <strong>Structure:</strong> {selectedTiers === 1 ? "1 Tier" : "2 Tiers"} • {selectedSizeCm}cm ({currentSizeObj.servings})
                           </span>
                         </li>
                         <li className="flex items-start gap-2">
