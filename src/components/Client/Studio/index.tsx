@@ -703,6 +703,74 @@ export default function StudioView() {
     }, 1200);
   };
 
+  // Full-screen Interactive Image Zoom Lightbox state
+  const [lightboxImage, setLightboxImage] = useState<{ url: string; title: string } | null>(null);
+  const [modalZoomScale, setModalZoomScale] = useState<number>(1);
+  const [isModalPanning, setIsModalPanning] = useState(false);
+  const [modalPanOffset, setModalPanOffset] = useState({ x: 0, y: 0 });
+  const [modalDragStart, setModalDragStart] = useState({ x: 0, y: 0 });
+
+  const openLightbox = (url: string, title: string) => {
+    setLightboxImage({ url, title });
+    setModalZoomScale(1);
+    setModalPanOffset({ x: 0, y: 0 });
+  };
+
+  const closeLightbox = () => {
+    setLightboxImage(null);
+    setModalZoomScale(1);
+    setModalPanOffset({ x: 0, y: 0 });
+  };
+
+  const handleModalZoomIn = () => setModalZoomScale((z) => Math.min(3.5, Math.round((z + 0.25) * 100) / 100));
+  const handleModalZoomOut = () => setModalZoomScale((z) => Math.max(0.5, Math.round((z - 0.25) * 100) / 100));
+  const handleModalZoomReset = () => {
+    setModalZoomScale(1);
+    setModalPanOffset({ x: 0, y: 0 });
+  };
+
+  const handleModalWheelZoom = (e: React.WheelEvent) => {
+    e.stopPropagation();
+    if (e.deltaY < 0) {
+      handleModalZoomIn();
+    } else {
+      handleModalZoomOut();
+    }
+  };
+
+  const handleModalMouseDown = (e: React.MouseEvent) => {
+    if (modalZoomScale > 1) {
+      e.preventDefault();
+      setIsModalPanning(true);
+      setModalDragStart({ x: e.clientX - modalPanOffset.x, y: e.clientY - modalPanOffset.y });
+    }
+  };
+
+  const handleModalMouseMove = (e: React.MouseEvent) => {
+    if (isModalPanning && modalZoomScale > 1) {
+      setModalPanOffset({
+        x: e.clientX - modalDragStart.x,
+        y: e.clientY - modalDragStart.y,
+      });
+    }
+  };
+
+  const handleModalMouseUp = () => {
+    setIsModalPanning(false);
+  };
+
+  useEffect(() => {
+    if (!lightboxImage) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeLightbox();
+      if (e.key === "+" || e.key === "=") handleModalZoomIn();
+      if (e.key === "-") handleModalZoomOut();
+      if (e.key === "0") handleModalZoomReset();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [lightboxImage]);
+
   const formatCountdown = (secs: number) => {
     const mins = Math.floor(secs / 60);
     const remainingSecs = secs % 60;
@@ -1417,6 +1485,106 @@ export default function StudioView() {
             className="w-full py-3.5 px-6 rounded-full bg-[#4C0816] text-white font-bold text-sm hover:bg-[#280006] transition-all cursor-pointer shadow-md"
           >
             Tôi đã hiểu, để tôi điều chỉnh lại
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  const renderLightboxModal = () => {
+    if (!lightboxImage) return null;
+
+    return (
+      <div
+        className="fixed inset-0 z-[9999] bg-black/90 backdrop-blur-md flex flex-col items-center justify-between p-4 sm:p-6 animate-in fade-in duration-200 select-none"
+        onClick={closeLightbox}
+      >
+        {/* Top Floating Control Bar */}
+        <div
+          className="w-full max-w-5xl flex items-center justify-between text-white z-20 pt-2"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="flex flex-col">
+            <h3 className="font-headline font-bold text-base sm:text-lg text-[#FFDEA4] drop-shadow-sm truncate max-w-xs sm:max-w-xl">
+              {lightboxImage.title}
+            </h3>
+            <span className="text-[11px] text-white/70">
+              Scroll wheel or buttons to zoom • Drag to pan when zoomed • Double-click to toggle 2x
+            </span>
+          </div>
+
+          {/* Close Button */}
+          <button
+            type="button"
+            onClick={closeLightbox}
+            className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/30 text-white flex items-center justify-center transition-all cursor-pointer backdrop-blur-xs border border-white/20"
+            title="Close viewer (ESC)"
+          >
+            <Icon name="close" className="text-[22px]" />
+          </button>
+        </div>
+
+        {/* Center Interactive Image Stage */}
+        <div
+          className="relative flex-1 w-full flex items-center justify-center overflow-hidden my-3"
+          onWheel={handleModalWheelZoom}
+          onMouseDown={handleModalMouseDown}
+          onMouseMove={handleModalMouseMove}
+          onMouseUp={handleModalMouseUp}
+          onMouseLeave={handleModalMouseUp}
+          onClick={(e) => e.stopPropagation()}
+          style={{ cursor: modalZoomScale > 1 ? (isModalPanning ? "grabbing" : "grab") : "zoom-in" }}
+          onDoubleClick={() => (modalZoomScale === 1 ? setModalZoomScale(2) : handleModalZoomReset())}
+        >
+          <img
+            src={lightboxImage.url}
+            alt={lightboxImage.title}
+            className="max-w-[92vw] max-h-[76vh] object-contain rounded-2xl shadow-2xl transition-transform duration-75 ease-out pointer-events-none"
+            style={{
+              transform: `translate(${modalPanOffset.x}px, ${modalPanOffset.y}px) scale(${modalZoomScale})`,
+            }}
+          />
+        </div>
+
+        {/* Bottom Floating Zoom Toolbar */}
+        <div
+          className="z-20 bg-black/70 backdrop-blur-md border border-white/20 px-5 py-2 rounded-full shadow-2xl flex items-center gap-3 text-white"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            onClick={handleModalZoomOut}
+            disabled={modalZoomScale <= 0.5}
+            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/25 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40"
+            title="Zoom Out (-)"
+          >
+            <Icon name="remove" className="text-[18px]" />
+          </button>
+
+          <span className="text-xs font-mono font-bold min-w-[55px] text-center text-[#FFDEA4]">
+            {Math.round(modalZoomScale * 100)}%
+          </span>
+
+          <button
+            type="button"
+            onClick={handleModalZoomIn}
+            disabled={modalZoomScale >= 3.5}
+            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/25 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40"
+            title="Zoom In (+)"
+          >
+            <Icon name="add" className="text-[18px]" />
+          </button>
+
+          <div className="w-[1px] h-5 bg-white/20 mx-1" />
+
+          <button
+            type="button"
+            onClick={handleModalZoomReset}
+            className="px-3 py-1 rounded-full bg-white/10 hover:bg-white/25 text-xs font-medium transition-colors cursor-pointer flex items-center gap-1 text-white/90"
+            title="Reset Zoom (0)"
+          >
+            <Icon name="restart_alt" className="text-[15px]" />
+            <span>Reset</span>
           </button>
         </div>
       </div>
@@ -3122,6 +3290,7 @@ export default function StudioView() {
   if (stage === "CHOOSE_CONCEPT") {
     return (
       <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
+        {renderLightboxModal()}
         {/* Floating Selection Notification Toast */}
         {toastNotification && (
           <div className="fixed bottom-6 right-6 max-w-sm bg-[#4C0816] text-[#FFF8F4] p-4 rounded-2xl shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-3 duration-300 flex items-start gap-3">
@@ -3242,17 +3411,25 @@ export default function StudioView() {
           {concepts.length === 1 ? (
             <div className="w-full max-w-4xl bg-white rounded-3xl border-2 border-[#C9A45C] shadow-2xl overflow-hidden my-6 group animate-in zoom-in-95 duration-300">
               <div className="grid grid-cols-1 md:grid-cols-2 items-stretch">
-                {/* Left col: High-Res Master Image */}
-                <div className="relative min-w-0 w-full aspect-square bg-[#FFF8F4] p-4 sm:p-6 flex items-center justify-center overflow-hidden border-b md:border-b-0 md:border-r border-[#7A3E2D]/15">
+                {/* Left col: High-Res Master Image with Click-to-Zoom */}
+                <div
+                  onClick={() => openLightbox(concepts[0].imgUrl, concepts[0].title)}
+                  className="relative min-w-0 w-full aspect-square bg-[#FFF8F4] p-4 sm:p-6 flex items-center justify-center overflow-hidden border-b md:border-b-0 md:border-r border-[#7A3E2D]/15 cursor-zoom-in group/zoomimg"
+                  title="Click to expand & zoom"
+                >
                   <div className="relative w-full h-full flex items-center justify-center">
                     <Image
                       src={concepts[0].imgUrl}
                       alt={concepts[0].title}
                       fill
                       unoptimized={true}
-                      className="object-contain p-2 transition-transform duration-500 group-hover:scale-105"
+                      className="object-contain p-2 transition-transform duration-500 group-hover/zoomimg:scale-105"
                       sizes="(max-width: 768px) 100vw, 50vw"
                     />
+                    <div className="absolute bottom-3 right-3 bg-black/75 backdrop-blur-xs text-white text-[11px] font-bold px-3 py-1.5 rounded-full flex items-center gap-1.5 shadow-md pointer-events-none group-hover/zoomimg:bg-black/90 transition-all">
+                      <Icon name="zoom_in" className="text-[16px] text-[#FFDEA4]" />
+                      <span>Click to Zoom</span>
+                    </div>
                   </div>
                 </div>
 
@@ -3341,18 +3518,22 @@ export default function StudioView() {
                     </div>
                   )}
 
-                  {/* 2D Architectural Concept Sketch Display */}
-                  <div className="relative w-full aspect-square bg-[#FFF8F4] overflow-hidden flex items-center justify-center p-3">
+                  {/* 2D Architectural Concept Sketch Display with Click-to-Zoom */}
+                  <div
+                    onClick={() => openLightbox(concept.imgUrl, concept.title)}
+                    className="relative w-full aspect-square bg-[#FFF8F4] overflow-hidden flex items-center justify-center p-3 cursor-zoom-in group/cardzoom"
+                    title="Click to expand & zoom"
+                  >
                     <Image
                       src={concept.imgUrl}
                       alt={concept.title}
                       fill
                       unoptimized={true}
-                      className="object-contain rounded-2xl transition-transform duration-500 group-hover:scale-105"
+                      className="object-contain rounded-2xl transition-transform duration-500 group-hover/cardzoom:scale-105"
                     />
-                    <div className="absolute bottom-3 left-3 bg-white/90 backdrop-blur-sm px-2.5 py-1 rounded-lg text-[#71594D] text-[11px] font-semibold flex items-center gap-1 border border-[#7A3E2D]/15">
-                      <Icon name="architecture" className="text-[14px]" />
-                      <span>Concept sketch</span>
+                    <div className="absolute bottom-3 right-3 bg-black/75 backdrop-blur-xs text-white text-[10px] font-bold px-2.5 py-1 rounded-full flex items-center gap-1 shadow-md pointer-events-none group-hover/cardzoom:bg-black/90 transition-all">
+                      <Icon name="zoom_in" className="text-[14px] text-[#FFDEA4]" />
+                      <span>Zoom</span>
                     </div>
                   </div>
 
@@ -4440,6 +4621,7 @@ export default function StudioView() {
   if (stage === "SIZE_CHECK_PRICING") {
     return (
       <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
+        {renderLightboxModal()}
         {/* Floating Toast Notification */}
         {toastNotification && (
           <div className="fixed bottom-6 right-6 max-w-sm bg-[#4C0816] text-[#FFF8F4] p-4 rounded-2xl shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-3 duration-300 flex items-start gap-3">
@@ -4538,18 +4720,12 @@ export default function StudioView() {
           </div>
 
           {/* PAGE HERO HEADLINE SECTION */}
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#fddccc] text-[#785f53] font-bold whitespace-nowrap">
-                Stage 04 Pre-Flight Audit
-              </span>
-              <span className="text-xs text-[#71594D]">• Da Nang Atelier Kitchen</span>
-            </div>
+          <div className="flex flex-col gap-1">
             <h1 className="font-headline text-2xl sm:text-3xl font-bold text-[#4C0816] tracking-tight">
-              Verify Dimensions &amp; Transparent Price Breakdown
+              Review Your Custom Cake Design
             </h1>
-            <p className="text-sm text-[#544243] max-w-3xl leading-relaxed">
-              Review real-time cake serving proportions, confirmed accessories, and 100% itemized pricing before entering final delivery credentials.
+            <p className="text-xs sm:text-sm text-[#544243] max-w-2xl leading-relaxed">
+              Please verify your cake proportions, selected flavor, and pricing details before confirming your order.
             </p>
           </div>
 
@@ -4578,31 +4754,33 @@ export default function StudioView() {
                   </div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-xs px-3 py-1 rounded-full bg-[#fddccc] text-[#785f53] font-semibold whitespace-nowrap border border-[#7a3e2d]/20">
-                      {selectedTiers === 1 ? "Single-Tier" : "Double-Tier"} {selectedSizeCm}cm Architecture
-                    </span>
-                    <span className="text-xs px-2.5 py-1 rounded-full bg-[#d8f3dc] text-[#2d6a4f] border border-[#b7e4c7] font-semibold whitespace-nowrap">
-                      Vector Rendered
+                      {selectedTiers === 1 ? "Single-Tier" : "Double-Tier"} • {selectedSizeCm}cm
                     </span>
                   </div>
                 </div>
 
                 {/* AI Concept Visual Showcase & Proportions */}
                 <div className="w-full flex flex-col gap-4">
-                  <div className="relative w-full rounded-2xl overflow-hidden aspect-[4/3] bg-[#f9f2ee] border border-[#7a3e2d]/20 shadow-md group">
+                  <div
+                    onClick={() => openLightbox(chosenConcept.imgUrl, chosenConcept.title)}
+                    className="relative w-full rounded-2xl overflow-hidden aspect-[4/3] bg-[#f9f2ee] border border-[#7a3e2d]/20 shadow-md group cursor-zoom-in"
+                    title="Click to expand & zoom"
+                  >
                     <img
                       src={chosenConcept.imgUrl}
                       alt={chosenConcept.title}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />
                     {/* Top badges overlay */}
-                    <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none">
+                    <div className="absolute top-3 left-3 flex items-center gap-2 pointer-events-none">
                       <span className="px-3 py-1 rounded-full bg-[#4C0816]/90 backdrop-blur-md text-[#FFDEA4] text-xs font-bold shadow-md">
                         {selectedTiers === 1 ? "Single Tier" : "Double Tier"} • {selectedSizeCm}cm
                       </span>
-                      <span className="px-3 py-1 rounded-full bg-white/95 backdrop-blur-md text-[#2D6A4F] text-xs font-bold shadow-md flex items-center gap-1">
-                        <Icon name="verified" className="text-[15px]" />
-                        AI Concept Master
-                      </span>
+                    </div>
+                    {/* Zoom indicator on top right */}
+                    <div className="absolute top-3 right-3 bg-black/75 backdrop-blur-xs text-white text-[11px] font-bold px-3 py-1.5 rounded-full flex items-center gap-1.5 shadow-md pointer-events-none group-hover:bg-black/90 transition-all">
+                      <Icon name="zoom_in" className="text-[16px] text-[#FFDEA4]" />
+                      <span>Click to Zoom</span>
                     </div>
                     {/* Bottom caption overlay */}
                     <div className="absolute bottom-0 inset-x-0 p-4 bg-gradient-to-t from-black/80 via-black/40 to-transparent text-white">
@@ -4717,41 +4895,8 @@ export default function StudioView() {
               </div>
             </section>
 
-            {/* RIGHT COLUMN: FEASIBILITY & TRANSPARENT PRICE BREAKDOWN (5 COLUMNS) */}
+            {/* RIGHT COLUMN: TRANSPARENT PRICE BREAKDOWN (5 COLUMNS) */}
             <section className="lg:col-span-5 flex flex-col gap-6 lg:sticky lg:top-24">
-              {/* Master Baker Feasibility Check Box */}
-              <div className="w-full bg-[#d8f3dc]/70 rounded-2xl p-4 sm:p-5 border-[1.5px] border-[#2d6a4f] flex flex-col gap-3 shadow-xs">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Icon name="verified_user" className="text-[#2d6a4f] text-[22px]" />
-                    <h3 className="font-headline text-base text-[#2d6a4f] font-bold">Kitchen Feasibility Pass</h3>
-                  </div>
-                  <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#2d6a4f] text-white font-bold whitespace-nowrap">
-                    Audit Clear
-                  </span>
-                </div>
-                <ul className="flex flex-col gap-2 text-xs text-[#1d1b19]">
-                  <li className="flex items-start gap-2">
-                    <Icon name="check_circle" className="text-[#2d6a4f] text-[16px] mt-0.5 shrink-0" />
-                    <span>
-                      <strong>Portion Feasibility:</strong> {selectedSizeCm}cm architecture comfortably serves {currentSizeObj.servings} with generous 3-layer portions.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Icon name="check_circle" className="text-[#2d6a4f] text-[16px] mt-0.5 shrink-0" />
-                    <span>
-                      <strong>Kitchen Scheduling:</strong> Master ovens scheduled for morning bake; prompt dispatch ready in 24 hours.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2">
-                    <Icon name="check_circle" className="text-[#2d6a4f] text-[16px] mt-0.5 shrink-0" />
-                    <span>
-                      <strong>Hygiene Barrier:</strong> Food-safe stems installed for acrylic toppers and sanitized food-grade accessories.
-                    </span>
-                  </li>
-                </ul>
-              </div>
-
               {/* Transparent Cost Itemization Table Ledger */}
               <div className="w-full bg-white rounded-3xl border border-[#7a3e2d]/25 shadow-md p-5 sm:p-6 flex flex-col gap-4">
                 <div className="flex items-center justify-between border-b border-[#7a3e2d]/15 pb-3">
@@ -4895,19 +5040,6 @@ export default function StudioView() {
                     <span>Proceed to Delivery &amp; Payment ({gd16PreviewTotal.toLocaleString("vi-VN")} VND)</span>
                     <Icon name="arrow_forward" className="text-[18px]" />
                   </button>
-
-                  {/* Guarantee Badges */}
-                  <div className="grid grid-cols-3 gap-2 text-center text-[#71594D] text-[11px] pt-1">
-                    <span className="flex items-center justify-center gap-1 font-medium">
-                      <Icon name="verified" className="text-[14px] text-[#2d6a4f]" /> Zero Hidden Fees
-                    </span>
-                    <span className="flex items-center justify-center gap-1 font-medium">
-                      <Icon name="oven_gen" className="text-[14px] text-[#2d6a4f]" /> Fresh Baked Daily
-                    </span>
-                    <span className="flex items-center justify-center gap-1 font-medium">
-                      <Icon name="ac_unit" className="text-[14px] text-[#2d6a4f]" /> Cold-Chain Metro
-                    </span>
-                  </div>
                 </div>
               </div>
             </section>
