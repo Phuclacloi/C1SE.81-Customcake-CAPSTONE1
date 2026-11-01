@@ -5957,48 +5957,35 @@ export default function StudioView() {
               </div>
             </div>
 
-            {/* Automated SePay Webhook Listener status card */}
-            <div className="w-full bg-[#F4FBF7] border-[1.5px] border-[#2D6A4F] rounded-2xl p-4 sm:p-5 flex flex-col items-center justify-center text-center shadow-xs relative overflow-hidden space-y-3">
-              <div className="inline-flex items-center gap-2 bg-[#D8F3DC] text-[#2D6A4F] px-3.5 py-1.5 rounded-full text-xs font-bold shadow-xs border border-[#2D6A4F]/25">
-                <span className="relative flex h-2.5 w-2.5">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-600"></span>
-                </span>
-                <span>SePay Gateway Listener: <span className="font-mono">live-da-nang-cluster-04</span></span>
-                <span className="text-[#2D6A4F]/60">•</span>
-                <span>Polling: <span className="font-mono">1.5s</span></span>
-              </div>
-
+            {/* Automated Payment Verification status card */}
+            <div className="w-full bg-[#F4FBF7] border-[1.5px] border-[#2D6A4F] rounded-2xl p-5 flex flex-col items-center justify-center text-center shadow-xs relative overflow-hidden space-y-3">
               {isWebhookVerified ? (
                 <div className="p-4 bg-[#D8F3DC] border border-[#2D6A4F] rounded-xl text-center text-[#2D6A4F] w-full animate-in fade-in">
                   <div className="flex items-center justify-center gap-2 font-bold text-sm">
                     <Icon name="verified" className="text-[20px]" />
-                    <span>Payment Verified via SePay Webhook! Loading official invoice...</span>
+                    <span>Payment Verified! Loading official invoice...</span>
                   </div>
                   <p className="text-xs text-[#2D6A4F]/90 mt-1">
-                    Redirecting seamlessly to invoice &amp; atelier tracker in 2 seconds...
+                    Redirecting to invoice &amp; atelier tracker in 2 seconds...
                   </p>
                 </div>
               ) : (
                 <div className="flex flex-col items-center gap-2">
                   <div className="flex items-center justify-center gap-2 text-[#2D6A4F] font-bold text-sm">
                     <Icon name="sync" className="text-[18px] animate-spin text-[#2D6A4F]" />
-                    <span>Awaiting bank notification from NAPAS network...</span>
+                    <span>Awaiting payment confirmation...</span>
                   </div>
-                  <div className="pt-1 w-full flex flex-col items-center gap-1.5">
+                  <div className="pt-1">
                     <button
                       type="button"
                       onClick={handleSimulateWebhook}
                       disabled={isSimulatingPayment}
-                      className="w-full sm:w-auto px-6 py-2.5 rounded-full bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] text-xs font-bold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer border border-[#C9A45C]/40 active:scale-95 disabled:opacity-60"
+                      className="px-6 py-2.5 rounded-full bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] text-xs font-bold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer border border-[#C9A45C]/40 active:scale-95 disabled:opacity-60"
                       title="Simulate bank transfer confirmation for testing"
                     >
                       <Icon name="check_circle" className="text-[18px] text-[#C9A45C]" />
-                      <span>{isSimulatingPayment ? "Verifying Simulated Transfer..." : "Simulate Bank Transfer (Pass Order)"}</span>
+                      <span>{isSimulatingPayment ? "Verifying..." : "Simulate Bank Transfer (Pass Order)"}</span>
                     </button>
-                    <span className="text-[11px] text-[#71594D] italic">
-                      (For testing &amp; demo: Instantly confirm order payment without mobile banking transfer)
-                    </span>
                   </div>
                 </div>
               )}
