@@ -47,7 +47,7 @@ export const MENU_CAKES: MenuCakeItem[] = [
     mainCategory: "Birthday Cakes",
     subCategory: "Fresh Milk Cream Cake",
     sizes: ["16cm / 4–6 pax", "20cm / 8–10 pax"],
-    img: "https://images.unsplash.com/photo-1535141192574-5d4897c13136?w=1000&auto=format&fit=crop&q=80",
+    img: "https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=1000&auto=format&fit=crop&q=80",
     alt: "Pure Vanilla Bean Fresh Cream Cake with delicate cream piping",
   },
 
@@ -319,7 +319,7 @@ export const MENU_CAKES: MenuCakeItem[] = [
     mainCategory: "Snacks",
     subCategory: "See More",
     sizes: ["16cm / 4–6 pax"],
-    img: "https://images.unsplash.com/photo-1569864321398-3486e9276d1e?w=1000&auto=format&fit=crop&q=80",
+    img: "https://images.unsplash.com/photo-1563729784474-d77dbb933a9e?w=1000&auto=format&fit=crop&q=80",
     alt: "French Butter Macaron Gift Box in assorted vibrant colors",
     isBestseller: true,
   },

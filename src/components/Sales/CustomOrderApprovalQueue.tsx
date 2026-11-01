@@ -323,7 +323,7 @@ export const CustomOrderApprovalQueue: React.FC = () => {
                     <div className="relative inline-block">
                       <img
                         className="w-11 h-11 rounded-lg border border-[#7A3E2D]/40 object-cover shadow-sm"
-                        src="https://images.unsplash.com/photo-1535141192574-5d4897c13136?w=600"
+                        src="https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=600"
                         alt="2D Sketch"
                       />
                       <span className="material-symbols-outlined absolute -bottom-1 -right-1 bg-primary text-tertiary-fixed text-[13px] rounded-full p-0.5 shadow">

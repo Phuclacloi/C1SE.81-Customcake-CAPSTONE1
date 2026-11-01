@@ -176,7 +176,7 @@ export const initialMockOrders: any[] = [
       inscriptionText: "Happy Wedding",
       inscriptionColorHex: "#2D6A4F",
       aiConceptPrompt: "Bánh cưới 2 tầng tone xanh bơ pastel thanh tao, trang trí hoa khô edible",
-      aiConceptImageUrl: "https://images.unsplash.com/photo-1535141192574-5d4897c13136?w=600",
+      aiConceptImageUrl: "https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=600",
       selectedAccessories: [],
     },
     cakeBasePrice: 850000,

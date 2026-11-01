@@ -330,7 +330,7 @@ export const SalesStationDashboard: React.FC = () => {
                       <img
                         alt="Vintage aesthetic strawberry shortcake"
                         className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
-                        src="https://images.unsplash.com/photo-1535141192574-5d4897c13136?w=600"
+                        src="https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=600"
                       />
                       <div className="absolute inset-0 bg-[#280006]/20 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
                         <span className="material-symbols-outlined text-white text-[16px]">visibility</span>

@@ -485,7 +485,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
                 </span>
                 <div className="relative h-44 rounded-xl overflow-hidden bg-[#F3EDE9] border border-dashed border-[#7A3E2D]/30 flex flex-col items-center justify-center">
                   <img
-                    src="https://lh3.googleusercontent.com/aida/AEtjO1WQmbxkmCAMclQfTJ6kIRKVL8l8UW-Wp3RC98mzYWWfxtUh0NdoZHVYABZT6vbWL3iEACCsyzhuMn5THV8lDg-J4mmLdBBJR2eaj3BTiqKlohwn4IpH4K723oo02YYF-pJNzMlCiOljnTCs2ke1oUO4J8WZvQ8iSVZcbfqbMlTm8JTyo0UZTGM156yHKVQUpAhXEPkK5p__cYhl48GZpHEoOvCduSgpevziSStJhvkTzu1W0n3967rVfg"
+                    src="https://images.unsplash.com/photo-1535254973040-607b474cb50d?w=800&auto=format&fit=crop&q=80"
                     alt="Turntable preview"
                     className="w-full h-full object-cover"
                   />
@@ -502,7 +502,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
                 </span>
                 <div className="relative h-44 rounded-xl overflow-hidden bg-[#F3EDE9] border border-dashed border-[#7A3E2D]/30 flex flex-col items-center justify-center">
                   <img
-                    src="https://lh3.googleusercontent.com/aida/AEtjO1U7MeRKuC8Ed2xe_5E8_dhkRpL8JvWWr8UvggSPDi9doctxz4HhQUR7vfBIL4FhR_yPcMoplrVPps_vLP5mq3lZgWJc0kGeMGZM782-FMXD475Xu2csBVFguQQpli9zLXZGA09ra7aWIKTxHeY9SE_Trc-SizL5hINW7YG6Q_vXUI74lPwQZNUdnjBc3rMuYRkQu1131WjXPferaz_CBpvXLbDL_vPESmIU7aD3EIDL3KmH6IyraHGB1w"
+                    src="https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?w=800&auto=format&fit=crop&q=80"
                     alt="Packaged box preview"
                     className="w-full h-full object-cover"
                   />
