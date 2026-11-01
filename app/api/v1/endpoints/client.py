@@ -984,6 +984,6 @@ def simulate_order_payment(order_code: str):
 
     result = SepayPaymentService.process_webhook_payload(fake_payload)
     if result.get("status") == 1:
-        return ApiResponse.success(data=result, message="Giả lập thanh toán thành công! Đơn hàng đã chuyển sang trạng thái đã thanh toán.")
+        return ApiResponse.success(data=result, message="Simulated payment successful! Order advanced to paid.")
     else:
-        return ApiResponse.error(message=result.get("message", "Giả lập thanh toán thất bại."))
+        return ApiResponse.error(message=result.get("message", "Simulated payment failed."))
