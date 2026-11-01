@@ -5789,17 +5789,17 @@ export default function StudioView() {
                 className="inline-flex items-center gap-1 font-bold text-[#4C0816] hover:underline mr-2 cursor-pointer"
               >
                 <Icon name="arrow_back" className="text-[16px]" />
-                <span>Quay lại chi tiết đơn hàng</span>
+                <span>Back to Order Details</span>
               </button>
               <span className="text-[#dac1c1]">/</span>
-              <Link href="/home" className="hover:text-[#4C0816]">Trang chủ</Link>
+              <Link href="/home" className="hover:text-[#4C0816]">Home</Link>
               <Icon name="chevron_right" className="text-[14px]" />
-              <span className="font-bold text-[#4C0816]">Thanh Toán VietQR SePay</span>
+              <span className="font-bold text-[#4C0816]">VietQR Payment (SePay)</span>
             </div>
 
             <div className="flex items-center gap-2 text-xs text-[#2D6A4F] font-semibold bg-[#D8F3DC] px-3.5 py-1 rounded-full border border-[#2D6A4F]/20 w-fit">
               <Icon name="verified_user" className="text-[15px]" />
-              <span>Chuyển Khoản Tức Thì NAPAS 24/7 (SePay Gateway)</span>
+              <span>NAPAS 24/7 Fast Transfer (SePay Gateway)</span>
             </div>
           </div>
         </section>
@@ -5809,7 +5809,7 @@ export default function StudioView() {
           <div className="w-full text-center mb-2">
             <div className="inline-flex items-center gap-2 bg-[#F3EDE9] px-4 py-1.5 rounded-full mb-3 border border-[#7A3E2D]/20">
               <span className="text-xs font-bold text-[#71594D] tracking-wider uppercase">
-                MÃ ĐƠN HÀNG:
+                ORDER REFERENCE:
               </span>
               <span className="font-mono text-sm font-bold text-[#4C0816]">
                 {displayCode}
@@ -5817,7 +5817,7 @@ export default function StudioView() {
               <button
                 type="button"
                 aria-label="Copy order reference"
-                onClick={() => handleCopyClipboardText(displayCode.replace("#", ""), "Đã sao chép mã đơn hàng!")}
+                onClick={() => handleCopyClipboardText(displayCode.replace("#", ""), "Order reference copied!")}
                 className="text-[#4C0816] hover:text-[#280006] transition-colors inline-flex items-center cursor-pointer"
               >
                 <Icon name="content_copy" className="text-[15px]" />
@@ -5828,7 +5828,7 @@ export default function StudioView() {
               {finalDue.toLocaleString("vi-VN")} VND
             </h1>
             <p className="text-xs sm:text-sm text-[#544243] max-w-lg mx-auto mt-2 leading-relaxed">
-              Mở ứng dụng ngân hàng hoặc ví điện tử (VPBank, Vietcombank, MB Bank, Techcombank, MoMo...) và quét mã VietQR bên dưới. Hệ thống SePay sẽ tự động đối soát trong 3–5 giây.
+              Open your mobile banking app or e-wallet (VPBank, Vietcombank, MB Bank, Techcombank, MoMo, etc.) and scan the dynamic VietQR code below. System verifies payment automatically via NAPAS 24/7 webhook.
             </p>
           </div>
 
@@ -5871,15 +5871,15 @@ export default function StudioView() {
                     className="flex items-center gap-1.5 text-xs font-bold text-[#4C0816] bg-[#F3EDE9] px-4 py-2 rounded-full hover:bg-[#EDCDBE] transition-all border border-[#7A3E2D]/20 cursor-pointer"
                   >
                     <Icon name="download" className="text-[16px]" />
-                    <span>Lưu ảnh QR</span>
+                    <span>Save QR Code</span>
                   </a>
                   <button
                     type="button"
-                    onClick={() => handleCopyClipboardText(displayCode.replace("#", ""), "Đã sao chép mã đơn hàng!")}
+                    onClick={() => handleCopyClipboardText(displayCode.replace("#", ""), "Order reference copied!")}
                     className="flex items-center gap-1.5 text-xs font-bold text-[#4C0816] bg-[#F3EDE9] px-4 py-2 rounded-full hover:bg-[#EDCDBE] transition-all border border-[#7A3E2D]/20 cursor-pointer"
                   >
                     <Icon name="share" className="text-[16px]" />
-                    <span>Chia sẻ</span>
+                    <span>Share</span>
                   </button>
                 </div>
               </div>
@@ -5889,10 +5889,10 @@ export default function StudioView() {
                 <div className="inline-flex items-center gap-2 bg-[#FEF3C7] text-[#B45309] px-4 py-1.5 rounded-full text-xs font-bold shadow-xs border border-[#B45309]/20">
                   <span className="w-2 h-2 rounded-full bg-[#B45309] animate-ping"></span>
                   <Icon name="schedule" className="text-[16px]" />
-                  <span>Đang lắng nghe SePay webhook... (Mã hiệu lực trong <span className="font-mono">{formatCountdown(vietQrCountdown)}</span>)</span>
+                  <span>Waiting for SePay webhook... (Code valid for <span className="font-mono">{formatCountdown(vietQrCountdown)}</span>)</span>
                 </div>
                 <p className="text-xs text-[#544243] max-w-sm leading-snug">
-                  Quý khách không cần tắt trang này. Khi tiền vào tài khoản VPBank, hệ thống SePay tự động xác nhận và chuyển sang hoá đơn thành công.
+                  Do not close this window. As soon as our SePay banking webhook detects your transfer, this page will automatically confirm and load your official invoice.
                 </p>
               </div>
             </div>
@@ -5900,37 +5900,37 @@ export default function StudioView() {
             {/* Manual Bank Transfer Details Table */}
             <div className="bg-[#F9F2EE] rounded-xl p-4 border-[1.5px] border-[#7A3E2D] space-y-3">
               <div className="flex items-center justify-between pb-2 border-b border-[#7A3E2D]/15">
-                <span className="font-headline font-bold text-sm text-[#4C0816]">Thông Tin Chuyển Khoản Thủ Công</span>
+                <span className="font-headline font-bold text-sm text-[#4C0816]">Manual Transfer Details</span>
                 <span className="text-xs text-[#71594D] font-medium">VPBank Napas 24/7</span>
               </div>
 
               <div className="divide-y divide-[#7A3E2D]/10 text-xs">
                 <div className="flex items-center justify-between py-2">
-                  <span className="text-[#544243]">Ngân hàng</span>
+                  <span className="text-[#544243]">Bank Name</span>
                   <span className="font-bold text-[#1D1B19] text-right">{vietQrInfo?.bank_name || "VPBank"}</span>
                 </div>
                 <div className="flex items-center justify-between py-2">
-                  <span className="text-[#544243]">Chủ tài khoản</span>
+                  <span className="text-[#544243]">Account Holder</span>
                   <span className="font-bold text-[#1D1B19] uppercase tracking-wide text-right">{vietQrInfo?.account_name || "NGO THI PHUONG UYEN"}</span>
                 </div>
                 <div className="flex items-center justify-between py-2">
-                  <span className="text-[#544243]">Số tài khoản</span>
+                  <span className="text-[#544243]">Account Number</span>
                   <div className="flex items-center gap-2">
                     <span className="font-mono font-bold text-[#4C0816] text-sm">{vietQrInfo?.account_number || "0909322844"}</span>
                     <button
                       type="button"
-                      onClick={() => handleCopyClipboardText(vietQrInfo?.account_number || "0909322844", "Đã sao chép số tài khoản!")}
+                      onClick={() => handleCopyClipboardText(vietQrInfo?.account_number || "0909322844", "Account number copied!")}
                       className="inline-flex items-center text-xs font-bold text-[#4C0816] bg-white px-2 py-0.5 rounded shadow-xs border border-[#7A3E2D]/20 cursor-pointer hover:bg-[#FFF8F4]"
                     >
                       <Icon name="content_copy" className="text-[14px] mr-1" />
-                      <span>Sao chép</span>
+                      <span>Copy</span>
                     </button>
                   </div>
                 </div>
                 <div className="flex items-center justify-between py-2">
                   <div className="flex flex-col">
-                    <span className="text-[#544243]">Nội dung chuyển khoản</span>
-                    <span className="text-[10px] text-[#BA1A1A] font-semibold">Bắt buộc nhập chính xác</span>
+                    <span className="text-[#544243]">Transfer Memo</span>
+                    <span className="text-[10px] text-[#BA1A1A] font-semibold">Must be entered verbatim</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="font-mono font-bold text-sm text-[#4C0816] bg-white px-2.5 py-0.5 rounded shadow-xs border border-[#7A3E2D]/20">
@@ -5938,11 +5938,11 @@ export default function StudioView() {
                     </span>
                     <button
                       type="button"
-                      onClick={() => handleCopyClipboardText(cleanMemo, "Đã sao chép nội dung chuyển khoản!")}
+                      onClick={() => handleCopyClipboardText(cleanMemo, "Transfer memo copied!")}
                       className="inline-flex items-center text-xs font-bold text-[#4C0816] bg-white px-2 py-0.5 rounded shadow-xs border border-[#7A3E2D]/20 cursor-pointer hover:bg-[#FFF8F4]"
                     >
                       <Icon name="content_copy" className="text-[14px] mr-1" />
-                      <span>Sao chép</span>
+                      <span>Copy</span>
                     </button>
                   </div>
                 </div>
@@ -5952,7 +5952,7 @@ export default function StudioView() {
               <div className="p-3 bg-[#FFDAD6]/40 rounded-lg flex items-start gap-2 border border-[#BA1A1A]/20">
                 <Icon name="error" className="text-[18px] text-[#BA1A1A] shrink-0 mt-0.5" />
                 <p className="text-xs text-[#544243] leading-relaxed">
-                  <strong className="text-[#BA1A1A]">Lưu ý quan trọng:</strong> Vui lòng giữ nguyên nội dung chuyển khoản <code className="bg-white px-1 py-0.5 rounded font-mono font-bold text-[#BA1A1A] border border-[#BA1A1A]/20">{cleanMemo}</code> để SePay tự động khớp giao dịch trong 3 giây.
+                  <strong className="text-[#BA1A1A]">Important:</strong> Please ensure your payment description contains strictly <code className="bg-white px-1 py-0.5 rounded font-mono font-bold text-[#BA1A1A] border border-[#BA1A1A]/20">{cleanMemo}</code> so that our SePay system can instantly verify your order in 3 seconds.
                 </p>
               </div>
             </div>
@@ -5964,26 +5964,26 @@ export default function StudioView() {
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75"></span>
                   <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-600"></span>
                 </span>
-                <span>Cổng SePay Webhook: <span className="font-mono">live-da-nang-cluster-04</span></span>
+                <span>SePay Gateway Listener: <span className="font-mono">live-da-nang-cluster-04</span></span>
                 <span className="text-[#2D6A4F]/60">•</span>
-                <span>Tự động kiểm tra: <span className="font-mono">1.5s</span></span>
+                <span>Polling: <span className="font-mono">1.5s</span></span>
               </div>
 
               {isWebhookVerified ? (
                 <div className="p-4 bg-[#D8F3DC] border border-[#2D6A4F] rounded-xl text-center text-[#2D6A4F] w-full animate-in fade-in">
                   <div className="flex items-center justify-center gap-2 font-bold text-sm">
                     <Icon name="verified" className="text-[20px]" />
-                    <span>Đã nhận thanh toán thành công qua SePay Webhook!</span>
+                    <span>Payment Verified via SePay Webhook! Loading official invoice...</span>
                   </div>
                   <p className="text-xs text-[#2D6A4F]/90 mt-1">
-                    Đang chuyển hướng sang biên nhận hoá đơn trong giây lát...
+                    Redirecting seamlessly to invoice &amp; atelier tracker in 2 seconds...
                   </p>
                 </div>
               ) : (
                 <div className="flex flex-col items-center gap-2">
                   <div className="flex items-center justify-center gap-2 text-[#2D6A4F] font-bold text-sm">
                     <Icon name="sync" className="text-[18px] animate-spin text-[#2D6A4F]" />
-                    <span>Đang chờ thông báo giao dịch từ mạng lưới NAPAS...</span>
+                    <span>Awaiting bank notification from NAPAS network...</span>
                   </div>
                   <div className="pt-1 w-full flex flex-col items-center gap-1.5">
                     <button
@@ -5991,13 +5991,13 @@ export default function StudioView() {
                       onClick={handleSimulateWebhook}
                       disabled={isSimulatingPayment}
                       className="w-full sm:w-auto px-6 py-2.5 rounded-full bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] text-xs font-bold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer border border-[#C9A45C]/40 active:scale-95 disabled:opacity-60"
-                      title="Giả lập hệ thống SePay xác nhận chuyển khoản thành công"
+                      title="Simulate bank transfer confirmation for testing"
                     >
-                      <Icon name="bolt" className="text-[18px] text-[#C9A45C]" />
-                      <span>{isSimulatingPayment ? "Đang xác thực giả lập..." : "⚡ Giả Lập Đã Chuyển Khoản (Pass Đơn Nhanh)"}</span>
+                      <Icon name="check_circle" className="text-[18px] text-[#C9A45C]" />
+                      <span>{isSimulatingPayment ? "Verifying Simulated Transfer..." : "Simulate Bank Transfer (Pass Order)"}</span>
                     </button>
                     <span className="text-[11px] text-[#71594D] italic">
-                      (Dành cho kiểm thử &amp; demo: Bấm vào để kích hoạt đơn thanh toán thành công ngay mà không cần chuyển khoản)
+                      (For testing &amp; demo: Instantly confirm order payment without mobile banking transfer)
                     </span>
                   </div>
                 </div>
@@ -6015,7 +6015,7 @@ export default function StudioView() {
                 className="w-full h-11 rounded-full border border-[#7a3e2d]/30 text-[#71594D] hover:text-[#4C0816] text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Icon name="arrow_back" className="text-[16px]" />
-                <span>Thay đổi thông tin giao hàng hoặc phương thức</span>
+                <span>Change Delivery Details or Payment Method</span>
               </button>
             </div>
           </div>

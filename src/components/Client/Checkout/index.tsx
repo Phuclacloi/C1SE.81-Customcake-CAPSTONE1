@@ -723,9 +723,9 @@ export default function CheckoutView() {
           return;
         }
       }
-      handleCopyToast("Đang kiểm tra: Chưa nhận được tín hiệu tiền vào từ SePay.", "Thông báo");
+      handleCopyToast("Checking: No incoming transfer detected yet from SePay.", "Notice");
     } catch (e) {
-      handleCopyToast("Đang kết nối cổng SePay...", "Thông báo");
+      handleCopyToast("Connecting to SePay gateway...", "Notice");
     }
   };
 
@@ -876,7 +876,7 @@ export default function CheckoutView() {
                     className="flex items-center gap-1.5 text-xs font-bold text-[#4C0816] bg-[#F3EDE9] px-4 py-2 rounded-full hover:bg-[#EDCDBE] transition-all border border-[#7A3E2D]/20 cursor-pointer"
                   >
                     <Icon name="download" className="text-[16px]" />
-                    <span>Lưu ảnh QR</span>
+                    <span>Save QR Code</span>
                   </a>
                   <button
                     type="button"
@@ -888,13 +888,13 @@ export default function CheckoutView() {
                           url: window.location.href,
                         }).catch(() => {});
                       } else {
-                        handleCopyToast(orderCode.replace("#", ""), "Đã sao chép mã đơn hàng!");
+                        handleCopyToast(orderCode.replace("#", ""), "Order code copied!");
                       }
                     }}
                     className="flex items-center gap-1.5 text-xs font-bold text-[#4C0816] bg-[#F3EDE9] px-4 py-2 rounded-full hover:bg-[#EDCDBE] transition-all border border-[#7A3E2D]/20 cursor-pointer"
                   >
                     <Icon name="share" className="text-[16px]" />
-                    <span>Chia sẻ</span>
+                    <span>Share</span>
                   </button>
                 </div>
               </div>
@@ -1006,20 +1006,20 @@ export default function CheckoutView() {
                     No action needed on this screen. Transfers are automatically detected within 3–8 seconds.
                   </p>
                   
-                  {/* GIẢ LẬP THANH TOÁN (PASS ĐƠN NHANH) */}
+                  {/* SIMULATE PAYMENT (INSTANT PASS ORDER) */}
                   <div className="pt-2 w-full flex flex-col items-center gap-1.5">
                     <button
                       type="button"
                       onClick={handleSimulateWebhook}
                       disabled={isSimulatingPayment}
                       className="w-full sm:w-auto px-6 py-2.5 rounded-full bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] text-xs font-bold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer border border-[#C9A45C]/40 active:scale-95 disabled:opacity-60"
-                      title="Giả lập hệ thống SePay xác nhận chuyển khoản thành công"
+                      title="Simulate bank transfer confirmation for testing"
                     >
-                      <Icon name="bolt" className="text-[18px] text-[#C9A45C]" />
-                      <span>{isSimulatingPayment ? "Đang xác thực giả lập..." : "⚡ Giả Lập Đã Chuyển Khoản (Pass Đơn Nhanh)"}</span>
+                      <Icon name="check_circle" className="text-[18px] text-[#C9A45C]" />
+                      <span>{isSimulatingPayment ? "Verifying Simulated Transfer..." : "Simulate Bank Transfer (Pass Order)"}</span>
                     </button>
                     <span className="text-[11px] text-[#71594D] italic">
-                      (Dành cho kiểm thử &amp; demo: Bấm vào để kích hoạt đơn thanh toán thành công ngay mà không cần chuyển khoản)
+                      (For testing &amp; demo: Instantly confirm order payment without mobile banking transfer)
                     </span>
                   </div>
                 </>

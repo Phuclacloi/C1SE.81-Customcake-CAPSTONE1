@@ -52,7 +52,7 @@ export default function AdminAuditView() {
       timestamp: "08/10/2026 14:15:32",
       operatorName: "System Gateway",
       operatorRole: "VietQR SePay Webhook",
-      operatorAvatar: "⚡",
+      operatorAvatar: "💳",
       operatorBadgeBg: "bg-emerald-100",
       operatorBadgeText: "text-emerald-800",
       action: "Payment Reconciled & Order Auto-Verified",
