@@ -462,9 +462,9 @@ export default function StudioView() {
   // Form selections (Screen 1 state - strict 3NF database aligned)
   const [selectedTiers, setSelectedTiers] = useState<1 | 2>(1);
   const [selectedSizeCm, setSelectedSizeCm] = useState(20);
-  const [selectedSponge, setSelectedSponge] = useState<SpongeFlavorOption>(SPONGE_FLAVORS[0]);
-  const [selectedColor, setSelectedColor] = useState<ColorSwatch>(PASTEL_PALETTE[0]);
-  const [letteringText, setLetteringTextInput] = useState("Happy 5th Birthday An");
+  const [selectedSponge, setSelectedSponge] = useState<SpongeFlavorOption>(SPONGE_FLAVORS[1]); // Standard Vanille de Madagascar (0 VND surcharge)
+  const [selectedColor, setSelectedColor] = useState<ColorSwatch>(PASTEL_PALETTE[4]); // Neutral Gourmet Butter Cream
+  const [letteringText, setLetteringTextInput] = useState("");
 
   // Auxiliary Context for AI prompt understanding (Occasion guidance)
   const [selectedOccasion, setSelectedOccasion] = useState("Birthday");
@@ -916,15 +916,20 @@ export default function StudioView() {
     const t = text.toLowerCase();
 
     // 0. Intelligent Lettering Text Extraction
-    // Patterns: "lời chúc ...", "chữ ...", "ghi ...", "viết ...", "chúc mừng sinh nhật ..."
+    // Only extract if user explicitly requests lettering (e.g. "lời chúc ...", "chữ ...", "ghi ...", "viết ...")
     let extractedLettering = "";
-    const loiChucMatch = text.match(/(?:lời chúc|loi chuc|chữ|chu|ghi|viết|viet)\s*[:"“]?\s*([^,.\n]+)/i);
+    const loiChucMatch = text.match(/(?:lời chúc|loi chuc|ghi chữ|ghi chu|viết chữ|viet chu|chữ|chu|ghi|viết|viet)\s*[:"“]?\s*([^,.\n]+)/i);
     if (loiChucMatch && loiChucMatch[1]) {
       extractedLettering = loiChucMatch[1].replace(/["”]/g, "").trim();
     } else {
-      const bdayMatch = text.match(/(chúc mừng sinh nhật\s+[^,.\n]+|sinh nhật\s+[^,.\n]+)/i);
+      // Only match if "chúc mừng sinh nhật" is followed by a specific name/phrase
+      const bdayMatch = text.match(/chúc mừng sinh nhật\s+([A-Za-zÀ-ỹ0-9\s]{2,25})/i);
       if (bdayMatch && bdayMatch[1]) {
-        extractedLettering = bdayMatch[1].replace(/["”]/g, "").trim();
+        const potentialName = bdayMatch[1].replace(/["”]/g, "").trim();
+        // Do not take generic words like "bánh", "cho bé", etc. as the inscription name
+        if (!potentialName.match(/^(bánh|cake|bằng|voi|cho|dễ thương|đẹp)$/i)) {
+          extractedLettering = `Happy Birthday ${potentialName}`;
+        }
       }
     }
 
@@ -934,6 +939,9 @@ export default function StudioView() {
       const finalLettering = (cleanedWords || extractedLettering).trim();
       const capitalized = finalLettering.charAt(0).toUpperCase() + finalLettering.slice(1);
       setLetteringTextInput(capitalized);
+    } else {
+      // Clean empty if user did not request an inscription
+      setLetteringTextInput("");
     }
 
     // 0.1 Context Occasion Detection (General categories only: Birthday, Wedding, Anniversary, Celebration)
@@ -947,8 +955,11 @@ export default function StudioView() {
       setSelectedOccasion("Celebration & Party");
     }
 
-    // 1. Color extraction
-    if (t.includes("màu đỏ") || t.includes("đỏ") || t.includes("do") || t.includes("red") || t.includes("spiderman") || t.includes("spider-man") || t.includes("người nhện")) {
+    // 1. Color extraction & Theme Matching
+    if (t.includes("naruto") || t.includes("màu cam") || t.includes("cam") || t.includes("orange")) {
+      const orangeColor = PASTEL_PALETTE.find((c) => c.name === "Butter Cream") || PASTEL_PALETTE[4];
+      setSelectedColor(orangeColor);
+    } else if (t.includes("màu đỏ") || t.includes("đỏ") || t.includes("do") || t.includes("red") || t.includes("spiderman") || t.includes("spider-man") || t.includes("người nhện")) {
       const redColor = PASTEL_PALETTE.find((c) => c.name === "Ruby Red") || PASTEL_PALETTE[2];
       setSelectedColor(redColor);
     } else if (t.includes("màu đen") || t.includes("đen") || t.includes("batman") || t.includes("black") || t.includes("socola đen")) {
@@ -957,13 +968,13 @@ export default function StudioView() {
     } else if (t.includes("màu vàng") || t.includes("vang") || t.includes("yellow") || t.includes("minion")) {
       const yellowColor = PASTEL_PALETTE.find((c) => c.name === "Butter Cream") || PASTEL_PALETTE[4];
       setSelectedColor(yellowColor);
-    } else if (t.includes("màu hồng") || t.includes("hong") || t.includes("pink") || t.includes("pastel rose")) {
+    } else if (t.includes("màu hồng") || t.includes("hong") || t.includes("pink") || t.includes("công chúa") || t.includes("princess") || t.includes("barbie")) {
       const pinkColor = PASTEL_PALETTE.find((c) => c.name === "Blush Pink") || PASTEL_PALETTE[0];
       setSelectedColor(pinkColor);
     } else if (t.includes("màu xanh lá") || t.includes("matcha") || t.includes("xanh mint") || t.includes("mint")) {
       const greenColor = PASTEL_PALETTE.find((c) => c.name === "Fresh Mint") || PASTEL_PALETTE[6];
       setSelectedColor(greenColor);
-    } else if (t.includes("màu xanh dương") || t.includes("xanh biển") || t.includes("sky blue") || t.includes("elsa")) {
+    } else if (t.includes("màu xanh dương") || t.includes("xanh biển") || t.includes("sky blue") || t.includes("elsa") || t.includes("frozen")) {
       const blueColor = PASTEL_PALETTE.find((c) => c.name === "Sky Blue") || PASTEL_PALETTE[8];
       setSelectedColor(blueColor);
     } else if (t.includes("màu trắng") || t.includes("trang") || t.includes("white")) {
@@ -972,41 +983,43 @@ export default function StudioView() {
     } else if (t.includes("màu tím") || t.includes("tim") || t.includes("lavender")) {
       const purpleColor = PASTEL_PALETTE.find((c) => c.name === "Baby Lavender") || PASTEL_PALETTE[9];
       setSelectedColor(purpleColor);
+    } else {
+      // Default to neutral gourmet butter cream if no color or theme specified
+      const neutralColor = PASTEL_PALETTE.find((c) => c.name === "Butter Cream") || PASTEL_PALETTE[4];
+      setSelectedColor(neutralColor);
     }
 
-    // 2. Tiers extraction & smart recommendation
-    if (t.includes("2 tầng") || t.includes("hai tầng") || t.includes("double tier") || t.includes("2-tier") || t.includes("cưới") || t.includes("wedding") || t.includes("hoàng gia")) {
+    // 2. Tiers extraction & smart recommendation (1 Tier by default, max 2 tiers)
+    if (t.includes("2 tầng") || t.includes("hai tầng") || t.includes("double tier") || t.includes("2-tier") || t.includes("cưới") || t.includes("wedding banquet")) {
       setSelectedTiers(2);
     } else {
       setSelectedTiers(1);
     }
 
-    // 3. Sponge flavor extraction & smart theme pairing
-    if (t.includes("spiderman") || t.includes("spider-man") || t.includes("người nhện") || t.includes("màu đỏ") || t.includes("đỏ") || t.includes("red velvet") || t.includes("nhung đỏ")) {
-      const rv = SPONGE_FLAVORS.find((s) => s.id === "sp-redvelvet");
-      if (rv) setSelectedSponge(rv);
-    } else if (t.includes("socola") || t.includes("chocolate") || t.includes("sô cô la") || t.includes("batman") || t.includes("đen")) {
+    // 3. Sponge flavor extraction (Standard Vanille de Madagascar 0 VND surcharge by default)
+    if (t.includes("socola") || t.includes("chocolate") || t.includes("sô cô la") || t.includes("batman")) {
       const choc = SPONGE_FLAVORS.find((s) => s.id === "sp-choc");
       if (choc) setSelectedSponge(choc);
+    } else if (t.includes("red velvet") || t.includes("nhung đỏ")) {
+      const rv = SPONGE_FLAVORS.find((s) => s.id === "sp-redvelvet");
+      if (rv) setSelectedSponge(rv);
     } else if (t.includes("matcha") || t.includes("trà xanh")) {
       const mt = SPONGE_FLAVORS.find((s) => s.id === "sp-matcha");
       if (mt) setSelectedSponge(mt);
-    } else if (t.includes("công chúa") || t.includes("lãng mạn")) {
-      const rv = SPONGE_FLAVORS.find((s) => s.id === "sp-redvelvet");
-      if (rv) setSelectedSponge(rv);
     } else if (t.includes("bá tước") || t.includes("earl grey")) {
       const eg = SPONGE_FLAVORS.find((s) => s.id === "sp-earlgrey");
       if (eg) setSelectedSponge(eg);
-    } else if (t.includes("vani") || t.includes("vanilla") || t.includes("minion") || t.includes("vàng")) {
-      const vani = SPONGE_FLAVORS.find((s) => s.id === "sp-vani");
-      if (vani) setSelectedSponge(vani);
+    } else {
+      // Standard neutral vanilla chiffon base (+0 VND)
+      const vani = SPONGE_FLAVORS.find((s) => s.id === "sp-vani") || SPONGE_FLAVORS[1];
+      setSelectedSponge(vani);
     }
 
-    // 4. Diameter size extraction
+    // 4. Diameter size extraction (Standard 20cm by default)
     if (t.includes("16cm") || t.includes("16 cm")) setSelectedSizeCm(16);
-    else if (t.includes("20cm") || t.includes("20 cm")) setSelectedSizeCm(20);
     else if (t.includes("24cm") || t.includes("24 cm")) setSelectedSizeCm(24);
     else if (t.includes("28cm") || t.includes("28 cm")) setSelectedSizeCm(28);
+    else setSelectedSizeCm(20);
   };
 
   // Transition from Screen 1 to Screen 2
@@ -1044,6 +1057,15 @@ export default function StudioView() {
       } finally {
         setIsValidatingPrompt(false);
       }
+
+      // 1. Isolate Option 2 state: Reset specs to clean defaults so Option 1 form values never bleed into Option 2
+      setSelectedTiers(1);
+      setSelectedSizeCm(20);
+      setSelectedSponge(SPONGE_FLAVORS[1]); // Standard Vanille de Madagascar (0 VND surcharge)
+      setSelectedColor(PASTEL_PALETTE[4]); // Neutral Butter Cream
+      setLetteringTextInput(""); // Clean empty lettering
+
+      // 2. Extract only what user actually stated in their voice / prompt
       syncSpecsFromText(promptText);
     }
     setStage("CONFIRM_SPECS");
@@ -1728,7 +1750,14 @@ export default function StudioView() {
               {/* Option 2: Giọng nói & Ý tưởng tự do */}
               <button
                 type="button"
-                onClick={() => setCreationMode("PROMPT_VOICE")}
+                onClick={() => {
+                  setCreationMode("PROMPT_VOICE");
+                  setSelectedTiers(1);
+                  setSelectedSizeCm(20);
+                  setSelectedSponge(SPONGE_FLAVORS[1]);
+                  setSelectedColor(PASTEL_PALETTE[4]);
+                  setLetteringTextInput("");
+                }}
                 className={`flex items-center gap-3 py-3.5 px-4 rounded-xl text-left transition-all cursor-pointer ${
                   creationMode === "PROMPT_VOICE"
                     ? "bg-[#4C0816] text-[#FFDEA4] shadow-md border border-[#C9A45C]/40"
@@ -2789,12 +2818,28 @@ export default function StudioView() {
                     <div className="bg-[#D8F3DC]/70 p-3 rounded-xl border border-[#2D6A4F]/20 text-xs text-[#2D6A4F] flex items-start gap-2">
                       <Icon name="tips_and_updates" className="text-[18px] shrink-0 mt-0.5" />
                       <div className="leading-relaxed">
-                        <strong>Smart Parameter Extraction Summary:</strong>
+                        <strong>Smart Parameter Extraction &amp; Suggestions:</strong>
                         <ul className="list-disc list-inside mt-1 space-y-0.5 text-[11px] text-[#2D6A4F]">
-                          <li>Board Inscription: <strong>&ldquo;{letteringText}&rdquo;</strong></li>
-                          <li>Primary Frosting Tone: <strong>{selectedColor.name}</strong></li>
-                          <li>Recommended Sponge: <strong>{selectedSponge.name}</strong> <em>(Harmonious pairing for color &amp; theme)</em></li>
-                          <li>Recommended Tiers: <strong>{selectedTiers === 1 ? "1 Tier" : "2 Tiers"} ({selectedSizeCm}cm)</strong> <em>(Structural stability verified)</em></li>
+                          <li>
+                            Board Inscription:{" "}
+                            {letteringText ? (
+                              <strong>&ldquo;{letteringText}&rdquo;</strong>
+                            ) : (
+                              <em>None (Optional — leave empty or customize below)</em>
+                            )}
+                          </li>
+                          <li>
+                            Frosting Tone: <strong>{selectedColor.name}</strong>{" "}
+                            <em>(Matched to theme &amp; natural palette)</em>
+                          </li>
+                          <li>
+                            Sponge Flavor: <strong>{selectedSponge.name}</strong>{" "}
+                            <em>(Standard airy chiffon base)</em>
+                          </li>
+                          <li>
+                            Architecture: <strong>{selectedTiers === 1 ? "1 Tier" : "2 Tiers"} ({selectedSizeCm}cm)</strong>{" "}
+                            <em>(Standard celebration sizing)</em>
+                          </li>
                         </ul>
                       </div>
                     </div>
@@ -2808,11 +2853,19 @@ export default function StudioView() {
                   <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
                     <Icon name="celebration" className="text-[18px]" />
                   </div>
-                  <span className="text-xs font-semibold text-[#71594D]">Celebration Occasion (Context)</span>
+                  <span className="text-xs font-semibold text-[#71594D]">Celebration Occasion</span>
                 </div>
-                <span className="px-3 py-1 rounded-full bg-[#4C0816] text-white text-xs font-bold shadow-xs">
-                  {effectiveOccasion}
-                </span>
+                <select
+                  value={effectiveOccasion}
+                  onChange={(e) => setSelectedOccasion(e.target.value)}
+                  className="px-3 py-1.5 rounded-xl border border-[#7A3E2D]/20 bg-[#FFF8F4] text-xs font-bold text-[#4C0816] outline-none focus:border-[#4C0816] cursor-pointer"
+                >
+                  {OCCASIONS.map((o) => (
+                    <option key={o.id} value={o.name}>
+                      {o.name}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               {/* Row 2: Cake Size & Tiers */}
@@ -2823,17 +2876,23 @@ export default function StudioView() {
                   </div>
                   <span className="text-xs font-semibold text-[#71594D]">Size &amp; Architecture</span>
                 </div>
-                <div className="text-right">
-                  <span className="font-headline font-bold text-xs sm:text-sm text-[#280006] block">
-                    {selectedTiers} Tier • Size {selectedSizeCm}cm
-                  </span>
-                  <span className="text-[11px] text-[#71594D] block">
-                    {currentSizeObj.servings}{" "}
-                    <strong className="text-[#4C0816]">
-                      ({baseCakeTotal.toLocaleString("vi-VN")} VND Base)
-                    </strong>
-                  </span>
-                </div>
+                <select
+                  value={`${selectedTiers}-${selectedSizeCm}`}
+                  onChange={(e) => {
+                    const [tiersStr, sizeStr] = e.target.value.split("-");
+                    setSelectedTiers(parseInt(tiersStr) as 1 | 2);
+                    setSelectedSizeCm(parseInt(sizeStr));
+                  }}
+                  className="px-3 py-1.5 rounded-xl border border-[#7A3E2D]/20 bg-[#FFF8F4] text-xs font-bold text-[#280006] outline-none focus:border-[#4C0816] cursor-pointer"
+                >
+                  <option value="1-16">1 Tier • 16cm (4–6 servings)</option>
+                  <option value="1-20">1 Tier • 20cm (8–10 servings)</option>
+                  <option value="1-24">1 Tier • 24cm (12–15 servings)</option>
+                  <option value="1-28">1 Tier • 28cm (16–20 servings)</option>
+                  <option value="2-20">2 Tiers • 16+20cm (+80,000 VND)</option>
+                  <option value="2-24">2 Tiers • 16+24cm (+80,000 VND)</option>
+                  <option value="2-28">2 Tiers • 20+28cm (+80,000 VND)</option>
+                </select>
               </div>
 
               {/* Row 3: Sponge Flavor */}
@@ -2844,9 +2903,20 @@ export default function StudioView() {
                   </div>
                   <span className="text-xs font-semibold text-[#71594D]">Sponge Flavor</span>
                 </div>
-                <span className="text-xs font-bold text-[#280006]">
-                  {selectedSponge.name} <span className="text-[11px] font-normal text-[#71594D]">({selectedSponge.densityClass})</span>
-                </span>
+                <select
+                  value={selectedSponge.id}
+                  onChange={(e) => {
+                    const sp = SPONGE_FLAVORS.find((s) => s.id === e.target.value);
+                    if (sp) setSelectedSponge(sp);
+                  }}
+                  className="px-3 py-1.5 rounded-xl border border-[#7A3E2D]/20 bg-[#FFF8F4] text-xs font-bold text-[#280006] outline-none focus:border-[#4C0816] cursor-pointer"
+                >
+                  {SPONGE_FLAVORS.map((sp) => (
+                    <option key={sp.id} value={sp.id}>
+                      {sp.name} {sp.surcharge > 0 ? `(+${sp.surcharge.toLocaleString("vi-VN")} VND)` : "(Standard +0 VND)"}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               {/* Row 4: Artisanal Frosting Palette */}
@@ -2859,31 +2929,49 @@ export default function StudioView() {
                 </div>
                 <div className="flex items-center gap-2">
                   <span
-                    className="w-4 h-4 rounded-full border border-[#7A3E2D]/30 shadow-xs"
+                    className="w-4 h-4 rounded-full border border-[#7A3E2D]/30 shadow-xs shrink-0"
                     style={{ backgroundColor: selectedColor.dotColor }}
                   />
-                  <span className="text-xs font-bold text-[#280006]">{selectedColor.name}</span>
+                  <select
+                    value={selectedColor.name}
+                    onChange={(e) => {
+                      const clr = PASTEL_PALETTE.find((c) => c.name === e.target.value);
+                      if (clr) setSelectedColor(clr);
+                    }}
+                    className="px-3 py-1.5 rounded-xl border border-[#7A3E2D]/20 bg-[#FFF8F4] text-xs font-bold text-[#280006] outline-none focus:border-[#4C0816] cursor-pointer"
+                  >
+                    {PASTEL_PALETTE.map((c) => (
+                      <option key={c.name} value={c.name}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
               {/* Row 5: Lettering on Board */}
-              <div className="flex items-center justify-between p-3.5 bg-white rounded-xl shadow-xs">
-                <div className="flex items-center gap-3">
+              <div className="flex items-center justify-between p-3.5 bg-white rounded-xl shadow-xs gap-3">
+                <div className="flex items-center gap-3 shrink-0">
                   <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
                     <Icon name="draw" className="text-[18px]" />
                   </div>
                   <span className="text-xs font-semibold text-[#71594D]">Lettering on Board</span>
                 </div>
-                <span className="font-headline italic text-xs sm:text-sm text-[#4C0816] font-bold">
-                  &ldquo;{letteringText}&rdquo;
-                </span>
+                <input
+                  type="text"
+                  value={letteringText}
+                  onChange={(e) => setLetteringTextInput(e.target.value)}
+                  placeholder="None (Leave empty or type custom text)"
+                  maxLength={35}
+                  className="px-3 py-1.5 rounded-xl border border-[#7A3E2D]/20 bg-[#FFF8F4] text-xs font-headline text-[#4C0816] font-bold outline-none focus:border-[#4C0816] text-right w-full max-w-[240px] sm:max-w-[280px] placeholder:text-[#71594D]/60 placeholder:font-normal placeholder:italic"
+                />
               </div>
             </div>
 
             {/* Estimated Total Card */}
             <div className="p-4 rounded-2xl bg-[#FFF8F4] border border-[#7A3E2D]/20 space-y-2">
               <div className="flex justify-between text-xs text-[#544243]">
-                <span>Base Handcrafted Cake:</span>
+                <span>Base Handcrafted Cake ({selectedSizeCm}cm):</span>
                 <span className="font-bold tabular-nums">
                   {currentSizeObj.basePrice.toLocaleString("vi-VN")} VND
                 </span>
@@ -2893,6 +2981,14 @@ export default function StudioView() {
                   <span>Structural Tiers Upgrade (2 Tiers):</span>
                   <span className="font-bold tabular-nums">
                     +{tierExtraFee.toLocaleString("vi-VN")} VND
+                  </span>
+                </div>
+              )}
+              {spongeSurcharge > 0 && (
+                <div className="flex justify-between text-xs text-[#544243]">
+                  <span>Sponge Surcharge ({selectedSponge.name}):</span>
+                  <span className="font-bold tabular-nums">
+                    +{spongeSurcharge.toLocaleString("vi-VN")} VND
                   </span>
                 </div>
               )}
