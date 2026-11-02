@@ -87,7 +87,7 @@ export default function SignInView() {
     }
   };
 
-  // Initialize Real Google OAuth (GIS) if Client ID is configured
+  // Initialize Real Google OAuth (GIS) in English if Client ID is configured
   useEffect(() => {
     const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
     if (!clientId || clientId.includes("your_google_client_id")) return;
@@ -103,13 +103,16 @@ export default function SignInView() {
           });
 
           if (googleBtnRef.current) {
+            // Clear fallback button placeholder before rendering official Google English button
+            googleBtnRef.current.innerHTML = "";
             window.google.accounts.id.renderButton(googleBtnRef.current, {
               theme: "outline",
               size: "large",
-              width: googleBtnRef.current.offsetWidth || 340,
+              width: Math.min(googleBtnRef.current.offsetWidth || 360, 380),
               text: "continue_with",
               shape: "pill",
               logo_alignment: "left",
+              locale: "en",
             });
           }
         } catch (e) {
@@ -125,7 +128,7 @@ export default function SignInView() {
       if (!existingScript) {
         const script = document.createElement("script");
         script.id = "google-gsi-client";
-        script.src = "https://accounts.google.com/gsi/client";
+        script.src = "https://accounts.google.com/gsi/client?hl=en";
         script.async = true;
         script.defer = true;
         script.onload = initGis;
@@ -185,9 +188,17 @@ export default function SignInView() {
     }
   };
 
-  // Open Google Account Chooser Modal
+  // Open Google Account Chooser Modal (Fallback)
   const handleGoogleSignIn = () => {
     setError("");
+    if (window.google?.accounts?.id) {
+      try {
+        window.google.accounts.id.prompt();
+        return;
+      } catch (err) {
+        console.warn("Google prompt warning:", err);
+      }
+    }
     setShowCustomGoogleInput(false);
     setShowGoogleModal(true);
   };
@@ -486,14 +497,14 @@ export default function SignInView() {
               <button
                 type="button"
                 disabled={loading}
-                onClick={() => handleSelectGoogleAccount("changthach2503@gmail.com", "Thach Hoai Trang")}
+                onClick={() => handleSelectGoogleAccount("changthach2503@gmail.com", "Hoai Trang Thach")}
                 className="w-full px-5 py-3.5 flex items-center gap-3.5 hover:bg-blue-50/50 transition-colors text-left group cursor-pointer disabled:opacity-50"
               >
                 <div className="w-10 h-10 rounded-full bg-gradient-to-tr from-indigo-500 to-purple-600 text-white font-bold flex items-center justify-center text-sm shrink-0 shadow-sm">
                   T
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm font-semibold text-gray-900 truncate group-hover:text-blue-600">Thach Hoai Trang</div>
+                  <div className="text-sm font-semibold text-gray-900 truncate group-hover:text-blue-600">Hoai Trang Thach</div>
                   <div className="text-xs text-gray-500 truncate">changthach2503@gmail.com</div>
                 </div>
               </button>
