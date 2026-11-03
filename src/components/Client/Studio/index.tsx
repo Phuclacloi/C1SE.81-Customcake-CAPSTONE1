@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import Icon from "@/components/Common/Icon";
 import { useCakeStudioStore } from "@/stores/cakeStudioStore";
 import { useCartStore } from "@/stores/cartStore";
+import { useAuthStore } from "@/stores/authStore";
 import { VoiceRecordingManager, uploadAndTranscribeAudio } from "@/services/voiceService";
 
 // =============================================================================
@@ -455,6 +456,12 @@ export default function StudioView() {
   const router = useRouter();
   const addItem = useCartStore((s) => s.addItem);
   const { spec, setSize, setTiers, setFrostingColor, setLettering } = useCakeStudioStore();
+  const { isAuthenticated, user, loginAsMember } = useAuthStore();
+  const [hasMounted, setHasMounted] = useState(false);
+
+  useEffect(() => {
+    setHasMounted(true);
+  }, []);
 
   // Workflow Progression Stage
   const [stage, setStage] = useState<StudioStep>("QUICK_FORM_VOICE_TEXT");
@@ -1633,6 +1640,82 @@ export default function StudioView() {
       </div>
     );
   };
+
+  // ===========================================================================
+  // ATELIER MEMBER ACCESS GATE
+  // Rule: Registered members only can use AI Studio. Guests are guided to Menu.
+  // ===========================================================================
+  if (hasMounted && !isAuthenticated) {
+    return (
+      <main className="w-full pt-16 pb-28 bg-[#FFF8F4] min-h-[calc(100vh-5rem)] flex items-center justify-center px-4">
+        <div className="max-w-xl w-full bg-white rounded-3xl p-8 sm:p-10 border border-[#7A3E2D]/20 shadow-xl text-center flex flex-col items-center">
+          <div className="w-16 h-16 rounded-2xl bg-[#4C0816]/10 text-[#4C0816] flex items-center justify-center mb-5">
+            <Icon name="lock" className="text-[32px]" />
+          </div>
+          <span className="px-3.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest bg-[#4C0816] text-[#FFF8F4] mb-3">
+            Atelier Studio Exclusive
+          </span>
+          <h1 className="font-headline font-bold text-2xl sm:text-3xl text-[#4C0816] mb-3">
+            Member Access Required
+          </h1>
+          <p className="text-xs sm:text-sm text-[#544243] leading-relaxed mb-6 max-w-md">
+            Our AI-powered Custom Cake Studio is exclusively available for registered Atelier members. 
+            Sign in or create an account to personalize bespoke cakes with AI voice synthesis, 3NF specifications, and 2D canvas sketching.
+          </p>
+
+          <div className="w-full flex flex-col sm:flex-row gap-3 mb-4">
+            <Link
+              href="/login?redirect=/studio"
+              className="flex-1 py-3 px-5 rounded-xl bg-[#4C0816] text-[#FFF8F4] font-headline font-bold text-sm hover:bg-[#5c0a1b] transition-all shadow-md flex items-center justify-center gap-2"
+            >
+              <Icon name="login" className="text-[18px]" />
+              <span>Sign In</span>
+            </Link>
+            <Link
+              href="/register?redirect=/studio"
+              className="flex-1 py-3 px-5 rounded-xl border border-[#4C0816] text-[#4C0816] font-headline font-bold text-sm hover:bg-[#FFF8F4] transition-all flex items-center justify-center gap-2"
+            >
+              <Icon name="person_add" className="text-[18px]" />
+              <span>Create Account</span>
+            </Link>
+          </div>
+
+          {/* Quick Demo Bypass for testing */}
+          <button
+            type="button"
+            onClick={() =>
+              loginAsMember({
+                name: "Atelier Test Member",
+                email: "member@customcakeai.com",
+                phone: "0909123456",
+              })
+            }
+            className="text-xs text-[#7A3E2D] hover:underline mb-6 flex items-center gap-1.5 opacity-80 cursor-pointer"
+          >
+            <Icon name="bolt" className="text-[16px] text-[#C9A45C]" />
+            <span>Fast Test Sign-In (Atelier Member Simulator)</span>
+          </button>
+
+          {/* Guest Alternative Card */}
+          <div className="w-full pt-6 border-t border-[#7A3E2D]/15 flex flex-col items-center">
+            <span className="text-xs font-bold text-[#71594D] uppercase tracking-wider mb-2">
+              Visiting as a Guest?
+            </span>
+            <p className="text-xs text-[#71594D] mb-4">
+              You can freely browse and order any of our 23 daily freshly baked signature cakes without creating an account!
+            </p>
+            <Link
+              href="/menu"
+              className="w-full py-3 px-5 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/30 text-[#4C0816] font-bold text-xs hover:bg-[#F3EDE9] transition-all flex items-center justify-center gap-2"
+            >
+              <Icon name="restaurant_menu" className="text-[18px]" />
+              <span>Browse Daily Fresh Cake Menu (Guest Ordering)</span>
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   // ===========================================================================
   // VIEW 1: [GD-10] Design Your Cake (Quick Form with Voice & Text Input)
