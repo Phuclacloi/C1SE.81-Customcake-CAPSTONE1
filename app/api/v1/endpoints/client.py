@@ -838,9 +838,21 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                         cake_revenue = 350000.0
                 elif req.items:
                     for it in req.items:
-                        cur.execute("SELECT base_price FROM cakes WHERE cake_id = %s;", (it.cake_id,))
-                        c = cur.fetchone()
-                        price = float(c["base_price"]) if c else 250000.0
+                        target_cake = None
+                        if it.cake_id:
+                            try:
+                                cur.execute("SELECT cake_id, base_price FROM cakes WHERE cake_id = %s::uuid;", (str(it.cake_id),))
+                                target_cake = cur.fetchone()
+                            except Exception:
+                                pass
+                        if not target_cake and it.cake_name:
+                            cur.execute("SELECT cake_id, base_price FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_name}%",))
+                            target_cake = cur.fetchone()
+                        if not target_cake:
+                            cur.execute("SELECT cake_id, base_price FROM cakes LIMIT 1;")
+                            target_cake = cur.fetchone()
+
+                        price = float(target_cake["base_price"]) if target_cake else 250000.0
                         cake_revenue += price * it.quantity
                 else:
                     cake_revenue = 250000.0
@@ -876,23 +888,38 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
             # 5. Insert order line items if any
             if req.items:
                 for it in req.items:
-                    cur.execute("SELECT base_price FROM cakes WHERE cake_id = %s;", (it.cake_id,))
-                    c = cur.fetchone()
-                    item_price = float(c["base_price"]) if c else 250000.0
-                    cur.execute("""
-                        INSERT INTO order_items (
-                            order_id, cake_id, quantity, price_at_purchase,
-                            selected_size_cm, frosting_color, lettering_text
-                        ) VALUES (%s, %s, %s, %s, %s, %s, %s);
-                    """, (
-                        order_id,
-                        it.cake_id,
-                        it.quantity,
-                        item_price,
-                        it.selected_size_cm,
-                        it.frosting_color,
-                        it.lettering_text
-                    ))
+                    target_cake = None
+                    if it.cake_id:
+                        try:
+                            cur.execute("SELECT cake_id, base_price FROM cakes WHERE cake_id = %s::uuid;", (str(it.cake_id),))
+                            target_cake = cur.fetchone()
+                        except Exception:
+                            pass
+                    if not target_cake and it.cake_name:
+                        cur.execute("SELECT cake_id, base_price FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_name}%",))
+                        target_cake = cur.fetchone()
+                    if not target_cake:
+                        cur.execute("SELECT cake_id, base_price FROM cakes LIMIT 1;")
+                        target_cake = cur.fetchone()
+
+                    item_price = float(target_cake["base_price"]) if target_cake else 250000.0
+                    resolved_cake_id = target_cake["cake_id"] if target_cake else None
+
+                    if resolved_cake_id:
+                        cur.execute("""
+                            INSERT INTO order_items (
+                                order_id, cake_id, quantity, price_at_purchase,
+                                selected_size_cm, frosting_color, lettering_text
+                            ) VALUES (%s, %s, %s, %s, %s, %s, %s);
+                        """, (
+                            order_id,
+                            resolved_cake_id,
+                            it.quantity,
+                            item_price,
+                            it.selected_size_cm or 16.0,
+                            it.frosting_color,
+                            it.lettering_text
+                        ))
 
     # 6. Generate VietQR payment info
     vietqr_info = SepayPaymentService.generate_vietqr_info(order_code, grand_total)
