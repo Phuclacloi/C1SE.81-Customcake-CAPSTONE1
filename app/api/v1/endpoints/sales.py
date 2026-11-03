@@ -16,17 +16,25 @@ def get_pending_approvals(user: dict = Depends(sales_guard)):
         with conn.cursor() as cur:
             cur.execute("""
                 SELECT o.order_id, o.order_code, o.grand_total, o.cake_revenue, o.order_status, 
-                       o.due_time, o.created_at, u.full_name as customer_name, u.phone as customer_phone
+                       o.fulfillment_type, o.delivery_address_snapshot, o.due_time, o.created_at, 
+                       o.blueprint_id,
+                       u.full_name as customer_name, u.phone as customer_phone,
+                       b.diameter_cm, b.tiers, b.sponge_flavor, b.frosting_color, b.canvas_data
                 FROM orders o
                 JOIN users u ON o.user_id = u.user_id
+                LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
                 WHERE o.order_status = 'PAID_PENDING_APPROVAL'
-                ORDER BY o.created_at ASC;
+                ORDER BY o.created_at DESC;
             """)
             rows = cur.fetchall()
             for r in rows:
                 r["order_id"] = str(r["order_id"])
+                if r.get("blueprint_id"):
+                    r["blueprint_id"] = str(r["blueprint_id"])
                 r["grand_total"] = float(r["grand_total"])
                 r["cake_revenue"] = float(r["cake_revenue"])
+                if r.get("diameter_cm") is not None:
+                    r["diameter_cm"] = float(r["diameter_cm"])
     return ApiResponse.success(data=rows, message="Danh sách đơn hàng chờ duyệt sản xuất")
 
 
