@@ -1,0 +1,79 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: #FFF8F4;
+  --foreground: #1D1B19;
+  --brand-burgundy: #4C0816;
+  --brand-burgundy-dark: #280006;
+  --brand-gold: #C9A45C;
+  --brand-terracotta: #7A3E2D;
+  --brand-cream: #FFF8F4;
+  --brand-surface: #F3EDE9;
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, .font-headline {
+  font-family: 'Playfair Display', serif;
+}
+
+/* Tabular numbers for non-jumping prices & financial counters */
+.tabular-nums, .font-mono, .price-display {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Material Symbols Outlined standard font definition */
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal;
+  font-style: normal;
+  line-height: 1;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+}
+/* Animations for page transitions and micro-interactions */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #F3EDE9;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #7A3E2D;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #4C0816;
+}
