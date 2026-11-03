@@ -622,7 +622,15 @@ export default function CheckoutView() {
         delivery_address: streetAddress + (district ? `, ${district}` : ""),
         due_time: new Date(Date.now() + 86400000).toISOString(),
         test_amount: isTest1dMode ? testAmountChoice : null,
-        items: []
+        voucher_code: appliedVoucher?.code || null,
+        items: items.map((it) => ({
+          cake_id: it.cakeId || undefined,
+          cake_name: it.cakeName,
+          quantity: it.quantity || 1,
+          selected_size_cm: it.customization?.size ? Number(it.customization.size) : 16.0,
+          frosting_color: it.customization?.frostingColor || undefined,
+          lettering_text: it.customization?.letteringText || undefined,
+        }))
       };
 
       const res = await fetch(`${apiBase}/client/orders`, {

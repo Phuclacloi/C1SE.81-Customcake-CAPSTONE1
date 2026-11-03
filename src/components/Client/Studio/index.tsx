@@ -517,6 +517,7 @@ export default function StudioView() {
 
   // 3-Option Studio Creation Mode: Option 1 (Form 3NF) vs Option 2 (Voice & Free Prompt) vs Option 3 (2D Sketch Canvas)
   const [creationMode, setCreationMode] = useState<"FORM_SPECS" | "PROMPT_VOICE" | "SKETCH_CANVAS">("FORM_SPECS");
+  const [savedBlueprintId, setSavedBlueprintId] = useState<string | null>(null);
   const [sketchShape, setSketchShape] = useState<"round" | "heart" | "square">("round");
   const [sketchTiers, setSketchTiers] = useState<1 | 2>(1);
   const [sketchBottomSize, setSketchBottomSize] = useState<number>(24);
@@ -1168,6 +1169,9 @@ export default function StudioView() {
         }));
         setConcepts(mappedConcepts);
         setChosenConcept(mappedConcepts[0]);
+        if (json.data && json.data.blueprint_id) {
+          setSavedBlueprintId(json.data.blueprint_id);
+        }
       }
 
       setLoadingProgress(100);
@@ -1458,6 +1462,7 @@ export default function StudioView() {
       if (token) headers["Authorization"] = `Bearer ${token}`;
 
       const payload = {
+        blueprint_id: savedBlueprintId || undefined,
         fulfillment_type: fulfillmentType === "delivery" ? "DELIVERY" : "PICKUP",
         delivery_address: deliveryStreet ? `${deliveryStreet}, ${deliveryDistrict}` : "439 Phan Châu Trinh, Hải Châu, Đà Nẵng",
         due_time: new Date(Date.now() + 86400000).toISOString(),
