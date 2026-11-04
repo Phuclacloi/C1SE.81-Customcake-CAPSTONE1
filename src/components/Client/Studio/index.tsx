@@ -622,7 +622,7 @@ export default function StudioView() {
   const [paymentMethod, setPaymentMethod] = useState<"VIETQR" | "COD">("VIETQR");
   const [copiedSpecId, setCopiedSpecId] = useState(false);
   const [vietQrCountdown, setVietQrCountdown] = useState(15 * 60);
-  const [isDemo2kMode, setIsDemo2kMode] = useState(true); // Default 2.000đ demo for Mentor Huy
+  const [isDemo2kMode, setIsDemo2kMode] = useState(false); // 100% Real Money (Zero 2k Demo)
   const [createdOrderCode, setCreatedOrderCode] = useState<string>("");
   const [createdOrderId, setCreatedOrderId] = useState<string>("");
   const [vietQrInfo, setVietQrInfo] = useState<{
@@ -643,8 +643,8 @@ export default function StudioView() {
   const deliveryFee = fulfillmentType === "delivery" ? 25000 : 0;
   const voucherDiscount = isVoucherApplied ? Math.round(canvasBakeryTotal * 0.1) : 0;
   const rawFinalDue = canvasBakeryTotal - voucherDiscount + deliveryFee;
-  const finalDue = isDemo2kMode ? 2000 : rawFinalDue;
-  const gd16PreviewTotal = isDemo2kMode ? 2000 : (canvasBakeryTotal + 25000);
+  const finalDue = rawFinalDue;
+  const gd16PreviewTotal = canvasBakeryTotal + deliveryFee;
 
   // 15-minute countdown timer for VietQR Screen
   useEffect(() => {
@@ -1466,7 +1466,7 @@ export default function StudioView() {
         fulfillment_type: fulfillmentType === "delivery" ? "DELIVERY" : "PICKUP",
         delivery_address: deliveryStreet ? `${deliveryStreet}, ${deliveryDistrict}` : "439 Phan Châu Trinh, Hải Châu, Đà Nẵng",
         due_time: new Date(Date.now() + 86400000).toISOString(),
-        test_amount: isDemo2kMode ? 2000 : null,
+        test_amount: null,
         recipient_name: recipientName || "Atelier Guest",
         recipient_phone: recipientPhone || "0909322844",
         delivery_notes: deliveryNotes,

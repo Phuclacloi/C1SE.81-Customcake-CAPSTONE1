@@ -362,8 +362,8 @@ export default function CheckoutView() {
     amount: number;
   } | null>(null);
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
-  const [isTest1dMode, setIsTest1dMode] = useState(true); // Default true for testing
-  const [testAmountChoice, setTestAmountChoice] = useState<number>(2000); // 2000đ (recommended) or 1đ
+  const [isTest1dMode, setIsTest1dMode] = useState(false); // Default false: 100% Real Confectionery Money
+  const [testAmountChoice, setTestAmountChoice] = useState<number>(2000);
 
   // 15-minute countdown timer for VietQR Screen
   useEffect(() => {
