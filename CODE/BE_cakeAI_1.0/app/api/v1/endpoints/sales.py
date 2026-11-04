@@ -1,12 +1,63 @@
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
-from typing import List, Optional
+from pydantic import BaseModel, Field
+from typing import List, Optional, Dict, Any
 from app.core.database import get_db
 from app.core.security import require_role
 from app.schemas import ApiResponse, OrderApprovalRequest
+from app.services.pricing_service import PricingCalculationService
 
 router = APIRouter()
 sales_guard = require_role(["SALES", "ADMIN"])
+
+
+class PricingCalculateRequest(BaseModel):
+    diameter_cm: float = Field(20.0, ge=12.0, le=45.0)
+    tiers: int = Field(1, ge=1, le=4)
+    sponge_flavor: str = "Vanille de Madagascar"
+    frosting_color: str = "Butter Cream"
+    accessories: Optional[List[Dict[str, Any]]] = []
+    fulfillment_type: str = "DELIVERY"
+    address: Optional[str] = None
+    dest_lat: Optional[float] = None
+    dest_lng: Optional[float] = None
+    distance_km: Optional[float] = None
+    voucher_code: Optional[str] = None
+
+
+@router.post("/pricing/calculate", response_model=ApiResponse)
+def calculate_dynamic_pricing(req: PricingCalculateRequest):
+    """
+    Task #19: 5-Part Dynamic Pricing Engine
+    Calculates instant order price:
+      giá đơn = giá cốt bánh gốc + phụ phí số tầng + phụ phí màu kem nghệ thuật + tiền phụ kiện + phí ship Google Maps
+    """
+    discount_pct = 0.0
+    if req.voucher_code:
+        with get_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    SELECT discount_pct FROM vouchers 
+                    WHERE UPPER(code) = UPPER(%s) AND is_active = TRUE AND valid_until > CURRENT_TIMESTAMP;
+                """, (req.voucher_code,))
+                v = cur.fetchone()
+                if v:
+                    discount_pct = float(v["discount_pct"])
+
+    pricing_result = PricingCalculationService.calculate_5part_dynamic_pricing(
+        diameter_cm=req.diameter_cm,
+        tiers=req.tiers,
+        sponge_flavor=req.sponge_flavor,
+        frosting_color=req.frosting_color,
+        accessories_items=req.accessories,
+        fulfillment_type=req.fulfillment_type,
+        address=req.address,
+        dest_lat=req.dest_lat,
+        dest_lng=req.dest_lng,
+        distance_km=req.distance_km,
+        discount_pct=discount_pct,
+        voucher_code=req.voucher_code
+    )
+    return ApiResponse.success(data=pricing_result, message="5-part dynamic pricing computed successfully")
 
 
 @router.get("/approvals/pending", response_model=ApiResponse)

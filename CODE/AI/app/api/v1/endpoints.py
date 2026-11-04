@@ -202,25 +202,25 @@ async def generate_form_concept(req: FormConceptGenerationRequest):
 
     session_id = str(uuid.uuid4())
 
-    # Calculate 5-part pricing estimate strictly aligned with 3NF matrix
-    # 16cm: 250k, 20cm: 320k, 24cm: 420k, 28cm: 560k
+    # Calculate 5-part pricing estimate strictly aligned with 3NF matrix (100k - 200k bracket)
+    # 16cm: 120k, 20cm: 160k, 24cm: 200k, 28cm: 250k
     if effective_diameter <= 16.0:
-        base_price = 250000.0
+        base_price = 120000.0
         servings = "4–6 servings"
     elif effective_diameter <= 20.0:
-        base_price = 320000.0
+        base_price = 160000.0
         servings = "8–10 servings"
     elif effective_diameter <= 24.0:
-        base_price = 420000.0
+        base_price = 200000.0
         servings = "12–15 servings"
     else:
-        base_price = 560000.0
+        base_price = 250000.0
         servings = "16–20 servings"
 
-    tier_extra = 80000.0 if effective_tiers == 2 else 0.0
-    sponge_extra = 35000.0 if "Valrhona Chocolate" in effective_sponge else (
-        30000.0 if "Red Velvet" in effective_sponge or "Matcha" in effective_sponge else (
-            25000.0 if "Earl Grey" in effective_sponge else 0.0
+    tier_extra = 40000.0 if effective_tiers == 2 else 0.0
+    sponge_extra = 15000.0 if "Valrhona Chocolate" in effective_sponge else (
+        15000.0 if "Red Velvet" in effective_sponge or "Matcha" in effective_sponge else (
+            10000.0 if "Earl Grey" in effective_sponge else 0.0
         )
     )
     clean_price = base_price + tier_extra + sponge_extra

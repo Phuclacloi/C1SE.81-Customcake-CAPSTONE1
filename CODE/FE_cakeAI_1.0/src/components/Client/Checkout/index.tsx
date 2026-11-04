@@ -362,8 +362,8 @@ export default function CheckoutView() {
     amount: number;
   } | null>(null);
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
-  const [isTest1dMode, setIsTest1dMode] = useState(true); // Default true for testing
-  const [testAmountChoice, setTestAmountChoice] = useState<number>(2000); // 2000đ (recommended) or 1đ
+  const [isTest1dMode, setIsTest1dMode] = useState(false); // Default false: 100% Real Confectionery Money
+  const [testAmountChoice, setTestAmountChoice] = useState<number>(2000);
 
   // 15-minute countdown timer for VietQR Screen
   useEffect(() => {
@@ -566,7 +566,7 @@ export default function CheckoutView() {
 
   // Financial ledger totals
   const rawCakeSubtotal = getCakeSubtotal();
-  const cakeSubtotal = isTest1dMode ? testAmountChoice : (rawCakeSubtotal > 0 ? rawCakeSubtotal : 320000);
+  const cakeSubtotal = isTest1dMode ? testAmountChoice : (rawCakeSubtotal > 0 ? rawCakeSubtotal : 160000);
   const discountAmount = isTest1dMode ? 0 : getDiscountAmount();
   const taxableBase = Math.max(0, cakeSubtotal - discountAmount);
   const taxAmount = isTest1dMode ? 0 : Math.round(taxableBase * 0.1); // 10% VAT

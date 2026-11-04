@@ -863,14 +863,14 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                         )
                         cake_revenue = calc["cake_revenue"]
                     else:
-                        cake_revenue = 350000.0
+                        cake_revenue = 160000.0
                 elif req.items:
                     for it in req.items:
                         target_cake = _find_catalog_cake(cur, it.cake_id, it.cake_name)
-                        price = float(target_cake["base_price"]) if target_cake else 250000.0
+                        price = float(target_cake["base_price"]) if target_cake else 160000.0
                         cake_revenue += price * it.quantity
                 else:
-                    cake_revenue = 250000.0
+                    cake_revenue = 160000.0
 
                 discount_amount = cake_revenue * (discount_pct / 100.0)
                 shipping_fee = 0.0 if fulfillment_norm == "PICKUP" else 15000.0
