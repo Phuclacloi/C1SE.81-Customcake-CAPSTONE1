@@ -609,17 +609,22 @@ export default function CheckoutView() {
 
   const totalAmount = isTest1dMode ? testAmountChoice : (taxableBase + taxAmount + calculatedShippingFee);
 
-  const displayOrderCode = createdOrderCode || "#CC-2609-881";
-  const orderCode = displayOrderCode;
+  const displayOrderCode = createdOrderCode || "";
+  const orderCode = displayOrderCode || "PENDING";
 
   const handleConfirmOrder = async () => {
     if (!isTest1dMode && (isOver10Km || isSnackUnder100kDeliveryBlocked)) return;
     setIsSubmittingOrder(true);
     try {
       const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+      const token = typeof window !== "undefined" ? localStorage.getItem("accessToken") || localStorage.getItem("auth_token") || localStorage.getItem("cakeai_token") : null;
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+
+      const resolvedAddress = streetAddress ? (streetAddress + (district ? `, ${district}` : "")) : "439 Phan Châu Trinh, Hải Châu, Đà Nẵng";
       const payload = {
         fulfillment_type: fulfillmentType === "delivery" ? "DELIVERY" : "PICKUP",
-        delivery_address: streetAddress + (district ? `, ${district}` : ""),
+        delivery_address: resolvedAddress,
         due_time: new Date(Date.now() + 86400000).toISOString(),
         test_amount: isTest1dMode ? testAmountChoice : null,
         voucher_code: appliedVoucher?.code || null,
@@ -635,7 +640,7 @@ export default function CheckoutView() {
 
       const res = await fetch(`${apiBase}/client/orders`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify(payload),
       });
 
@@ -668,8 +673,21 @@ export default function CheckoutView() {
       }
     } catch (err) {
       console.warn("Backend API not reachable or error, fallback to demo order:", err);
-      // Fallback if offline
-      setCreatedOrderCode("CAKE-202610-881");
+      // Fallback if offline - generate unique timestamped order code
+      const uniqueSuffix = Date.now().toString().slice(-4) + Math.random().toString(36).substring(2, 4).toUpperCase();
+      const fallbackCode = `CAKE-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${uniqueSuffix}`;
+      const finalDue = Math.round(totalAmount);
+      setCreatedOrderCode(fallbackCode);
+      setVietQrInfo({
+        bank_name: "VPBank",
+        account_number: "0909322844",
+        account_name: "NGO THI PHUONG UYEN",
+        transfer_content: fallbackCode.replace(/-/g, ""),
+        clean_memo: fallbackCode.replace(/-/g, ""),
+        vietqr_url: `https://img.vietqr.io/image/970432-0909322844-compact2.png?amount=${finalDue}&addInfo=${fallbackCode.replace(/-/g, "")}&accountName=NGO%20THI%20PHUONG%20UYEN`,
+        sepay_qr_url: `https://qr.sepay.vn/img?acc=0909322844&bank=VPBank&amount=${finalDue}&des=${fallbackCode.replace(/-/g, "")}&template=qr_only`,
+        amount: finalDue,
+      });
       if (paymentMethod === "VIETQR") {
         setCheckoutStage("VIETQR_PAYMENT");
         window.scrollTo({ top: 0, behavior: "smooth" });
