@@ -45,10 +45,10 @@ interface SizeOption {
 }
 
 const SIZE_OPTIONS: SizeOption[] = [
-  { cm: 16, servings: "4–6 servings", basePrice: 250000, paxLabel: "4–6 people" },
-  { cm: 20, servings: "8–10 servings", basePrice: 320000, paxLabel: "8–10 people (Standard)" },
-  { cm: 24, servings: "12–15 servings", basePrice: 420000, paxLabel: "12–15 people" },
-  { cm: 28, servings: "16–20 servings", basePrice: 560000, paxLabel: "16–20 people" },
+  { cm: 16, servings: "4–6 servings", basePrice: 120000, paxLabel: "4–6 people" },
+  { cm: 20, servings: "8–10 servings", basePrice: 160000, paxLabel: "8–10 people (Standard)" },
+  { cm: 24, servings: "12–15 servings", basePrice: 200000, paxLabel: "12–15 people" },
+  { cm: 28, servings: "16–20 servings", basePrice: 250000, paxLabel: "16–20 people" },
 ];
 
 interface ColorSwatch {
@@ -106,7 +106,7 @@ export const SPONGE_FLAVORS: SpongeFlavorOption[] = [
     id: "sp-choc",
     name: "Valrhona Chocolate 70%",
     subtext: "Rich 70% pure Belgian dark chocolate, exceptional structural support for multi-tier cakes",
-    surcharge: 35000,
+    surcharge: 15000,
     densityClass: "Class A (High Load-Bearing)",
     icon: "cookie",
   },
@@ -122,7 +122,7 @@ export const SPONGE_FLAVORS: SpongeFlavorOption[] = [
     id: "sp-redvelvet",
     name: "Red Velvet & Cream Cheese",
     subtext: "Aristocratic cocoa crumb paired with rich, balanced cream cheese frosting",
-    surcharge: 30000,
+    surcharge: 15000,
     densityClass: "Class A (High Load-Bearing)",
     icon: "favorite",
   },
@@ -130,7 +130,7 @@ export const SPONGE_FLAVORS: SpongeFlavorOption[] = [
     id: "sp-matcha",
     name: "Kyoto Uji Matcha Organic",
     subtext: "Ceremonial Uji green tea, crisp and refreshing with light sweet dairy cream",
-    surcharge: 30000,
+    surcharge: 15000,
     densityClass: "Class C (Light & Tender)",
     icon: "eco",
   },
@@ -138,7 +138,7 @@ export const SPONGE_FLAVORS: SpongeFlavorOption[] = [
     id: "sp-earlgrey",
     name: "Earl Grey Lavender Infusion",
     subtext: "Aromatic black tea infused with Bergamot citrus & soothing French lavender",
-    surcharge: 25000,
+    surcharge: 10000,
     densityClass: "Class B (Standard)",
     icon: "local_florist",
   },
@@ -593,7 +593,7 @@ export default function StudioView() {
   // Calculations (5-Part Pricing Formula aligned with Database & Admin)
   const currentSizeObj =
     SIZE_OPTIONS.find((s) => s.cm === selectedSizeCm) || SIZE_OPTIONS[1];
-  const tierExtraFee = selectedTiers === 2 ? 80000 : 0;
+  const tierExtraFee = selectedTiers === 2 ? 40000 : 0;
   const spongeSurcharge = selectedSponge.surcharge || 0;
   const baseCakeTotal = currentSizeObj.basePrice + tierExtraFee + spongeSurcharge;
   const grandTotalEstimate = baseCakeTotal;
@@ -2448,7 +2448,7 @@ export default function StudioView() {
                           <Icon name="dynamic_feed" className="text-[18px]" />
                           2 Tiers Cake
                         </span>
-                        <span className="font-bold text-xs text-[#4C0816]">+80,000 VND</span>
+                        <span className="font-bold text-xs text-[#4C0816]">+40,000 VND</span>
                       </div>
                       <p className="text-xs text-[#71594D]">
                         Artisanal double-layer architecture (16cm top + 22cm base tier).
@@ -2977,9 +2977,9 @@ export default function StudioView() {
                   <option value="1-20">1 Tier • 20cm (8–10 servings)</option>
                   <option value="1-24">1 Tier • 24cm (12–15 servings)</option>
                   <option value="1-28">1 Tier • 28cm (16–20 servings)</option>
-                  <option value="2-20">2 Tiers • 16+20cm (+80,000 VND)</option>
-                  <option value="2-24">2 Tiers • 16+24cm (+80,000 VND)</option>
-                  <option value="2-28">2 Tiers • 20+28cm (+80,000 VND)</option>
+                  <option value="2-20">2 Tiers • 16+20cm (+40,000 VND)</option>
+                  <option value="2-24">2 Tiers • 16+24cm (+40,000 VND)</option>
+                  <option value="2-28">2 Tiers • 20+28cm (+40,000 VND)</option>
                 </select>
               </div>
 

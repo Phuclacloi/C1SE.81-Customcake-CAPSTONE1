@@ -566,7 +566,7 @@ export default function CheckoutView() {
 
   // Financial ledger totals
   const rawCakeSubtotal = getCakeSubtotal();
-  const cakeSubtotal = isTest1dMode ? testAmountChoice : (rawCakeSubtotal > 0 ? rawCakeSubtotal : 320000);
+  const cakeSubtotal = isTest1dMode ? testAmountChoice : (rawCakeSubtotal > 0 ? rawCakeSubtotal : 160000);
   const discountAmount = isTest1dMode ? 0 : getDiscountAmount();
   const taxableBase = Math.max(0, cakeSubtotal - discountAmount);
   const taxAmount = isTest1dMode ? 0 : Math.round(taxableBase * 0.1); // 10% VAT
