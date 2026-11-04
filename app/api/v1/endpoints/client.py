@@ -1,6 +1,7 @@
 import jwt
 import random
 import string
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Optional, List
 from fastapi import APIRouter, Depends, Query, Request, status
@@ -810,6 +811,32 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                     voucher_id = v["voucher_id"]
                     discount_pct = float(v["discount_pct"])
 
+            def _find_catalog_cake(cursor_obj, cake_id_val, cake_name_val):
+                if cake_id_val:
+                    try:
+                        val_uuid = uuid.UUID(str(cake_id_val))
+                        cursor_obj.execute("SELECT cake_id, base_price, cake_name FROM cakes WHERE cake_id = %s;", (str(val_uuid),))
+                        c = cursor_obj.fetchone()
+                        if c:
+                            return c
+                    except (ValueError, TypeError, AttributeError):
+                        pass
+
+                if cake_name_val:
+                    clean = re.sub(r"\s*\(.*?\)", "", str(cake_name_val)).strip()
+                    if clean:
+                        cursor_obj.execute("SELECT cake_id, base_price, cake_name FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{clean}%",))
+                        c = cursor_obj.fetchone()
+                        if c:
+                            return c
+                    cursor_obj.execute("SELECT cake_id, base_price, cake_name FROM cakes WHERE %s ILIKE concat('%%', cake_name, '%%') LIMIT 1;", (str(cake_name_val),))
+                    c = cursor_obj.fetchone()
+                    if c:
+                        return c
+
+                cursor_obj.execute("SELECT cake_id, base_price, cake_name FROM cakes LIMIT 1;")
+                return cursor_obj.fetchone()
+
             # 3. Calculate financial totals
             if req.test_amount is not None and req.test_amount > 0:
                 cake_revenue = float(req.test_amount)
@@ -839,20 +866,7 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                         cake_revenue = 350000.0
                 elif req.items:
                     for it in req.items:
-                        target_cake = None
-                        if it.cake_id:
-                            try:
-                                cur.execute("SELECT cake_id, base_price FROM cakes WHERE cake_id = %s::uuid;", (str(it.cake_id),))
-                                target_cake = cur.fetchone()
-                            except Exception:
-                                pass
-                        if not target_cake and it.cake_name:
-                            cur.execute("SELECT cake_id, base_price FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_name}%",))
-                            target_cake = cur.fetchone()
-                        if not target_cake:
-                            cur.execute("SELECT cake_id, base_price FROM cakes LIMIT 1;")
-                            target_cake = cur.fetchone()
-
+                        target_cake = _find_catalog_cake(cur, it.cake_id, it.cake_name)
                         price = float(target_cake["base_price"]) if target_cake else 250000.0
                         cake_revenue += price * it.quantity
                 else:
@@ -889,20 +903,7 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
             # 5. Insert order line items if any
             if req.items:
                 for it in req.items:
-                    target_cake = None
-                    if it.cake_id:
-                        try:
-                            cur.execute("SELECT cake_id, base_price FROM cakes WHERE cake_id = %s::uuid;", (str(it.cake_id),))
-                            target_cake = cur.fetchone()
-                        except Exception:
-                            pass
-                    if not target_cake and it.cake_name:
-                        cur.execute("SELECT cake_id, base_price FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_name}%",))
-                        target_cake = cur.fetchone()
-                    if not target_cake:
-                        cur.execute("SELECT cake_id, base_price FROM cakes LIMIT 1;")
-                        target_cake = cur.fetchone()
-
+                    target_cake = _find_catalog_cake(cur, it.cake_id, it.cake_name)
                     item_price = float(target_cake["base_price"]) if target_cake else 250000.0
                     resolved_cake_id = target_cake["cake_id"] if target_cake else None
 
