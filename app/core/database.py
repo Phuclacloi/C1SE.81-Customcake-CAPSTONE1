@@ -6,8 +6,8 @@ from sqlalchemy.orm import sessionmaker, Session
 from app.core.config import settings
 
 # 1. Direct Psycopg3 Connection Factory (Raw SQL fast queries)
-def get_db_connection():
-    """Create a standalone direct connection to PostgreSQL."""
+def get_db_connection(timeout: int = 3):
+    """Create a standalone direct connection to PostgreSQL with fail-fast timeout."""
     return psycopg.connect(
         host=settings.DB_HOST,
         port=settings.DB_PORT,
@@ -15,7 +15,8 @@ def get_db_connection():
         password=settings.DB_PASSWORD,
         dbname=settings.DB_DATABASE,
         row_factory=dict_row,
-        autocommit=False
+        autocommit=False,
+        connect_timeout=timeout
     )
 
 
@@ -43,7 +44,8 @@ engine = create_engine(
     SQLALCHEMY_DATABASE_URL,
     pool_size=10,
     max_overflow=20,
-    pool_pre_ping=True
+    pool_pre_ping=True,
+    connect_args={"connect_timeout": 3}
 )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

@@ -46,8 +46,8 @@ class Settings(BaseSettings):
 
     # SePay Webhook
     SEPAY_API_TOKEN: str = "CAKEAI_SEPAY_SECURE_TOKEN_2026"
-    SEPAY_ACCOUNT_NUMBER: str = "0774568612"
-    SEPAY_BANK_NAME: str = "MBBank"
+    SEPAY_ACCOUNT_NUMBER: str = "0909322844"
+    SEPAY_BANK_NAME: str = "VPBank"
 
     # Google OAuth
     GOOGLE_CLIENT_ID: Optional[str] = None

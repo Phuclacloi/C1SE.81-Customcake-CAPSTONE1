@@ -58,5 +58,15 @@ class DesignBlueprintResponse(BaseModel):
     canvas_data: Optional[Dict[str, Any]] = None
     created_at: Optional[datetime] = None
 
+
+class FormConceptRequest(BaseModel):
+    occasion: str = "Birthday"
+    tiers: int = 1
+    diameter_cm: float = 20.0
+    sponge_flavor: str = "Vanille de Madagascar"
+    frosting_color: str = "Butter Cream"
+    lettering_text: Optional[str] = None
+    prompt_text: Optional[str] = ""
+
     class Config:
         from_attributes = True

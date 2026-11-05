@@ -1,5 +1,6 @@
 import jwt
 import bcrypt
+from typing import Optional
 from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException, status, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -54,6 +55,16 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(securit
             detail="Authentication token required"
         )
     return decode_token(credentials.credentials)
+
+
+def get_optional_current_user(credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)) -> Optional[dict]:
+    """Dependency: Extract authenticated user from Bearer Token if present, otherwise None."""
+    if not credentials:
+        return None
+    try:
+        return decode_token(credentials.credentials)
+    except Exception:
+        return None
 
 
 def require_role(allowed_roles: list[str]):

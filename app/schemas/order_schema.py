@@ -1,11 +1,11 @@
-from typing import Optional, List, Dict, Any
-from pydantic import BaseModel, Field
-from datetime import datetime
+from typing import Optional, List, Dict, Any, Union
 from uuid import UUID
+from datetime import datetime
+from pydantic import BaseModel, Field
 
 
 class PriceEstimateRequest(BaseModel):
-    diameter_cm: float = Field(..., ge=12.0, le=45.0)
+    diameter_cm: float = Field(20.0, ge=12.0, le=45.0)
     tiers: int = Field(1, ge=1, le=4)
     flavor: str = "Vanille de Madagascar"
     frosting_color: str = "Champagne Gold"
@@ -22,9 +22,10 @@ class PriceEstimateResponse(BaseModel):
 
 
 class OrderItemCreate(BaseModel):
-    cake_id: UUID
+    cake_id: Optional[Union[UUID, str]] = None
+    cake_name: Optional[str] = None
     quantity: int = Field(1, ge=1)
-    selected_size_cm: float
+    selected_size_cm: Optional[float] = 16.0
     frosting_color: Optional[str] = None
     lettering_text: Optional[str] = None
 
@@ -35,6 +36,10 @@ class OrderCreateRequest(BaseModel):
     fulfillment_type: str = "HOME_DELIVERY"
     delivery_address: str
     due_time: datetime
+    test_amount: Optional[float] = None
+    recipient_name: Optional[str] = None
+    recipient_phone: Optional[str] = None
+    recipient_email: Optional[str] = None
     items: Optional[List[OrderItemCreate]] = []
 
 
@@ -71,3 +76,8 @@ class OrderApprovalRequest(BaseModel):
     order_id: str
     approved: bool
     rejection_reason: Optional[str] = None
+
+
+class OrderTrackQueryRequest(BaseModel):
+    order_code: str
+    phone: str
