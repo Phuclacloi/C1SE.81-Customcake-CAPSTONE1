@@ -362,6 +362,7 @@ export default function CheckoutView() {
     amount: number;
   } | null>(null);
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
+  const [orderSubmitError, setOrderSubmitError] = useState<string>("");
   const [isTest1dMode, setIsTest1dMode] = useState(true); // Default true for testing
   const [testAmountChoice, setTestAmountChoice] = useState<number>(2000); // 2,000 VND (recommended) or 1 VND
 
@@ -613,7 +614,20 @@ export default function CheckoutView() {
   const orderCode = displayOrderCode;
 
   const handleConfirmOrder = async () => {
-    if (!isTest1dMode && (isOver10Km || isSnackUnder100kDeliveryBlocked)) return;
+    setOrderSubmitError("");
+    const cleanPhone = (customerPhone || "").replace(/\D/g, "");
+    if (!cleanPhone || cleanPhone.length < 10) {
+      setOrderSubmitError("Please enter your 10-digit phone number (e.g. 0796314574).");
+      return;
+    }
+    if (!streetAddress || !streetAddress.trim()) {
+      setOrderSubmitError("Please enter your delivery street address in Da Nang.");
+      return;
+    }
+    if (!isTest1dMode && (isOver10Km || isSnackUnder100kDeliveryBlocked)) {
+      setOrderSubmitError("Delivery address is over 10 km from atelier or under minimum order threshold.");
+      return;
+    }
     setIsSubmittingOrder(true);
     try {
       const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
@@ -626,17 +640,23 @@ export default function CheckoutView() {
         due_time: new Date(Date.now() + 86400000).toISOString(),
         test_amount: isTest1dMode ? testAmountChoice : null,
         voucher_code: appliedVoucher?.code || null,
-        recipient_name: customerName,
-        recipient_phone: customerPhone ? customerPhone.replace(/\s+/g, "") : undefined,
-        recipient_email: customerEmail || user?.email || undefined,
-        items: items.map((it) => ({
+        recipient_name: customerName || "Trang Thach",
+        recipient_phone: cleanPhone,
+        recipient_email: customerEmail || user?.email || "trangthach2503@gmail.com",
+        items: (items && items.length > 0) ? items.map((it) => ({
           cake_id: it.cakeId || undefined,
           cake_name: it.cakeName,
           quantity: it.quantity || 1,
           selected_size_cm: it.customization?.size ? Number(it.customization.size) : 16.0,
           frosting_color: it.customization?.frostingColor || undefined,
           lettering_text: it.customization?.letteringText || undefined,
-        }))
+        })) : [
+          {
+            cake_name: "Artisanal Tasting Cake",
+            quantity: 1,
+            selected_size_cm: 16.0
+          }
+        ]
       };
 
       const res = await fetch(`${apiBase}/client/orders`, {
@@ -670,11 +690,13 @@ export default function CheckoutView() {
           }, 2000);
         }
       } else {
-        throw new Error(json.message || "Failed to create order");
+        throw new Error(json.message || "Failed to create order on server.");
       }
     } catch (err: any) {
       console.warn("Order creation error:", err);
-      handleCopyToast(err?.message || "Failed to create order. Please try again.", "Order Notice");
+      const msg = err?.message || "Unable to connect to backend server. Please make sure the backend is running.";
+      setOrderSubmitError(msg);
+      handleCopyToast(msg, "Order Notice");
     } finally {
       setIsSubmittingOrder(false);
     }
@@ -2807,7 +2829,14 @@ export default function CheckoutView() {
                   <span>Snacks Under 100K Minimum — Switch to Self Pickup (Free)</span>
                 </button>
               ) : (
-                <button
+                <>
+                  {orderSubmitError && (
+                    <div className="p-3.5 mb-3 bg-[#FFEBEE] border border-[#FFCDD2] rounded-2xl text-xs text-[#B71C1C] flex items-center gap-2 animate-in fade-in">
+                      <Icon name="error_outline" className="text-[18px] shrink-0 text-[#D32F2F]" />
+                      <span className="font-medium leading-relaxed">{orderSubmitError}</span>
+                    </div>
+                  )}
+                  <button
                   type="button"
                   disabled={isSubmittingOrder}
                   onClick={handleConfirmOrder}
@@ -2824,7 +2853,8 @@ export default function CheckoutView() {
                       <Icon name="arrow_forward" className="text-[20px]" />
                     </>
                   )}
-                </button>
+                  </button>
+                </>
               )}
 
               {/* Footnote Security Guarantees */}
