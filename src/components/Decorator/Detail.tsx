@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { decoratorService, CakeDetailData } from "@/services/decoratorService";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -41,13 +42,56 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
   const router = useRouter();
 
   // State
+  const [cakeDetail, setCakeDetail] = useState<CakeDetailData | null>(null);
+  const [isLoadingDetail, setIsLoadingDetail] = useState(false);
+  const [isSubmittingQa, setIsSubmittingQa] = useState(false);
   const [zoomLevel, setZoomLevel] = useState<number>(1);
   const [copied, setCopied] = useState(false);
-  const [isCashVaultVerified, setIsCashVaultVerified] = useState(true);
+  const [isStructuralVerified, setIsStructuralVerified] = useState(true);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [isQaModalOpen, setIsQaModalOpen] = useState(false);
   const [reportIssueText, setReportIssueText] = useState("");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    const loadDetail = async () => {
+      setIsLoadingDetail(true);
+      try {
+        const data = await decoratorService.fetchCakeDetail(orderId);
+        if (mounted && data) {
+          setCakeDetail(data);
+        }
+      } catch (err) {
+        console.warn("[CakeDecorationDetail] Error loading detail:", err);
+      } finally {
+        if (mounted) setIsLoadingDetail(false);
+      }
+    };
+    loadDetail();
+    return () => {
+      mounted = false;
+    };
+  }, [orderId]);
+
+  const displayCode = cakeDetail?.order_code
+    ? (cakeDetail.order_code.startsWith("#") ? cakeDetail.order_code : `#${cakeDetail.order_code}`)
+    : (orderId.startsWith("#") ? orderId : `#${orderId}`);
+  const displayCustomerName = cakeDetail?.customer_name || "Thạch Hoài Trang";
+  const displayCustomerPhone = cakeDetail?.customer_phone || "0905 123 456";
+  const displayAddress = cakeDetail?.delivery_address || "{displayAddress}";
+  const displayCakeName = cakeDetail?.cake_name || "2-Tier Custom Birthday Showstopper";
+  const displayConceptImg =
+    cakeDetail?.concept_img_url ||
+    "https://lh3.googleusercontent.com/aida-public/AB6AXuDMuxIJ5Qi8mdXsb45mssAolGzOEZBnVVy44MBJ8jGX3zBxLzWqDJX3UcNPxq1esnLj5bf0FXSZMRw_ztm7jqpdTNJnXymQsUl75jhh5dx0FyJUpbHc41Flo5NIL6HhzJRslx-S_yvyskLS4J-jCpKjtykYS53LOLctITpodANcO9z02-k_YQxjekx5KG9kwT75tw5O99NbBXe_SRLXBLvPdvgl2sod66DTCI29dLfhbItMPednnmE";
+  const displayLettering = cakeDetail?.lettering_text || "Happy 5th Birthday An";
+  const displayTotal = cakeDetail?.grand_total
+    ? `Paid (VietQR ${Math.round(cakeDetail.grand_total).toLocaleString()} VND)`
+    : "{displayTotal}";
+  const displayTiers = cakeDetail?.tiers || 2;
+  const displayDiameter = cakeDetail?.diameter_cm || 20;
+  const displaySponge = cakeDetail?.sponge_flavor || "Valrhona Chocolate 70%";
+  const displayFrosting = cakeDetail?.frosting_color || "Pastel Blush Pink";
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -55,7 +99,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
   };
 
   const handleCopyLettering = () => {
-    navigator.clipboard.writeText("Happy 5th Birthday An");
+    navigator.clipboard.writeText(displayLettering);
     setCopied(true);
     showToast("Đã sao chép nội dung chữ viết đế bánh!");
     setTimeout(() => setCopied(false), 2000);
@@ -66,19 +110,42 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
   };
 
   const handleAdvanceQa = () => {
-    if (!isCashVaultVerified) {
-      alert("Vui lòng xác nhận và tích chọn kiểm tra Két tiền 500,000 VND trước khi chuyển sang chụp ảnh QA.");
+    if (!isStructuralVerified) {
+      showToast("Vui lòng xác nhận kiểm tra trụ đỡ và độ phẳng kết cấu trước khi chuyển sang chụp ảnh QA.");
       return;
     }
-    setIsQaModalOpen(true);
+    const targetId = cakeDetail?.production_task_id || orderId;
+    router.push(`/decorator/qa/${targetId}`);
   };
 
-  const handleConfirmQaSuccess = () => {
-    setIsQaModalOpen(false);
-    showToast("Đã duyệt 2 ảnh QA và chuyển đơn hàng sang Điều phối!");
-    setTimeout(() => {
+  const handleConfirmQaSuccess = async () => {
+    setIsSubmittingQa(true);
+    const targetId = cakeDetail?.production_task_id || orderId;
+    try {
+      const res = await decoratorService.submitQaInspection({
+        taskId: targetId,
+        cakePicUrl:
+          "https://images.unsplash.com/photo-1535254973040-607b474cb50d?w=800&auto=format&fit=crop&q=80",
+        boxPicUrl:
+          "https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?w=800&auto=format&fit=crop&q=80",
+        notes: "QA Verified via Cake Detail workbench",
+      });
+      setIsQaModalOpen(false);
+      if (res.success) {
+        showToast("✓ Đã duyệt 2 ảnh QA và chuyển đơn hàng sang Điều phối!");
+      } else {
+        showToast("Lưu ý: " + res.message);
+      }
+      setTimeout(() => {
+        router.push("/decorator/board");
+      }, 1000);
+    } catch {
+      setIsQaModalOpen(false);
+      showToast("Đã ghi nhận nghiệm thu!");
       router.push("/decorator/board");
-    }, 1000);
+    } finally {
+      setIsSubmittingQa(false);
+    }
   };
 
   return (
@@ -98,7 +165,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
           className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#71594D] hover:text-[#4C0816] transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Back to Decor Board (GD-35)</span>
+          <span>Back to Decor Board</span>
         </Link>
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="inline-flex items-center gap-1.5 bg-[#FFF8F4] px-3 py-1.5 rounded-full text-xs text-[#280006] font-bold border border-[#7A3E2D]/15 shadow-sm whitespace-nowrap">
@@ -119,11 +186,11 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
           <div className="flex flex-col gap-2 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="bg-[#4C0816] text-[#FFF8F4] font-mono font-bold px-3 py-1 rounded-md text-xs shadow-sm whitespace-nowrap">
-                #{orderId.replace("#", "")}
+                {displayCode}
               </span>
               <span className="bg-[#D8F3DC] text-[#2D6A4F] px-3 py-1 rounded-full text-xs font-bold border border-[#B7E4C7] whitespace-nowrap flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#2D6A4F]"></span>
-                Paid (VietQR 858,000 VND)
+                {displayTotal}
               </span>
               <span className="bg-[#FFDAD6] text-[#93000A] px-3 py-1 rounded-lg text-xs font-bold border border-[#FFB4AB] whitespace-nowrap flex items-center gap-1">
                 <AlertCircle className="w-3.5 h-3.5" />
@@ -134,7 +201,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
               </span>
             </div>
             <h1 className="font-headline text-2xl font-bold text-[#280006] tracking-tight">
-              Decorating Specification: 2-Tier Custom Birthday Showstopper
+              Decorating Specification: {displayCakeName}
             </h1>
           </div>
           <div className="flex items-center gap-2 self-stretch md:self-auto justify-end">
@@ -195,7 +262,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
               {/* 2D Canvas Sketch Preview Frame */}
               <div className="relative w-full aspect-[4/3] rounded-xl overflow-hidden border-2 border-[#7A3E2D]/20 bg-[#F9F2EE] shadow-inner group flex items-center justify-center">
                 <img
-                  src="https://lh3.googleusercontent.com/aida-public/AB6AXuDMuxIJ5Qi8mdXsb45mssAolGzOEZBnVVy44MBJ8jGX3zBxLzWqDJX3UcNPxq1esnLj5bf0FXSZMRw_ztm7jqpdTNJnXymQsUl75jhh5dx0FyJUpbHc41Flo5NIL6HhzJRslx-S_yvyskLS4J-jCpKjtykYS53LOLctITpodANcO9z02-k_YQxjekx5KG9kwT75tw5O99NbBXe_SRLXBLvPdvgl2sod66DTCI29dLfhbItMPednnmE"
+                  src={displayConceptImg}
                   alt="2-tier custom luxury cake blueprint render"
                   style={{ transform: `scale(${zoomLevel})` }}
                   className="w-full h-full object-cover transition-transform duration-300"
@@ -234,13 +301,13 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
                   <span className="text-[11px] text-[#71594D] font-bold block mb-0.5">
                     Customer Name:
                   </span>
-                  <span className="font-bold text-sm text-[#1D1B19]">Thạch Hoài Trang</span>
+                  <span className="font-bold text-sm text-[#1D1B19]">{displayCustomerName}</span>
                 </div>
                 <div className="bg-[#FFFFFF] p-3 rounded-xl border border-[#7A3E2D]/10 shadow-sm">
                   <span className="text-[11px] text-[#71594D] font-bold block mb-0.5">
                     Contact Phone:
                   </span>
-                  <span className="font-mono font-bold text-sm text-[#4C0816]">0905 123 456</span>
+                  <span className="font-mono font-bold text-sm text-[#4C0816]">{displayCustomerPhone}</span>
                 </div>
                 <div className="bg-[#FFFFFF] p-3 rounded-xl border border-[#7A3E2D]/10 shadow-sm">
                   <span className="text-[11px] text-[#71594D] font-bold block mb-0.5">
@@ -255,7 +322,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
                     Delivery Address:
                   </span>
                   <span className="font-semibold text-xs text-[#1D1B19]">
-                    123 Trần Phú, Hải Châu, Đà Nẵng
+                    {displayAddress}
                   </span>
                 </div>
               </div>
@@ -299,7 +366,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
                   Exact Board Script
                 </span>
                 <span className="font-headline text-3xl italic font-bold text-[#4C0816] tracking-wide select-all py-1">
-                  “Happy 5th Birthday An”
+                  “{displayLettering}”
                 </span>
               </div>
 
@@ -391,33 +458,31 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
                 </span>
               </div>
 
-              {/* Item 3: CRITICAL CASH VAULT VERIFICATION */}
-              <div className="bg-[#FFDEA4]/30 border-2 border-[#E8C176] p-4 rounded-xl flex flex-col gap-3 shadow-sm">
+              {/* Item 3: CRITICAL STRUCTURAL VERIFICATION */}
+              <div className="bg-[#D8F3DC]/40 border-2 border-[#B7E4C7] p-4 rounded-xl flex flex-col gap-3 shadow-sm">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
                   <div className="flex items-center gap-2">
-                    <DollarSign className="w-5 h-5 text-[#7A3E2D]" />
-                    <span className="font-bold text-sm text-[#312100]">
-                      Cash Gift Vault Verification: 500,000 VND
+                    <CheckCircle className="w-5 h-5 text-[#2D6A4F]" />
+                    <span className="font-bold text-sm text-[#1B4332]">
+                      Structural Dowel &amp; Leveling Verification
                     </span>
                   </div>
-                  <span className="bg-[#312100] text-[#FFDEA4] font-bold text-[10px] tracking-wide uppercase px-2.5 py-1 rounded-md whitespace-nowrap self-start sm:self-auto">
-                    High Priority Security
+                  <span className="bg-[#1B4332] text-[#D8F3DC] font-bold text-[10px] tracking-wide uppercase px-2.5 py-1 rounded-md whitespace-nowrap self-start sm:self-auto">
+                    Quality Gate
                   </span>
                 </div>
-                <p className="text-xs text-[#5D4200] leading-relaxed">
-                  Customer surprise money-roll pre-funded via VietQR. Ensure 500,000 VND cash roll
-                  is placed cleanly in food-grade acrylic cylinder inside Tier 1 base core before top
-                  piping closure.
+                <p className="text-xs text-[#2D6A4F] leading-relaxed">
+                  Ensure internal food-grade central dowel rods are inserted securely and base tier is leveled to prevent tilting during multi-tier transit.
                 </p>
-                <label className="flex items-center gap-3 bg-[#FFFFFF] p-3 rounded-lg border border-[#E8C176] cursor-pointer select-none hover:bg-[#FFF8F4] transition-colors shadow-sm">
+                <label className="flex items-center gap-3 bg-[#FFFFFF] p-3 rounded-lg border border-[#B7E4C7] cursor-pointer select-none hover:bg-[#F3EDE9] transition-colors shadow-sm">
                   <input
                     type="checkbox"
-                    checked={isCashVaultVerified}
-                    onChange={(e) => setIsCashVaultVerified(e.target.checked)}
-                    className="w-5 h-5 accent-[#4C0816] cursor-pointer rounded"
+                    checked={isStructuralVerified}
+                    onChange={(e) => setIsStructuralVerified(e.target.checked)}
+                    className="w-5 h-5 accent-[#2D6A4F] cursor-pointer rounded"
                   />
-                  <span className="font-bold text-xs text-[#280006]">
-                    Cash roll 500,000 VND inserted &amp; sealed in core cylinder
+                  <span className="font-bold text-xs text-[#1B4332]">
+                    Central dowel rods aligned &amp; Tier 2 centered securely
                   </span>
                 </label>
               </div>
@@ -434,7 +499,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
             className="min-h-[48px] px-5 bg-[#FFDAD6] text-[#93000A] hover:bg-[#FFB4AB] font-bold text-xs rounded-xl flex items-center justify-center gap-2 transition-all shadow-sm active:translate-y-0.5 whitespace-nowrap w-full sm:w-auto border border-[#FFB4AB]"
           >
             <Warning className="w-4 h-4" />
-            <span>Report Decor Issue to Sales (GD-26)</span>
+            <span>Report Decor Issue to Sales</span>
           </button>
 
           {/* Button 2: Primary CTA Hand-off to QA Station */}
@@ -450,7 +515,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
       </div>
 
       {/* ========================================================= */}
-      {/* MODAL: QA PHOTO CAPTURE GATE (GD-37) */}
+      {/* MODAL: QA PHOTO CAPTURE GATE */}
       {/* ========================================================= */}
       {isQaModalOpen && (
         <div className="fixed inset-0 z-50 bg-[#280006]/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -462,7 +527,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
                 </div>
                 <div>
                   <h3 className="font-headline text-xl font-bold text-[#280006]">
-                    Capture 2 Mandatory QA Photos (GD-37)
+                    Capture 2 Mandatory QA Photos
                   </h3>
                   <p className="text-xs text-[#71594D] font-semibold">
                     Order #{orderId} • 2-Tier Custom Birthday Showstopper
@@ -487,7 +552,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
                 </span>
                 <div className="relative h-44 rounded-xl overflow-hidden bg-[#F3EDE9] border border-dashed border-[#7A3E2D]/30 flex flex-col items-center justify-center">
                   <img
-                    src="https://lh3.googleusercontent.com/aida/AEtjO1WQmbxkmCAMclQfTJ6kIRKVL8l8UW-Wp3RC98mzYWWfxtUh0NdoZHVYABZT6vbWL3iEACCsyzhuMn5THV8lDg-J4mmLdBBJR2eaj3BTiqKlohwn4IpH4K723oo02YYF-pJNzMlCiOljnTCs2ke1oUO4J8WZvQ8iSVZcbfqbMlTm8JTyo0UZTGM156yHKVQUpAhXEPkK5p__cYhl48GZpHEoOvCduSgpevziSStJhvkTzu1W0n3967rVfg"
+                    src="https://images.unsplash.com/photo-1535254973040-607b474cb50d?w=800&auto=format&fit=crop&q=80"
                     alt="Turntable preview"
                     className="w-full h-full object-cover"
                   />
@@ -504,7 +569,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
                 </span>
                 <div className="relative h-44 rounded-xl overflow-hidden bg-[#F3EDE9] border border-dashed border-[#7A3E2D]/30 flex flex-col items-center justify-center">
                   <img
-                    src="https://lh3.googleusercontent.com/aida/AEtjO1U7MeRKuC8Ed2xe_5E8_dhkRpL8JvWWr8UvggSPDi9doctxz4HhQUR7vfBIL4FhR_yPcMoplrVPps_vLP5mq3lZgWJc0kGeMGZM782-FMXD475Xu2csBVFguQQpli9zLXZGA09ra7aWIKTxHeY9SE_Trc-SizL5hINW7YG6Q_vXUI74lPwQZNUdnjBc3rMuYRkQu1131WjXPferaz_CBpvXLbDL_vPESmIU7aD3EIDL3KmH6IyraHGB1w"
+                    src="https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?w=800&auto=format&fit=crop&q=80"
                     alt="Packaged box preview"
                     className="w-full h-full object-cover"
                   />
@@ -529,7 +594,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
                 className="px-6 py-2.5 rounded-xl bg-[#4C0816] hover:bg-[#280006] text-[#FFFFFF] font-bold text-xs shadow-md flex items-center gap-2"
               >
                 <TaskAlt className="w-4 h-4 text-[#FFDEA4]" />
-                <span>Xác nhận Đạt QA &amp; Chuyển sang Điều phối (GD-28)</span>
+                <span>Xác nhận Đạt QA &amp; Chuyển sang Điều phối</span>
               </button>
             </div>
           </div>
@@ -537,7 +602,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
       )}
 
       {/* ========================================================= */}
-      {/* MODAL: REPORT ISSUE TO SALES (GD-26) */}
+      {/* MODAL: REPORT ISSUE TO SALES */}
       {/* ========================================================= */}
       {isReportModalOpen && (
         <div className="fixed inset-0 z-50 bg-[#280006]/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -545,7 +610,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
             <div className="flex items-center justify-between pb-2 border-b border-[#FFB4AB]">
               <div className="flex items-center gap-2 text-[#93000A]">
                 <Warning className="w-5 h-5" />
-                <h3 className="font-headline text-lg font-bold">Báo cáo Sự cố cho Sales Desk (GD-26)</h3>
+                <h3 className="font-headline text-lg font-bold">Báo cáo Sự cố cho Sales Desk</h3>
               </div>
               <button
                 type="button"

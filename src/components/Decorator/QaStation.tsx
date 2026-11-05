@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
+import { decoratorService, CakeDetailData } from "@/services/decoratorService";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -33,6 +34,13 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
   const router = useRouter();
 
   // State
+  const [cakeDetail, setCakeDetail] = useState<CakeDetailData | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const fileInputRef1 = useRef<HTMLInputElement>(null);
+  const fileInputRef2 = useRef<HTMLInputElement>(null);
+
   const [photo1Url, setPhoto1Url] = useState(
     "https://lh3.googleusercontent.com/aida-public/AB6AXuBzG7giCg6L5u76Esn2P2MPZf4PUOYrMuviy1jR8EhKZi0smhvXgFEopus-UKS87GWQaWmUfXzxGFnGKTnQ8mbeRUksieFbF3F-qwLKWsvD3aExigzGomAafXXzTrLc5w5pS73bbWYW37aewNe45BhDOr3y5MUqrsaGz2WcY_aIclvKIFPIF4svjerMMXwtcYpi0nOZXuzMGjnLGmkS_np6FyRCi3M14_9WIIfd-ga-6Dhbm2MEQOE"
   );
@@ -53,20 +61,83 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
   );
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  useEffect(() => {
+    let mounted = true;
+    const loadDetail = async () => {
+      setIsLoading(true);
+      try {
+        const data = await decoratorService.fetchCakeDetail(orderId);
+        if (mounted && data) {
+          setCakeDetail(data);
+          if (data.cake_pic) setPhoto1Url(data.cake_pic);
+          if (data.box_pic) setPhoto2Url(data.box_pic);
+        }
+      } catch (err) {
+        console.warn("[QaStation] Error loading cake detail:", err);
+      } finally {
+        if (mounted) setIsLoading(false);
+      }
+    };
+    loadDetail();
+    return () => {
+      mounted = false;
+    };
+  }, [orderId]);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>, photoNumber: 1 | 2) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const result = event.target?.result as string;
+      if (photoNumber === 1) {
+        setPhoto1Url(result);
+        showToast("✓ Đã tải lên ảnh hoàn thiện bánh trên bàn xoay!");
+      } else {
+        setPhoto2Url(result);
+        showToast("✓ Đã tải lên ảnh bánh đóng hộp sẵn sàng giao!");
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
   };
 
   const handleRetake = (photoNumber: number) => {
-    showToast(`Camera Bay active: Capturing replacement shot for Photo ${photoNumber}...`);
+    if (photoNumber === 1) {
+      fileInputRef1.current?.click();
+    } else {
+      fileInputRef2.current?.click();
+    }
   };
 
-  const handleConfirmAndHandoff = () => {
-    showToast("✓ QA Gate Passed! Đã xác nhận 2 ảnh và chuyển đơn hàng sang Dispatch (GD-28)!");
-    setTimeout(() => {
-      router.push("/decorator/board");
-    }, 1200);
+  const handleConfirmAndHandoff = async () => {
+    setIsSubmitting(true);
+    showToast("Đang lưu hồ sơ nghiệm thu QA...");
+    const targetTaskId = cakeDetail?.production_task_id || orderId;
+    try {
+      const res = await decoratorService.submitQaInspection({
+        taskId: targetTaskId,
+        cakePicUrl: photo1Url,
+        boxPicUrl: photo2Url,
+        notes: handoverNote,
+      });
+      if (res.success) {
+        showToast("✓ QA Gate Passed! Đã lưu 2 ảnh vào CSDL và chuyển trạng thái READY_FOR_HANDOFF!");
+        setTimeout(() => {
+          router.push("/decorator/board");
+        }, 1200);
+      } else {
+        showToast("Lưu ý: " + res.message);
+        setIsSubmitting(false);
+      }
+    } catch (err: any) {
+      showToast("Lỗi: " + (err?.message || "Không thể gửi dữ liệu"));
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -88,7 +159,7 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
               className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#71594D] hover:text-[#4C0816] transition-colors py-1.5 px-3 rounded-lg hover:bg-[#F3EDE9]"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>Back to Decor Board (GD-35)</span>
+              <span>Back to Decor Board</span>
             </Link>
             <div className="h-4 w-px bg-[#7A3E2D]/20 hidden sm:block"></div>
             <div className="hidden sm:flex items-center gap-2 text-[#71594D] text-xs font-bold uppercase tracking-wider">
@@ -111,6 +182,21 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
 
       {/* MAIN VIEWPORT CONTAINER */}
       <main className="w-full flex-1 p-4 sm:p-6 lg:p-8 flex flex-col items-center">
+        {/* Hidden Camera File Inputs for Dual Photo Capture */}
+        <input
+          ref={fileInputRef1}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => handleFileChange(e, 1)}
+        />
+        <input
+          ref={fileInputRef2}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => handleFileChange(e, 2)}
+        />
         <div className="w-full max-w-7xl bg-[#FFFFFF] rounded-2xl shadow-sm border border-[#7A3E2D]/20 p-6 sm:p-8 flex flex-col gap-6">
           {/* Top Order Meta & Title Context */}
           <div className="flex flex-col gap-3 pb-6 border-b border-[#7A3E2D]/15">
@@ -126,7 +212,7 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
                 <span>Due: 14:00 Today</span>
               </span>
               <span className="bg-[#F3EDE9] text-[#71594D] text-xs font-bold px-3 py-1 rounded-full">
-                Thạch Hoài Trang (0905 123 456)
+                {cakeDetail?.customer_name || 'Thạch Hoài Trang'} ({cakeDetail?.customer_phone || '0905 123 456'})
               </span>
             </div>
 
@@ -136,8 +222,8 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
               </h1>
               <p className="text-xs sm:text-sm text-[#71594D] mt-1 max-w-4xl leading-relaxed">
                 Please capture 2 clear photos before sending cake to the front counter. Both photos
-                are published directly to the customer's live tracking timeline (GD-20) and verified
-                by sales at dispatch (GD-28).
+                are published directly to the customer's live tracking timeline and verified
+                by sales at dispatch.
               </p>
             </div>
           </div>
@@ -191,7 +277,7 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
               <div className="bg-[#FFFFFF] rounded-xl p-3.5 text-xs space-y-1.5 border border-[#7A3E2D]/10">
                 <div className="flex items-center gap-2 text-[#280006] font-medium">
                   <CheckCircle className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>Clear angle displaying verbatim lettering: “Happy 5th Birthday An”</span>
+                  <span>Clear angle displaying verbatim lettering: “{cakeDetail?.lettering_text || 'Happy 5th Birthday An'}”</span>
                 </div>
                 <div className="flex items-center gap-2 text-[#280006] font-medium">
                   <CheckCircle className="w-4 h-4 text-emerald-700 shrink-0" />
@@ -329,7 +415,7 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
               className="min-h-[48px] w-full sm:w-auto px-5 rounded-xl bg-[#FFDAD6] text-[#93000A] hover:bg-[#FFB4AB] font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-sm active:translate-y-0.5 border border-[#FFB4AB]"
             >
               <Flag className="w-4 h-4" />
-              <span>Report Decor Issue to Sales (GD-26)</span>
+              <span>Report Decor Issue to Sales</span>
             </button>
 
             <div className="flex flex-col items-center sm:items-end w-full sm:w-auto flex-1 max-w-xl">
@@ -342,8 +428,8 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
                 <ArrowRight className="w-5 h-5 transition-transform group-hover:translate-x-1" />
               </button>
               <p className="text-[11px] text-[#71594D] mt-1.5 text-center sm:text-right font-medium">
-                ✓ Both QA photos captured • Instantly updates customer progress (GD-20) to “Ready for
-                Delivery” and routes cake to Dispatch (GD-28).
+                ✓ Both QA photos captured • Instantly updates customer progress to “Ready for
+                Delivery” and routes cake to Dispatch.
               </p>
             </div>
           </div>
@@ -401,7 +487,7 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
       )}
 
       {/* ========================================================= */}
-      {/* REPORT ISSUE MODAL (GD-26) */}
+      {/* REPORT ISSUE MODAL */}
       {/* ========================================================= */}
       {isIssueModalOpen && (
         <div className="fixed inset-0 z-50 bg-[#280006]/80 backdrop-blur-md flex items-center justify-center p-4">
@@ -433,7 +519,7 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
                 <option>Color Mismatch / Tier Surface Imperfection</option>
                 <option>Lettering Typo / Verbatim Correction Needed</option>
                 <option>Topper or Candle Damage / Missing Part</option>
-                <option>Cash Vault Sealing Adjustment</option>
+                <option>Piping Border Alignment Adjustment</option>
               </select>
             </div>
             <div className="space-y-1.5 text-xs">
@@ -458,13 +544,13 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
                 type="button"
                 onClick={() => {
                   setIsIssueModalOpen(false);
-                  showToast("Urgent notification routed to Front Sales desk (GD-26).");
+                  showToast("Urgent notification routed to Front Sales desk.");
                   setIssueDescription("");
                 }}
                 className="px-5 py-2 rounded-xl bg-[#BA1A1A] text-white font-bold text-xs flex items-center gap-1.5 shadow"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>Dispatch Notice (GD-26)</span>
+                <span>Dispatch Notice</span>
               </button>
             </div>
           </div>

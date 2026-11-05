@@ -41,7 +41,6 @@ export interface CakeTask {
     text: string;
     style?: string;
   };
-  cashGift?: string;
   accents?: string;
   turntable?: {
     bay: string;
@@ -58,7 +57,7 @@ interface QaModalProps {
   order: CakeTask | null;
   isOpen: boolean;
   onClose: () => void;
-  onConfirmSuccess: (orderId: string, note: string) => void;
+  onConfirmSuccess: (orderId: string, note: string, photo1?: string, photo2?: string) => void;
 }
 
 export default function QaModal({
@@ -95,7 +94,7 @@ export default function QaModal({
   };
 
   const handleConfirm = () => {
-    onConfirmSuccess(order.id, handoverNote);
+    onConfirmSuccess(order.id, handoverNote, photo1Url, photo2Url);
   };
 
   return (
@@ -118,7 +117,7 @@ export default function QaModal({
             className="inline-flex items-center gap-1.5 text-xs font-bold text-[#71594D] hover:text-[#4C0816] transition-colors py-1 px-2.5 rounded-lg hover:bg-[#F3EDE9]"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Back to Decor Board (GD-35)</span>
+            <span>Back to Decor Board</span>
           </button>
 
           <div className="flex items-center gap-3 text-xs">
@@ -166,8 +165,8 @@ export default function QaModal({
               </h1>
               <p className="text-xs text-[#71594D] mt-1 leading-relaxed">
                 Please capture 2 clear photos before sending cake to the front counter. Both photos
-                are published directly to the customer's live tracking timeline (GD-20) and verified
-                by sales at dispatch (GD-28).
+                are published directly to the customer's live tracking timeline and verified
+                by sales at dispatch.
               </p>
             </div>
           </div>
@@ -359,7 +358,7 @@ export default function QaModal({
               className="min-h-[48px] w-full sm:w-auto px-5 rounded-xl bg-[#FFDAD6] text-[#93000A] hover:bg-[#FFB4AB] font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-sm active:translate-y-0.5 border border-[#FFB4AB]"
             >
               <Flag className="w-4 h-4" />
-              <span>Report Decor Issue to Sales (GD-26)</span>
+              <span>Report Decor Issue to Sales</span>
             </button>
 
             <div className="flex flex-col items-center sm:items-end w-full sm:w-auto flex-1 max-w-xl">
@@ -372,8 +371,8 @@ export default function QaModal({
                 <ArrowRight className="w-5 h-5 transition-transform group-hover:translate-x-1" />
               </button>
               <p className="text-[11px] text-[#71594D] mt-1.5 text-center sm:text-right font-medium">
-                ✓ Both QA photos captured • Instantly updates customer progress (GD-20) to “Ready for
-                Delivery” and routes cake to Dispatch (GD-28).
+                ✓ Both QA photos captured • Instantly updates customer progress to “Ready for
+                Delivery” and routes cake to Dispatch.
               </p>
             </div>
           </div>
@@ -420,7 +419,7 @@ export default function QaModal({
       )}
 
       {/* ========================================================= */}
-      {/* REPORT ISSUE MODAL (GD-26) */}
+      {/* REPORT ISSUE MODAL */}
       {/* ========================================================= */}
       {isIssueModalOpen && (
         <div className="fixed inset-0 z-[60] bg-[#280006]/80 backdrop-blur-md flex items-center justify-center p-4">
@@ -452,7 +451,7 @@ export default function QaModal({
                 <option>Color Mismatch / Tier Surface Imperfection</option>
                 <option>Lettering Typo / Verbatim Correction Needed</option>
                 <option>Topper or Candle Damage / Missing Part</option>
-                <option>Cash Vault Sealing Adjustment</option>
+                <option>Piping Border Alignment Adjustment</option>
               </select>
             </div>
             <div className="space-y-1.5 text-xs">
@@ -477,14 +476,14 @@ export default function QaModal({
                 type="button"
                 onClick={() => {
                   setIsIssueModalOpen(false);
-                  setRetakeToast("Urgent notification routed to Front Sales desk (GD-26).");
+                  setRetakeToast("Urgent notification routed to Front Sales desk.");
                   setTimeout(() => setRetakeToast(null), 3000);
                   setIssueDescription("");
                 }}
                 className="px-5 py-2 rounded-xl bg-[#BA1A1A] text-white font-bold text-xs flex items-center gap-1.5 shadow"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>Dispatch Notice (GD-26)</span>
+                <span>Dispatch Notice</span>
               </button>
             </div>
           </div>

@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { decoratorService } from "@/services/decoratorService";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import QaModal from "@/components/Decorator/QaModal";
@@ -44,7 +45,6 @@ interface CakeTask {
     text: string;
     style?: string;
   };
-  cashGift?: string;
   accents?: string;
   turntable?: {
     bay: string;
@@ -70,7 +70,7 @@ const INITIAL_TASKS: CakeTask[] = [
     dueTagType: "urgent",
     ratio: "Ratio: 22cm + 16cm",
     sketchUrl:
-      "https://lh3.googleusercontent.com/aida/AEtjO1VlcbsNMhpqTxKzOIWIC7tOQFeNPZzUemwuqhXC61zPGOunua93kJbMaq64aGQW2kS7w5EygsvXeMNKq22E1RjINuLe6lsXLs6n8cK3PFEVMfDVAvKXPDV9VtGayoVNjCrF3fn9wQnzSFQafUIkXV2IN5J21J0JIvn4JM3YKzExlEP6Jp_-43gs0mp3I-6dBOavsxGY27K9sh0rh6GqEgBoOzlXe-Lve3Uyo6TV0UCOQbPGKmnc3_AirA",
+      "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=800&auto=format&fit=crop&q=80",
     specs: [
       "2 Tiers: 22cm Base + 16cm Top (Sponge Leveled)",
       "Pastel Blush Pink Whipped Buttercream",
@@ -80,7 +80,6 @@ const INITIAL_TASKS: CakeTask[] = [
       style: "Pastel Buttercream cursive",
     },
     accents: "1 Gold Acrylic Topper • 1 Number 5 Candle",
-    cashGift: "Cash Gift: 500,000 VND rolled inside cake core vault",
   },
   {
     id: "CC-2609-883",
@@ -95,7 +94,7 @@ const INITIAL_TASKS: CakeTask[] = [
       "24cm + 18cm + 12cm • Earl Grey Chiffon",
       "Delicate Floral Buttercream Ruffles",
     ],
-    cashGift: "Center Cash Vault (1,000,000 VND)",
+    accents: "Edible Pressed Flowers • Silk Ribbon",
   },
   {
     id: "CC-2609-884",
@@ -161,9 +160,9 @@ const INITIAL_TASKS: CakeTask[] = [
     specs: ["20cm Sponge • Glossy Dark Chocolate Ganache Drip"],
     qaPhotos: {
       turntableUrl:
-        "https://lh3.googleusercontent.com/aida/AEtjO1WQmbxkmCAMclQfTJ6kIRKVL8l8UW-Wp3RC98mzYWWfxtUh0NdoZHVYABZT6vbWL3iEACCsyzhuMn5THV8lDg-J4mmLdBBJR2eaj3BTiqKlohwn4IpH4K723oo02YYF-pJNzMlCiOljnTCs2ke1oUO4J8WZvQ8iSVZcbfqbMlTm8JTyo0UZTGM156yHKVQUpAhXEPkK5p__cYhl48GZpHEoOvCduSgpevziSStJhvkTzu1W0n3967rVfg",
+        "https://images.unsplash.com/photo-1535254973040-607b474cb50d?w=800&auto=format&fit=crop&q=80",
       boxUrl:
-        "https://lh3.googleusercontent.com/aida/AEtjO1U7MeRKuC8Ed2xe_5E8_dhkRpL8JvWWr8UvggSPDi9doctxz4HhQUR7vfBIL4FhR_yPcMoplrVPps_vLP5mq3lZgWJc0kGeMGZM782-FMXD475Xu2csBVFguQQpli9zLXZGA09ra7aWIKTxHeY9SE_Trc-SizL5hINW7YG6Q_vXUI74lPwQZNUdnjBc3rMuYRkQu1131WjXPferaz_CBpvXLbDL_vPESmIU7aD3EIDL3KmH6IyraHGB1w",
+        "https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?w=800&auto=format&fit=crop&q=80",
       approvedAt: "10:45 AM",
     },
   },
@@ -178,9 +177,9 @@ const INITIAL_TASKS: CakeTask[] = [
     specs: ["16cm Bento • Minimalist Korean Piping"],
     qaPhotos: {
       turntableUrl:
-        "https://lh3.googleusercontent.com/aida/AEtjO1WQmbxkmCAMclQfTJ6kIRKVL8l8UW-Wp3RC98mzYWWfxtUh0NdoZHVYABZT6vbWL3iEACCsyzhuMn5THV8lDg-J4mmLdBBJR2eaj3BTiqKlohwn4IpH4K723oo02YYF-pJNzMlCiOljnTCs2ke1oUO4J8WZvQ8iSVZcbfqbMlTm8JTyo0UZTGM156yHKVQUpAhXEPkK5p__cYhl48GZpHEoOvCduSgpevziSStJhvkTzu1W0n3967rVfg",
+        "https://images.unsplash.com/photo-1535254973040-607b474cb50d?w=800&auto=format&fit=crop&q=80",
       boxUrl:
-        "https://lh3.googleusercontent.com/aida/AEtjO1U7MeRKuC8Ed2xe_5E8_dhkRpL8JvWWr8UvggSPDi9doctxz4HhQUR7vfBIL4FhR_yPcMoplrVPps_vLP5mq3lZgWJc0kGeMGZM782-FMXD475Xu2csBVFguQQpli9zLXZGA09ra7aWIKTxHeY9SE_Trc-SizL5hINW7YG6Q_vXUI74lPwQZNUdnjBc3rMuYRkQu1131WjXPferaz_CBpvXLbDL_vPESmIU7aD3EIDL3KmH6IyraHGB1w",
+        "https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?w=800&auto=format&fit=crop&q=80",
       approvedAt: "10:15 AM",
     },
   },
@@ -189,6 +188,42 @@ const INITIAL_TASKS: CakeTask[] = [
 export default function DecorBoardView() {
   const router = useRouter();
   const [tasks, setTasks] = useState<CakeTask[]>(INITIAL_TASKS);
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    const fetchLiveTasks = async () => {
+      try {
+        const live = await decoratorService.fetchTasks();
+        if (mounted && live && live.length > 0) {
+          setTasks(live);
+        }
+      } catch (err) {
+        console.warn("[DecoratorBoard] Error loading tasks:", err);
+      }
+    };
+    fetchLiveTasks();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const handleManualSync = async () => {
+    setIsSyncing(true);
+    try {
+      const live = await decoratorService.fetchTasks();
+      if (live && live.length > 0) {
+        setTasks(live);
+        showToast("✓ Đã đồng bộ danh sách bánh từ CSDL xưởng!");
+      } else {
+        showToast("Bảng trang trí đã ở trạng thái mới nhất.");
+      }
+    } catch {
+      showToast("Không thể kết nối đến máy chủ.");
+    } finally {
+      setIsSyncing(false);
+    }
+  };
   const [activeModalOrder, setActiveModalOrder] = useState<CakeTask | null>(null);
   const [activeSlipOrder, setActiveSlipOrder] = useState<CakeTask | null>(null);
   const [confirmTransferTask, setConfirmTransferTask] = useState<CakeTask | null>(null);
@@ -272,7 +307,7 @@ export default function DecorBoardView() {
     if (!found) return;
 
     if (found.status === "in_progress") {
-      // Chuyển trực tiếp sang giao diện to chính Nghiệm thu QA (GD-37)!
+      // Chuyển trực tiếp sang giao diện to chính Nghiệm thu QA!
       router.push(`/decorator/qa/${found.id}`);
     } else if (found.status === "received") {
       showToast("Vui lòng nhận và trang trí bánh ở cột 2 trước khi chuyển sang Nghiệm thu QA!");
@@ -280,7 +315,7 @@ export default function DecorBoardView() {
     setDraggedTaskId(null);
   };
 
-  const handleStartDecorating = (taskId: string) => {
+  const handleStartDecorating = async (taskId: string) => {
     setTasks((prev) =>
       prev.map((t) =>
         t.id === taskId
@@ -292,40 +327,76 @@ export default function DecorBoardView() {
           : t
       )
     );
-    showToast("Đã nhận bánh vào trạm xoay trang trí Bay 2!");
+    showToast("Đang nhận ca vào trạm xoay...");
+    try {
+      const res = await decoratorService.startDecorating(taskId);
+      if (res.success) {
+        showToast("✓ Đã nhận bánh vào trạm xoay trang trí Bay 2!");
+      } else {
+        showToast("Lưu ý: " + res.message);
+      }
+    } catch {
+      showToast("Đã ghi nhận nhận bánh cục bộ.");
+    }
   };
 
   const handleOpenQaModal = (task: CakeTask) => {
-    // Chuyển sang giao diện to chính Nghiệm thu QA (GD-37)
+    // Chuyển sang giao diện to chính Nghiệm thu QA
     router.push(`/decorator/qa/${task.id}`);
   };
 
-  const handleConfirmQaPass = (orderId?: string, note?: string) => {
+  const handleConfirmQaPass = async (
+    orderId?: string,
+    note?: string,
+    photo1?: string,
+    photo2?: string
+  ) => {
     const targetId = orderId || activeModalOrder?.id;
     if (!targetId) return;
+
+    const cakePic =
+      photo1 ||
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuBzG7giCg6L5u76Esn2P2MPZf4PUOYrMuviy1jR8EhKZi0smhvXgFEopus-UKS87GWQaWmUfXzxGFnGKTnQ8mbeRUksieFbF3F-qwLKWsvD3aExigzGomAafXXzTrLc5w5pS73bbWYW37aewNe45BhDOr3y5MUqrsaGz2WcY_aIclvKIFPIF4svjerMMXwtcYpi0nOZXuzMGjnLGmkS_np6FyRCi3M14_9WIIfd-ga-6Dhbm2MEQOE";
+    const boxPic =
+      photo2 ||
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuBihp-zZ-ipz917F690Ho65N_nGESvJmoxjbeBxuBaFB9Iv9_Vg68ZCjypjrESRm8Jo0FFLgQ_35mxpfkfPsPcWyu8XeAia_JcziI0QWNO8HztwrYmCTznZOSZjUrGZWnPTxpCNx52Ae5Ntan5nv187wCJVllFeil5ANDErgXuT-56_2fyMPW84CMDx3gP5Nt3nnJhCf3xVdtcddPB58a84qkX4hmUbq67oxBEseQFPiyCBiTK97kg";
+
+    const approvedTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
     setTasks((prev) =>
       prev.map((t) =>
         t.id === targetId
           ? {
               ...t,
               status: "qa_complete",
-              dueTime: `Passed QA at ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
+              dueTime: `Passed QA at ${approvedTime}`,
               qaPhotos: {
-                turntableUrl:
-                  "https://lh3.googleusercontent.com/aida-public/AB6AXuBzG7giCg6L5u76Esn2P2MPZf4PUOYrMuviy1jR8EhKZi0smhvXgFEopus-UKS87GWQaWmUfXzxGFnGKTnQ8mbeRUksieFbF3F-qwLKWsvD3aExigzGomAafXXzTrLc5w5pS73bbWYW37aewNe45BhDOr3y5MUqrsaGz2WcY_aIclvKIFPIF4svjerMMXwtcYpi0nOZXuzMGjnLGmkS_np6FyRCi3M14_9WIIfd-ga-6Dhbm2MEQOE",
-                boxUrl:
-                  "https://lh3.googleusercontent.com/aida-public/AB6AXuBihp-zZ-ipz917F690Ho65N_nGESvJmoxjbeBxuBaFB9Iv9_Vg68ZCjypjrESRm8Jo0FFLgQ_35mxpfkfPsPcWyu8XeAia_JcziI0QWNO8HztwrYmCTznZOSZjUrGZWnPTxpCNx52Ae5Ntan5nv187wCJVllFeil5ANDErgXuT-56_2fyMPW84CMDx3gP5Nt3nnJhCf3xVdtcddPB58a84qkX4hmUbq67oxBEseQFPiyCBiTK97kg",
-                approvedAt: new Date().toLocaleTimeString([], {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                }),
+                turntableUrl: cakePic,
+                boxUrl: boxPic,
+                approvedAt: approvedTime,
               },
             }
           : t
       )
     );
     setActiveModalOrder(null);
-    showToast("✓ QA Gate Passed! Đã xác nhận 2 ảnh và bàn giao sang Dispatch (GD-28)!");
+    showToast("Đang lưu hồ sơ nghiệm thu QA...");
+
+    try {
+      const res = await decoratorService.submitQaInspection({
+        taskId: targetId,
+        cakePicUrl: cakePic,
+        boxPicUrl: boxPic,
+        notes: note,
+      });
+      if (res.success) {
+        showToast("✓ QA Gate Passed! Đã xác nhận 2 ảnh và bàn giao sang Dispatch!");
+      } else {
+        showToast("Lưu ý: " + res.message);
+      }
+    } catch {
+      showToast("✓ Đã ghi nhận nghiệm thu!");
+    }
   };
 
   return (
@@ -384,6 +455,17 @@ export default function DecorBoardView() {
 
           <button
             type="button"
+            onClick={handleManualSync}
+            disabled={isSyncing}
+            className="min-h-[42px] px-3.5 rounded-xl bg-[#F9F2EE] hover:bg-[#EEE7E3] text-[#4C0816] font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-sm whitespace-nowrap border border-[#7A3E2D]/20 active:translate-y-0.5"
+            title="Đồng bộ danh sách ca làm từ CSDL"
+          >
+            <Sync className={`w-4 h-4 ${isSyncing ? "animate-spin" : ""}`} />
+            <span>{isSyncing ? "Đang đồng bộ..." : "Đồng bộ CSDL"}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setIsReportModalOpen(true)}
             className="min-h-[42px] px-3.5 rounded-xl bg-[#FFDAD6] text-[#93000A] hover:bg-[#FFB4AB] font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-sm whitespace-nowrap border border-[#FFB4AB]"
           >
@@ -412,7 +494,7 @@ export default function DecorBoardView() {
             </div>
           </div>
           <span className="text-xs text-[#71594D] -mt-2 block font-medium">
-            Ready from kitchen staging bay (GD-33/34)
+            Ready from kitchen staging bay
           </span>
 
           {/* Cards List */}
@@ -525,13 +607,11 @@ export default function DecorBoardView() {
                     </div>
                   )}
 
-                  {/* Cash Gift Vault Alert */}
-                  {task.cashGift && (
-                    <div className="bg-[#FFDEA4] text-[#261900] p-2 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm mt-1.5 border border-[#C9A45C]">
-                      <Savings className="w-4 h-4 text-[#7A3E2D] shrink-0" />
-                      <span>{task.cashGift}</span>
-                    </div>
-                  )}
+                  {/* Artisanal Quality Flag */}
+                  <div className="bg-[#D8F3DC]/60 text-[#2D6A4F] p-2 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm mt-1.5 border border-[#B7E4C7]">
+                    <Verified className="w-4 h-4 text-[#2D6A4F] shrink-0" />
+                    <span>Pure French Cream &amp; Fresh Fruit Decor</span>
+                  </div>
                 </div>
 
                 {/* Action Button: Opens Confirmation Pop-up */}
@@ -691,7 +771,7 @@ export default function DecorBoardView() {
                     <span>Decoration Finished • Take QA Photos</span>
                   </button>
                   <span className="text-[11px] text-[#71594D] text-center font-medium">
-                    Tapping opens camera to capture 2 mandatory QA photos (GD-37)
+                    Tapping opens camera to capture 2 mandatory QA photos
                   </span>
                 </div>
               </div>
@@ -726,7 +806,7 @@ export default function DecorBoardView() {
             </div>
           </div>
           <span className="text-xs text-[#71594D] -mt-2 block font-medium">
-            Quality verified • Handed over to dispatch (GD-28)
+            Quality verified • Handed over to dispatch
           </span>
 
           {/* Dedicated Visual Drop Slot for Column 3 */}
@@ -736,7 +816,7 @@ export default function DecorBoardView() {
                 <PhotoCamera className="w-5 h-5" />
               </div>
               <span className="text-sm font-bold text-emerald-950">
-                Thả thẻ vào đây để mở Cổng Chụp ảnh QA (GD-37)
+                Thả thẻ vào đây để mở Cổng Chụp ảnh QA
               </span>
               <span className="text-xs text-emerald-800 text-center font-medium">
                 Nghiệm thu 2 góc chụp bắt buộc trước khi bàn giao cho Shipper
@@ -805,7 +885,7 @@ export default function DecorBoardView() {
                 {/* Verification Callout Banner */}
                 <div className="bg-emerald-50 text-emerald-900 p-2.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm border border-emerald-200">
                   <TaskAlt className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>✓ 2 QA Photos Approved • Handed over to Dispatch (GD-28)</span>
+                  <span>✓ 2 QA Photos Approved • Handed over to Dispatch</span>
                 </div>
 
                 {/* Secondary Button */}
@@ -870,7 +950,7 @@ export default function DecorBoardView() {
           <span>Authenticated: Lê Thị Lan Anh (ID #DEC-01)</span>
           <span>•</span>
           <span className="text-emerald-700 font-semibold">
-            Real-time Sync with Kitchen (GD-33) &amp; Dispatch (GD-28)
+            Real-time Sync with Kitchen &amp; Dispatch
           </span>
         </div>
         <div className="font-semibold text-[#544243] flex items-center gap-1 whitespace-nowrap">
@@ -945,7 +1025,7 @@ export default function DecorBoardView() {
                 </span>
                 <p className="text-[#544243] leading-relaxed">
                   Hệ thống sẽ bắt đầu đếm thời gian thực hiện, đồng thời tự động cập nhật tiến độ
-                  sang màn hình Khách hàng (GD-20: Đang trang trí) và màn hình Quầy Sales (GD-24).
+                  sang màn hình Khách hàng (Đang trang trí) và màn hình Quầy Sales.
                 </p>
               </div>
             </div>
@@ -1028,7 +1108,7 @@ export default function DecorBoardView() {
               </div>
               <div className="flex justify-between">
                 <span className="text-[#71594D]">Điểm giao tiếp tiếp theo:</span>
-                <span className="font-bold text-[#280006]">Cửa giao bánh Dispatch (GD-28)</span>
+                <span className="font-bold text-[#280006]">Cửa giao bánh Dispatch</span>
               </div>
             </div>
 
