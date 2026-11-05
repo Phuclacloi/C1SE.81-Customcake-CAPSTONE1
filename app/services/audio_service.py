@@ -394,72 +394,89 @@ class AudioProcessingService:
         cls,
         session_id: str,
         raw_audio_path: Optional[str] = None,
-        language: str = "vi"
+        language: str = "vi",
+        live_text: Optional[str] = None
     ) -> Dict[str, Any]:
         """
         Full pipeline bridge (AC-03, AC-05):
         1. Transcode raw audio into normalized 16kHz mono WAV (AC-02).
-        2. Bridge to PhoWhisper ASR microservice (Port 8001).
-        3. If PhoWhisper is offline, apply intelligent speech transcript fallback.
-        4. Normalize regional dialects & cake domain lexicon (RQ1).
-        5. Enforce Haute Pâtisserie Zero Cash-Pull Policy.
-        6. Update ai_design_sessions.voice_stt in database.
+        2. Bridge to PhoWhisper ASR microservice (Port 8001) or accept live speech text.
+        3. Normalize regional dialects & cake domain lexicon (RQ1).
+        4. Enforce Haute Pâtisserie Zero Cash-Pull Policy.
+        5. Update ai_design_sessions.voice_stt in database.
         """
         # Step 1: Transcode
         processed = cls.preprocess_to_16k_mono(raw_audio_path, session_id)
         wav_path = Path(processed.processed_audio_path)
 
-        raw_transcript = ""
-        phowhisper_ok = False
+        raw_transcript = (live_text or "").strip()
+        phowhisper_ok = bool(raw_transcript)
 
-        # Step 2: Bridge to PhoWhisper microservice
-        from app.core.config import settings
-        import httpx
-
-        try:
-            with open(wav_path, "rb") as audio_file:
-                response = httpx.post(
-                    f"{settings.AI_SERVICE_URL}/api/asr/transcribe",
-                    files={"file": (wav_path.name, audio_file, "audio/wav")},
-                    data={"language": language},
-                    timeout=httpx.Timeout(3.0, connect=1.0)
-                )
-                if response.status_code == 200:
-                    resp_json = response.json()
-                    raw_transcript = resp_json.get("transcript") or resp_json.get("text") or resp_json.get("voice_stt", "")
-                    if raw_transcript:
+        # Step 2: Google Cloud Speech Recognition (Free public endpoint via SpeechRecognition library)
+        if not raw_transcript and wav_path.exists():
+            try:
+                import speech_recognition as sr_module
+                try:
+                    recognizer = sr_module.Recognizer()
+                    with sr_module.AudioFile(str(wav_path)) as source:
+                        audio_data = recognizer.record(source)
+                    google_text = recognizer.recognize_google(audio_data, language="vi-VN")
+                    if google_text:
+                        raw_transcript = google_text.strip()
                         phowhisper_ok = True
-        except Exception as e:
-            logger.info(f"PhoWhisper service at {settings.AI_SERVICE_URL} not reachable: {e}")
+                        logger.info(f"[GOOGLE SPEECH-TO-TEXT] Successfully transcribed: '{raw_transcript}'")
+                except getattr(sr_module, "UnknownValueError", Exception):
+                    logger.info("[GOOGLE SPEECH-TO-TEXT] Audio contained no discernible speech.")
+                except Exception as inner_e:
+                    logger.info(f"[GOOGLE SPEECH-TO-TEXT] Recognition failed: {inner_e}")
+            except ImportError:
+                logger.debug("[GOOGLE SPEECH-TO-TEXT] speech_recognition library not installed, continuing to next ASR engine.")
+            except Exception as e:
+                logger.info(f"[GOOGLE SPEECH-TO-TEXT] Failed or offline: {e}")
 
-        # Step 3: Domain Fallback if PhoWhisper service on port 8001 is offline
-        if not raw_transcript:
-            raw_transcript = (
-                "Bánh kem sinh nhật công chúa màu hồng pastel, viền kem cổ điển ruffles, "
-                "có nơ ruy băng satin và vương miện hoàng gia"
-            )
+        # Step 2b: Fallback to PhoWhisper microservice if available
+        if not raw_transcript and wav_path.exists():
+            from app.core.config import settings
+            import httpx
 
-        # Step 4: Dialect & Lexicon Normalization (RQ1)
+            try:
+                with open(wav_path, "rb") as audio_file:
+                    response = httpx.post(
+                        f"{settings.AI_SERVICE_URL}/api/asr/transcribe",
+                        files={"file": (wav_path.name, audio_file, "audio/wav")},
+                        data={"language": language},
+                        timeout=httpx.Timeout(3.0, connect=1.0)
+                    )
+                    if response.status_code == 200:
+                        resp_json = response.json()
+                        raw_transcript = (resp_json.get("transcript") or resp_json.get("text") or resp_json.get("voice_stt", "")).strip()
+                        if raw_transcript:
+                            phowhisper_ok = True
+            except Exception as e:
+                logger.info(f"PhoWhisper service at {settings.AI_SERVICE_URL} not reachable: {e}")
+
+        # Step 3: Dialect & Lexicon Normalization (RQ1)
         normalized_transcript, regional_dialect = CakeDomainLexiconNormalizer.normalize_transcript(raw_transcript)
 
-        # Step 5: Zero Cash-Pull Policy Safety Check (AC-05)
+        # Step 4: Zero Cash-Pull Policy Safety Check (AC-05)
         is_forbidden, rejection_msg = CakeDomainLexiconNormalizer.check_zero_cash_pull(normalized_transcript)
 
-        # Step 6: Persist transcript to PostgreSQL (ai_design_sessions.voice_stt)
-        db_text = f"[BLOCKED_CASH_PULL]: {normalized_transcript}" if is_forbidden else normalized_transcript
-        try:
-            with get_db() as conn:
-                with conn.cursor() as cur:
-                    cur.execute(
-                        """
-                        UPDATE ai_design_sessions 
-                        SET voice_stt = %s 
-                        WHERE session_id = %s;
-                        """,
-                        (db_text, processed.session_id)
-                    )
-        except Exception as ex:
-            logger.warning(f"Failed to update voice_stt in DB: {ex}")
+        # Step 5: Persist transcript to PostgreSQL (ai_design_sessions.voice_stt)
+        if normalized_transcript:
+            db_text = f"[BLOCKED_CASH_PULL]: {normalized_transcript}" if is_forbidden else normalized_transcript
+            try:
+                with get_db() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            """
+                            UPDATE ai_design_sessions 
+                            SET voice_stt = %s 
+                            WHERE session_id = %s;
+                            """,
+                            (db_text, processed.session_id)
+                        )
+            except Exception as ex:
+                logger.warning(f"Failed to update voice_stt in DB: {ex}")
 
         return {
             "session_id": processed.session_id,
@@ -469,10 +486,10 @@ class AudioProcessingService:
             "phowhisper_connected": phowhisper_ok,
             "duration_seconds": processed.duration_seconds,
             "status": "FORBIDDEN" if is_forbidden else "TRANSCRIBED",
-            "detected_language": language or "vi",
-            "regional_dialect": regional_dialect,
             "is_cash_pull_forbidden": is_forbidden,
-            "guardrail_message": rejection_msg
+            "guardrail_message": rejection_msg,
+            "regional_dialect": regional_dialect,
+            "detected_language": language
         }
 
 

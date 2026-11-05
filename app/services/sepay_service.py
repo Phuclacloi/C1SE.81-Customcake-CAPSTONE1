@@ -102,9 +102,9 @@ class SepayPaymentService:
         if transfer_type != "in":
             return {"status": 0, "message": "Ignored: transferType is not 'in'"}
 
-        # 2. Extract order_code from content (supports banks that strip hyphens, e.g. CAKE20261024C150)
+        # 2. Extract order_code from content (supports banks that strip hyphens, e.g. CAKE20261024C150, CAKEPOS821)
         clean_content = content.replace("-", "").replace(" ", "").upper()
-        match = re.search(r"(CAKE\d+[A-Z0-9]+)", clean_content)
+        match = re.search(r"(CAKE[A-Z0-9]+|POS\d+)", clean_content)
         extracted_normalized = match.group(1) if match else None
 
         with get_db() as conn:
@@ -193,8 +193,13 @@ class SepayPaymentService:
                         f"/track/{order_code}"
                     ))
 
-                    # 8. Trigger Master Mail Confirmation
-                    MailService.send_order_confirmation(customer_email, order_code, float(amount))
+                    # 8. Trigger Master Mail Confirmation (Background thread to prevent webhook timeout)
+                    import threading
+                    threading.Thread(
+                        target=MailService.send_order_confirmation,
+                        args=(customer_email, order_code, float(amount)),
+                        daemon=True
+                    ).start()
 
         return {
             "status": 1,

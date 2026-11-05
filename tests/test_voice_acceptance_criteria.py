@@ -1,3 +1,6 @@
+import sys
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8')
 """
 TEST SUITE: VOICE & AUDIO PROCESSING PIPELINE (ACCEPTANCE CRITERIA AC-01 -> AC-05)
 Project: CustomCakeAI (C1SE.81)

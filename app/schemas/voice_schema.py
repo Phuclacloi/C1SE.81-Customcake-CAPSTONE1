@@ -60,6 +60,10 @@ class AudioPreprocessRequest(BaseModel):
         description="Ngôn ngữ giọng nói: Mặc định 'vi' (PhoWhisper), hỗ trợ mở rộng 'en', 'zh', 'ko', 'ja', 'th'",
         example="vi"
     )
+    live_text: Optional[str] = Field(
+        default=None,
+        description="Chuỗi văn bản thu trực tiếp từ micro trình duyệt (Web Speech API) để chuẩn hóa phương ngữ"
+    )
 
     model_config = {
         "json_schema_extra": {
