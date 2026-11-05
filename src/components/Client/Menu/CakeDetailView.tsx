@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -72,30 +72,131 @@ export default function CakeDetailView({ cakeId }: CakeDetailViewProps) {
     MENU_CAKES[0];
 
   // Gallery images: main cake, slice cross-section, luxury packaging
+  const DEFAULT_SLICE = "/images/cakes/cake_layer_slice_cross_section.jpg";
+  const DEFAULT_BOX = "/images/cakes/cake_luxury_gift_packaging_box.jpg";
+  const FALLBACK_CAKE = "/images/cakes/vanilla_bean_fresh_cream.jpg";
+
   const galleryImages = [
     {
-      src: cake.img,
+      src: cake.img || FALLBACK_CAKE,
       alt: `${cake.name} - Full artisan presentation`,
       label: "Full Cake",
     },
     {
-      src: "https://lh3.googleusercontent.com/aida-public/AB6AXuDRwGbWuZNdiP0yWFisbGUHHP26yYQQruTUc9_ggGp95ZNymxbnHnzbU5lRci_RONy8fq9r0zurAkVJp5fUoP_2wMkzxIwpHaGoxWdLiXjrNsjm546PBvTl6ou7x2xGsElQn3f-9BLx_4UknDewqle95BMmTpMfN208oc0LztvijDxmHd0v4-bKEnEmezqMKbSieFLaqgz-aAa7BTefWZal75reM2NxfOVUlcudW69GJ7M9YB3_sGU",
+      src: DEFAULT_SLICE,
       alt: `${cake.name} - Luscious layered slice cross section`,
       label: "Layer Slice",
     },
     {
-      src: "https://lh3.googleusercontent.com/aida-public/AB6AXuAdpxVFf_hxnH37uYDS05QGH2iS7AxOTvRIQuttc2kMkAnW57y1dcZu500mG0f3dEh7x2MVLW6M_CKuXUusSLJ5CwyytuYYKsXBNjTOuH737JSE8opFi_jTlL38xlqFhJvlSziUvV0zfAShDUfGblZmBO07W4rPM6hIkE7pW3cvwr4Onq9dVsRnJMuUQuZi7zJxdwNyKadI3LF70uBjgKmiRMRXS2SIEbfsWMui7wt2B8zFj7HOS6w",
+      src: DEFAULT_BOX,
       alt: `${cake.name} - Luxury transparent gift presentation box`,
       label: "Gift Packaging",
     },
   ];
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [imgErrors, setImgErrors] = useState<Record<number, boolean>>({});
+
+  const getCurrentImageSrc = (idx: number) => {
+    if (imgErrors[idx]) {
+      return idx === 1 ? DEFAULT_SLICE : idx === 2 ? DEFAULT_BOX : FALLBACK_CAKE;
+    }
+    return galleryImages[idx]?.src || FALLBACK_CAKE;
+  };
   const [selectedSizeIndex, setSelectedSizeIndex] = useState(0);
   const [selectedFrosting, setSelectedFrosting] = useState<FrostingOption>(FROSTING_OPTIONS[2]);
   const [lettering, setLettering] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [isAddedSuccess, setIsAddedSuccess] = useState(false);
+
+  // Full-screen Interactive Image Zoom Lightbox state
+  const [isLightboxOpen, setIsLightboxOpen] = useState(false);
+  const [modalZoomScale, setModalZoomScale] = useState<number>(1);
+  const [isModalPanning, setIsModalPanning] = useState(false);
+  const [modalPanOffset, setModalPanOffset] = useState({ x: 0, y: 0 });
+  const [modalDragStart, setModalDragStart] = useState({ x: 0, y: 0 });
+  const lightboxStageRef = useRef<HTMLDivElement>(null);
+
+  const openLightbox = () => {
+    setIsLightboxOpen(true);
+    setModalZoomScale(1);
+    setModalPanOffset({ x: 0, y: 0 });
+  };
+
+  const closeLightbox = () => {
+    setIsLightboxOpen(false);
+    setModalZoomScale(1);
+    setModalPanOffset({ x: 0, y: 0 });
+  };
+
+  const handleModalZoomIn = () => setModalZoomScale((z) => Math.min(3.5, Math.round((z + 0.25) * 100) / 100));
+  const handleModalZoomOut = () => setModalZoomScale((z) => Math.max(0.5, Math.round((z - 0.25) * 100) / 100));
+  const handleModalZoomReset = () => {
+    setModalZoomScale(1);
+    setModalPanOffset({ x: 0, y: 0 });
+  };
+
+  const handleModalMouseDown = (e: React.MouseEvent) => {
+    if (modalZoomScale > 1) {
+      e.preventDefault();
+      setIsModalPanning(true);
+      setModalDragStart({ x: e.clientX - modalPanOffset.x, y: e.clientY - modalPanOffset.y });
+    }
+  };
+
+  const handleModalMouseMove = (e: React.MouseEvent) => {
+    if (isModalPanning && modalZoomScale > 1) {
+      setModalPanOffset({
+        x: e.clientX - modalDragStart.x,
+        y: e.clientY - modalDragStart.y,
+      });
+    }
+  };
+
+  const handleModalMouseUp = () => {
+    setIsModalPanning(false);
+  };
+
+  useEffect(() => {
+    if (!isLightboxOpen) return;
+
+    // 1. Lock background page scrolling completely
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    // 2. Intercept non-passive wheel events to prevent any background page scroll
+    const stageEl = lightboxStageRef.current;
+    const handleNativeWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.deltaY < 0) {
+        handleModalZoomIn();
+      } else {
+        handleModalZoomOut();
+      }
+    };
+
+    if (stageEl) {
+      stageEl.addEventListener("wheel", handleNativeWheel, { passive: false });
+    }
+
+    // 3. Keyboard shortcuts
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeLightbox();
+      if (e.key === "+" || e.key === "=") handleModalZoomIn();
+      if (e.key === "-") handleModalZoomOut();
+      if (e.key === "0") handleModalZoomReset();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = originalOverflow;
+      if (stageEl) {
+        stageEl.removeEventListener("wheel", handleNativeWheel);
+      }
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isLightboxOpen]);
 
   const selectedSize = SIZE_OPTIONS[selectedSizeIndex];
   const unitPrice = cake.price + selectedSize.extraPrice;
@@ -141,6 +242,104 @@ export default function CakeDetailView({ cakeId }: CakeDetailViewProps) {
 
   return (
     <div className="w-full bg-[#FFF8F4] min-h-screen py-6 sm:py-10 px-4 sm:px-6 lg:px-12">
+      {/* Full-screen Interactive Image Zoom Lightbox */}
+      {isLightboxOpen && (
+        <div
+          className="fixed inset-0 z-[9999] bg-black/90 backdrop-blur-md flex flex-col items-center justify-between p-4 sm:p-6 animate-in fade-in duration-200 select-none"
+          onClick={closeLightbox}
+        >
+          {/* Top Floating Control Bar */}
+          <div
+            className="w-full max-w-5xl flex items-center justify-between text-white z-20 pt-2"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex flex-col">
+              <h3 className="font-headline font-bold text-base sm:text-lg text-[#FFDEA4] drop-shadow-sm truncate max-w-xs sm:max-w-xl">
+                {cake.name} — {galleryImages[activeImageIndex].label}
+              </h3>
+              <span className="text-[11px] text-white/70">
+                Scroll wheel or buttons to zoom • Drag to pan when zoomed • Double-click to toggle 2x
+              </span>
+            </div>
+
+            {/* Close Button */}
+            <button
+              type="button"
+              onClick={closeLightbox}
+              className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/30 text-white flex items-center justify-center transition-all cursor-pointer backdrop-blur-xs border border-white/20"
+              title="Close viewer (ESC)"
+            >
+              <Icon name="close" className="text-[22px]" />
+            </button>
+          </div>
+
+          {/* Center Interactive Image Stage */}
+          <div
+            ref={lightboxStageRef}
+            className="relative flex-1 w-full flex items-center justify-center overflow-hidden my-3"
+            onMouseDown={handleModalMouseDown}
+            onMouseMove={handleModalMouseMove}
+            onMouseUp={handleModalMouseUp}
+            onMouseLeave={handleModalMouseUp}
+            onClick={(e) => e.stopPropagation()}
+            style={{ cursor: modalZoomScale > 1 ? (isModalPanning ? "grabbing" : "grab") : "zoom-in" }}
+            onDoubleClick={() => (modalZoomScale === 1 ? setModalZoomScale(2) : handleModalZoomReset())}
+          >
+            <img
+              src={getCurrentImageSrc(activeImageIndex)}
+              alt={galleryImages[activeImageIndex].alt}
+              className="max-w-[92vw] max-h-[76vh] object-contain rounded-2xl shadow-2xl transition-transform duration-75 ease-out pointer-events-none"
+              style={{
+                transform: `translate(${modalPanOffset.x}px, ${modalPanOffset.y}px) scale(${modalZoomScale})`,
+              }}
+              onError={() => setImgErrors((prev) => ({ ...prev, [activeImageIndex]: true }))}
+            />
+          </div>
+
+          {/* Bottom Floating Zoom Toolbar */}
+          <div
+            className="z-20 bg-black/70 backdrop-blur-md border border-white/20 px-5 py-2 rounded-full shadow-2xl flex items-center gap-3 text-white"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={handleModalZoomOut}
+              disabled={modalZoomScale <= 0.5}
+              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/25 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40"
+              title="Zoom Out (-)"
+            >
+              <Icon name="remove" className="text-[18px]" />
+            </button>
+
+            <span className="text-xs font-mono font-bold min-w-[55px] text-center text-[#FFDEA4]">
+              {Math.round(modalZoomScale * 100)}%
+            </span>
+
+            <button
+              type="button"
+              onClick={handleModalZoomIn}
+              disabled={modalZoomScale >= 3.5}
+              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/25 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40"
+              title="Zoom In (+)"
+            >
+              <Icon name="add" className="text-[18px]" />
+            </button>
+
+            <div className="w-[1px] h-5 bg-white/20 mx-1" />
+
+            <button
+              type="button"
+              onClick={handleModalZoomReset}
+              className="px-3 py-1 rounded-full bg-white/10 hover:bg-white/25 text-xs font-medium transition-colors cursor-pointer flex items-center gap-1 text-white/90"
+              title="Reset Zoom (0)"
+            >
+              <Icon name="restart_alt" className="text-[15px]" />
+              <span>Reset</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="max-w-[1440px] mx-auto space-y-8">
         {/* 1. Breadcrumb Bar */}
         <nav
@@ -166,22 +365,26 @@ export default function CakeDetailView({ cakeId }: CakeDetailViewProps) {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
             {/* Left Column: Cake Gallery Showcase (7 Cols desktop) */}
             <div className="lg:col-span-7 flex flex-col gap-6">
-              {/* Primary Showcase Visual */}
-              <div className="relative w-full aspect-[4/3] rounded-2xl overflow-hidden bg-[#F3EDE9] shadow-md group">
+              {/* Primary Showcase Visual with Click-to-Zoom */}
+              <div
+                onClick={openLightbox}
+                className="relative w-full aspect-[4/3] rounded-2xl overflow-hidden bg-[#F3EDE9] shadow-md group cursor-zoom-in"
+                title="Click to view full-screen & zoom"
+              >
                 <Image
-                  src={galleryImages[activeImageIndex].src}
+                  src={getCurrentImageSrc(activeImageIndex)}
                   alt={galleryImages[activeImageIndex].alt}
                   fill
+                  unoptimized={true}
                   sizes="(max-width: 1024px) 100vw, 60vw"
                   className="object-cover transition-transform duration-500 group-hover:scale-105"
                   priority
+                  onError={() => setImgErrors((prev) => ({ ...prev, [activeImageIndex]: true }))}
                 />
-                {/* Verified Quality Badge */}
-                <div className="absolute top-4 left-4 bg-white/95 backdrop-blur-md px-3.5 py-1.5 rounded-full shadow-sm flex items-center gap-1.5 border border-[#7A3E2D]/15">
-                  <Icon name="auto_awesome" className="text-[#C9A45C] text-[18px]" />
-                  <span className="text-xs font-bold text-[#4C0816] tracking-wide whitespace-nowrap">
-                    100% Real Bakery Photo • Baked Fresh Daily
-                  </span>
+                {/* Click to Zoom indicator */}
+                <div className="absolute bottom-4 right-4 bg-black/75 backdrop-blur-xs text-white text-xs font-bold px-3.5 py-1.5 rounded-full flex items-center gap-1.5 shadow-md pointer-events-none group-hover:bg-black/90 transition-all">
+                  <Icon name="zoom_in" className="text-[18px] text-[#FFDEA4]" />
+                  <span>Click to Zoom</span>
                 </div>
               </div>
 
@@ -201,11 +404,13 @@ export default function CakeDetailView({ cakeId }: CakeDetailViewProps) {
                       }`}
                     >
                       <Image
-                        src={img.src}
+                        src={getCurrentImageSrc(idx)}
                         alt={img.alt}
                         fill
+                        unoptimized={true}
                         sizes="(max-width: 640px) 33vw, 160px"
                         className="object-cover"
+                        onError={() => setImgErrors((prev) => ({ ...prev, [idx]: true }))}
                       />
                       <span className="absolute bottom-1.5 right-1.5 bg-[#280006]/85 text-white text-[10px] font-bold px-2 py-0.5 rounded shadow-sm">
                         {img.label}

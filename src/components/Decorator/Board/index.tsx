@@ -62,14 +62,14 @@ const INITIAL_TASKS: CakeTask[] = [
     id: "CC-2609-881",
     code: "#CC-2609-881",
     status: "received",
-    customerName: "Thạch Hoài Trang",
+    customerName: "Trang Thach",
     customerPhone: "0905 123 456",
     cakeName: "2-Tier Custom Birthday Showstopper",
     dueTime: "Due: 14:00 Today",
     dueTagType: "urgent",
     ratio: "Ratio: 22cm + 16cm",
     sketchUrl:
-      "https://lh3.googleusercontent.com/aida/AEtjO1VlcbsNMhpqTxKzOIWIC7tOQFeNPZzUemwuqhXC61zPGOunua93kJbMaq64aGQW2kS7w5EygsvXeMNKq22E1RjINuLe6lsXLs6n8cK3PFEVMfDVAvKXPDV9VtGayoVNjCrF3fn9wQnzSFQafUIkXV2IN5J21J0JIvn4JM3YKzExlEP6Jp_-43gs0mp3I-6dBOavsxGY27K9sh0rh6GqEgBoOzlXe-Lve3Uyo6TV0UCOQbPGKmnc3_AirA",
+      "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=800&auto=format&fit=crop&q=80",
     specs: [
       "2 Tiers: 22cm Base + 16cm Top (Sponge Leveled)",
       "Pastel Blush Pink Whipped Buttercream",
@@ -84,7 +84,7 @@ const INITIAL_TASKS: CakeTask[] = [
     id: "CC-2609-883",
     code: "#CC-2609-883",
     status: "received",
-    customerName: "Lê Minh Anh",
+    customerName: "Minh Anh Le",
     customerPhone: "0914 882 190",
     cakeName: "3-Tier Stack Ceremony Cake",
     dueTime: "Due: 14:30 Today",
@@ -99,7 +99,7 @@ const INITIAL_TASKS: CakeTask[] = [
     id: "CC-2609-884",
     code: "#CC-2609-884",
     status: "received",
-    customerName: "Đặng Thị Hải",
+    customerName: "Hai Dang",
     cakeName: "18cm Japanese Strawberry Bento",
     dueTime: "Due: 15:15 Today",
     dueTagType: "normal",
@@ -114,13 +114,13 @@ const INITIAL_TASKS: CakeTask[] = [
     id: "CC-2609-876",
     code: "#CC-2609-876",
     status: "in_progress",
-    customerName: "Võ Hoàng Yến",
+    customerName: "Hoang Yen Vo",
     cakeName: "Japanese Uji Matcha Chiffon (20cm Round)",
     dueTime: "Due in 45 mins • 13:15",
     dueTagType: "urgent",
     specs: ["Single Tier 20cm", "Pure Uji Matcha Crumb + Mascarpone Frosting"],
     boardLettering: {
-      text: "“Chúc Mừng Sinh Nhật Mẹ Yêu”",
+      text: "“Happy Birthday Dearest Mom”",
       style: "White Buttercream Cursive • Lower Rim",
     },
     turntable: {
@@ -132,7 +132,7 @@ const INITIAL_TASKS: CakeTask[] = [
     id: "CC-2609-879",
     code: "#CC-2609-879",
     status: "in_progress",
-    customerName: "Đinh Văn Hùng",
+    customerName: "Hung Dinh",
     cakeName: "Pure Vanilla Chiffon Duo (16cm + 20cm)",
     dueTime: "Due in 1h 15m (13:45)",
     dueTagType: "secondary",
@@ -152,16 +152,16 @@ const INITIAL_TASKS: CakeTask[] = [
     id: "CC-2609-872",
     code: "#CC-2609-872",
     status: "qa_complete",
-    customerName: "Phạm Thuỳ Chi",
+    customerName: "Thuy Chi Pham",
     cakeName: "Valrhona Chocolate Sponge (20cm)",
     dueTime: "Passed QA at 10:45 AM",
     dueTagType: "normal",
     specs: ["20cm Sponge • Glossy Dark Chocolate Ganache Drip"],
     qaPhotos: {
       turntableUrl:
-        "https://lh3.googleusercontent.com/aida/AEtjO1WQmbxkmCAMclQfTJ6kIRKVL8l8UW-Wp3RC98mzYWWfxtUh0NdoZHVYABZT6vbWL3iEACCsyzhuMn5THV8lDg-J4mmLdBBJR2eaj3BTiqKlohwn4IpH4K723oo02YYF-pJNzMlCiOljnTCs2ke1oUO4J8WZvQ8iSVZcbfqbMlTm8JTyo0UZTGM156yHKVQUpAhXEPkK5p__cYhl48GZpHEoOvCduSgpevziSStJhvkTzu1W0n3967rVfg",
+        "https://images.unsplash.com/photo-1535254973040-607b474cb50d?w=800&auto=format&fit=crop&q=80",
       boxUrl:
-        "https://lh3.googleusercontent.com/aida/AEtjO1U7MeRKuC8Ed2xe_5E8_dhkRpL8JvWWr8UvggSPDi9doctxz4HhQUR7vfBIL4FhR_yPcMoplrVPps_vLP5mq3lZgWJc0kGeMGZM782-FMXD475Xu2csBVFguQQpli9zLXZGA09ra7aWIKTxHeY9SE_Trc-SizL5hINW7YG6Q_vXUI74lPwQZNUdnjBc3rMuYRkQu1131WjXPferaz_CBpvXLbDL_vPESmIU7aD3EIDL3KmH6IyraHGB1w",
+        "https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?w=800&auto=format&fit=crop&q=80",
       approvedAt: "10:45 AM",
     },
   },
@@ -169,16 +169,16 @@ const INITIAL_TASKS: CakeTask[] = [
     id: "CC-2609-874",
     code: "#CC-2609-874",
     status: "qa_complete",
-    customerName: "Nguyễn Quốc Bảo",
+    customerName: "Bao Nguyen",
     cakeName: "Strawberry Chiffon Bento (16cm)",
     dueTime: "Passed QA at 10:15 AM",
     dueTagType: "normal",
     specs: ["16cm Bento • Minimalist Korean Piping"],
     qaPhotos: {
       turntableUrl:
-        "https://lh3.googleusercontent.com/aida/AEtjO1WQmbxkmCAMclQfTJ6kIRKVL8l8UW-Wp3RC98mzYWWfxtUh0NdoZHVYABZT6vbWL3iEACCsyzhuMn5THV8lDg-J4mmLdBBJR2eaj3BTiqKlohwn4IpH4K723oo02YYF-pJNzMlCiOljnTCs2ke1oUO4J8WZvQ8iSVZcbfqbMlTm8JTyo0UZTGM156yHKVQUpAhXEPkK5p__cYhl48GZpHEoOvCduSgpevziSStJhvkTzu1W0n3967rVfg",
+        "https://images.unsplash.com/photo-1535254973040-607b474cb50d?w=800&auto=format&fit=crop&q=80",
       boxUrl:
-        "https://lh3.googleusercontent.com/aida/AEtjO1U7MeRKuC8Ed2xe_5E8_dhkRpL8JvWWr8UvggSPDi9doctxz4HhQUR7vfBIL4FhR_yPcMoplrVPps_vLP5mq3lZgWJc0kGeMGZM782-FMXD475Xu2csBVFguQQpli9zLXZGA09ra7aWIKTxHeY9SE_Trc-SizL5hINW7YG6Q_vXUI74lPwQZNUdnjBc3rMuYRkQu1131WjXPferaz_CBpvXLbDL_vPESmIU7aD3EIDL3KmH6IyraHGB1w",
+        "https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?w=800&auto=format&fit=crop&q=80",
       approvedAt: "10:15 AM",
     },
   },
@@ -270,10 +270,10 @@ export default function DecorBoardView() {
     if (!found) return;
 
     if (found.status === "in_progress") {
-      // Chuyển trực tiếp sang giao diện to chính Nghiệm thu QA!
+      // Transfer directly to Photographic QA Gate
       router.push(`/decorator/qa/${found.id}`);
     } else if (found.status === "received") {
-      showToast("Vui lòng nhận và trang trí bánh ở cột 2 trước khi chuyển sang Nghiệm thu QA!");
+      showToast("Please claim and decorate cake in Bay 2 before transferring to QA Inspection!");
     }
     setDraggedTaskId(null);
   };
@@ -290,11 +290,11 @@ export default function DecorBoardView() {
           : t
       )
     );
-    showToast("Đã nhận bánh vào trạm xoay trang trí Bay 2!");
+    showToast("Cake claimed to Decorating Bay 2 turntable.");
   };
 
   const handleOpenQaModal = (task: CakeTask) => {
-    // Chuyển sang giao diện to chính Nghiệm thu QA
+    // Transfer to Photographic QA Gate
     router.push(`/decorator/qa/${task.id}`);
   };
 
@@ -323,7 +323,7 @@ export default function DecorBoardView() {
       )
     );
     setActiveModalOrder(null);
-    showToast("✓ QA Gate Passed! Đã xác nhận 2 ảnh và bàn giao sang Dispatch!");
+    showToast("✓ QA Gate Passed! Dual photos verified and transferred to Dispatch bay.");
   };
 
   return (
@@ -373,7 +373,7 @@ export default function DecorBoardView() {
               LA
             </div>
             <div className="flex flex-col text-left leading-tight">
-              <span className="text-xs font-bold text-[#1D1B19]">Lê Thị Lan Anh</span>
+              <span className="text-xs font-bold text-[#1D1B19]">Lan Anh Le</span>
               <span className="text-[11px] font-semibold text-[#71594D]">
                 Cake Decorator [NV-DECOR] • ID #DEC-01
               </span>
@@ -431,7 +431,7 @@ export default function DecorBoardView() {
                 <div className="flex items-center justify-between text-xs text-[#71594D] bg-[#F9F2EE] px-2.5 py-1.5 rounded-lg border border-[#7A3E2D]/15 group-hover:bg-[#F3EDE9] transition-colors">
                   <div className="flex items-center gap-1.5 font-bold text-[#4C0816]">
                     <GripVertical className="w-4 h-4 text-[#C9A45C] group-hover:text-[#4C0816]" />
-                    <span className="text-[11px]">Kéo thẻ này sang cột 2 để nhận bánh</span>
+                    <span className="text-[11px]">Drag ticket to Bay 2 to claim cake</span>
                   </div>
                   <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#C9A45C] bg-[#280006] text-[#FFDEA4] px-1.5 py-0.5 rounded shadow-sm">
                     KANBAN
@@ -536,7 +536,7 @@ export default function DecorBoardView() {
                   onClick={() => setConfirmTransferTask(task)}
                   className="min-h-[46px] w-full bg-[#280006] hover:bg-[#4C0816] text-[#FFFFFF] rounded-xl font-bold text-sm shadow-md active:translate-y-0.5 transition-all flex items-center justify-center gap-2"
                 >
-                  <span>Start Decorating (Nhận bánh)</span>
+                  <span>Start Decorating (Claim Cake)</span>
                   <ArrowForward className="w-4 h-4" />
                 </button>
               </div>
@@ -571,7 +571,7 @@ export default function DecorBoardView() {
             </div>
           </div>
           <span className="text-xs text-[#71594D] -mt-2 block font-medium">
-            Currently staged on Bay 2 turntable • Kéo thẻ sang Cột 3 để nghiệm thu QA
+            Currently staged on Bay 2 turntable • Drag ticket to Column 3 for QA inspection
           </span>
 
           {/* Dedicated Visual Drop Slot (Kanban Ghost Placeholder) */}
@@ -581,10 +581,10 @@ export default function DecorBoardView() {
                 <Palette className="w-5 h-5" />
               </div>
               <span className="text-sm font-bold text-[#280006]">
-                Thả thẻ vào đây để nhận cốt bánh vào Bàn xoay
+                Drop ticket here to transfer sponge to Turntable
               </span>
               <span className="text-xs text-[#71594D] text-center font-medium">
-                Pop-up xác nhận phân công Bay 2 sẽ tự động bật lên!
+                Bay 2 assignment confirmation dialog will appear automatically
               </span>
             </div>
           )}
@@ -607,7 +607,7 @@ export default function DecorBoardView() {
                 <div className="flex items-center justify-between text-xs text-[#71594D] bg-[#F9F2EE] px-2.5 py-1.5 rounded-lg border border-[#7A3E2D]/15 group-hover:bg-[#F3EDE9] transition-colors">
                   <div className="flex items-center gap-1.5 font-bold text-[#280006]">
                     <GripVertical className="w-4 h-4 text-[#7A3E2D]" />
-                    <span className="text-[11px]">Kéo sang Cột 3 khi hoàn tất để mở QA</span>
+                    <span className="text-[11px]">Drag to Column 3 when finished to open QA inspection</span>
                   </div>
                   <span className="text-[10px] font-bold text-[#2D6A4F] bg-[#D8F3DC] px-1.5 py-0.5 rounded">
                     BAY 2 ACTIVE
@@ -732,10 +732,10 @@ export default function DecorBoardView() {
                 <PhotoCamera className="w-5 h-5" />
               </div>
               <span className="text-sm font-bold text-emerald-950">
-                Thả thẻ vào đây để mở Cổng Chụp ảnh QA
+                Drop ticket here to open Photographic QA Gate
               </span>
               <span className="text-xs text-emerald-800 text-center font-medium">
-                Nghiệm thu 2 góc chụp bắt buộc trước khi bàn giao cho Shipper
+                Mandatory 2-angle photographic inspection before courier handover
               </span>
             </div>
           )}
@@ -863,14 +863,14 @@ export default function DecorBoardView() {
         <div className="flex items-center gap-2 flex-wrap text-center md:text-left">
           <span className="font-bold text-[#4C0816]">💻 CustomCakeAI Decor Workstation</span>
           <span>•</span>
-          <span>Authenticated: Lê Thị Lan Anh (ID #DEC-01)</span>
+          <span>Authenticated: Lan Anh Le (ID #DEC-01)</span>
           <span>•</span>
           <span className="text-emerald-700 font-semibold">
             Real-time Sync with Kitchen &amp; Dispatch
           </span>
         </div>
         <div className="font-semibold text-[#544243] flex items-center gap-1 whitespace-nowrap">
-          <span>Station D-02 • Da Nang Atelier Central (439 Phan Châu Trinh)</span>
+          <span>Station D-02 • Da Nang Atelier Central (439 Phan Chau Trinh)</span>
         </div>
       </footer>
 
@@ -888,10 +888,10 @@ export default function DecorBoardView() {
                 </div>
                 <div>
                   <h3 className="font-headline text-lg font-bold text-[#280006]">
-                    Xác nhận nhận cốt bánh vào Bàn xoay?
+                    Confirm Turntable Transfer?
                   </h3>
                   <p className="text-xs text-[#71594D] font-semibold">
-                    Chuyển sang trạng thái Decorating in Progress
+                    Transition to Decorating in Progress
                   </p>
                 </div>
               </div>
@@ -916,7 +916,7 @@ export default function DecorBoardView() {
               </div>
               <div>
                 <span className="text-[11px] text-[#71594D] font-bold block">
-                  Khách hàng: {confirmTransferTask.customerName}
+                  Customer: {confirmTransferTask.customerName}
                 </span>
                 <h4 className="font-headline text-base font-bold text-[#280006] leading-tight mt-0.5">
                   {confirmTransferTask.cakeName}
@@ -937,11 +937,10 @@ export default function DecorBoardView() {
               <Sync className="w-5 h-5 text-[#7A3E2D] shrink-0 mt-0.5" />
               <div className="text-xs space-y-1">
                 <span className="font-bold text-[#280006] block">
-                  Bàn xoay tiếp nhận: Turntable 02 (Bay 2 - Nghệ nhân Lê Thị Lan Anh)
+                  Assigned Turntable: Turntable 02 (Bay 2 - Master Artisan Lan Anh Le)
                 </span>
                 <p className="text-[#544243] leading-relaxed">
-                  Hệ thống sẽ bắt đầu đếm thời gian thực hiện, đồng thời tự động cập nhật tiến độ
-                  sang màn hình Khách hàng (Đang trang trí) và màn hình Quầy Sales.
+                  Atelier timer will initiate and automatically broadcast progress to Customer Tracking and Sales Counter.
                 </p>
               </div>
             </div>
@@ -953,7 +952,7 @@ export default function DecorBoardView() {
                 onClick={() => setConfirmTransferTask(null)}
                 className="px-5 py-2.5 rounded-xl bg-[#F3EDE9] hover:bg-[#E8E1DD] text-[#544243] font-bold text-xs"
               >
-                Hủy bỏ
+                Cancel
               </button>
               <button
                 type="button"
@@ -964,7 +963,7 @@ export default function DecorBoardView() {
                 className="px-6 py-2.5 rounded-xl bg-[#280006] hover:bg-[#4C0816] text-[#FFFFFF] font-bold text-xs shadow-md flex items-center gap-2 active:scale-95 transition-all"
               >
                 <CheckCircle className="w-4 h-4 text-[#FFDEA4]" />
-                <span>Xác nhận nhận bánh &amp; Bắt đầu trang trí</span>
+                <span>Confirm Receipt & Begin Decorating</span>
               </button>
             </div>
           </div>
@@ -991,7 +990,7 @@ export default function DecorBoardView() {
               <div className="flex items-center gap-2">
                 <ReceiptLong className="w-5 h-5 text-[#4C0816]" />
                 <h3 className="font-headline text-lg font-bold text-[#280006]">
-                  Phiếu QA Hoàn thiện &bull; {activeSlipOrder.code}
+                  Artisanal QA Completion Slip &bull; {activeSlipOrder.code}
                 </h3>
               </div>
               <button
@@ -1005,26 +1004,26 @@ export default function DecorBoardView() {
 
             <div className="bg-[#FFF8F4] p-4 rounded-xl border border-[#7A3E2D]/20 text-xs space-y-2">
               <div className="flex justify-between">
-                <span className="text-[#71594D]">Khách hàng:</span>
+                <span className="text-[#71594D]">Customer:</span>
                 <span className="font-bold text-[#280006]">{activeSlipOrder.customerName}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#71594D]">Mẫu bánh:</span>
+                <span className="text-[#71594D]">Cake Design:</span>
                 <span className="font-bold text-[#280006]">{activeSlipOrder.cakeName}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#71594D]">Nghệ nhân thực hiện:</span>
-                <span className="font-bold text-[#4C0816]">Lê Thị Lan Anh (NV-DECOR)</span>
+                <span className="text-[#71594D]">Master Artisan:</span>
+                <span className="font-bold text-[#4C0816]">Lan Anh Le (NV-DECOR)</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#71594D]">Trạng thái QA:</span>
+                <span className="text-[#71594D]">QA Status:</span>
                 <span className="font-bold text-emerald-800">
                   {activeSlipOrder.dueTime}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#71594D]">Điểm giao tiếp tiếp theo:</span>
-                <span className="font-bold text-[#280006]">Cửa giao bánh Dispatch</span>
+                <span className="text-[#71594D]">Next Milestone:</span>
+                <span className="font-bold text-[#280006]">Dispatch Delivery Bay</span>
               </div>
             </div>
 
@@ -1034,7 +1033,7 @@ export default function DecorBoardView() {
                 onClick={() => setActiveSlipOrder(null)}
                 className="px-5 py-2 rounded-xl bg-[#280006] text-[#FFFFFF] font-bold text-xs"
               >
-                Đóng phiếu
+                Close Slip
               </button>
             </div>
           </div>
@@ -1051,7 +1050,7 @@ export default function DecorBoardView() {
               <div className="flex items-center gap-2 text-[#93000A]">
                 <Warning className="w-5 h-5" />
                 <h3 className="font-headline text-lg font-bold">
-                  Báo cáo Sự cố cho Nhân viên Sales
+                  Report Station Incident to Sales Staff
                 </h3>
               </div>
               <button
@@ -1064,13 +1063,12 @@ export default function DecorBoardView() {
             </div>
 
             <p className="text-xs text-[#544243]">
-              Gửi cảnh báo tức thì đến quầy NV-BH nếu phát hiện sai lệch bạt bánh, thiếu phụ kiện
-              topper/nến, hoặc cần xác nhận lại yêu cầu khách hàng.
+              Send instant alert to Sales Staff (NV-BH) for sponge discrepancy, missing toppers, or patron specification clarification.
             </p>
 
             <textarea
               rows={3}
-              placeholder="Nhập nội dung sự cố tại trạm Decor..."
+              placeholder="Describe station incident or patron discrepancy..."
               className="w-full p-3 rounded-xl border border-[#7A3E2D]/30 text-xs focus:outline-none focus:ring-2 focus:ring-[#4C0816]"
             />
 
@@ -1080,17 +1078,17 @@ export default function DecorBoardView() {
                 onClick={() => setIsReportModalOpen(false)}
                 className="px-4 py-2 rounded-xl bg-[#F3EDE9] text-[#544243] font-bold text-xs"
               >
-                Hủy
+                Cancel
               </button>
               <button
                 type="button"
                 onClick={() => {
                   setIsReportModalOpen(false);
-                  showToast("Đã gửi cảnh báo sự cố đến quầy Sales!");
+                  showToast("Station incident alert dispatched to Sales counter!");
                 }}
                 className="px-5 py-2 rounded-xl bg-[#BA1A1A] text-[#FFFFFF] font-bold text-xs shadow-md"
               >
-                Gửi cảnh báo ngay
+                Dispatch Alert Now
               </button>
             </div>
           </div>

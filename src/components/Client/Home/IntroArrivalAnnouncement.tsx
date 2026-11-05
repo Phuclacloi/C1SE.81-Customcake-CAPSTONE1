@@ -239,7 +239,7 @@ export default function IntroArrivalAnnouncement({
                     Dedicated Courier Delivery within 10 km
                   </h4>
                   <p className="text-[11px] text-[#544243] leading-snug">
-                    Doorstep courier transit is dedicated within <strong>10 km</strong> from 439 Phan Châu Trinh. Self-pickup at our counter is always <strong>100% complimentary</strong>.
+                    Doorstep courier transit is dedicated within <strong>10 km</strong> from 439 Phan Chau Trinh. Self-pickup at our counter is always <strong>100% complimentary</strong>.
                   </p>
                 </div>
               </div>
@@ -254,7 +254,7 @@ export default function IntroArrivalAnnouncement({
                 </span>
               </div>
               <span className="text-[10px] font-mono text-[#71594D]/70">
-                439 Phan Châu Trinh, Đà Nẵng
+                439 Phan Chau Trinh, Da Nang
               </span>
             </div>
 

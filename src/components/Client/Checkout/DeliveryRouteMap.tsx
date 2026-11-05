@@ -19,7 +19,7 @@ interface DeliveryRouteMapProps {
 export default function DeliveryRouteMap({
   originLat = 16.0544,
   originLng = 108.2195,
-  originAddress = "439 Phan Châu Trinh, Hải Châu, Đà Nẵng",
+  originAddress = "439 Phan Chau Trinh, Hai Chau, Da Nang",
   destLat,
   destLng,
   destAddress,
@@ -180,7 +180,7 @@ export default function DeliveryRouteMap({
       }
     }
 
-    // Draw the Real Road Route Polyline (Đường ship kẻ nối từ tiệm bánh đến nhà khách)
+    // Draw the Real Road Route Polyline (Courier road route from atelier to delivery destination)
     if (activeRoutePoints.length > 1) {
       if (routeLayerRef.current) {
         routeLayerRef.current.remove();
@@ -273,7 +273,7 @@ export default function DeliveryRouteMap({
               {destAddress.split(",")[0] || destAddress}
             </span>
             <span className="text-[11px] text-[#71594D]">
-              From 439 Phan Châu Trinh • {durationMins ? `~${durationMins} mins` : "Real road routing"}
+              From 439 Phan Chau Trinh • {durationMins ? `~${durationMins} mins` : "Real road routing"}
             </span>
           </div>
         </div>

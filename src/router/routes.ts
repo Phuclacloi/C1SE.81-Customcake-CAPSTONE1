@@ -2,8 +2,8 @@
  * ==============================================================================
  * CUSTOMCAKEAI - CENTRALIZED ROUTE REGISTRY & MAP (100% SIMPLE ENGLISH)
  * ==============================================================================
- * Bản đồ định tuyến tập trung toàn bộ dự án cho 5 Actors (tương tự router/index.js trong Vue).
- * Các thành viên trong nhóm nhìn vào file này là biết chính xác URL, màn hình và quyền truy cập!
+ * Central route manifest across all 5 Actors for CustomCakeAI.
+ * Canonical reference for URLs, screen views, and role-based permissions.
  */
 
 export interface AppRoute {
@@ -21,7 +21,7 @@ export interface AppRoute {
 
 export const APP_ROUTES: AppRoute[] = [
   // ============================================================================
-  // 1. ACTOR: CUSTOMER / CLIENT (Thạch Hoài Trang phụ trách)
+  // 1. ACTOR: CUSTOMER / CLIENT (Assigned: Trang Thach)
   // ============================================================================
   {
     path: "/",
@@ -169,7 +169,7 @@ export const APP_ROUTES: AppRoute[] = [
   },
 
   // ============================================================================
-  // 2. ACTOR: SALES STAFF / NV-BH (Tạ Quốc Thông phụ trách)
+  // 2. ACTOR: SALES STAFF / NV-BH (Assigned: Quoc Thong Ta)
   // ============================================================================
   {
     path: "/sales/dashboard",
@@ -269,7 +269,7 @@ export const APP_ROUTES: AppRoute[] = [
   },
 
   // ============================================================================
-  // 3. ACTOR: KITCHEN STAFF / NV-BEP (Trần Văn Phúc Duy phụ trách)
+  // 3. ACTOR: KITCHEN STAFF / NV-BEP (Assigned: Phuc Duy Tran)
   // ============================================================================
   {
     path: "/kitchen/board",
@@ -297,7 +297,7 @@ export const APP_ROUTES: AppRoute[] = [
   },
 
   // ============================================================================
-  // 4. ACTOR: DECORATOR / NV-DECOR (Từ Hoàng Phi Long phụ trách)
+  // 4. ACTOR: DECORATOR / NV-DECOR (Assigned: Phi Long Tu)
   // ============================================================================
   {
     path: "/decorator/board",
@@ -337,7 +337,7 @@ export const APP_ROUTES: AppRoute[] = [
   },
 
   // ============================================================================
-  // 5. ACTOR: ADMINISTRATOR / CH (Nguyễn Hữu Phúc phụ trách)
+  // 5. ACTOR: ADMINISTRATOR (Assigned: Huu Phuc Nguyen)
   // ============================================================================
   {
     path: "/admin/dashboard",
@@ -450,13 +450,13 @@ export const APP_ROUTES: AppRoute[] = [
 ];
 
 /**
- * Helper tra cứu thông tin route nhanh bằng đường dẫn
+ * Route lookup helper
  */
 export function getRouteByPath(pathname: string): AppRoute | undefined {
   return APP_ROUTES.find((r) => r.path === pathname);
 }
 
 /**
- * Danh sách routes yêu cầu đăng nhập
+ * Protected route whitelist
  */
 export const PROTECTED_ROUTES = APP_ROUTES.filter((r) => r.requiresAuth);

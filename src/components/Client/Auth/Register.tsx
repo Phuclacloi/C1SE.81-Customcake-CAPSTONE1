@@ -145,7 +145,7 @@ export default function RegisterView() {
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                placeholder="Thạch Hoài Trang"
+                placeholder="e.g. Eleanor Vance"
                 className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/50 text-sm text-[#280006] placeholder-[#71594D]/50 outline-none transition-all"
               />
             </div>
@@ -188,7 +188,7 @@ export default function RegisterView() {
                 type="text"
                 value={streetAddress}
                 onChange={(e) => setStreetAddress(e.target.value)}
-                placeholder="228 Hàn Thuyên, Hải Châu, Đà Nẵng"
+                placeholder="228 Han Thuyen, Hai Chau, Da Nang"
                 className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/50 text-sm text-[#280006] placeholder-[#71594D]/50 outline-none transition-all"
               />
             </div>

@@ -18,7 +18,7 @@ export interface PlaceSuggestion {
 const BAKERY_ORIGIN = {
   lat: 16.0544,
   lng: 108.2195,
-  address: "439 Phan Châu Trinh, Bình Thuận, Hải Châu, Đà Nẵng",
+  address: "439 Phan Chau Trinh, Binh Thuan, Hai Chau, Da Nang",
 };
 
 // Precise Haversine distance with 1.32x Da Nang urban road winding factor
@@ -42,8 +42,8 @@ function normalizeVietnamese(str: string): string {
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/g, "d")
-    .replace(/Đ/g, "d")
+    .replace(/d/g, "d")
+    .replace(/D/g, "d")
     .replace(/[^a-z0-9\s]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -52,12 +52,12 @@ function normalizeVietnamese(str: string): string {
 function cleanNominatimAddress(displayName: string, userHouseNum?: string): { mainText: string; secondaryText: string; fullAddress: string } {
   let parts = displayName.split(",").map((p) => p.trim());
 
-  // Filter out postal codes (e.g. 02363), "Việt Nam", and generic "Tổ dân phố \d+"
+  // Filter out postal codes (e.g. 02363), "Vietnam", and generic "Neighborhood \d+"
   parts = parts.filter((p) => {
     if (/^\d{5}$/.test(p)) return false;
-    if (p.toLowerCase() === "việt nam") return false;
-    if (/^tổ\s+dân\s+phố/i.test(p)) return false;
-    if (/^tổ\s+\d+/i.test(p)) return false;
+    if (p.toLowerCase() === "vietnam") return false;
+    if (/^to\s+dan\s+pho/i.test(p)) return false;
+    if (/^to\s+\d+/i.test(p)) return false;
     return true;
   });
 
@@ -68,12 +68,12 @@ function cleanNominatimAddress(displayName: string, userHouseNum?: string): { ma
 
   let remaining = parts.slice(1).join(", ");
   // Refine historical ward naming in Da Nang
-  remaining = remaining.replace(/Phường Hòa Cường(?!\s+[Bắc|Nam])/i, "Phường Hòa Cường Bắc, Quận Hải Châu");
+  remaining = remaining.replace(/Hoa Cuong(?!\s+[Bac|Nam])/i, "Hoa Cuong Bac, Hai Chau");
 
   return {
     mainText: streetPart,
-    secondaryText: remaining || "Quận Hải Châu, Đà Nẵng",
-    fullAddress: remaining ? `${streetPart}, ${remaining}` : `${streetPart}, Đà Nẵng`,
+    secondaryText: remaining || "Hai Chau, Da Nang",
+    fullAddress: remaining ? `${streetPart}, ${remaining}` : `${streetPart}, Da Nang`,
   };
 }
 
@@ -94,81 +94,81 @@ interface StreetRecord {
 }
 
 const DA_NANG_STREETS: StreetRecord[] = [
-  // --- QUẬN HẢI CHÂU (Central Bakery District) ---
-  { street: "Phan Châu Trinh", district: "Hải Châu", ward: "Bình Thuận", lat: 16.0544, lng: 108.2195, drivingKm: 0.1, mins: 1 },
-  { street: "Hoàng Diệu", district: "Hải Châu", ward: "Bình Hiên", lat: 16.0560, lng: 108.2170, drivingKm: 0.6, mins: 2 },
-  { street: "Lê Duẩn", district: "Hải Châu", ward: "Hải Châu 1", lat: 16.0712, lng: 108.2194, drivingKm: 1.9, mins: 3 },
-  { street: "Nguyễn Văn Linh", district: "Hải Châu", ward: "Nam Dương", lat: 16.0614, lng: 108.2200, drivingKm: 0.9, mins: 2 },
-  { street: "Trần Phú", district: "Hải Châu", ward: "Hải Châu 1", lat: 16.0682, lng: 108.2235, drivingKm: 1.6, mins: 3 },
-  { street: "Bạch Đằng", district: "Hải Châu", ward: "Thạch Thang", lat: 16.0715, lng: 108.2241, drivingKm: 2.1, mins: 3 },
-  { street: "Hùng Vương", district: "Hải Châu", ward: "Vĩnh Trung", lat: 16.0671, lng: 108.2133, drivingKm: 1.8, mins: 3 },
-  { street: "Quang Trung", district: "Hải Châu", ward: "Thạch Thang", lat: 16.0746, lng: 108.2229, drivingKm: 2.5, mins: 4 },
-  { street: "Lê Hồng Phong", district: "Hải Châu", ward: "Phước Ninh", lat: 16.0630, lng: 108.2215, drivingKm: 1.1, mins: 2 },
-  { street: "Pasteur", district: "Hải Châu", ward: "Hải Châu 1", lat: 16.0680, lng: 108.2210, drivingKm: 1.7, mins: 3 },
-  { street: "Yên Bái", district: "Hải Châu", ward: "Hải Châu 1", lat: 16.0660, lng: 108.2220, drivingKm: 1.4, mins: 2 },
-  { street: "Thái Phiên", district: "Hải Châu", ward: "Phước Ninh", lat: 16.0640, lng: 108.2210, drivingKm: 1.2, mins: 2 },
-  { street: "Trần Quốc Toản", district: "Hải Châu", ward: "Hải Châu 1", lat: 16.0650, lng: 108.2225, drivingKm: 1.3, mins: 2 },
-  { street: "Trưng Nữ Vương", district: "Hải Châu", ward: "Hòa Thuận Đông", lat: 16.0480, lng: 108.2150, drivingKm: 1.2, mins: 2 },
-  { street: "Núi Thành", district: "Hải Châu", ward: "Hòa Cường Bắc", lat: 16.0363, lng: 108.2223, drivingKm: 2.1, mins: 3 },
-  { street: "2 Tháng 9", district: "Hải Châu", ward: "Bình Hiên", lat: 16.0520, lng: 108.2230, drivingKm: 0.8, mins: 2 },
-  { street: "30 Tháng 4", district: "Hải Châu", ward: "Hòa Cường Bắc", lat: 16.0405, lng: 108.2198, drivingKm: 1.8, mins: 3 },
-  { street: "Tiểu La", district: "Hải Châu", ward: "Hòa Cường Bắc", lat: 16.0420, lng: 108.2170, drivingKm: 1.6, mins: 3 },
-  { street: "Huỳnh Tấn Phát", district: "Hải Châu", ward: "Hòa Cường Nam", lat: 16.0320, lng: 108.2210, drivingKm: 2.6, mins: 4 },
-  { street: "Phan Đăng Lưu", district: "Hải Châu", ward: "Hòa Cường Nam", lat: 16.0350, lng: 108.2160, drivingKm: 2.4, mins: 4 },
-  { street: "Xô Viết Nghệ Tĩnh", district: "Hải Châu", ward: "Hòa Cường Nam", lat: 16.0290, lng: 108.2180, drivingKm: 3.1, mins: 5 },
-  { street: "Duy Tân", district: "Hải Châu", ward: "Hòa Thuận Tây", lat: 16.0450, lng: 108.2080, drivingKm: 1.8, mins: 3 },
-  { street: "Lê Đình Lý", district: "Hải Châu", ward: "Vĩnh Trung", lat: 16.0580, lng: 108.2110, drivingKm: 1.2, mins: 2 },
-  { street: "Nguyễn Hoàng", district: "Hải Châu", ward: "Vĩnh Trung", lat: 16.0595, lng: 108.2130, drivingKm: 1.1, mins: 2 },
-  { street: "Hàn Thuyên", district: "Hải Châu", ward: "Hòa Cường Bắc", lat: 16.0396, lng: 108.2178, drivingKm: 2.1, mins: 3 },
-  { street: "Lê Thanh Nghị", district: "Hải Châu", ward: "Hòa Cường Bắc", lat: 16.0380, lng: 108.2190, drivingKm: 2.2, mins: 3 },
-  { street: "Tố Hữu", district: "Hải Châu", ward: "Hòa Cường Nam", lat: 16.0310, lng: 108.2160, drivingKm: 2.8, mins: 4 },
-  { street: "Trần Thị Lý", district: "Hải Châu", ward: "Hòa Cường Bắc", lat: 16.0510, lng: 108.2250, drivingKm: 1.1, mins: 2 },
-  { street: "Tiên Sơn", district: "Hải Châu", ward: "Hòa Cường Nam", lat: 16.0330, lng: 108.2250, drivingKm: 2.8, mins: 4 },
+  // --- HAI CHAU (Central Bakery District) ---
+  { street: "Phan Chau Trinh", district: "Hai Chau", ward: "Binh Thuan", lat: 16.0544, lng: 108.2195, drivingKm: 0.1, mins: 1 },
+  { street: "Hoang Dieu", district: "Hai Chau", ward: "Binh Hien", lat: 16.0560, lng: 108.2170, drivingKm: 0.6, mins: 2 },
+  { street: "Le Duan", district: "Hai Chau", ward: "Hai Chau 1", lat: 16.0712, lng: 108.2194, drivingKm: 1.9, mins: 3 },
+  { street: "Nguyen Van Linh", district: "Hai Chau", ward: "Nam Duong", lat: 16.0614, lng: 108.2200, drivingKm: 0.9, mins: 2 },
+  { street: "Tran Phu", district: "Hai Chau", ward: "Hai Chau 1", lat: 16.0682, lng: 108.2235, drivingKm: 1.6, mins: 3 },
+  { street: "Bach Dang", district: "Hai Chau", ward: "Thach Thang", lat: 16.0715, lng: 108.2241, drivingKm: 2.1, mins: 3 },
+  { street: "Hung Vuong", district: "Hai Chau", ward: "Vinh Trung", lat: 16.0671, lng: 108.2133, drivingKm: 1.8, mins: 3 },
+  { street: "Quang Trung", district: "Hai Chau", ward: "Thach Thang", lat: 16.0746, lng: 108.2229, drivingKm: 2.5, mins: 4 },
+  { street: "Le Hong Phong", district: "Hai Chau", ward: "Phuoc Ninh", lat: 16.0630, lng: 108.2215, drivingKm: 1.1, mins: 2 },
+  { street: "Pasteur", district: "Hai Chau", ward: "Hai Chau 1", lat: 16.0680, lng: 108.2210, drivingKm: 1.7, mins: 3 },
+  { street: "Yen Bai", district: "Hai Chau", ward: "Hai Chau 1", lat: 16.0660, lng: 108.2220, drivingKm: 1.4, mins: 2 },
+  { street: "Thai Phien", district: "Hai Chau", ward: "Phuoc Ninh", lat: 16.0640, lng: 108.2210, drivingKm: 1.2, mins: 2 },
+  { street: "Tran Quoc Toan", district: "Hai Chau", ward: "Hai Chau 1", lat: 16.0650, lng: 108.2225, drivingKm: 1.3, mins: 2 },
+  { street: "Trung Nu Vuong", district: "Hai Chau", ward: "Hoa Thuan Dong", lat: 16.0480, lng: 108.2150, drivingKm: 1.2, mins: 2 },
+  { street: "Nui Thanh", district: "Hai Chau", ward: "Hoa Cuong Bac", lat: 16.0363, lng: 108.2223, drivingKm: 2.1, mins: 3 },
+  { street: "2 Thang 9", district: "Hai Chau", ward: "Binh Hien", lat: 16.0520, lng: 108.2230, drivingKm: 0.8, mins: 2 },
+  { street: "30 Thang 4", district: "Hai Chau", ward: "Hoa Cuong Bac", lat: 16.0405, lng: 108.2198, drivingKm: 1.8, mins: 3 },
+  { street: "Tieu La", district: "Hai Chau", ward: "Hoa Cuong Bac", lat: 16.0420, lng: 108.2170, drivingKm: 1.6, mins: 3 },
+  { street: "Huynh Tan Phat", district: "Hai Chau", ward: "Hoa Cuong Nam", lat: 16.0320, lng: 108.2210, drivingKm: 2.6, mins: 4 },
+  { street: "Phan Dang Luu", district: "Hai Chau", ward: "Hoa Cuong Nam", lat: 16.0350, lng: 108.2160, drivingKm: 2.4, mins: 4 },
+  { street: "Xo Viet Nghe Tinh", district: "Hai Chau", ward: "Hoa Cuong Nam", lat: 16.0290, lng: 108.2180, drivingKm: 3.1, mins: 5 },
+  { street: "Duy Tan", district: "Hai Chau", ward: "Hoa Thuan Tay", lat: 16.0450, lng: 108.2080, drivingKm: 1.8, mins: 3 },
+  { street: "Le Dinh Ly", district: "Hai Chau", ward: "Vinh Trung", lat: 16.0580, lng: 108.2110, drivingKm: 1.2, mins: 2 },
+  { street: "Nguyen Hoang", district: "Hai Chau", ward: "Vinh Trung", lat: 16.0595, lng: 108.2130, drivingKm: 1.1, mins: 2 },
+  { street: "Han Thuyen", district: "Hai Chau", ward: "Hoa Cuong Bac", lat: 16.0396, lng: 108.2178, drivingKm: 2.1, mins: 3 },
+  { street: "Le Thanh Nghi", district: "Hai Chau", ward: "Hoa Cuong Bac", lat: 16.0380, lng: 108.2190, drivingKm: 2.2, mins: 3 },
+  { street: "To Huu", district: "Hai Chau", ward: "Hoa Cuong Nam", lat: 16.0310, lng: 108.2160, drivingKm: 2.8, mins: 4 },
+  { street: "Tran Thi Ly", district: "Hai Chau", ward: "Hoa Cuong Bac", lat: 16.0510, lng: 108.2250, drivingKm: 1.1, mins: 2 },
+  { street: "Tien Son", district: "Hai Chau", ward: "Hoa Cuong Nam", lat: 16.0330, lng: 108.2250, drivingKm: 2.8, mins: 4 },
 
-  // --- QUẬN THANH KHÊ ---
-  { street: "Nguyễn Tri Phương", district: "Thanh Khê", ward: "Chính Gián", lat: 16.0622, lng: 108.2042, drivingKm: 2.1, mins: 3 },
-  { street: "Điện Biên Phủ", district: "Thanh Khê", ward: "Chính Gián", lat: 16.0670, lng: 108.1998, drivingKm: 3.2, mins: 5 },
-  { street: "Trần Cao Vân", district: "Thanh Khê", ward: "Tam Thuận", lat: 16.0703, lng: 108.2125, drivingKm: 2.3, mins: 4 },
-  { street: "Hà Huy Tập", district: "Thanh Khê", ward: "Hòa Khê", lat: 16.0620, lng: 108.1830, drivingKm: 4.5, mins: 7 },
-  { street: "Nguyễn Tất Thành", district: "Thanh Khê", ward: "Xuân Hà", lat: 16.0750, lng: 108.1920, drivingKm: 3.8, mins: 6 },
-  { street: "Dũng Sĩ Thanh Khê", district: "Thanh Khê", ward: "Thanh Khê Tây", lat: 16.0690, lng: 108.1750, drivingKm: 5.6, mins: 8 },
-  { street: "Kỳ Đồng", district: "Thanh Khê", ward: "Thanh Khê Đông", lat: 16.0680, lng: 108.1880, drivingKm: 4.1, mins: 6 },
-  { street: "Thái Thị Bôi", district: "Thanh Khê", ward: "Chính Gián", lat: 16.0650, lng: 108.1950, drivingKm: 3.5, mins: 5 },
-  { street: "Hải Phòng", district: "Thanh Khê", ward: "Tân Chính", lat: 16.0690, lng: 108.2140, drivingKm: 2.0, mins: 3 },
-  { street: "Lý Thái Tổ", district: "Thanh Khê", ward: "Thạc Gián", lat: 16.0640, lng: 108.2100, drivingKm: 1.5, mins: 2 },
-  { street: "Lê Độ", district: "Thanh Khê", ward: "Chính Gián", lat: 16.0680, lng: 108.2040, drivingKm: 2.4, mins: 4 },
+  // --- THANH KHE ---
+  { street: "Nguyen Tri Phuong", district: "Thanh Khe", ward: "Chinh Gian", lat: 16.0622, lng: 108.2042, drivingKm: 2.1, mins: 3 },
+  { street: "Dien Bien Phu", district: "Thanh Khe", ward: "Chinh Gian", lat: 16.0670, lng: 108.1998, drivingKm: 3.2, mins: 5 },
+  { street: "Tran Cao Van", district: "Thanh Khe", ward: "Tam Thuan", lat: 16.0703, lng: 108.2125, drivingKm: 2.3, mins: 4 },
+  { street: "Ha Huy Tap", district: "Thanh Khe", ward: "Hoa Khe", lat: 16.0620, lng: 108.1830, drivingKm: 4.5, mins: 7 },
+  { street: "Nguyen Tat Thanh", district: "Thanh Khe", ward: "Xuan Ha", lat: 16.0750, lng: 108.1920, drivingKm: 3.8, mins: 6 },
+  { street: "Dung Si Thanh Khe", district: "Thanh Khe", ward: "Thanh Khe Tay", lat: 16.0690, lng: 108.1750, drivingKm: 5.6, mins: 8 },
+  { street: "Ky Dong", district: "Thanh Khe", ward: "Thanh Khe Dong", lat: 16.0680, lng: 108.1880, drivingKm: 4.1, mins: 6 },
+  { street: "Thai Thi Boi", district: "Thanh Khe", ward: "Chinh Gian", lat: 16.0650, lng: 108.1950, drivingKm: 3.5, mins: 5 },
+  { street: "Hai Phong", district: "Thanh Khe", ward: "Tan Chinh", lat: 16.0690, lng: 108.2140, drivingKm: 2.0, mins: 3 },
+  { street: "Ly Thai To", district: "Thanh Khe", ward: "Thac Gian", lat: 16.0640, lng: 108.2100, drivingKm: 1.5, mins: 2 },
+  { street: "Le Do", district: "Thanh Khe", ward: "Chinh Gian", lat: 16.0680, lng: 108.2040, drivingKm: 2.4, mins: 4 },
 
-  // --- QUẬN SƠN TRÀ ---
-  { street: "Võ Văn Kiệt", district: "Sơn Trà", ward: "An Hải Đông", lat: 16.0625, lng: 108.2380, drivingKm: 2.6, mins: 4 },
-  { street: "Võ Nguyên Giáp", district: "Sơn Trà", ward: "Phước Mỹ", lat: 16.0605, lng: 108.2468, drivingKm: 4.2, mins: 6 },
-  { street: "Phạm Văn Đồng", district: "Sơn Trà", ward: "An Hải Bắc", lat: 16.0710, lng: 108.2380, drivingKm: 3.6, mins: 5 },
-  { street: "Ngô Quyền", district: "Sơn Trà", ward: "An Hải Bắc", lat: 16.0700, lng: 108.2350, drivingKm: 3.1, mins: 4 },
-  { street: "Trần Hưng Đạo", district: "Sơn Trà", ward: "An Hải Tây", lat: 16.0610, lng: 108.2290, drivingKm: 1.8, mins: 3 },
-  { street: "Nguyễn Công Trứ", district: "Sơn Trà", ward: "An Hải Đông", lat: 16.0650, lng: 108.2330, drivingKm: 2.3, mins: 4 },
-  { street: "Hồ Nghinh", district: "Sơn Trà", ward: "Phước Mỹ", lat: 16.0680, lng: 108.2430, drivingKm: 3.8, mins: 5 },
-  { street: "Vương Thừa Vũ", district: "Sơn Trà", ward: "Phước Mỹ", lat: 16.0750, lng: 108.2420, drivingKm: 4.4, mins: 6 },
-  { street: "Hoàng Sa", district: "Sơn Trà", ward: "Thọ Quang", lat: 16.1010, lng: 108.2770, drivingKm: 13.3, mins: 16 },
+  // --- SON TRA ---
+  { street: "Vo Van Kiet", district: "Son Tra", ward: "An Hai Dong", lat: 16.0625, lng: 108.2380, drivingKm: 2.6, mins: 4 },
+  { street: "Vo Nguyen Giap", district: "Son Tra", ward: "Phuoc My", lat: 16.0605, lng: 108.2468, drivingKm: 4.2, mins: 6 },
+  { street: "Pham Van Dong", district: "Son Tra", ward: "An Hai Bac", lat: 16.0710, lng: 108.2380, drivingKm: 3.6, mins: 5 },
+  { street: "Ngo Quyen", district: "Son Tra", ward: "An Hai Bac", lat: 16.0700, lng: 108.2350, drivingKm: 3.1, mins: 4 },
+  { street: "Tran Hung Dao", district: "Son Tra", ward: "An Hai Tay", lat: 16.0610, lng: 108.2290, drivingKm: 1.8, mins: 3 },
+  { street: "Nguyen Cong Tru", district: "Son Tra", ward: "An Hai Dong", lat: 16.0650, lng: 108.2330, drivingKm: 2.3, mins: 4 },
+  { street: "Ho Nghinh", district: "Son Tra", ward: "Phuoc My", lat: 16.0680, lng: 108.2430, drivingKm: 3.8, mins: 5 },
+  { street: "Vuong Thua Vu", district: "Son Tra", ward: "Phuoc My", lat: 16.0750, lng: 108.2420, drivingKm: 4.4, mins: 6 },
+  { street: "Hoang Sa", district: "Son Tra", ward: "Tho Quang", lat: 16.1010, lng: 108.2770, drivingKm: 13.3, mins: 16 },
 
-  // --- QUẬN NGŨ HÀNH SƠN ---
-  { street: "Lê Văn Hiến", district: "Ngũ Hành Sơn", ward: "Khuê Mỹ", lat: 16.0150, lng: 108.2500, drivingKm: 6.8, mins: 9 },
-  { street: "Trường Sa", district: "Ngũ Hành Sơn", ward: "Hòa Hải", lat: 16.0020, lng: 108.2650, drivingKm: 9.7, mins: 12 },
-  { street: "Huyền Trân Công Chúa", district: "Ngũ Hành Sơn", ward: "Hòa Hải", lat: 16.0025, lng: 108.2635, drivingKm: 9.7, mins: 12 },
-  { street: "Nam Kỳ Khởi Nghĩa", district: "Ngũ Hành Sơn", ward: "Hòa Quý", lat: 15.9850, lng: 108.2520, drivingKm: 11.2, mins: 15 },
-  { street: "Võ Chí Công", district: "Ngũ Hành Sơn", ward: "Hòa Quý", lat: 16.0050, lng: 108.2300, drivingKm: 7.2, mins: 10 },
+  // --- NGU HANH SON ---
+  { street: "Le Van Hien", district: "Ngu Hanh Son", ward: "Khue My", lat: 16.0150, lng: 108.2500, drivingKm: 6.8, mins: 9 },
+  { street: "Truong Sa", district: "Ngu Hanh Son", ward: "Hoa Hai", lat: 16.0020, lng: 108.2650, drivingKm: 9.7, mins: 12 },
+  { street: "Huyen Tran Cong Chua", district: "Ngu Hanh Son", ward: "Hoa Hai", lat: 16.0025, lng: 108.2635, drivingKm: 9.7, mins: 12 },
+  { street: "Nam Ky Khoi Nghia", district: "Ngu Hanh Son", ward: "Hoa Quy", lat: 15.9850, lng: 108.2520, drivingKm: 11.2, mins: 15 },
+  { street: "Vo Chi Cong", district: "Ngu Hanh Son", ward: "Hoa Quy", lat: 16.0050, lng: 108.2300, drivingKm: 7.2, mins: 10 },
 
-  // --- QUẬN CẨM LỆ ---
-  { street: "Cách Mạng Tháng 8", district: "Cẩm Lệ", ward: "Khuê Trung", lat: 16.0250, lng: 108.2100, drivingKm: 3.8, mins: 6 },
-  { street: "Nguyễn Hữu Thọ", district: "Cẩm Lệ", ward: "Khuê Trung", lat: 16.0350, lng: 108.2120, drivingKm: 2.5, mins: 4 },
-  { street: "Lê Đại Hành", district: "Cẩm Lệ", ward: "Hòa Phát", lat: 16.0320, lng: 108.1950, drivingKm: 4.2, mins: 7 },
-  { street: "Trường Chinh", district: "Cẩm Lệ", ward: "Hòa An", lat: 16.0480, lng: 108.1820, drivingKm: 5.1, mins: 8 },
-  { street: "29 Tháng 3", district: "Cẩm Lệ", ward: "Hòa Xuân", lat: 16.0089, lng: 108.2156, drivingKm: 5.9, mins: 8 },
+  // --- CAM LE ---
+  { street: "Cach Mang Thang 8", district: "Cam Le", ward: "Khue Trung", lat: 16.0250, lng: 108.2100, drivingKm: 3.8, mins: 6 },
+  { street: "Nguyen Huu Tho", district: "Cam Le", ward: "Khue Trung", lat: 16.0350, lng: 108.2120, drivingKm: 2.5, mins: 4 },
+  { street: "Le Dai Hanh", district: "Cam Le", ward: "Hoa Phat", lat: 16.0320, lng: 108.1950, drivingKm: 4.2, mins: 7 },
+  { street: "Truong Chinh", district: "Cam Le", ward: "Hoa An", lat: 16.0480, lng: 108.1820, drivingKm: 5.1, mins: 8 },
+  { street: "29 Thang 3", district: "Cam Le", ward: "Hoa Xuan", lat: 16.0089, lng: 108.2156, drivingKm: 5.9, mins: 8 },
 
-  // --- QUẬN LIÊN CHIỂU ---
-  { street: "Tôn Đức Thắng", district: "Liên Chiểu", ward: "Hòa Minh", lat: 16.0650, lng: 108.1680, drivingKm: 6.9, mins: 9 },
-  { street: "Hoàng Minh Thảo", district: "Liên Chiểu", ward: "Hòa Khánh Nam", lat: 16.0602, lng: 108.1565, drivingKm: 9.1, mins: 11 },
-  { street: "Nguyễn Lương Bằng", district: "Liên Chiểu", ward: "Hòa Khánh Bắc", lat: 16.0748, lng: 108.1528, drivingKm: 10.6, mins: 13 },
-  { street: "Phạm Như Xương", district: "Liên Chiểu", ward: "Hòa Khánh Nam", lat: 16.0610, lng: 108.1550, drivingKm: 9.2, mins: 11 },
-  { street: "Nguyễn Sinh Sắc", district: "Liên Chiểu", ward: "Hòa Minh", lat: 16.0620, lng: 108.1620, drivingKm: 7.8, mins: 10 },
+  // --- LIEN CHIEU ---
+  { street: "Ton Duc Thang", district: "Lien Chieu", ward: "Hoa Minh", lat: 16.0650, lng: 108.1680, drivingKm: 6.9, mins: 9 },
+  { street: "Hoang Minh Thao", district: "Lien Chieu", ward: "Hoa Khanh Nam", lat: 16.0602, lng: 108.1565, drivingKm: 9.1, mins: 11 },
+  { street: "Nguyen Luong Bang", district: "Lien Chieu", ward: "Hoa Khanh Bac", lat: 16.0748, lng: 108.1528, drivingKm: 10.6, mins: 13 },
+  { street: "Pham Nhu Xuong", district: "Lien Chieu", ward: "Hoa Khanh Nam", lat: 16.0610, lng: 108.1550, drivingKm: 9.2, mins: 11 },
+  { street: "Nguyen Sinh Sac", district: "Lien Chieu", ward: "Hoa Minh", lat: 16.0620, lng: 108.1620, drivingKm: 7.8, mins: 10 },
 ];
 
 // Curated Landmark places
@@ -176,23 +176,23 @@ const DA_NANG_LANDMARKS: PlaceSuggestion[] = [
   {
     id: "dtu-1",
     iconType: "history",
-    mainText: "Tòa nhà G trường đại học Duy Tân",
-    secondaryText: "Hoàng Minh Thảo, Hòa Khánh Nam, Liên Chiểu, Đà Nẵng",
-    fullAddress: "Tòa nhà G trường đại học Duy Tân, Hoàng Minh Thảo, Hòa Khánh Nam, Liên Chiểu, Đà Nẵng",
+    mainText: "Building G, Duy Tan University",
+    secondaryText: "Hoang Minh Thao, Hoa Khanh Nam, Lien Chieu, Da Nang",
+    fullAddress: "Building G, Duy Tan University, Hoang Minh Thao, Hoa Khanh Nam, Lien Chieu, Da Nang",
     lat: 16.0602,
     lng: 108.1565,
     distanceKm: 9.1,
     durationMins: 11,
     trafficCondition: "MODERATE",
-    trafficStatusText: "Moderate traffic via Tôn Đức Thắng",
-    trafficSubtext: "Estimated 10-15 mins transit from 439 Phan Châu Trinh",
+    trafficStatusText: "Moderate traffic via Ton Duc Thang",
+    trafficSubtext: "Estimated 10-15 mins transit from 439 Phan Chau Trinh",
   },
   {
     id: "dtu-2",
     iconType: "history",
-    mainText: "Trường Đại học Duy Tân (Quang Trung)",
-    secondaryText: "03 Quang Trung, Thạch Thang, Hải Châu, Đà Nẵng",
-    fullAddress: "Trường Đại học Duy Tân, 03 Quang Trung, Thạch Thang, Hải Châu, Đà Nẵng",
+    mainText: "Duy Tan University (Quang Trung)",
+    secondaryText: "03 Quang Trung, Thach Thang, Hai Chau, Da Nang",
+    fullAddress: "Duy Tan University, 03 Quang Trung, Thach Thang, Hai Chau, Da Nang",
     lat: 16.0746,
     lng: 108.2229,
     distanceKm: 2.5,
@@ -204,9 +204,9 @@ const DA_NANG_LANDMARKS: PlaceSuggestion[] = [
   {
     id: "dtu-3",
     iconType: "place",
-    mainText: "Trường Đại Học Duy Tân (Nguyễn Văn Linh)",
-    secondaryText: "254 Nguyễn Văn Linh, Nam Dương, Hải Châu, Đà Nẵng",
-    fullAddress: "Trường Đại Học Duy Tân, 254 Nguyễn Văn Linh, Nam Dương, Hải Châu, Đà Nẵng",
+    mainText: "Duy Tan University (Nguyen Van Linh)",
+    secondaryText: "254 Nguyen Van Linh, Nam Duong, Hai Chau, Da Nang",
+    fullAddress: "Duy Tan University, 254 Nguyen Van Linh, Nam Duong, Hai Chau, Da Nang",
     lat: 16.0618,
     lng: 108.2145,
     distanceKm: 1.7,
@@ -218,9 +218,9 @@ const DA_NANG_LANDMARKS: PlaceSuggestion[] = [
   {
     id: "dn-cham",
     iconType: "place",
-    mainText: "Bảo tàng Điêu khắc Chăm Đà Nẵng",
-    secondaryText: "02 Đường 2 Tháng 9, Bình Hiên, Hải Châu, Đà Nẵng",
-    fullAddress: "Bảo tàng Điêu khắc Chăm, 02 Đường 2 Tháng 9, Bình Hiên, Hải Châu, Đà Nẵng",
+    mainText: "Cham Sculpture Museum Da Nang",
+    secondaryText: "02 2 Thang 9 Street, Binh Hien, Hai Chau, Da Nang",
+    fullAddress: "Cham Sculpture Museum, 02 2 Thang 9 Street, Binh Hien, Hai Chau, Da Nang",
     lat: 16.0601,
     lng: 108.2227,
     distanceKm: 0.8,
@@ -232,9 +232,9 @@ const DA_NANG_LANDMARKS: PlaceSuggestion[] = [
   {
     id: "dn-dragon",
     iconType: "place",
-    mainText: "Cầu Rồng Đà Nẵng (Đầu Cầu Tây)",
-    secondaryText: "Đầu Cầu Rồng, Nguyễn Văn Linh, Hải Châu, Đà Nẵng",
-    fullAddress: "Cầu Rồng, Nguyễn Văn Linh, Phước Ninh, Hải Châu, Đà Nẵng",
+    mainText: "Dragon Bridge Da Nang (West Bridge Entrance)",
+    secondaryText: "Dragon Bridge Entrance, Nguyen Van Linh, Hai Chau, Da Nang",
+    fullAddress: "Dragon Bridge, Nguyen Van Linh, Phuoc Ninh, Hai Chau, Da Nang",
     lat: 16.0611,
     lng: 108.2208,
     distanceKm: 1.4,
@@ -246,9 +246,9 @@ const DA_NANG_LANDMARKS: PlaceSuggestion[] = [
   {
     id: "dn-mykhe",
     iconType: "place",
-    mainText: "Bãi biển Mỹ Khê Đà Nẵng",
-    secondaryText: "Đường Võ Nguyên Giáp, Phước Mỹ, Sơn Trà, Đà Nẵng",
-    fullAddress: "Võ Nguyên Giáp, Phước Mỹ, Sơn Trà, Đà Nẵng",
+    mainText: "My Khe Beach Da Nang",
+    secondaryText: "Vo Nguyen Giap, Phuoc My, Son Tra, Da Nang",
+    fullAddress: "Vo Nguyen Giap, Phuoc My, Son Tra, Da Nang",
     lat: 16.0605,
     lng: 108.2468,
     distanceKm: 4.2,
@@ -260,9 +260,9 @@ const DA_NANG_LANDMARKS: PlaceSuggestion[] = [
   {
     id: "dn-conmarket",
     iconType: "place",
-    mainText: "Chợ Cồn Trung Tâm Thương Mại",
-    secondaryText: "290 Hùng Vương, Vĩnh Trung, Hải Châu, Đà Nẵng",
-    fullAddress: "Chợ Cồn, 290 Hùng Vương, Vĩnh Trung, Hải Châu, Đà Nẵng",
+    mainText: "Con Market Commercial Center",
+    secondaryText: "290 Hung Vuong, Vinh Trung, Hai Chau, Da Nang",
+    fullAddress: "Con Market, 290 Hung Vuong, Vinh Trung, Hai Chau, Da Nang",
     lat: 16.0689,
     lng: 108.2134,
     distanceKm: 2.2,
@@ -292,8 +292,8 @@ export async function GET(request: Request) {
   const qNorm = normalizeVietnamese(q);
 
   // 1. EXTRACT HOUSE NUMBER & STREET NAME
-  // Examples: "120 Nguyen Tri Phuong", "45 Le Duan", "K12/5 Hoang Dieu", "Số 35 Bach Dang"
-  const houseNumberMatch = q.match(/^(?:số\s+)?([kK]?\d+[\/\d\w-]*)\s+(.*)$/i);
+  // Examples: "120 Nguyen Tri Phuong", "45 Le Duan", "K12/5 Hoang Dieu", "So 35 Bach Dang"
+  const houseNumberMatch = q.match(/^(?:so\s+)?([kK]?\d+[\/\d\w-]*)\s+(.*)$/i);
   let userHouseNum = "";
   let userStreetPart = q;
 
@@ -311,8 +311,8 @@ export async function GET(request: Request) {
   });
 
   for (const s of matchedStreets) {
-    const mainText = userHouseNum ? `${userHouseNum} Đường ${s.street}` : `Đường ${s.street}`;
-    const secondaryText = `Phường ${s.ward}, Quận ${s.district}, Đà Nẵng`;
+    const mainText = userHouseNum ? `${userHouseNum} ${s.street}` : `${s.street}`;
+    const secondaryText = `${s.ward}, ${s.district}, Da Nang`;
     const fullAddress = `${mainText}, ${secondaryText}`;
 
     results.push({
@@ -360,7 +360,7 @@ export async function GET(request: Request) {
   // 4. REAL GEOLOCATION: Query Nominatim strictly bounded to Da Nang city center
   try {
     const nominatimUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
-      q + ", Đà Nẵng"
+      q + ", Da Nang"
     )}&viewbox=108.05,16.15,108.30,15.95&bounded=1&format=json&limit=3`;
 
     const geoRes = await fetch(nominatimUrl, {

@@ -67,7 +67,7 @@ export const OCCASIONS: OccasionItem[] = [
   {
     title: "Artisan Snacks & Confections",
     desc: "French butter macarons, Valrhona chocolate sable cookies & almond financiers.",
-    img: "https://images.unsplash.com/photo-1569864321398-3486e9276d1e?w=1000&auto=format&fit=crop&q=80",
+    img: "/images/cakes/french_butter_macaron.jpg",
     alt: "French artisan macarons and freshly baked cookies for celebration treats",
     href: "/menu?category=snacks",
   },
