@@ -31,11 +31,11 @@ export const initialKitchenTasks: KitchenTask[] = [
       },
     ],
     customerNote: "Extra moist sponge requested. Do not over-bake.",
-    frontDeskNote: "Level top slice of Tier 1 cleanly after cooling to support Tier 2 dowels and cash vault.",
+    frontDeskNote: "Level top slice of Tier 1 cleanly after cooling to support Tier 2 dowels and structural stacking.",
     ovenTotalSeconds: 35 * 60,
     ovenRemainingSeconds: 35 * 60,
     blueprintImageUrl: "/images/cakes/cake_001_15789855.jpg",
-    hasCashGiftVault: true,
+    hasTierSupportStructure: true,
   },
   {
     id: "TASK-883",

@@ -295,12 +295,12 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
               ))}
             </div>
 
-            {/* Dowel & Cash vault callout */}
-            {task.hasCashGiftVault && (
+            {/* Dowel & Multi-Tier Structural Support callout */}
+            {task.hasTierSupportStructure && (
               <div className="bg-[#FFF8F4] p-4 rounded-xl border border-[#7A3E2D]/20 text-xs text-[#71594D] flex items-start gap-3">
                 <Layers className="w-5 h-5 text-[#4C0816] shrink-0 mt-0.5" />
                 <p>
-                  <strong className="text-[#1D1B19]">Structural Requirement:</strong> Leave center core open for dowel alignment and cash-pull acrylic vault enclosure during Decor phase.
+                  <strong className="text-[#1D1B19]">Structural Requirement:</strong> Ensure center core is level for food-grade central dowel alignment and tier support during Decor phase.
                 </p>
               </div>
             )}
