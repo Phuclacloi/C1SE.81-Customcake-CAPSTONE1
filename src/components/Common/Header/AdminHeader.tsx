@@ -29,7 +29,7 @@ export default function AdminHeader() {
   };
 
   return (
-    <header className="sticky top-0 z-40 h-20 bg-white/90 backdrop-blur-xl border-b border-[#7A3E2D]/20 px-6 sm:px-8 flex items-center justify-between shadow-xs">
+    <header className="sticky top-0 z-40 h-16 bg-white/90 backdrop-blur-xl border-b border-[#7A3E2D]/20 px-6 sm:px-8 flex items-center justify-between shadow-xs">
       {/* 1. Left Breadcrumb & Title */}
       <div className="flex items-center gap-3">
         <div className="w-2.5 h-2.5 rounded-full bg-[#7A3E2D]/60 hidden sm:block"></div>
