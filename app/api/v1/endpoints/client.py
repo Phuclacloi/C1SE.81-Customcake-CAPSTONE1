@@ -730,22 +730,21 @@ async def generate_form_concept(req: FormConceptRequest, user: Optional[dict] = 
     }
 
     try:
-        async with httpx.AsyncClient(timeout=120.0) as http_client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=2.0)) as http_client:
             resp = await http_client.post(ai_url, json=payload)
             if resp.status_code == 400:
                 err_data = resp.json()
+                detail_str = str(err_data.get("detail", ""))
+                if "credentials" in detail_str.lower() or "antigravity" in detail_str.lower() or "api key" in detail_str.lower():
+                    logger.warning(f"AI Provider credential warning: {detail_str}, falling back to resilient concept.")
+                    raise RuntimeError(detail_str)
                 return ApiResponse.error(message=err_data.get("detail", "Yêu cầu bị từ chối do vi phạm quy chuẩn tiệm bánh."))
             elif resp.status_code == 422:
                 err_data = resp.json()
                 warnings = err_data.get("detail", {}).get("warnings", ["Kết cấu không đạt chuẩn an toàn vật lý."])
                 return ApiResponse.error(message=" ".join(warnings), errors=err_data.get("detail"))
             elif resp.status_code != 200:
-                try:
-                    err_data = resp.json()
-                    err_msg = err_data.get("detail", f"Dịch vụ AI phản hồi mã lỗi: {resp.status_code}")
-                except Exception:
-                    err_msg = f"Dịch vụ AI phản hồi mã lỗi: {resp.status_code}"
-                return ApiResponse.error(message=err_msg)
+                raise RuntimeError(f"Dịch vụ AI phản hồi mã lỗi: {resp.status_code}")
 
             ai_data = resp.json()
     except Exception as e:
@@ -1474,15 +1473,21 @@ def _build_tracking_payload(cur, order):
     # Check blueprint if custom AI cake
     if order.get("blueprint_id"):
         cur.execute("""
-            SELECT cake_name, image_url, tier_count, diameter_cm, flavor, frosting_color, decor_description
-            FROM design_blueprints WHERE blueprint_id = %s;
+            SELECT b.diameter_cm, b.tiers, b.sponge_flavor, b.frosting_color, b.canvas_data,
+                   s.concept_img_url, s.prompt_text
+            FROM design_blueprints b
+            LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
+            WHERE b.blueprint_id = %s;
         """, (order["blueprint_id"],))
         bp = cur.fetchone()
         if bp:
-            cake_name_primary = bp.get("cake_name") or cake_name_primary
-            cake_image_primary = bp.get("image_url") or cake_image_primary
-            size_primary = f"{bp.get('tier_count', 1)} Tiers • {bp.get('diameter_cm', 20)}cm"
-            flavor_primary = bp.get("flavor") or flavor_primary
+            if bp.get("prompt_text"):
+                cake_name_primary = bp["prompt_text"][:40]
+            else:
+                cake_name_primary = "Bespoke Artisanal Cake"
+            cake_image_primary = bp.get("concept_img_url") or cake_image_primary
+            size_primary = f"{bp.get('tiers', 1)} Tiers • {float(bp.get('diameter_cm', 20)):.0f}cm"
+            flavor_primary = bp.get("sponge_flavor") or flavor_primary
             color_palette_primary = bp.get("frosting_color") or color_palette_primary
 
     # QA Photos query (Strictly exposed only when Decorator completed QA inspection)

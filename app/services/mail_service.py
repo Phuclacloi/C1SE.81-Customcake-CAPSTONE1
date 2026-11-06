@@ -311,9 +311,11 @@ class MailService:
                         # If blueprint_id is present, query custom design
                         if order_row["blueprint_id"]:
                             cur.execute("""
-                                SELECT cake_name, image_url, tier_count, diameter_cm, flavor, decor_description
-                                FROM design_blueprints
-                                WHERE blueprint_id = %s;
+                                SELECT b.diameter_cm, b.tiers, b.sponge_flavor, b.frosting_color,
+                                       s.concept_img_url, s.prompt_text
+                                FROM design_blueprints b
+                                LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
+                                WHERE b.blueprint_id = %s;
                             """, (order_row["blueprint_id"],))
                             blueprint_info = cur.fetchone()
 
@@ -356,14 +358,15 @@ class MailService:
                 </tr>
                 """
         elif blueprint_info:
-            bp_name = blueprint_info.get("cake_name") or "Bespoke Custom AI Cake"
-            bp_tier = f"{blueprint_info.get('tier_count')} Tiers" if blueprint_info.get('tier_count') else ""
-            bp_dia = f"{blueprint_info.get('diameter_cm')}cm" if blueprint_info.get('diameter_cm') else ""
-            bp_flavor = blueprint_info.get("flavor") or ""
-            bp_decor = blueprint_info.get("decor_description") or ""
+            bp_prompt = blueprint_info.get("prompt_text") or "Bespoke Custom AI Cake"
+            bp_name = (bp_prompt[:50] + "...") if len(bp_prompt) > 50 else bp_prompt
+            bp_tier = f"{blueprint_info.get('tiers')} Tiers" if blueprint_info.get('tiers') else "1 Tier"
+            bp_dia = f"{float(blueprint_info.get('diameter_cm', 20)):.0f}cm" if blueprint_info.get('diameter_cm') else ""
+            bp_flavor = blueprint_info.get("sponge_flavor") or ""
+            bp_decor = blueprint_info.get("frosting_color") or ""
 
             spec = " • ".join(filter(None, [bp_tier, bp_dia, bp_flavor]))
-            decor_markup = f'<p style="margin: 4px 0 0; color: #71594D; font-size: 12px;">{bp_decor}</p>' if bp_decor else ""
+            decor_markup = f'<p style="margin: 4px 0 0; color: #71594D; font-size: 12px;">Frosting: {bp_decor}</p>' if bp_decor else ""
 
             items_html = f"""
             <tr style="border-bottom: 1px solid #F2ECE4;">
