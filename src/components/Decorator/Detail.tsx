@@ -77,7 +77,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
   const displayCode = cakeDetail?.order_code
     ? (cakeDetail.order_code.startsWith("#") ? cakeDetail.order_code : `#${cakeDetail.order_code}`)
     : (orderId.startsWith("#") ? orderId : `#${orderId}`);
-  const displayCustomerName = cakeDetail?.customer_name || "Thạch Hoài Trang";
+  const displayCustomerName = cakeDetail?.customer_name || "Valued Patron";
   const displayCustomerPhone = cakeDetail?.customer_phone || "0905 123 456";
   const displayAddress = cakeDetail?.delivery_address || "{displayAddress}";
   const displayCakeName = cakeDetail?.cake_name || "2-Tier Custom Birthday Showstopper";
@@ -132,16 +132,16 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
       });
       setIsQaModalOpen(false);
       if (res.success) {
-        showToast("✓ Đã duyệt 2 ảnh QA và chuyển đơn hàng sang Điều phối!");
+        showToast("✓ Approved dual QA photos and transitioned order to Dispatch!");
       } else {
-        showToast("Lưu ý: " + res.message);
+        showToast("Notice: " + res.message);
       }
       setTimeout(() => {
         router.push("/decorator/board");
       }, 1000);
     } catch {
       setIsQaModalOpen(false);
-      showToast("Đã ghi nhận nghiệm thu!");
+      showToast("QA inspection recorded!");
       router.push("/decorator/board");
     } finally {
       setIsSubmittingQa(false);

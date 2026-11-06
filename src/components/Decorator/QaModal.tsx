@@ -21,7 +21,6 @@ import {
   ShieldCheck,
   Package,
   Layers,
-  Sparkles,
   Info,
 } from "lucide-react";
 

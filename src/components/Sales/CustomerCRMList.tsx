@@ -99,7 +99,7 @@ export const CustomerCRMList: React.FC = () => {
     setReorderingIdx(idx);
     setTimeout(() => {
       setReorderingIdx(null);
-      alert("Đã tạo đơn hàng mới từ lịch sử đặt bánh thành công! Chuyển tiếp sang quầy thu ngân.");
+      alert("New order created from customer order history! Redirecting to POS checkout.");
     }, 1000);
   };
 

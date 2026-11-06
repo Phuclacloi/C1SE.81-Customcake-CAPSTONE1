@@ -33,9 +33,17 @@ export interface BackendKitchenTask {
 
 const getApiBaseUrl = () => {
   if (typeof window !== "undefined") {
-    return process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000/api/v1";
+    return (
+      process.env.NEXT_PUBLIC_API_BASE_URL ||
+      process.env.NEXT_PUBLIC_API_URL ||
+      "http://localhost:8000/api/v1"
+    );
   }
-  return "http://127.0.0.1:8000/api/v1";
+  return (
+    process.env.NEXT_PUBLIC_API_BASE_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    "http://127.0.0.1:8000/api/v1"
+  );
 };
 
 const getAuthHeaders = (): Record<string, string> => {
@@ -137,11 +145,11 @@ export const kitchenService = {
       const ok = body.status === 1;
       return {
         success: ok,
-        message: body.message || (ok ? "Bắt đầu nướng cốt bánh thành công" : "Lỗi khi nhận ca nướng"),
+        message: body.message || (ok ? "Baking started successfully" : "Failed to claim baking task"),
       };
     } catch (err: any) {
       console.error("[kitchenService] startBaking error:", err);
-      return { success: false, message: err?.message || "Lỗi kết nối máy chủ" };
+      return { success: false, message: err?.message || "Server connection error" };
     }
   },
 
@@ -159,11 +167,11 @@ export const kitchenService = {
       const ok = body.status === 1;
       return {
         success: ok,
-        message: body.message || (ok ? "Hoàn tất nướng cốt, chuyển sang trạm Decor" : "Lỗi chuyển tiếp"),
+        message: body.message || (ok ? "Sponge baking completed, handed off to Decorator station" : "Handoff error"),
       };
     } catch (err: any) {
       console.error("[kitchenService] completeSponge error:", err);
-      return { success: false, message: err?.message || "Lỗi kết nối máy chủ" };
+      return { success: false, message: err?.message || "Server connection error" };
     }
   },
 };

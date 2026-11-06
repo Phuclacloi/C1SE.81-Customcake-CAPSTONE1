@@ -92,10 +92,10 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
       const result = event.target?.result as string;
       if (photoNumber === 1) {
         setPhoto1Url(result);
-        showToast("✓ Đã tải lên ảnh hoàn thiện bánh trên bàn xoay!");
+        showToast("✓ Turntable cake photo uploaded successfully!");
       } else {
         setPhoto2Url(result);
-        showToast("✓ Đã tải lên ảnh bánh đóng hộp sẵn sàng giao!");
+        showToast("✓ Packaged gift box photo uploaded successfully!");
       }
     };
     reader.readAsDataURL(file);
@@ -116,7 +116,7 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
 
   const handleConfirmAndHandoff = async () => {
     setIsSubmitting(true);
-    showToast("Đang lưu hồ sơ nghiệm thu QA...");
+    showToast("Recording QA inspection dossier...");
     const targetTaskId = cakeDetail?.production_task_id || orderId;
     try {
       const res = await decoratorService.submitQaInspection({
@@ -126,16 +126,16 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
         notes: handoverNote,
       });
       if (res.success) {
-        showToast("✓ QA Gate Passed! Đã lưu 2 ảnh vào CSDL và chuyển trạng thái READY_FOR_HANDOFF!");
+        showToast("✓ QA Gate Passed! 2 photos persisted to DB and order moved to READY_FOR_HANDOFF!");
         setTimeout(() => {
           router.push("/decorator/board");
         }, 1200);
       } else {
-        showToast("Lưu ý: " + res.message);
+        showToast("Notice: " + res.message);
         setIsSubmitting(false);
       }
     } catch (err: any) {
-      showToast("Lỗi: " + (err?.message || "Không thể gửi dữ liệu"));
+      showToast("Error: " + (err?.message || "Unable to submit data"));
       setIsSubmitting(false);
     }
   };
@@ -212,7 +212,7 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
                 <span>Due: 14:00 Today</span>
               </span>
               <span className="bg-[#F3EDE9] text-[#71594D] text-xs font-bold px-3 py-1 rounded-full">
-                {cakeDetail?.customer_name || 'Thạch Hoài Trang'} ({cakeDetail?.customer_phone || '0905 123 456'})
+                {cakeDetail?.customer_name || 'Valued Patron'} ({cakeDetail?.customer_phone || '0905 123 456'})
               </span>
             </div>
 

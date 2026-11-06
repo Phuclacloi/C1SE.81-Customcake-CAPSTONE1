@@ -214,12 +214,12 @@ export default function DecorBoardView() {
       const live = await decoratorService.fetchTasks();
       if (live && live.length > 0) {
         setTasks(live);
-        showToast("✓ Đã đồng bộ danh sách bánh từ CSDL xưởng!");
+        showToast("✓ Synchronized cake task queue with atelier database!");
       } else {
-        showToast("Bảng trang trí đã ở trạng thái mới nhất.");
+        showToast("Decoration board is already up to date.");
       }
     } catch {
-      showToast("Không thể kết nối đến máy chủ.");
+      showToast("Unable to reach backend server.");
     } finally {
       setIsSyncing(false);
     }
@@ -327,16 +327,16 @@ export default function DecorBoardView() {
           : t
       )
     );
-    showToast("Đang nhận ca vào trạm xoay...");
+    showToast("Assigning task to turntable bay...");
     try {
       const res = await decoratorService.startDecorating(taskId);
       if (res.success) {
-        showToast("✓ Đã nhận bánh vào trạm xoay trang trí Bay 2!");
+        showToast("✓ Cake assigned to Turntable Bay 02!");
       } else {
-        showToast("Lưu ý: " + res.message);
+        showToast("Notice: " + res.message);
       }
     } catch {
-      showToast("Đã ghi nhận nhận bánh cục bộ.");
+      showToast("Recorded task claim locally.");
     }
   };
 
@@ -380,7 +380,7 @@ export default function DecorBoardView() {
       )
     );
     setActiveModalOrder(null);
-    showToast("Đang lưu hồ sơ nghiệm thu QA...");
+    showToast("Recording QA inspection dossier...");
 
     try {
       const res = await decoratorService.submitQaInspection({
@@ -390,12 +390,12 @@ export default function DecorBoardView() {
         notes: note,
       });
       if (res.success) {
-        showToast("✓ QA Gate Passed! Đã xác nhận 2 ảnh và bàn giao sang Dispatch!");
+        showToast("✓ QA Gate Passed! Verified 2 photos and handed off to Dispatch!");
       } else {
-        showToast("Lưu ý: " + res.message);
+        showToast("Notice: " + res.message);
       }
     } catch {
-      showToast("✓ Đã ghi nhận nghiệm thu!");
+      showToast("✓ QA inspection recorded!");
     }
   };
 
@@ -458,10 +458,10 @@ export default function DecorBoardView() {
             onClick={handleManualSync}
             disabled={isSyncing}
             className="min-h-[42px] px-3.5 rounded-xl bg-[#F9F2EE] hover:bg-[#EEE7E3] text-[#4C0816] font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-sm whitespace-nowrap border border-[#7A3E2D]/20 active:translate-y-0.5"
-            title="Đồng bộ danh sách ca làm từ CSDL"
+            title="Synchronize tasks from database"
           >
             <Sync className={`w-4 h-4 ${isSyncing ? "animate-spin" : ""}`} />
-            <span>{isSyncing ? "Đang đồng bộ..." : "Đồng bộ CSDL"}</span>
+            <span>{isSyncing ? "Syncing..." : "Sync Database"}</span>
           </button>
 
           <button

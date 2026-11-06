@@ -31,15 +31,14 @@ export default function KitchenBoardView() {
 
   useEffect(() => {
     let mounted = true;
-    kitchenService.fetchTasks().then((liveTasks) => {
-      if (mounted && liveTasks && liveTasks.length > 0) {
-        setTasks((prev) => {
-          const liveIds = new Set(liveTasks.map((t) => t.id));
-          const remainingMocks = prev.filter((t) => !liveIds.has(t.id));
-          return [...liveTasks, ...remainingMocks];
-        });
-      }
-    }).catch(console.warn);
+    kitchenService
+      .fetchTasks()
+      .then((liveTasks) => {
+        if (mounted && liveTasks && liveTasks.length > 0) {
+          setTasks(liveTasks);
+        }
+      })
+      .catch(console.warn);
     return () => {
       mounted = false;
     };

@@ -269,11 +269,11 @@ export const decoratorService = {
       const ok = isResponseSuccess(body);
       return {
         success: ok,
-        message: body.message || (ok ? "Bắt đầu trang trí thành công" : "Lỗi khi nhận bánh"),
+        message: body.message || (ok ? "Decorating started successfully" : "Failed to claim cake task"),
       };
     } catch (err: any) {
       console.error("[decoratorService] startDecorating error:", err);
-      return { success: false, message: err?.message || "Lỗi kết nối máy chủ" };
+      return { success: false, message: err?.message || "Server connection error" };
     }
   },
 
@@ -302,12 +302,12 @@ export const decoratorService = {
       const ok = isResponseSuccess(body);
       return {
         success: ok,
-        message: body.message || (ok ? "Nghiệm thu ảnh QA thành công" : "Lỗi khi lưu ảnh QA"),
+        message: body.message || (ok ? "QA photo inspection submitted successfully" : "Failed to save QA inspection"),
         inspectionId: body.data?.inspection_id,
       };
     } catch (err: any) {
       console.error("[decoratorService] submitQaInspection error:", err);
-      return { success: false, message: err?.message || "Lỗi kết nối máy chủ" };
+      return { success: false, message: err?.message || "Server connection error" };
     }
   },
 };

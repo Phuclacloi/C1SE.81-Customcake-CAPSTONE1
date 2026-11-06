@@ -224,7 +224,7 @@ export const OrderHandoffRemittance: React.FC = () => {
       );
       updateOrderStatus(selectedOrder.id, "OUT_FOR_DELIVERY");
       setIsInspectOpen(false);
-      alert(data.message || `Đã xác nhận bàn giao đơn hàng ${selectedOrder.orderCode} thành công! Đơn chuyển sang trạng thái xuất kho vận chuyển.`);
+      alert(data.message || `Successfully confirmed delivery handoff for order ${selectedOrder.orderCode}! Order status updated to OUT_FOR_DELIVERY.`);
       fetchOverview();
     } catch (err) {
       console.error("Handoff API error:", err);
@@ -233,7 +233,7 @@ export const OrderHandoffRemittance: React.FC = () => {
       );
       updateOrderStatus(selectedOrder.id, "OUT_FOR_DELIVERY");
       setIsInspectOpen(false);
-      alert(`Đã xác nhận bàn giao đơn hàng ${selectedOrder.orderCode} thành công!`);
+      alert(`Successfully confirmed delivery handoff for order ${selectedOrder.orderCode}!`);
     }
   };
 
