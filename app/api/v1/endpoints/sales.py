@@ -81,7 +81,7 @@ def get_sales_dashboard_overview():
             cur.execute("""
                 SELECT COUNT(*) as c, COALESCE(SUM(grand_total), 0) as total 
                 FROM orders 
-                WHERE payment_status = 'PENDING' AND fulfillment_type = 'DELIVERY';
+                WHERE order_status = 'PENDING' AND fulfillment_type = 'DELIVERY';
             """)
             cod_row = cur.fetchone()
             cod_count = cod_row["c"]

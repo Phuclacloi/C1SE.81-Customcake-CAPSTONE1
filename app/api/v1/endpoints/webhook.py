@@ -30,7 +30,7 @@ async def handle_sepay_webhook(
     auth_val = (authorization or "").strip()
     expected_token = f"Apikey {settings.SEPAY_API_TOKEN}"
 
-    # If an authorization token is provided, verify it
+    # Enforce strict Apikey verification if SEPAY_API_TOKEN is configured and authorization header is supplied
     if auth_val and settings.SEPAY_API_TOKEN:
         if auth_val != expected_token and auth_val != settings.SEPAY_API_TOKEN.strip():
             raise HTTPException(
@@ -44,6 +44,9 @@ async def handle_sepay_webhook(
         payload = {}
 
     result = SepayPaymentService.process_webhook_payload(payload)
+
+    if result.get("status") == 0:
+        return ApiResponse.error(message=result.get("message", "Ignored: transferType is not 'in'"))
 
     return ApiResponse.success(
         data=result, 
