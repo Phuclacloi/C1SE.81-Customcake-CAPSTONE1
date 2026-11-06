@@ -101,7 +101,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
   const handleCopyLettering = () => {
     navigator.clipboard.writeText(displayLettering);
     setCopied(true);
-    showToast("Đã sao chép nội dung chữ viết đế bánh!");
+    showToast("Cake board inscription text copied to clipboard!");
     setTimeout(() => setCopied(false), 2000);
   };
 
@@ -111,7 +111,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
 
   const handleAdvanceQa = () => {
     if (!isStructuralVerified) {
-      showToast("Vui lòng xác nhận kiểm tra trụ đỡ và độ phẳng kết cấu trước khi chuyển sang chụp ảnh QA.");
+      showToast("Please verify structural dowels and level surface before taking QA photos.");
       return;
     }
     const targetId = cakeDetail?.production_task_id || orderId;
@@ -174,7 +174,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
           </span>
           <span className="inline-flex items-center gap-1.5 bg-[#FDDCCC] px-3 py-1.5 rounded-full text-xs text-[#28180E] font-bold border border-[#7A3E2D]/20 shadow-sm whitespace-nowrap">
             <User className="w-3.5 h-3.5" />
-            Lê Thị Lan Anh [NV-DECOR] • ID #DEC-01
+            Lan Anh Le [NV-DECOR] • ID #DEC-01
           </span>
         </div>
       </div>
@@ -314,7 +314,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
                     Celebration Occasion:
                   </span>
                   <span className="font-semibold text-xs text-[#1D1B19]">
-                    5th Birthday Celebration (Bé An)
+                    5th Birthday Celebration (An)
                   </span>
                 </div>
                 <div className="bg-[#FFFFFF] p-3 rounded-xl border border-[#7A3E2D]/10 shadow-sm">
@@ -586,7 +586,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
                 onClick={() => setIsQaModalOpen(false)}
                 className="px-5 py-2.5 rounded-xl bg-[#F3EDE9] text-[#544243] font-bold text-xs"
               >
-                Hủy bỏ
+                Cancel
               </button>
               <button
                 type="button"
@@ -594,7 +594,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
                 className="px-6 py-2.5 rounded-xl bg-[#4C0816] hover:bg-[#280006] text-[#FFFFFF] font-bold text-xs shadow-md flex items-center gap-2"
               >
                 <TaskAlt className="w-4 h-4 text-[#FFDEA4]" />
-                <span>Xác nhận Đạt QA &amp; Chuyển sang Điều phối</span>
+                <span>Confirm QA Passed & Transfer to Dispatch</span>
               </button>
             </div>
           </div>
@@ -610,7 +610,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
             <div className="flex items-center justify-between pb-2 border-b border-[#FFB4AB]">
               <div className="flex items-center gap-2 text-[#93000A]">
                 <Warning className="w-5 h-5" />
-                <h3 className="font-headline text-lg font-bold">Báo cáo Sự cố cho Sales Desk</h3>
+                <h3 className="font-headline text-lg font-bold">Report Incident to Sales Counter</h3>
               </div>
               <button
                 type="button"
@@ -625,7 +625,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
               rows={3}
               value={reportIssueText}
               onChange={(e) => setReportIssueText(e.target.value)}
-              placeholder="Nhập mô tả chi tiết sai lệch bạt bánh, phụ kiện thiếu hoặc yêu cầu đặc biệt..."
+              placeholder="Describe sponge discrepancy, missing accessories, or special instructions..."
               className="w-full p-3 rounded-xl border border-[#7A3E2D]/30 text-xs focus:outline-none focus:ring-2 focus:ring-[#4C0816]"
             />
 
@@ -635,18 +635,18 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
                 onClick={() => setIsReportModalOpen(false)}
                 className="px-4 py-2 rounded-xl bg-[#F3EDE9] text-[#544243] font-bold text-xs"
               >
-                Hủy
+                Cancel
               </button>
               <button
                 type="button"
                 onClick={() => {
                   setIsReportModalOpen(false);
-                  showToast("Đã gửi cảnh báo sự cố đến quầy Sales!");
+                  showToast("Incident report dispatched to Sales counter!");
                   setReportIssueText("");
                 }}
                 className="px-5 py-2 rounded-xl bg-[#BA1A1A] text-[#FFFFFF] font-bold text-xs shadow-md"
               >
-                Gửi cảnh báo ngay
+                Dispatch Alert Now
               </button>
             </div>
           </div>

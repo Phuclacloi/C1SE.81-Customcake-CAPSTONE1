@@ -2,7 +2,7 @@ import { create } from "zustand";
 
 export interface SavedAddress {
   id: string;
-  label: string; // e.g., "Home (Hải Châu)", "Office (Trần Phú)", "University (Duy Tân)"
+  label: string; // e.g., "Home (Hai Chau)", "Office (Tran Phu)", "University (Duy Tan)"
   recipientName: string;
   phone: string;
   streetAddress: string;

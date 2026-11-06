@@ -465,7 +465,7 @@ export default function CartView() {
                       Da Nang Delivery Destination &amp; Google Maps GPS
                     </h3>
                     <p className="text-[11px] text-[#71594D]">
-                      Bakery origin: 439 Phan Châu Trinh, Hải Châu • Real-time distance &amp; traffic calculation
+                      Bakery origin: 439 Phan Chau Trinh, Hai Chau • Real-time distance &amp; traffic calculation
                     </p>
                   </div>
                 </div>
@@ -508,7 +508,7 @@ export default function CartView() {
                   </div>
                   <div>
                     <span className="font-bold text-xs text-[#1D1B19] block">Self Pickup at Atelier</span>
-                    <span className="text-[10px] text-[#2D6A4F] font-semibold">Free • 439 Phan Châu Trinh</span>
+                    <span className="text-[10px] text-[#2D6A4F] font-semibold">Free • 439 Phan Chau Trinh</span>
                   </div>
                 </button>
               </div>
@@ -528,7 +528,7 @@ export default function CartView() {
                           setIsAutocompleteOpen(true);
                         }}
                         onFocus={() => setIsAutocompleteOpen(true)}
-                        placeholder="Search address in Da Nang (e.g. Duy Tân, 123 Trần Phú, Bạch Đằng...)"
+                        placeholder="Search address in Da Nang (e.g. Duy Tan, 123 Tran Phu, Bach Dang...)"
                         className="w-full h-11 pl-10 pr-24 rounded-xl border border-[#7A3E2D]/25 text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816] focus:ring-1 focus:ring-[#C9A45C]"
                       />
                       {isLoadingPlaces && (
@@ -708,7 +708,7 @@ export default function CartView() {
                       <span>
                         {isDelivery
                           ? `Da Nang Doorstep Delivery (${deliveryInfo.distanceKm.toFixed(1)} km)`
-                          : "Self Pickup at Atelier (439 Phan Châu Trinh)"}
+                          : "Self Pickup at Atelier (439 Phan Chau Trinh)"}
                       </span>
                     </span>
                     <span className="text-[10px] text-[#71594D]">

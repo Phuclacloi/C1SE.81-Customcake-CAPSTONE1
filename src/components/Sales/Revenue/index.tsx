@@ -79,7 +79,7 @@ export default function SalesRevenueView() {
       id: "TX-101",
       orderCode: "#CC-2609-881",
       time: "14:15",
-      customerName: "Thạch Hoài Trang",
+      customerName: "Trang Thach",
       channel: "Custom 2D AI Studio",
       specification: "1 Tier • 20cm • Vanilla Chiffon",
       paymentMethod: "VietQR SePay",

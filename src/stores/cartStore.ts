@@ -45,7 +45,7 @@ export const isItemSnackOrBeverage = (item: OrderItem): boolean => {
     name.includes("cookie") ||
     name.includes("sable") ||
     name.includes("snack") ||
-    name.includes("ăn vặt")
+    name.toLowerCase().includes("snack") || name.toLowerCase().includes("bites")
   );
 };
 

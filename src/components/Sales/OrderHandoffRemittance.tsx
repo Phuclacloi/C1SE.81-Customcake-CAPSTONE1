@@ -203,7 +203,7 @@ export const OrderHandoffRemittance: React.FC = () => {
 
   const handleConfirmHandoff = async () => {
     if (!checklist.visualMatch || !checklist.accessories) {
-      alert("Vui lòng tích xác nhận đầy đủ danh mục kiểm tra vật lý trước khi xuất kho!");
+      alert("Please verify all physical inspection checklist items before dispatch!");
       return;
     }
 

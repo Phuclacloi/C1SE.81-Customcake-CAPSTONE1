@@ -171,7 +171,7 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
           <div className="flex items-center gap-3">
             <div className="inline-flex items-center gap-2 bg-[#F9F2EE] py-1.5 px-3.5 rounded-full text-[#71594D] text-xs font-bold border border-[#7A3E2D]/15">
               <span className="w-2 h-2 rounded-full bg-[#2D6A4F] animate-pulse"></span>
-              <span>Lê Thị Lan Anh [NV-DECOR] • ID #DEC-01</span>
+              <span>Lan Anh Le [NV-DECOR] • ID #DEC-01</span>
             </div>
             <div className="w-8 h-8 rounded-full bg-[#280006] text-[#FFDEA4] flex items-center justify-center font-bold text-xs shadow-sm">
               LA
@@ -403,7 +403,7 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
               value={handoverNote}
               onChange={(e) => setHandoverNote(e.target.value)}
               className="w-full min-h-[46px] px-4 py-2 rounded-xl bg-[#F9F2EE] text-xs text-[#1D1B19] focus:outline-none focus:ring-2 focus:ring-[#4C0816] border border-[#7A3E2D]/15 shadow-inner"
-              placeholder="Nhập ghi chú giao nhận, nhiệt độ bảo quản lạnh hoặc hướng dẫn bưng bê..."
+              placeholder="Enter delivery notes, cold storage guidance or fragile handling care..."
             />
           </div>
 

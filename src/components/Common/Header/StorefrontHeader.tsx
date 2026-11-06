@@ -207,7 +207,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
         <span className="hidden sm:inline text-[#7A3E2D]/30 select-none">|</span>
         <span className="hidden lg:flex items-center gap-1 text-[11px] text-[#71594D]">
           <Icon name="location_on" className="text-[14px] text-[#92400E]" />
-          <span>439 Phan Châu Trinh, Đà Nẵng</span>
+          <span>439 Phan Chau Trinh, Da Nang</span>
         </span>
         <span className="hidden sm:inline text-[#7A3E2D]/30 select-none">|</span>
         <a
@@ -268,7 +268,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                         />
                       </Link>
 
-                      {/* Dropdown Menu (Thanh cuộn sổ ra khi trỏ chuột) */}
+                      {/* Dropdown Menu (Scrollable menu on hover) */}
                       <div
                         className={`absolute top-full left-1/2 -translate-x-1/2 pt-2 w-80 sm:w-96 transition-all duration-200 z-50 ${
                           isCakeMenuOpen
@@ -290,7 +290,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                             </span>
                           </div>
 
-                          {/* Scrollable list (Thanh cuộn) */}
+                          {/* Scrollable notifications list */}
                           <div className="max-h-[250px] overflow-y-auto overscroll-contain divide-y divide-[#7A3E2D]/10 scroll-smooth pr-0.5 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-[#F3EDE9] [&::-webkit-scrollbar-thumb]:bg-[#7A3E2D]/35 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-[#4C0816]">
                             {CAKE_MENU_ITEMS.map((item) => (
                               <Link
