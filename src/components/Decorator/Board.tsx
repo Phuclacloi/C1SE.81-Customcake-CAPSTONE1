@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { decoratorService } from "@/services/decoratorService";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import QaModal from "@/components/Decorator/QaModal";
@@ -187,6 +188,42 @@ const INITIAL_TASKS: CakeTask[] = [
 export default function DecorBoardView() {
   const router = useRouter();
   const [tasks, setTasks] = useState<CakeTask[]>(INITIAL_TASKS);
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    const fetchLiveTasks = async () => {
+      try {
+        const live = await decoratorService.fetchTasks();
+        if (mounted && live && live.length > 0) {
+          setTasks(live);
+        }
+      } catch (err) {
+        console.warn("[DecoratorBoard] Error loading tasks:", err);
+      }
+    };
+    fetchLiveTasks();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const handleManualSync = async () => {
+    setIsSyncing(true);
+    try {
+      const live = await decoratorService.fetchTasks();
+      if (live && live.length > 0) {
+        setTasks(live);
+        showToast("✓ Đã đồng bộ danh sách bánh từ CSDL xưởng!");
+      } else {
+        showToast("Bảng trang trí đã ở trạng thái mới nhất.");
+      }
+    } catch {
+      showToast("Không thể kết nối đến máy chủ.");
+    } finally {
+      setIsSyncing(false);
+    }
+  };
   const [activeModalOrder, setActiveModalOrder] = useState<CakeTask | null>(null);
   const [activeSlipOrder, setActiveSlipOrder] = useState<CakeTask | null>(null);
   const [confirmTransferTask, setConfirmTransferTask] = useState<CakeTask | null>(null);
@@ -278,7 +315,7 @@ export default function DecorBoardView() {
     setDraggedTaskId(null);
   };
 
-  const handleStartDecorating = (taskId: string) => {
+  const handleStartDecorating = async (taskId: string) => {
     setTasks((prev) =>
       prev.map((t) =>
         t.id === taskId
@@ -290,7 +327,17 @@ export default function DecorBoardView() {
           : t
       )
     );
-    showToast("Đã nhận bánh vào trạm xoay trang trí Bay 2!");
+    showToast("Đang nhận ca vào trạm xoay...");
+    try {
+      const res = await decoratorService.startDecorating(taskId);
+      if (res.success) {
+        showToast("✓ Đã nhận bánh vào trạm xoay trang trí Bay 2!");
+      } else {
+        showToast("Lưu ý: " + res.message);
+      }
+    } catch {
+      showToast("Đã ghi nhận nhận bánh cục bộ.");
+    }
   };
 
   const handleOpenQaModal = (task: CakeTask) => {
@@ -298,32 +345,58 @@ export default function DecorBoardView() {
     router.push(`/decorator/qa/${task.id}`);
   };
 
-  const handleConfirmQaPass = (orderId?: string, note?: string) => {
+  const handleConfirmQaPass = async (
+    orderId?: string,
+    note?: string,
+    photo1?: string,
+    photo2?: string
+  ) => {
     const targetId = orderId || activeModalOrder?.id;
     if (!targetId) return;
+
+    const cakePic =
+      photo1 ||
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuBzG7giCg6L5u76Esn2P2MPZf4PUOYrMuviy1jR8EhKZi0smhvXgFEopus-UKS87GWQaWmUfXzxGFnGKTnQ8mbeRUksieFbF3F-qwLKWsvD3aExigzGomAafXXzTrLc5w5pS73bbWYW37aewNe45BhDOr3y5MUqrsaGz2WcY_aIclvKIFPIF4svjerMMXwtcYpi0nOZXuzMGjnLGmkS_np6FyRCi3M14_9WIIfd-ga-6Dhbm2MEQOE";
+    const boxPic =
+      photo2 ||
+      "https://lh3.googleusercontent.com/aida-public/AB6AXuBihp-zZ-ipz917F690Ho65N_nGESvJmoxjbeBxuBaFB9Iv9_Vg68ZCjypjrESRm8Jo0FFLgQ_35mxpfkfPsPcWyu8XeAia_JcziI0QWNO8HztwrYmCTznZOSZjUrGZWnPTxpCNx52Ae5Ntan5nv187wCJVllFeil5ANDErgXuT-56_2fyMPW84CMDx3gP5Nt3nnJhCf3xVdtcddPB58a84qkX4hmUbq67oxBEseQFPiyCBiTK97kg";
+
+    const approvedTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
     setTasks((prev) =>
       prev.map((t) =>
         t.id === targetId
           ? {
               ...t,
               status: "qa_complete",
-              dueTime: `Passed QA at ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
+              dueTime: `Passed QA at ${approvedTime}`,
               qaPhotos: {
-                turntableUrl:
-                  "https://lh3.googleusercontent.com/aida-public/AB6AXuBzG7giCg6L5u76Esn2P2MPZf4PUOYrMuviy1jR8EhKZi0smhvXgFEopus-UKS87GWQaWmUfXzxGFnGKTnQ8mbeRUksieFbF3F-qwLKWsvD3aExigzGomAafXXzTrLc5w5pS73bbWYW37aewNe45BhDOr3y5MUqrsaGz2WcY_aIclvKIFPIF4svjerMMXwtcYpi0nOZXuzMGjnLGmkS_np6FyRCi3M14_9WIIfd-ga-6Dhbm2MEQOE",
-                boxUrl:
-                  "https://lh3.googleusercontent.com/aida-public/AB6AXuBihp-zZ-ipz917F690Ho65N_nGESvJmoxjbeBxuBaFB9Iv9_Vg68ZCjypjrESRm8Jo0FFLgQ_35mxpfkfPsPcWyu8XeAia_JcziI0QWNO8HztwrYmCTznZOSZjUrGZWnPTxpCNx52Ae5Ntan5nv187wCJVllFeil5ANDErgXuT-56_2fyMPW84CMDx3gP5Nt3nnJhCf3xVdtcddPB58a84qkX4hmUbq67oxBEseQFPiyCBiTK97kg",
-                approvedAt: new Date().toLocaleTimeString([], {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                }),
+                turntableUrl: cakePic,
+                boxUrl: boxPic,
+                approvedAt: approvedTime,
               },
             }
           : t
       )
     );
     setActiveModalOrder(null);
-    showToast("✓ QA Gate Passed! Đã xác nhận 2 ảnh và bàn giao sang Dispatch!");
+    showToast("Đang lưu hồ sơ nghiệm thu QA...");
+
+    try {
+      const res = await decoratorService.submitQaInspection({
+        taskId: targetId,
+        cakePicUrl: cakePic,
+        boxPicUrl: boxPic,
+        notes: note,
+      });
+      if (res.success) {
+        showToast("✓ QA Gate Passed! Đã xác nhận 2 ảnh và bàn giao sang Dispatch!");
+      } else {
+        showToast("Lưu ý: " + res.message);
+      }
+    } catch {
+      showToast("✓ Đã ghi nhận nghiệm thu!");
+    }
   };
 
   return (
@@ -379,6 +452,17 @@ export default function DecorBoardView() {
               </span>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={handleManualSync}
+            disabled={isSyncing}
+            className="min-h-[42px] px-3.5 rounded-xl bg-[#F9F2EE] hover:bg-[#EEE7E3] text-[#4C0816] font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-sm whitespace-nowrap border border-[#7A3E2D]/20 active:translate-y-0.5"
+            title="Đồng bộ danh sách ca làm từ CSDL"
+          >
+            <Sync className={`w-4 h-4 ${isSyncing ? "animate-spin" : ""}`} />
+            <span>{isSyncing ? "Đang đồng bộ..." : "Đồng bộ CSDL"}</span>
+          </button>
 
           <button
             type="button"

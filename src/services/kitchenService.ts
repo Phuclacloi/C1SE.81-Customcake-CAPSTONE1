@@ -1,0 +1,169 @@
+/**
+ * CUSTOMCAKEAI - KITCHEN BAKING SERVICE (NV-BEP)
+ *
+ * Connects the Kitchen station (Kanban Board, Sponge Detail, Oven Scheduling)
+ * to Backend FastAPI Kitchen Endpoints:
+ * - GET  /api/v1/kitchen/board/tasks
+ * - POST /api/v1/kitchen/board/start
+ * - POST /api/v1/kitchen/board/complete-sponge
+ */
+
+import { KitchenTask, KitchenTaskStatus, SpongeTierSpec } from "@/components/Kitchen/types";
+
+export interface BackendKitchenTask {
+  production_task_id: string;
+  order_id: string;
+  station_type: string;
+  task_status: "PENDING" | "IN_PROGRESS" | "COMPLETED";
+  assigned_staff_id?: string | null;
+  order_code: string;
+  due_time?: string | null;
+  fulfillment_type?: string;
+  grand_total?: number;
+  customer_name?: string;
+  customer_phone?: string;
+  diameter_cm?: number;
+  tiers?: number;
+  sponge_flavor?: string;
+  frosting_color?: string;
+  canvas_data?: any;
+  concept_img_url?: string | null;
+  prompt_text?: string | null;
+}
+
+const getApiBaseUrl = () => {
+  if (typeof window !== "undefined") {
+    return process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000/api/v1";
+  }
+  return "http://127.0.0.1:8000/api/v1";
+};
+
+const getAuthHeaders = (): Record<string, string> => {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (typeof window !== "undefined") {
+    const token =
+      localStorage.getItem("token") ||
+      localStorage.getItem("staff_access_token") ||
+      sessionStorage.getItem("staff_access_token");
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+  }
+  return headers;
+};
+
+export const mapBackendTaskToKitchenTask = (t: BackendKitchenTask): KitchenTask => {
+  let status: KitchenTaskStatus = "WAITING";
+  if (t.task_status === "IN_PROGRESS") status = "IN_OVEN";
+
+  const tierCount = t.tiers || 1;
+  const baseDiameter = t.diameter_cm || 20;
+  const flavor = t.sponge_flavor || "Madagascar Vanilla";
+
+  const tiers: SpongeTierSpec[] = [];
+  for (let i = 1; i <= tierCount; i++) {
+    const dia = Math.max(14, baseDiameter - (i - 1) * 6);
+    tiers.push({
+      tierNumber: i,
+      panDiameterCm: dia,
+      layersCount: 3,
+      flavor: flavor,
+      panGeometry: "Round Springform",
+      formulaNote: `Calibrated 165°C deck oven baking. ${t.frosting_color || "Chantilly"} finish.`,
+      targetHeightCm: 8,
+    });
+  }
+
+  const code = t.order_code.startsWith("#") ? t.order_code : `#${t.order_code}`;
+
+  return {
+    id: t.production_task_id || t.order_id,
+    orderCode: code,
+    customerName: t.customer_name || "Valued Patron",
+    customerPhone: t.customer_phone || "0905 123 456",
+    dueTime: t.due_time ? new Date(t.due_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Today 16:30",
+    targetHandover: "17:00 Today",
+    cakeTitle: t.prompt_text ? t.prompt_text.slice(0, 45) : `${tierCount}-Tier Artisanal (${flavor})`,
+    tiers,
+    customerNote: t.frosting_color ? `Frosting: ${t.frosting_color}` : undefined,
+    frontDeskNote: "Approved by Sales Staff (NV-BH) for deck oven baking",
+    status,
+    ovenChamber: status === "IN_OVEN" ? "Deck Oven 02" : undefined,
+    ovenTotalSeconds: 2400,
+    ovenRemainingSeconds: status === "IN_OVEN" ? 1800 : 2400,
+    blueprintImageUrl: t.concept_img_url || "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=800&auto=format&fit=crop&q=80",
+    hasTierSupportStructure: tierCount > 1,
+  };
+};
+
+export const kitchenService = {
+  /**
+   * Fetches all Kitchen baking queue tasks from Backend.
+   */
+  async fetchTasks(): Promise<KitchenTask[]> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/kitchen/board/tasks`, {
+        method: "GET",
+        headers: getAuthHeaders(),
+      });
+      if (!res.ok) {
+        console.warn(`[kitchenService] fetchTasks returned status ${res.status}`);
+        return [];
+      }
+      const body = await res.json();
+      if (body.status === 1 && Array.isArray(body.data)) {
+        return body.data.map(mapBackendTaskToKitchenTask);
+      }
+      return [];
+    } catch (err) {
+      console.warn("[kitchenService] fetchTasks network error:", err);
+      return [];
+    }
+  },
+
+  /**
+   * Starts baking a sponge task (moves task to IN_PROGRESS, order to BAKING).
+   */
+  async startBaking(taskId: string): Promise<{ success: boolean; message: string }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/kitchen/board/start`, {
+        method: "POST",
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ task_id: taskId }),
+      });
+      const body = await res.json();
+      const ok = body.status === 1;
+      return {
+        success: ok,
+        message: body.message || (ok ? "Bắt đầu nướng cốt bánh thành công" : "Lỗi khi nhận ca nướng"),
+      };
+    } catch (err: any) {
+      console.error("[kitchenService] startBaking error:", err);
+      return { success: false, message: err?.message || "Lỗi kết nối máy chủ" };
+    }
+  },
+
+  /**
+   * Completes sponge baking and transitions task to Decorator station.
+   */
+  async completeSponge(taskId: string): Promise<{ success: boolean; message: string }> {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/kitchen/board/complete-sponge`, {
+        method: "POST",
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ task_id: taskId }),
+      });
+      const body = await res.json();
+      const ok = body.status === 1;
+      return {
+        success: ok,
+        message: body.message || (ok ? "Hoàn tất nướng cốt, chuyển sang trạm Decor" : "Lỗi chuyển tiếp"),
+      };
+    } catch (err: any) {
+      console.error("[kitchenService] completeSponge error:", err);
+      return { success: false, message: err?.message || "Lỗi kết nối máy chủ" };
+    }
+  },
+};

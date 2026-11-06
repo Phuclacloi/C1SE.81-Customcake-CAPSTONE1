@@ -57,7 +57,7 @@ interface QaModalProps {
   order: CakeTask | null;
   isOpen: boolean;
   onClose: () => void;
-  onConfirmSuccess: (orderId: string, note: string) => void;
+  onConfirmSuccess: (orderId: string, note: string, photo1?: string, photo2?: string) => void;
 }
 
 export default function QaModal({
@@ -94,7 +94,7 @@ export default function QaModal({
   };
 
   const handleConfirm = () => {
-    onConfirmSuccess(order.id, handoverNote);
+    onConfirmSuccess(order.id, handoverNote, photo1Url, photo2Url);
   };
 
   return (
