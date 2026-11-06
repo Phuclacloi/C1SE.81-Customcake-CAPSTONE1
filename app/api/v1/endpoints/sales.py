@@ -79,9 +79,10 @@ def get_sales_dashboard_overview():
 
             # 3. Awaiting COD (Cash on Delivery)
             cur.execute("""
-                SELECT COUNT(*) as c, COALESCE(SUM(grand_total), 0) as total 
-                FROM orders 
-                WHERE order_status = 'PENDING' AND fulfillment_type = 'DELIVERY';
+                SELECT COUNT(o.order_id) as c, COALESCE(SUM(o.grand_total), 0) as total 
+                FROM orders o
+                LEFT JOIN payments p ON o.order_id = p.order_id
+                WHERE (p.pay_status = 'PENDING' OR p.pay_status IS NULL) AND o.fulfillment_type = 'DELIVERY';
             """)
             cod_row = cur.fetchone()
             cod_count = cod_row["c"]

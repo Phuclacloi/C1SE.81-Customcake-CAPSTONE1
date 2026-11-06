@@ -415,9 +415,6 @@ class AudioProcessingService:
         # Step 2: Google Cloud Speech Recognition (Free public endpoint via SpeechRecognition library)
         if not raw_transcript and wav_path.exists():
             try:
-        # Step 2: Google Cloud Speech Recognition (Free public endpoint via SpeechRecognition library)
-        if not raw_transcript and wav_path.exists():
-            try:
                 import speech_recognition as sr_module
                 try:
                     recognizer = sr_module.Recognizer()
@@ -457,6 +454,7 @@ class AudioProcessingService:
                             phowhisper_ok = True
             except Exception as e:
                 logger.info(f"PhoWhisper service at {settings.AI_SERVICE_URL} not reachable: {e}")
+
         # Step 3: Dialect & Lexicon Normalization (RQ1)
         normalized_transcript, regional_dialect = CakeDomainLexiconNormalizer.normalize_transcript(raw_transcript)
 

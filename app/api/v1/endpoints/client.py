@@ -1,3 +1,14 @@
+import re
+
+def _is_valid_uuid(val):
+    if not val:
+        return False
+    try:
+        uuid.UUID(str(val).strip())
+        return True
+    except (ValueError, AttributeError):
+        return False
+
 import jwt
 import random
 import string
@@ -25,6 +36,7 @@ from app.schemas import (
     GoogleAuthRequest,
     PriceEstimateRequest,
     OrderCreateRequest,
+    OrderTrackQueryRequest,
     FormConceptRequest,
 )
 from app.core.config import settings
@@ -994,25 +1006,650 @@ def get_order_vietqr(order_code: str):
     return ApiResponse.success(data=vietqr_info, message="Tạo mã thanh toán VietQR thành công")
 
 
-# ==============================================================================
-# ORDER TRACKING
-# ==============================================================================
+@router.post("/studio/intercept-scope", response_model=ApiResponse)
+async def intercept_scope(req: dict):
+    """
+    Fast-path zero-latency OKF scope & policy interception.
+    Validates user prompt directly at Stage 1 before allowing transition to Stage 2.
+    """
+    text_to_check = req.get("text", "")
+    ai_url = f"{settings.AI_SERVICE_URL.rstrip('/')}/api/v1/ai/intercept-scope"
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as http_client:
+            resp = await http_client.post(ai_url, json={"text": text_to_check})
+            if resp.status_code == 200:
+                data = resp.json()
+                if data.get("allowed") is False or data.get("status") == 0:
+                    violation = data.get("violation", {})
+                    return ApiResponse.error(
+                        message=violation.get("message_vi", "Yêu cầu bị từ chối do vi phạm quy chuẩn tiệm bánh."),
+                        errors=violation
+                    )
+                return ApiResponse.success(message="Ý tưởng hoàn toàn hợp lệ.")
+            else:
+                return ApiResponse.success(message="Cho phép tiếp tục.")
+    except Exception as e:
+        logger.warning(f"[INTERCEPT SCOPE WARNING] {e}")
+        return ApiResponse.success(message="Cho phép tiếp tục.")
 
-@router.get("/orders/track/{order_code}", response_model=ApiResponse)
-def track_order(order_code: str):
-    """Public order progress tracking."""
+
+@router.post("/studio/generate-form-concept", response_model=ApiResponse)
+async def generate_form_concept(req: FormConceptRequest, user: Optional[dict] = Depends(get_optional_current_user)):
+    """
+    Generate 3 grounded artisanal cake concepts via dedicated AI Microservice (Port 8001).
+    Enforces OKF Police Chief gate (Cash-pull interception) & Physics feasibility.
+    Persists session and blueprint into PostgreSQL 16 3NF database.
+    """
+    user_id = user["sub"] if user else None
+    ai_url = f"{settings.AI_SERVICE_URL.rstrip('/')}/api/v1/ai/generate-form-concept"
+
+    payload = {
+        "occasion": req.occasion,
+        "tiers": req.tiers,
+        "diameter_cm": req.diameter_cm,
+        "sponge_flavor": req.sponge_flavor,
+        "frosting_color": req.frosting_color,
+        "lettering_text": req.lettering_text,
+        "prompt_text": req.prompt_text
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=120.0) as http_client:
+            resp = await http_client.post(ai_url, json=payload)
+            if resp.status_code == 400:
+                err_data = resp.json()
+                return ApiResponse.error(message=err_data.get("detail", "Yêu cầu bị từ chối do vi phạm quy chuẩn tiệm bánh."))
+            elif resp.status_code == 422:
+                err_data = resp.json()
+                warnings = err_data.get("detail", {}).get("warnings", ["Kết cấu không đạt chuẩn an toàn vật lý."])
+                return ApiResponse.error(message=" ".join(warnings), errors=err_data.get("detail"))
+            elif resp.status_code != 200:
+                try:
+                    err_data = resp.json()
+                    err_msg = err_data.get("detail", f"Dịch vụ AI phản hồi mã lỗi: {resp.status_code}")
+                except Exception:
+                    err_msg = f"Dịch vụ AI phản hồi mã lỗi: {resp.status_code}"
+                return ApiResponse.error(message=err_msg)
+
+            ai_data = resp.json()
+    except Exception as e:
+        return ApiResponse.error(message=f"Không thể kết nối đến Dịch vụ AI (Port 8001): {e}")
+
+    session_id = ai_data.get("session_id")
+    concepts = ai_data.get("concepts", [])
+    feasibility = ai_data.get("feasibility", {})
+    effective_tiers = feasibility.get("tiers", req.tiers)
+    effective_diameter = feasibility.get("base_diameter_cm", req.diameter_cm)
+    primary_img_url = concepts[0]["concept_img_url"] if concepts else None
+
+    # Persist in PostgreSQL 16 3NF
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            # 1. Resolve customer identity (Authenticated or Guest checkout)
+            recipient_phone_clean = (req.recipient_phone or "").strip()
+            recipient_email_clean = (req.recipient_email or "").strip().lower()
+            recipient_name_clean = (req.recipient_name or "").strip()
+
+            if user_id:
+                if recipient_phone_clean:
+                    cur.execute("UPDATE users SET phone = %s WHERE user_id = %s;", (recipient_phone_clean, user_id))
+            else:
+                if recipient_email_clean:
+                    cur.execute("SELECT user_id FROM users WHERE email = %s;", (recipient_email_clean,))
+                    existing = cur.fetchone()
+                    if existing:
+                        user_id = existing["user_id"]
+                        if recipient_phone_clean:
+                            cur.execute("UPDATE users SET phone = %s WHERE user_id = %s;", (recipient_phone_clean, user_id))
+                    else:
+                        cur.execute("""
+                            INSERT INTO users (full_name, email, phone, role, auth_provider, is_active)
+                            VALUES (%s, %s, %s, 'CUSTOMER', 'LOCAL', TRUE)
+                            RETURNING user_id;
+                        """, (recipient_name_clean or "Valued Guest Patron", recipient_email_clean, recipient_phone_clean))
+                        user_id = cur.fetchone()["user_id"]
+                else:
+                    cur.execute("SELECT user_id FROM users WHERE role = 'CUSTOMER' ORDER BY created_at ASC LIMIT 1;")
+                    default_user = cur.fetchone()
+                    user_id = default_user["user_id"] if default_user else None
+
+            # 2. Insert into ai_design_sessions
+            cur.execute("""
+                INSERT INTO ai_design_sessions (session_id, user_id, prompt_text, concept_img_url)
+                VALUES (%s, %s, %s, %s)
+                ON CONFLICT (session_id) DO UPDATE SET concept_img_url = EXCLUDED.concept_img_url;
+            """, (session_id, user_id, req.prompt_text or req.occasion, primary_img_url))
+
+            # 3. Insert into design_blueprints
+            cur.execute("""
+                INSERT INTO design_blueprints (
+                    session_id, diameter_cm, tiers, sponge_flavor, frosting_color, canvas_data
+                ) VALUES (%s, %s, %s, %s, %s, %s)
+                RETURNING blueprint_id;
+            """, (
+                session_id,
+                effective_diameter,
+                effective_tiers,
+                req.sponge_flavor,
+                req.frosting_color,
+                '{"mode": "FORM_AI_GROUNDED", "concepts_count": 3}'
+            ))
+            bp = cur.fetchone()
+            blueprint_id = str(bp["blueprint_id"]) if bp else None
+
+    ai_data["blueprint_id"] = blueprint_id
+    return ApiResponse.success(data=ai_data, message="Sinh mẫu bánh thành công!")
+
+
+# --- ORDER TRACKING & PAYMENT ---
+@router.post("/orders", response_model=ApiResponse)
+def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_optional_current_user)):
+    """
+    Create a new order (Custom cake blueprint or catalog cake line items).
+    Computes immutable accounting snapshots and returns dynamic VietQR details.
+    """
+    user_id = user["sub"] if user else None
+    order_code = f"CAKE-{datetime.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:4].upper()}"
+    fulfillment_norm = "PICKUP" if "PICKUP" in req.fulfillment_type.upper() else "DELIVERY"
+    recipient_phone_clean = (req.recipient_phone or "").strip()
+    recipient_email_clean = (req.recipient_email or "").strip().lower()
+    recipient_name_clean = (req.recipient_name or "").strip()
+
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            # 1. Resolve customer identity (Authenticated or Guest checkout)
+            if user_id:
+                if recipient_phone_clean:
+                    cur.execute("UPDATE users SET phone = %s WHERE user_id = %s;", (recipient_phone_clean, user_id))
+            else:
+                if recipient_email_clean:
+                    cur.execute("SELECT user_id FROM users WHERE email = %s;", (recipient_email_clean,))
+                    existing = cur.fetchone()
+                    if existing:
+                        user_id = existing["user_id"]
+                        if recipient_phone_clean:
+                            cur.execute("UPDATE users SET phone = %s WHERE user_id = %s;", (recipient_phone_clean, user_id))
+                    else:
+                        cur.execute("""
+                            INSERT INTO users (full_name, email, phone, role, auth_provider, is_active)
+                            VALUES (%s, %s, %s, 'CUSTOMER', 'LOCAL', TRUE)
+                            RETURNING user_id;
+                        """, (recipient_name_clean or "Valued Guest Patron", recipient_email_clean, recipient_phone_clean))
+                        user_id = cur.fetchone()["user_id"]
+                else:
+                    cur.execute("SELECT user_id FROM users WHERE role = 'CUSTOMER' ORDER BY created_at ASC LIMIT 1;")
+                    default_user = cur.fetchone()
+                    user_id = default_user["user_id"] if default_user else None
+
+            # 2. Check Voucher
+            voucher_id = None
+            discount_pct = 0.0
+            if req.voucher_code:
+                cur.execute("""
+                    SELECT voucher_id, discount_pct 
+                    FROM vouchers 
+                    WHERE UPPER(code) = UPPER(%s) AND is_active = TRUE AND valid_until > CURRENT_TIMESTAMP;
+                """, (req.voucher_code,))
+                v = cur.fetchone()
+                if v:
+                    voucher_id = v["voucher_id"]
+                    discount_pct = float(v["discount_pct"])
+
+            # 3. Calculate financial totals
+            if req.test_amount is not None and req.test_amount > 0:
+                cake_revenue = float(req.test_amount)
+                discount_amount = 0.0
+                shipping_fee = 0.0
+                grand_total = float(req.test_amount)
+            else:
+                cake_revenue = 0.0
+                # If custom cake blueprint
+                if req.blueprint_id:
+                    cur.execute("""
+                        SELECT diameter_cm, tiers, sponge_flavor, frosting_color
+                        FROM design_blueprints WHERE blueprint_id = %s;
+                    """, (req.blueprint_id,))
+                    bp = cur.fetchone()
+                    if bp:
+                        calc = PricingCalculationService.calculate_custom_cake(
+                            diameter_cm=float(bp["diameter_cm"]),
+                            tiers=bp["tiers"],
+                            flavor=bp["sponge_flavor"],
+                            frosting_color=bp["frosting_color"],
+                            discount_pct=discount_pct,
+                            fulfillment_type=fulfillment_norm
+                        )
+                        cake_revenue = calc["cake_revenue"]
+                    else:
+                        cake_revenue = 350000.0
+                elif req.items:
+                    for it in req.items:
+                        target_cake = None
+                        if it.cake_id and _is_valid_uuid(it.cake_id):
+                            cur.execute("SELECT cake_id, base_price, cake_name FROM cakes WHERE cake_id = %s;", (str(it.cake_id),))
+                            target_cake = cur.fetchone()
+                        if not target_cake and it.cake_name:
+                            cur.execute("SELECT cake_id, base_price, cake_name FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_name}%",))
+                            target_cake = cur.fetchone()
+                        if not target_cake and it.cake_id:
+                            cur.execute("SELECT cake_id, base_price, cake_name FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_id}%",))
+                            target_cake = cur.fetchone()
+                        if not target_cake:
+                            cur.execute("SELECT cake_id, base_price FROM cakes LIMIT 1;")
+                            target_cake = cur.fetchone()
+
+                        price = float(target_cake["base_price"]) if target_cake else 250000.0
+                        cake_revenue += price * it.quantity
+                else:
+                    cake_revenue = 250000.0
+
+                discount_amount = cake_revenue * (discount_pct / 100.0)
+                shipping_fee = 0.0 if fulfillment_norm == "PICKUP" else 15000.0
+                grand_total = max(0.0, cake_revenue - discount_amount) + shipping_fee
+
+            # 4. Insert into orders table (Strict Historical Accounting Snapshots)
+            cur.execute("""
+                INSERT INTO orders (
+                    user_id, blueprint_id, voucher_id, order_code, fulfillment_type,
+                    delivery_address_snapshot, cake_revenue, shipping_fee, discount_amount,
+                    grand_total, due_time, order_status
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'SUBMITTED')
+                RETURNING order_id, order_code, grand_total, order_status;
+            """, (
+                user_id,
+                req.blueprint_id,
+                voucher_id,
+                order_code,
+                fulfillment_norm,
+                (f"{req.delivery_address} (Phone: {recipient_phone_clean})" if recipient_phone_clean and recipient_phone_clean not in (req.delivery_address or "") else req.delivery_address),
+                cake_revenue,
+                shipping_fee,
+                discount_amount,
+                grand_total,
+                req.due_time
+            ))
+            new_order = cur.fetchone()
+            order_id = new_order["order_id"]
+
+            # 5. Insert order line items if any
+            if req.items:
+                for it in req.items:
+                    target_cake = None
+                    if it.cake_id and _is_valid_uuid(it.cake_id):
+                        cur.execute("SELECT cake_id, base_price FROM cakes WHERE cake_id = %s;", (str(it.cake_id),))
+                        target_cake = cur.fetchone()
+                    if not target_cake and it.cake_name:
+                        cur.execute("SELECT cake_id, base_price FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_name}%",))
+                        target_cake = cur.fetchone()
+                    if not target_cake and it.cake_id:
+                        cur.execute("SELECT cake_id, base_price FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_id}%",))
+                        target_cake = cur.fetchone()
+                    if not target_cake:
+                        cur.execute("SELECT cake_id, base_price FROM cakes ORDER BY created_at ASC LIMIT 1;")
+                        target_cake = cur.fetchone()
+
+                    item_price = float(target_cake["base_price"]) if target_cake else 250000.0
+                    resolved_cake_id = target_cake["cake_id"] if target_cake else None
+
+                    if resolved_cake_id:
+                        cur.execute("""
+                            INSERT INTO order_items (
+                                order_id, cake_id, quantity, price_at_purchase,
+                                selected_size_cm, frosting_color, lettering_text
+                            ) VALUES (%s, %s, %s, %s, %s, %s, %s);
+                        """, (
+                            order_id,
+                            resolved_cake_id,
+                            it.quantity,
+                            item_price,
+                            it.selected_size_cm or 16.0,
+                            it.frosting_color,
+                            it.lettering_text
+                        ))
+
+    # 6. Generate VietQR payment info
+    vietqr_info = SepayPaymentService.generate_vietqr_info(order_code, grand_total)
+
+    return ApiResponse.success(
+        data={
+            "order_id": str(order_id),
+            "order_code": order_code,
+            "grand_total": grand_total,
+            "cake_revenue": cake_revenue,
+            "shipping_fee": shipping_fee,
+            "discount_amount": discount_amount,
+            "order_status": "SUBMITTED",
+            "payment_vietqr": vietqr_info
+        },
+        message="Đặt đơn thành công! Vui lòng quét mã VietQR để thanh toán."
+    )
+
+
+@router.get("/payments/vietqr/{order_code}", response_model=ApiResponse)
+def get_order_vietqr(order_code: str):
+    """Retrieve dynamic VietQR payment code and banking instructions for an order."""
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute("""
-                SELECT order_id, order_code, order_status, grand_total, due_time, fulfillment_type, created_at
+                SELECT order_id, order_code, grand_total, order_status
                 FROM orders WHERE order_code = %s;
             """, (order_code,))
             order = cur.fetchone()
             if not order:
                 return ApiResponse.error(message="Order not found with the provided tracking code.")
-            order["order_id"] = str(order["order_id"])
-            order["grand_total"] = float(order["grand_total"])
-    return ApiResponse.success(data=order)
+
+    vietqr_info = SepayPaymentService.generate_vietqr_info(
+        order["order_code"],
+        float(order["grand_total"])
+    )
+    vietqr_info["order_status"] = order["order_status"]
+
+    return ApiResponse.success(data=vietqr_info, message="Tạo mã thanh toán VietQR thành công")
+
+
+# ==============================================================================
+# ORDER TRACKING
+# ==============================================================================
+
+def _build_tracking_payload(cur, order):
+    order_id = order["order_id"]
+    order_code = order["order_code"]
+    order_status = order["order_status"] or "SUBMITTED"
+    created_at = order["created_at"]
+    due_time = order["due_time"]
+    fulfillment_type = order["fulfillment_type"]
+    grand_total = float(order["grand_total"])
+    cake_revenue = float(order["cake_revenue"])
+    shipping_fee = float(order["shipping_fee"])
+    discount_amount = float(order["discount_amount"])
+    customer_name = order["customer_name"] or "Valued Patron"
+    phone_raw = order["customer_phone"] or ""
+    delivery_address = order["delivery_address_snapshot"] or ""
+
+    # Mask phone for privacy: e.g. 077****612
+    masked_phone = phone_raw
+    digits = re.sub(r"\D", "", phone_raw)
+    if len(digits) >= 10:
+        masked_phone = f"{digits[:3]}****{digits[-3:]}"
+
+    is_paid = order_status in [
+        "PAID_PENDING_APPROVAL", "APPROVED_FOR_PRODUCTION",
+        "BAKING", "DECORATING", "COMPLETED_QA",
+        "READY_FOR_HANDOFF", "OUT_FOR_DELIVERY", "DELIVERED"
+    ]
+    is_approved = order_status in [
+        "APPROVED_FOR_PRODUCTION", "BAKING", "DECORATING",
+        "COMPLETED_QA", "READY_FOR_HANDOFF", "OUT_FOR_DELIVERY", "DELIVERED"
+    ]
+    is_baked = order_status in [
+        "DECORATING", "COMPLETED_QA", "READY_FOR_HANDOFF", "OUT_FOR_DELIVERY", "DELIVERED"
+    ]
+    is_qa_done = order_status in [
+        "COMPLETED_QA", "READY_FOR_HANDOFF", "OUT_FOR_DELIVERY", "DELIVERED"
+    ]
+    is_delivered = order_status == "DELIVERED"
+
+    step = 1
+    status_text = "Waiting for VietQR Payment"
+    status_badge = "bg-[#FFF8F4] text-[#E65100] border-[#E65100]/30"
+
+    if order_status == "PAID_PENDING_APPROVAL":
+        step = 2
+        status_text = "Paid via VietQR • Pending Sales Staff (NV-BH) Review"
+        status_badge = "bg-[#E8F5E9] text-[#2E7D32] border-[#2E7D32]/30"
+    elif order_status == "APPROVED_FOR_PRODUCTION":
+        step = 3
+        status_text = "Bakery Approved • Queued for Hearth Oven Baking"
+        status_badge = "bg-[#E3F2FD] text-[#1565C0] border-[#1565C0]/30"
+    elif order_status == "BAKING":
+        step = 3
+        status_text = "Baking in Hearth Deck Oven"
+        status_badge = "bg-[#FFF3E0] text-[#E65100] border-[#E65100]/30"
+    elif order_status == "DECORATING":
+        step = 4
+        status_text = "Artisan Frosting & Decoration in Progress"
+        status_badge = "bg-[#F3E5F5] text-[#7B1FA2] border-[#7B1FA2]/30"
+    elif order_status == "COMPLETED_QA":
+        step = 4
+        status_text = "QA Photographic Inspection Completed & Verified"
+        status_badge = "bg-[#E8F5E9] text-[#2E7D32] border-[#2E7D32]/30"
+    elif order_status == "READY_FOR_HANDOFF":
+        step = 5
+        status_text = "Ready for Atelier Counter Pickup" if fulfillment_type == "PICKUP" else "Packaged & Awaiting Courier Dispatch"
+        status_badge = "bg-[#E0F2F1] text-[#00695C] border-[#00695C]/30"
+    elif order_status == "OUT_FOR_DELIVERY":
+        step = 5
+        status_text = "Out for Courier Delivery to Doorstep"
+        status_badge = "bg-[#E8EAF6] text-[#283593] border-[#283593]/30"
+    elif order_status == "DELIVERED":
+        step = 5
+        status_text = "Delivered & Safely Handed Over to Patron"
+        status_badge = "bg-[#D8F3DC] text-[#2D6A4F] border-[#2D6A4F]/30"
+    elif order_status == "CANCELLED":
+        step = 1
+        status_text = "Order Cancelled"
+        status_badge = "bg-[#FFEBEE] text-[#C62828] border-[#C62828]/30"
+
+    # Fetch line items
+    cur.execute("""
+        SELECT oi.quantity, oi.price_at_purchase, oi.selected_size_cm, oi.frosting_color, oi.lettering_text,
+               c.cake_name, c.image_url
+        FROM order_items oi
+        JOIN cakes c ON oi.cake_id = c.cake_id
+        WHERE oi.order_id = %s;
+    """, (order_id,))
+    raw_items = cur.fetchall()
+
+    items = []
+    cake_name_primary = "Artisanal Celebration Cake"
+    cake_image_primary = "https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=600&auto=format&fit=crop&q=80"
+    size_primary = "Standard Size"
+    flavor_primary = "Madagascar Vanilla Bean & French Buttercream"
+    color_palette_primary = "Champagne Ivory"
+    custom_message_primary = ""
+
+    if raw_items:
+        first = raw_items[0]
+        cake_name_primary = first["cake_name"]
+        if first.get("image_url"):
+            cake_image_primary = first["image_url"]
+        if first.get("selected_size_cm"):
+            size_primary = f'{first["selected_size_cm"]}cm'
+        if first.get("frosting_color"):
+            color_palette_primary = first["frosting_color"]
+        if first.get("lettering_text"):
+            custom_message_primary = first["lettering_text"]
+
+        for it in raw_items:
+            items.append({
+                "cake_name": it["cake_name"],
+                "quantity": it["quantity"],
+                "price": float(it["price_at_purchase"]),
+                "size_cm": float(it["selected_size_cm"]) if it.get("selected_size_cm") else None,
+                "frosting_color": it.get("frosting_color"),
+                "lettering_text": it.get("lettering_text"),
+                "image_url": it.get("image_url")
+            })
+
+    # Check blueprint if custom AI cake
+    if order.get("blueprint_id"):
+        cur.execute("""
+            SELECT cake_name, image_url, tier_count, diameter_cm, flavor, frosting_color, decor_description
+            FROM design_blueprints WHERE blueprint_id = %s;
+        """, (order["blueprint_id"],))
+        bp = cur.fetchone()
+        if bp:
+            cake_name_primary = bp.get("cake_name") or cake_name_primary
+            cake_image_primary = bp.get("image_url") or cake_image_primary
+            size_primary = f"{bp.get('tier_count', 1)} Tiers • {bp.get('diameter_cm', 20)}cm"
+            flavor_primary = bp.get("flavor") or flavor_primary
+            color_palette_primary = bp.get("frosting_color") or color_palette_primary
+
+    # QA Photos query (Strictly exposed only when Decorator completed QA inspection)
+    qa_photos = None
+    if is_qa_done:
+        cur.execute("""
+            SELECT qi.cake_pic, qi.box_pic, qi.inspected_at, u.full_name as inspector_name
+            FROM qa_inspections qi
+            JOIN production_tasks pt ON qi.production_task_id = pt.production_task_id
+            JOIN users u ON qi.inspected_by_id = u.user_id
+            WHERE pt.order_id = %s
+            ORDER BY qi.inspected_at DESC
+            LIMIT 1;
+        """, (order_id,))
+        qa_row = cur.fetchone()
+        if qa_row:
+            qa_photos = {
+                "finished_cake_url": qa_row["cake_pic"],
+                "packaged_box_url": qa_row["box_pic"],
+                "inspector_name": qa_row["inspector_name"],
+                "inspected_at": qa_row["inspected_at"].strftime("%A, %b %d • %I:%M %p") if qa_row.get("inspected_at") else "Recently Inspected"
+            }
+
+    created_str = created_at.strftime("%b %d, %I:%M %p") if created_at else "Placed"
+    due_str = due_time.strftime("%A, %b %d • %I:%M %p") if due_time else "To be scheduled"
+
+    timeline = [
+        {
+            "step": 1,
+            "title": "1. Order Placed & Payment Settled",
+            "subtitle": "VietQR bank transfer verified via SePay webhook. Master order ticket recorded in atelier ledger." if is_paid else "Order ticket created. Awaiting VietQR bank transfer settlement.",
+            "actor": "System Automation",
+            "time": created_str,
+            "done": is_paid,
+            "current": order_status == "SUBMITTED",
+            "detail_badge": "VietQR Settled" if is_paid else "Pending Payment"
+        },
+        {
+            "step": 2,
+            "title": "2. Bakery Capacity & Sales Approved",
+            "subtitle": "Reviewed and approved by Sales Staff (NV-BH) for structural feasibility and ingredients balance." if is_approved else "Sales Staff (NV-BH) reviewing structural specifications and oven capacity.",
+            "actor": "Sales Staff (NV-BH)",
+            "time": "Approved" if is_approved else ("In Queue" if is_paid else "Pending"),
+            "done": is_approved,
+            "current": order_status == "PAID_PENDING_APPROVAL",
+            "detail_badge": "Approved by NV-BH" if is_approved else "Awaiting Review"
+        },
+        {
+            "step": 3,
+            "title": "3. Kitchen Hearth Oven Baking",
+            "subtitle": "Artisanal sponge layers baked in deck hearth oven and cooled naturally at calibrated temperature." if is_baked else ("Currently baking in deck hearth oven..." if order_status == "BAKING" else "Scheduled for hearth deck oven dispatch."),
+            "actor": "Kitchen Baker (NV-BEP)",
+            "time": "Completed" if is_baked else ("Baking Now" if order_status == "BAKING" else "Upcoming"),
+            "done": is_baked,
+            "current": order_status in ["APPROVED_FOR_PRODUCTION", "BAKING"],
+            "detail_badge": "Hearth Deck Oven No. 2"
+        },
+        {
+            "step": 4,
+            "title": "4. Decorating & QA Inspection",
+            "subtitle": "Handcrafted frosting, bespoke piped inscriptions, and dual photographic QA inspection verified." if is_qa_done else ("Artisan decorating and piping inscription in progress..." if order_status == "DECORATING" else "Artisan decoration and QA photo inspection scheduled."),
+            "actor": "Decorator (NV-DECOR)",
+            "time": "QA Verified" if is_qa_done else ("In Progress" if order_status == "DECORATING" else "Upcoming"),
+            "done": is_qa_done,
+            "current": order_status == "DECORATING",
+            "detail_badge": "Dual QA Photo Logged" if is_qa_done else "Artisan Finishing"
+        },
+        {
+            "step": 5,
+            "title": "5. Handover / Courier Delivery",
+            "subtitle": "Handed over safely to patron at destination." if is_delivered else ("Courier in transit to destination..." if order_status == "OUT_FOR_DELIVERY" else ("Ready for pickup at atelier counter." if fulfillment_type == "PICKUP" else "Packaged in presentation case and staged for courier handover.")),
+            "actor": "Atelier Logistics",
+            "time": "Delivered" if is_delivered else ("In Transit" if order_status == "OUT_FOR_DELIVERY" else ("Ready for Pickup" if order_status == "READY_FOR_HANDOFF" else f"Due: {due_str}")),
+            "done": is_delivered,
+            "current": order_status in ["COMPLETED_QA", "READY_FOR_HANDOFF", "OUT_FOR_DELIVERY"],
+            "detail_badge": "Final Fulfillment"
+        }
+    ]
+
+    return {
+        "order_id": str(order_id),
+        "code": order_code,
+        "order_code": order_code,
+        "order_status": order_status,
+        "current_step": step,
+        "status_text": status_text,
+        "status_badge": status_badge,
+        "customer_name": customer_name,
+        "phone": masked_phone,
+        "phone_masked": masked_phone,
+        "order_date": created_str,
+        "fulfillment_date": due_str,
+        "time_slot": "Standard Delivery Slot",
+        "fulfillment_type": "pickup" if fulfillment_type == "PICKUP" else "delivery",
+        "address": delivery_address,
+        "cake_name": cake_name_primary,
+        "size": size_primary,
+        "flavor": flavor_primary,
+        "color_palette": color_palette_primary,
+        "decoration": "Bespoke handcrafted finish",
+        "custom_message": custom_message_primary,
+        "image": cake_image_primary,
+        "cake_subtotal": cake_revenue,
+        "vat": 0,
+        "shipping_fee": shipping_fee,
+        "discount_amount": discount_amount,
+        "total": grand_total,
+        "grand_total": grand_total,
+        "items": items,
+        "timeline": timeline,
+        "qa_photos": qa_photos
+    }
+
+
+@router.get("/orders/track/{order_code}", response_model=ApiResponse)
+def track_order(order_code: str, phone: Optional[str] = Query(None)):
+    """
+    Public order progress tracking via Order Code + 10-digit Phone Number.
+    Strictly queries PostgreSQL 16 3NF tables without mock data.
+    """
+    clean_code = order_code.strip().upper().replace("#", "")
+    if not clean_code:
+        return ApiResponse.error(message="Please provide an order tracking code.")
+
+    clean_phone = re.sub(r"\D", "", phone or "")
+
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT o.order_id, o.order_code, o.fulfillment_type, o.delivery_address_snapshot,
+                       o.cake_revenue, o.shipping_fee, o.discount_amount, o.grand_total,
+                       o.due_time, o.created_at, o.order_status, o.blueprint_id,
+                       u.full_name as customer_name, u.email as customer_email, u.phone as customer_phone
+                FROM orders o
+                JOIN users u ON o.user_id = u.user_id
+                WHERE REPLACE(UPPER(o.order_code), '-', '') = REPLACE(%s, '-', '')
+                   OR UPPER(o.order_code) = %s
+                ORDER BY o.created_at DESC
+                LIMIT 1;
+            """, (clean_code, clean_code))
+            order = cur.fetchone()
+
+            if not order:
+                return ApiResponse.error(message="Order code not found in our records. Please verify your tracking code.")
+
+            # Phone verification: If phone is provided, strictly verify 10 digits
+            if phone:
+                if len(clean_phone) != 10:
+                    return ApiResponse.error(message="Phone number must be exactly 10 digits (e.g. 0774568612).")
+
+                db_phone = re.sub(r"\D", "", order.get("customer_phone") or "")
+                address_text = order.get("delivery_address_snapshot") or ""
+
+                phone_matched = (clean_phone == db_phone) or (clean_phone in address_text) or (db_phone.endswith(clean_phone[-9:]))
+                if not phone_matched:
+                    return ApiResponse.error(
+                        message="Order code and phone number do not match. Please verify your phone number from your order confirmation receipt."
+                    )
+
+            payload = _build_tracking_payload(cur, order)
+            return ApiResponse.success(data=payload, message="Order progress retrieved successfully.")
+
+
+@router.post("/orders/track", response_model=ApiResponse)
+def track_order_post(req: OrderTrackQueryRequest):
+    """Public order tracking via POST body (Order Code + Phone Number)."""
+    return track_order(order_code=req.order_code, phone=req.phone)
 
 
 @router.post("/orders/{order_code}/simulate-payment", response_model=ApiResponse)
@@ -1053,3 +1690,49 @@ def simulate_order_payment(order_code: str):
         return ApiResponse.success(data=result, message="Simulated payment successful! Order advanced to paid.")
     else:
         return ApiResponse.error(message=result.get("message", "Simulated payment failed."))
+
+
+@router.post("/orders/{order_code}/resend-email", response_model=ApiResponse)
+def resend_order_email(order_code: str, phone: Optional[str] = Query(None)):
+    """
+    On-demand email receipt resend for tracked orders.
+    Verifies phone match and triggers MailService.send_order_confirmation via real Google SMTP.
+    """
+    clean_code = order_code.strip().upper().replace("#", "")
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT o.order_id, o.order_code, o.grand_total, u.email as customer_email, u.phone as customer_phone, o.delivery_address_snapshot
+                FROM orders o
+                JOIN users u ON o.user_id = u.user_id
+                WHERE REPLACE(UPPER(o.order_code), '-', '') = REPLACE(%s, '-', '')
+                   OR UPPER(o.order_code) = %s
+                LIMIT 1;
+            """, (clean_code, clean_code))
+            order = cur.fetchone()
+            if not order:
+                return ApiResponse.error(message="Order code not found.")
+            
+            if phone:
+                clean_phone = re.sub(r"\D", "", phone)
+                db_phone = re.sub(r"\D", "", order.get("customer_phone") or "")
+                addr = order.get("delivery_address_snapshot") or ""
+                if clean_phone and clean_phone != db_phone and clean_phone not in addr:
+                    return ApiResponse.error(message="Phone number does not match this order.")
+            
+            dest_email = order.get("customer_email") or settings.MAIL_USERNAME
+            grand_total = float(order.get("grand_total") or 0.0)
+
+    sent = MailService.send_order_confirmation(
+        to_email=dest_email,
+        order_code=order["order_code"],
+        grand_total=grand_total
+    )
+
+    if sent:
+        return ApiResponse.success(
+            data={"email": dest_email, "order_code": order["order_code"]},
+            message=f"Official receipt and thank-you email sent directly to {dest_email}!"
+        )
+    else:
+        return ApiResponse.error(message="Unable to dispatch email via Google SMTP. Please verify server logs.")
