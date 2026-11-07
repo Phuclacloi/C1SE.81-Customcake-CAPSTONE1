@@ -165,7 +165,7 @@ const AI_CONCEPTS: AiConceptDraft[] = [
     imgUrl:
       "https://lh3.googleusercontent.com/aida-public/AB6AXuDROPxGQY8B-FVP5MtiSgYbVASIqKnfMuB-T1Iaj0qjNA9kIh4pm-67DK7fRA3bSRrWobTHdaw5NcScWv4YVY0e_GSjiPEbrSxUeo_nkc3N3WeGDuUS333N-rXQc56T7mq2_72erP8xkrPrXWwIxQ4bFHaruWy8QtOKSiySFxXnWJfciaSJb07_zip23QNMHbMNTG4tuBawgVkyx4QdWUq0CQGQ10YM9dH6bNQg1gMAGp5k4Fepig4",
     cakePrice: 370000,
-    tag: "Recommended Match ✦",
+    tag: "Recommended Match",
   },
   {
     id: 2,
@@ -1091,6 +1091,20 @@ export default function StudioView() {
 
     const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
 
+    // Active progress increment while 9Router synthesizes image (~25s)
+    const progressInterval = setInterval(() => {
+      setLoadingProgress((prev) => {
+        if (prev < 60) {
+          setLoadingStatusText("Synthesizing concept via Gemini 3.8 Flash High...");
+          return prev + 5;
+        } else if (prev < 82) {
+          setLoadingStatusText("Rendering photorealistic confectionery textures via 9Router...");
+          return prev + 2;
+        }
+        return prev;
+      });
+    }, 2000);
+
     try {
       setLoadingProgress(50);
       setLoadingStatusText("Validating structural physics & rendering bespoke concept...");
@@ -1131,6 +1145,7 @@ export default function StudioView() {
         body: JSON.stringify(payload),
       });
 
+      clearInterval(progressInterval);
       const json = await resp.json();
 
       if (json.status === 0) {
@@ -1178,9 +1193,13 @@ export default function StudioView() {
       setStage("CHOOSE_CONCEPT");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
-      console.warn("AI generation network error, fallback to local concepts:", err);
-      setLoadingProgress(100);
-      setStage("CHOOSE_CONCEPT");
+      clearInterval(progressInterval);
+      console.warn("AI generation network error:", err);
+      setStage("CONFIRM_SPECS");
+      setPoliceChiefAlert({
+        title: "Atelier Connection Notice",
+        message: "Unable to complete AI concept synthesis due to a temporary network timeout or server latency. Please click generate again to retry.",
+      });
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   };
@@ -2894,7 +2913,7 @@ export default function StudioView() {
                     </span>
                   </div>
                   <span className="px-2.5 py-0.5 rounded-full bg-[#4C0816] text-[#FFDEA4] text-[10px] font-bold">
-                    {creationMode === "FORM_SPECS" ? "3NF Verified ✦" : "Smart Recommendation ✦"}
+                    {creationMode === "FORM_SPECS" ? "3NF Verified" : "Smart Recommendation"}
                   </span>
                 </div>
 
@@ -3730,7 +3749,7 @@ export default function StudioView() {
                   {isRecommended && (
                     <div className="absolute top-4 right-4 z-10">
                       <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#C9A45C] text-white text-[11px] font-bold whitespace-nowrap shadow-sm">
-                        Recommended Match ✦
+                        Recommended Match
                       </span>
                     </div>
                   )}
@@ -3824,7 +3843,7 @@ export default function StudioView() {
                   name="autorenew"
                   className={`text-[18px] text-[#C9A45C] ${isRegenerating ? "animate-spin" : ""}`}
                 />
-                <span>✦ Generate 3 New Variations</span>
+                <span>Generate 3 New Variations</span>
               </button>
 
               {/* Back to Specifications */}
