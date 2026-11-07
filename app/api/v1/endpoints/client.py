@@ -698,15 +698,15 @@ async def intercept_scope(req: dict):
                 if data.get("allowed") is False or data.get("status") == 0:
                     violation = data.get("violation", {})
                     return ApiResponse.error(
-                        message=violation.get("message_vi", "Yêu cầu bị từ chối do vi phạm quy chuẩn tiệm bánh."),
+                        message=violation.get("message_en") or violation.get("message_vi", "Request declined due to bakery confectionery standards."),
                         errors=violation
                     )
-                return ApiResponse.success(message="Ý tưởng hoàn toàn hợp lệ.")
+                return ApiResponse.success(message="Content conforms to Atelier confectionery policies.")
             else:
-                return ApiResponse.success(message="Cho phép tiếp tục.")
+                return ApiResponse.success(message="Allowed to proceed.")
     except Exception as e:
         logger.warning(f"[INTERCEPT SCOPE WARNING] {e}")
-        return ApiResponse.success(message="Cho phép tiếp tục.")
+        return ApiResponse.success(message="Allowed to proceed.")
 
 
 @router.post("/studio/generate-form-concept", response_model=ApiResponse)
@@ -734,346 +734,23 @@ async def generate_form_concept(req: FormConceptRequest, user: Optional[dict] = 
             resp = await http_client.post(ai_url, json=payload)
             if resp.status_code == 400:
                 err_data = resp.json()
-                detail_str = str(err_data.get("detail", ""))
-                if "credentials" in detail_str.lower() or "antigravity" in detail_str.lower() or "api key" in detail_str.lower():
-                    logger.warning(f"AI Provider credential warning: {detail_str}, falling back to resilient concept.")
-                    raise RuntimeError(detail_str)
-                return ApiResponse.error(message=err_data.get("detail", "Yêu cầu bị từ chối do vi phạm quy chuẩn tiệm bánh."))
+                return ApiResponse.error(message=err_data.get("detail", "Request declined due to bakery confectionery standards."))
             elif resp.status_code == 422:
                 err_data = resp.json()
-                warnings = err_data.get("detail", {}).get("warnings", ["Kết cấu không đạt chuẩn an toàn vật lý."])
-                return ApiResponse.error(message=" ".join(warnings), errors=err_data.get("detail"))
-            elif resp.status_code != 200:
-                raise RuntimeError(f"Dịch vụ AI phản hồi mã lỗi: {resp.status_code}")
-
-            ai_data = resp.json()
-    except Exception as e:
-        logger.error(f"[STUDIO AI GENERATION FALLBACK TRIGGERED] Reason: {e}")
-        # Seamless resilient fallback when AI microservice daemon is offline
-        sess_id = str(uuid.uuid4())
-        ai_data = {
-            "status": 1,
-            "message": "AI Studio Concept generated (Resilient Fallback Mode)",
-            "session_id": sess_id,
-            "feasibility": {
-                "is_feasible": True,
-                "score": 100.0,
-                "tiers": req.tiers,
-                "base_diameter_cm": req.diameter_cm
-            },
-            "concepts": [
-                {
-                    "id": 1,
-                    "title": f"Artisanal {req.occasion} Cake ({req.sponge_flavor}, {req.frosting_color})",
-                    "description": f"Handcrafted {req.tiers}-tier cake with {req.sponge_flavor} and {req.frosting_color} frosting finish.",
-                    "structure": f"{req.tiers} Tier ({req.diameter_cm:.0f}cm) • {req.sponge_flavor}",
-                    "frosting_style": req.frosting_color,
-                    "topper": "Artisanal Custom Script",
-                    "color_palette": req.frosting_color,
-                    "tag": "Masterpiece",
-                    "concept_img_url": "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=800&auto=format&fit=crop&q=80",
-                    "cake_price_estimate": 250000.0
-                }
-            ]
-        }
-
-    session_id = ai_data.get("session_id")
-    concepts = ai_data.get("concepts", [])
-    feasibility = ai_data.get("feasibility", {})
-    effective_tiers = feasibility.get("tiers", req.tiers)
-    effective_diameter = feasibility.get("base_diameter_cm", req.diameter_cm)
-    primary_img_url = concepts[0]["concept_img_url"] if concepts else None
-
-    # Persist in PostgreSQL 16 3NF
-    with get_db() as conn:
-        with conn.cursor() as cur:
-            # 1. Fallback user if unauthenticated
-            if not user_id:
-                cur.execute("SELECT user_id FROM users WHERE role = 'CUSTOMER' ORDER BY created_at ASC LIMIT 1;")
-                default_user = cur.fetchone()
-                user_id = default_user["user_id"] if default_user else None
-
-            # 2. Insert into ai_design_sessions
-            cur.execute("""
-                INSERT INTO ai_design_sessions (session_id, user_id, prompt_text, concept_img_url)
-                VALUES (%s, %s, %s, %s)
-                ON CONFLICT (session_id) DO UPDATE SET concept_img_url = EXCLUDED.concept_img_url;
-            """, (session_id, user_id, req.prompt_text or req.occasion, primary_img_url))
-
-            # 3. Insert into design_blueprints
-            cur.execute("""
-                INSERT INTO design_blueprints (
-                    session_id, diameter_cm, tiers, sponge_flavor, frosting_color, canvas_data
-                ) VALUES (%s, %s, %s, %s, %s, %s)
-                RETURNING blueprint_id;
-            """, (
-                session_id,
-                effective_diameter,
-                effective_tiers,
-                req.sponge_flavor,
-                req.frosting_color,
-                '{"mode": "FORM_AI_GROUNDED", "concepts_count": 3}'
-            ))
-            bp = cur.fetchone()
-            blueprint_id = str(bp["blueprint_id"]) if bp else None
-
-    ai_data["blueprint_id"] = blueprint_id
-    return ApiResponse.success(data=ai_data, message="Sinh mẫu bánh thành công!")
-
-
-# --- ORDER TRACKING & PAYMENT ---
-@router.post("/orders", response_model=ApiResponse)
-def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_optional_current_user)):
-    """
-    Create a new order (Custom cake blueprint or catalog cake line items).
-    Computes immutable accounting snapshots and returns dynamic VietQR details.
-    """
-    user_id = user["sub"] if user else None
-    order_code = f"CAKE-{datetime.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:4].upper()}"
-    fulfillment_norm = "PICKUP" if "PICKUP" in req.fulfillment_type.upper() else "DELIVERY"
-
-    with get_db() as conn:
-        with conn.cursor() as cur:
-            # 1. Fallback user if unauthenticated
-            if not user_id:
-                cur.execute("SELECT user_id FROM users WHERE role = 'CUSTOMER' ORDER BY created_at ASC LIMIT 1;")
-                default_user = cur.fetchone()
-                user_id = default_user["user_id"] if default_user else None
-
-            # 2. Check Voucher
-            voucher_id = None
-            discount_pct = 0.0
-            if req.voucher_code:
-                cur.execute("""
-                    SELECT voucher_id, discount_pct 
-                    FROM vouchers 
-                    WHERE UPPER(code) = UPPER(%s) AND is_active = TRUE AND valid_until > CURRENT_TIMESTAMP;
-                """, (req.voucher_code,))
-                v = cur.fetchone()
-                if v:
-                    voucher_id = v["voucher_id"]
-                    discount_pct = float(v["discount_pct"])
-
-            def _find_catalog_cake(cursor_obj, cake_id_val, cake_name_val):
-                if cake_id_val:
-                    try:
-                        val_uuid = uuid.UUID(str(cake_id_val))
-                        cursor_obj.execute("SELECT cake_id, base_price, cake_name FROM cakes WHERE cake_id = %s;", (str(val_uuid),))
-                        c = cursor_obj.fetchone()
-                        if c:
-                            return c
-                    except (ValueError, TypeError, AttributeError):
-                        pass
-
-                if cake_name_val:
-                    clean = re.sub(r"\s*\(.*?\)", "", str(cake_name_val)).strip()
-                    if clean:
-                        cursor_obj.execute("SELECT cake_id, base_price, cake_name FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{clean}%",))
-                        c = cursor_obj.fetchone()
-                        if c:
-                            return c
-                    cursor_obj.execute("SELECT cake_id, base_price, cake_name FROM cakes WHERE %s ILIKE concat('%%', cake_name, '%%') LIMIT 1;", (str(cake_name_val),))
-                    c = cursor_obj.fetchone()
-                    if c:
-                        return c
-
-                cursor_obj.execute("SELECT cake_id, base_price, cake_name FROM cakes LIMIT 1;")
-                return cursor_obj.fetchone()
-
-            # 3. Calculate financial totals
-            if req.test_amount is not None and req.test_amount > 0:
-                cake_revenue = float(req.test_amount)
-                discount_amount = 0.0
-                shipping_fee = 0.0
-                grand_total = float(req.test_amount)
-            else:
-                cake_revenue = 0.0
-                # If custom cake blueprint
-                if req.blueprint_id:
-                    cur.execute("""
-                        SELECT diameter_cm, tiers, sponge_flavor, frosting_color
-                        FROM design_blueprints WHERE blueprint_id = %s;
-                    """, (req.blueprint_id,))
-                    bp = cur.fetchone()
-                    if bp:
-                        calc = PricingCalculationService.calculate_custom_cake(
-                            diameter_cm=float(bp["diameter_cm"]),
-                            tiers=bp["tiers"],
-                            flavor=bp["sponge_flavor"],
-                            frosting_color=bp["frosting_color"],
-                            discount_pct=discount_pct,
-                            fulfillment_type=fulfillment_norm
-                        )
-                        cake_revenue = calc["cake_revenue"]
-                    else:
-                        cake_revenue = 160000.0
-                elif req.items:
-                    for it in req.items:
-                        target_cake = _find_catalog_cake(cur, it.cake_id, it.cake_name)
-                        price = float(target_cake["base_price"]) if target_cake else 160000.0
-                        cake_revenue += price * it.quantity
-                else:
-                    cake_revenue = 160000.0
-
-                discount_amount = cake_revenue * (discount_pct / 100.0)
-                shipping_fee = 0.0 if fulfillment_norm == "PICKUP" else 15000.0
-                grand_total = max(0.0, cake_revenue - discount_amount) + shipping_fee
-
-            # 4. Insert into orders table (Strict Historical Accounting Snapshots)
-            cur.execute("""
-                INSERT INTO orders (
-                    user_id, blueprint_id, voucher_id, order_code, fulfillment_type,
-                    delivery_address_snapshot, cake_revenue, shipping_fee, discount_amount,
-                    grand_total, due_time, order_status
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'SUBMITTED')
-                RETURNING order_id, order_code, grand_total, order_status;
-            """, (
-                user_id,
-                req.blueprint_id,
-                voucher_id,
-                order_code,
-                fulfillment_norm,
-                req.delivery_address,
-                cake_revenue,
-                shipping_fee,
-                discount_amount,
-                grand_total,
-                req.due_time
-            ))
-            new_order = cur.fetchone()
-            order_id = new_order["order_id"]
-
-            # 5. Insert order line items if any
-            if req.items:
-                for it in req.items:
-                    target_cake = _find_catalog_cake(cur, it.cake_id, it.cake_name)
-                    item_price = float(target_cake["base_price"]) if target_cake else 250000.0
-                    resolved_cake_id = target_cake["cake_id"] if target_cake else None
-
-                    if resolved_cake_id:
-                        cur.execute("""
-                            INSERT INTO order_items (
-                                order_id, cake_id, quantity, price_at_purchase,
-                                selected_size_cm, frosting_color, lettering_text
-                            ) VALUES (%s, %s, %s, %s, %s, %s, %s);
-                        """, (
-                            order_id,
-                            resolved_cake_id,
-                            it.quantity,
-                            item_price,
-                            it.selected_size_cm or 16.0,
-                            it.frosting_color,
-                            it.lettering_text
-                        ))
-
-    # 6. Generate VietQR payment info
-    vietqr_info = SepayPaymentService.generate_vietqr_info(order_code, grand_total)
-
-    return ApiResponse.success(
-        data={
-            "order_id": str(order_id),
-            "order_code": order_code,
-            "grand_total": grand_total,
-            "cake_revenue": cake_revenue,
-            "shipping_fee": shipping_fee,
-            "discount_amount": discount_amount,
-            "order_status": "SUBMITTED",
-            "payment_vietqr": vietqr_info
-        },
-        message="Đặt đơn thành công! Vui lòng quét mã VietQR để thanh toán."
-    )
-
-
-@router.get("/payments/vietqr/{order_code}", response_model=ApiResponse)
-def get_order_vietqr(order_code: str):
-    """Retrieve dynamic VietQR payment code and banking instructions for an order."""
-    with get_db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""
-                SELECT order_id, order_code, grand_total, order_status
-                FROM orders WHERE order_code = %s;
-            """, (order_code,))
-            order = cur.fetchone()
-            if not order:
-                return ApiResponse.error(message="Không tìm thấy đơn hàng với mã tra cứu này")
-
-    vietqr_info = SepayPaymentService.generate_vietqr_info(
-        order["order_code"],
-        float(order["grand_total"])
-    )
-    vietqr_info["order_status"] = order["order_status"]
-
-    return ApiResponse.success(data=vietqr_info, message="Tạo mã thanh toán VietQR thành công")
-
-
-@router.post("/studio/intercept-scope", response_model=ApiResponse)
-async def intercept_scope(req: dict):
-    """
-    Fast-path zero-latency OKF scope & policy interception.
-    Validates user prompt directly at Stage 1 before allowing transition to Stage 2.
-    """
-    text_to_check = req.get("text", "")
-    ai_url = f"{settings.AI_SERVICE_URL.rstrip('/')}/api/v1/ai/intercept-scope"
-    try:
-        async with httpx.AsyncClient(timeout=10.0) as http_client:
-            resp = await http_client.post(ai_url, json={"text": text_to_check})
-            if resp.status_code == 200:
-                data = resp.json()
-                if data.get("allowed") is False or data.get("status") == 0:
-                    violation = data.get("violation", {})
-                    return ApiResponse.error(
-                        message=violation.get("message_vi", "Yêu cầu bị từ chối do vi phạm quy chuẩn tiệm bánh."),
-                        errors=violation
-                    )
-                return ApiResponse.success(message="Ý tưởng hoàn toàn hợp lệ.")
-            else:
-                return ApiResponse.success(message="Cho phép tiếp tục.")
-    except Exception as e:
-        logger.warning(f"[INTERCEPT SCOPE WARNING] {e}")
-        return ApiResponse.success(message="Cho phép tiếp tục.")
-
-
-@router.post("/studio/generate-form-concept", response_model=ApiResponse)
-async def generate_form_concept(req: FormConceptRequest, user: Optional[dict] = Depends(get_optional_current_user)):
-    """
-    Generate 3 grounded artisanal cake concepts via dedicated AI Microservice (Port 8001).
-    Enforces OKF Police Chief gate (Cash-pull interception) & Physics feasibility.
-    Persists session and blueprint into PostgreSQL 16 3NF database.
-    """
-    user_id = user["sub"] if user else None
-    ai_url = f"{settings.AI_SERVICE_URL.rstrip('/')}/api/v1/ai/generate-form-concept"
-
-    payload = {
-        "occasion": req.occasion,
-        "tiers": req.tiers,
-        "diameter_cm": req.diameter_cm,
-        "sponge_flavor": req.sponge_flavor,
-        "frosting_color": req.frosting_color,
-        "lettering_text": req.lettering_text,
-        "prompt_text": req.prompt_text
-    }
-
-    try:
-        async with httpx.AsyncClient(timeout=120.0) as http_client:
-            resp = await http_client.post(ai_url, json=payload)
-            if resp.status_code == 400:
-                err_data = resp.json()
-                return ApiResponse.error(message=err_data.get("detail", "Yêu cầu bị từ chối do vi phạm quy chuẩn tiệm bánh."))
-            elif resp.status_code == 422:
-                err_data = resp.json()
-                warnings = err_data.get("detail", {}).get("warnings", ["Kết cấu không đạt chuẩn an toàn vật lý."])
+                warnings = err_data.get("detail", {}).get("warnings", ["Structural physics criteria not met."])
                 return ApiResponse.error(message=" ".join(warnings), errors=err_data.get("detail"))
             elif resp.status_code != 200:
                 try:
                     err_data = resp.json()
-                    err_msg = err_data.get("detail", f"Dịch vụ AI phản hồi mã lỗi: {resp.status_code}")
+                    err_msg = err_data.get("detail", f"AI Atelier service error: {resp.status_code}")
                 except Exception:
-                    err_msg = f"Dịch vụ AI phản hồi mã lỗi: {resp.status_code}"
+                    err_msg = f"AI Atelier service error: {resp.status_code}"
                 return ApiResponse.error(message=err_msg)
 
             ai_data = resp.json()
     except Exception as e:
-        return ApiResponse.error(message=f"Không thể kết nối đến Dịch vụ AI (Port 8001): {e}")
+        logger.error(f"[STUDIO AI CONNECTION ERROR] {e}")
+        return ApiResponse.error(message=f"Unable to connect to AI Atelier service (Port 8001): {e}")
 
     session_id = ai_data.get("session_id")
     concepts = ai_data.get("concepts", [])
@@ -1138,7 +815,7 @@ async def generate_form_concept(req: FormConceptRequest, user: Optional[dict] = 
             blueprint_id = str(bp["blueprint_id"]) if bp else None
 
     ai_data["blueprint_id"] = blueprint_id
-    return ApiResponse.success(data=ai_data, message="Sinh mẫu bánh thành công!")
+    return ApiResponse.success(data=ai_data, message="AI cake concept generated successfully!")
 
 
 # --- ORDER TRACKING & PAYMENT ---
@@ -1321,7 +998,7 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
             "order_status": "SUBMITTED",
             "payment_vietqr": vietqr_info
         },
-        message="Đặt đơn thành công! Vui lòng quét mã VietQR để thanh toán."
+        message="Order submitted successfully! Please scan the VietQR code to complete your payment."
     )
 
 
@@ -1344,7 +1021,7 @@ def get_order_vietqr(order_code: str):
     )
     vietqr_info["order_status"] = order["order_status"]
 
-    return ApiResponse.success(data=vietqr_info, message="Tạo mã thanh toán VietQR thành công")
+    return ApiResponse.success(data=vietqr_info, message="VietQR payment details generated successfully.")
 
 
 # ==============================================================================

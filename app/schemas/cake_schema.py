@@ -67,6 +67,10 @@ class FormConceptRequest(BaseModel):
     frosting_color: str = "Butter Cream"
     lettering_text: Optional[str] = None
     prompt_text: Optional[str] = ""
+    recipient_name: Optional[str] = None
+    recipient_phone: Optional[str] = None
+    recipient_email: Optional[str] = None
 
     class Config:
         from_attributes = True
+
