@@ -347,6 +347,24 @@ export default function CheckoutView() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isWebhookVerified, setIsWebhookVerified] = useState(false);
 
+  // Live Backend API Order & VietQR State
+  const [createdOrderCode, setCreatedOrderCode] = useState<string>("");
+  const [createdOrderId, setCreatedOrderId] = useState<string>("");
+  const [vietQrInfo, setVietQrInfo] = useState<{
+    qr_data_url?: string;
+    vietqr_url: string;
+    sepay_qr_url: string;
+    bank_name: string;
+    account_number: string;
+    account_name: string;
+    transfer_content: string;
+    clean_memo?: string;
+    amount: number;
+  } | null>(null);
+  const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
+  const [isTest1dMode, setIsTest1dMode] = useState(false); // Default false: 100% Real Confectionery Money
+  const [testAmountChoice, setTestAmountChoice] = useState<number>(2000);
+
   // 15-minute countdown timer for VietQR Screen
   useEffect(() => {
     if (checkoutStage !== "VIETQR_PAYMENT") return;
@@ -548,10 +566,10 @@ export default function CheckoutView() {
 
   // Financial ledger totals
   const rawCakeSubtotal = getCakeSubtotal();
-  const cakeSubtotal = rawCakeSubtotal > 0 ? rawCakeSubtotal : 320000;
-  const discountAmount = getDiscountAmount();
+  const cakeSubtotal = isTest1dMode ? testAmountChoice : (rawCakeSubtotal > 0 ? rawCakeSubtotal : 160000);
+  const discountAmount = isTest1dMode ? 0 : getDiscountAmount();
   const taxableBase = Math.max(0, cakeSubtotal - discountAmount);
-  const taxAmount = Math.round(taxableBase * 0.1); // 10% VAT
+  const taxAmount = isTest1dMode ? 0 : Math.round(taxableBase * 0.1); // 10% VAT
 
   // Fulfillment & Boundary States
   const isDelivery = fulfillmentType === "delivery";
@@ -564,13 +582,13 @@ export default function CheckoutView() {
   // Rule 2: Snacks & Beverages delivery minimum 100K
   const snackStatus = getSnackBeverageDeliveryStatus();
   const isSnackUnder100kDeliveryBlocked =
-    isDelivery && items.length > 0 && snackStatus.isUnderMinimum;
+    !isTest1dMode && isDelivery && items.length > 0 && snackStatus.isUnderMinimum;
 
   // Standard distance fee calculation
   let standardDistanceFee = 0;
   let calculatedShippingFee = 0;
 
-  if (isDelivery) {
+  if (isDelivery && !isTest1dMode) {
     if (currentDistance <= 2.0) {
       standardDistanceFee = 0;
     } else if (currentDistance <= 10.0) {
@@ -589,34 +607,121 @@ export default function CheckoutView() {
     }
   }
 
-  const totalAmount = taxableBase + taxAmount + calculatedShippingFee;
+  const totalAmount = isTest1dMode ? testAmountChoice : (taxableBase + taxAmount + calculatedShippingFee);
 
-  const orderCode = "#CC-2609-881";
+  const displayOrderCode = createdOrderCode || "";
+  const orderCode = displayOrderCode || "PENDING";
 
-  const handleConfirmOrder = () => {
-    if (isOver10Km || isSnackUnder100kDeliveryBlocked) return;
-    if (paymentMethod === "VIETQR") {
-      setCheckoutStage("VIETQR_PAYMENT");
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    } else {
-      setIsPaymentConfirmed(true);
-      setCheckoutStage("PAYMENT_SUCCESS");
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      if (!user && createAccountWithOrder) {
-        loginAsMember({
-          name: customerName,
-          email: customerEmail,
-          phone: customerPhone,
-        });
+  const handleConfirmOrder = async () => {
+    if (!isTest1dMode && (isOver10Km || isSnackUnder100kDeliveryBlocked)) return;
+    setIsSubmittingOrder(true);
+    try {
+      const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+      const token = typeof window !== "undefined" ? localStorage.getItem("accessToken") || localStorage.getItem("auth_token") || localStorage.getItem("cakeai_token") : null;
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+
+      const resolvedAddress = streetAddress ? (streetAddress + (district ? `, ${district}` : "")) : "439 Phan Châu Trinh, Hải Châu, Đà Nẵng";
+      const payload = {
+        fulfillment_type: fulfillmentType === "delivery" ? "DELIVERY" : "PICKUP",
+        delivery_address: resolvedAddress,
+        due_time: new Date(Date.now() + 86400000).toISOString(),
+        test_amount: isTest1dMode ? testAmountChoice : null,
+        total_amount: Math.round(totalAmount),
+        shipping_fee: Math.round(calculatedShippingFee),
+        voucher_code: appliedVoucher?.code || null,
+        payment_method: paymentMethod || "VIETQR",
+        customer_name: customerName?.trim() || "Customer",
+        customer_phone: customerPhone?.trim() || "0905 123 456",
+        items: items.map((it) => ({
+          cake_id: it.cakeId || undefined,
+          cake_name: it.cakeName,
+          price: it.price || 160000,
+          quantity: it.quantity || 1,
+          selected_size_cm: it.customization?.size ? Number(it.customization.size) : 16.0,
+          frosting_color: it.customization?.frostingColor || undefined,
+          lettering_text: it.customization?.letteringText || undefined,
+        }))
+      };
+
+      const res = await fetch(`${apiBase}/client/orders`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload),
+      });
+
+      const json = await res.json();
+      if (json.status === 1 && json.data) {
+        setCreatedOrderCode(json.data.order_code);
+        setCreatedOrderId(json.data.order_id);
+        setVietQrInfo(json.data.payment_vietqr);
+
+        if (paymentMethod === "VIETQR") {
+          setCheckoutStage("VIETQR_PAYMENT");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        } else {
+          setIsPaymentConfirmed(true);
+          setCheckoutStage("PAYMENT_SUCCESS");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          if (!user && createAccountWithOrder) {
+            loginAsMember({
+              name: customerName,
+              email: customerEmail,
+              phone: customerPhone,
+            });
+          }
+          setTimeout(() => {
+            clearCart();
+          }, 2000);
+        }
+      } else {
+        throw new Error(json.message || "Failed to create order");
       }
-      setTimeout(() => {
-        clearCart();
-      }, 2000);
+    } catch (err) {
+      console.warn("Backend API not reachable or error, fallback to demo order:", err);
+      // Fallback if offline - generate unique timestamped order code
+      const uniqueSuffix = Date.now().toString().slice(-4) + Math.random().toString(36).substring(2, 4).toUpperCase();
+      const fallbackCode = `CAKE-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${uniqueSuffix}`;
+      const finalDue = Math.round(totalAmount);
+      setCreatedOrderCode(fallbackCode);
+      setVietQrInfo({
+        bank_name: "VPBank",
+        account_number: "0909322844",
+        account_name: "NGO THI PHUONG UYEN",
+        transfer_content: fallbackCode.replace(/-/g, ""),
+        clean_memo: fallbackCode.replace(/-/g, ""),
+        vietqr_url: `https://img.vietqr.io/image/970432-0909322844-compact2.png?amount=${finalDue}&addInfo=${fallbackCode.replace(/-/g, "")}&accountName=NGO%20THI%20PHUONG%20UYEN`,
+        sepay_qr_url: `https://qr.sepay.vn/img?acc=0909322844&bank=VPBank&amount=${finalDue}&des=${fallbackCode.replace(/-/g, "")}&template=qr_only`,
+        amount: finalDue,
+      });
+      if (paymentMethod === "VIETQR") {
+        setCheckoutStage("VIETQR_PAYMENT");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    } finally {
+      setIsSubmittingOrder(false);
     }
   };
 
-  const handleSimulateWebhook = () => {
+  const [isSimulatingPayment, setIsSimulatingPayment] = useState(false);
+
+  const handleSimulateWebhook = async () => {
+    setIsSimulatingPayment(true);
     setIsWebhookVerified(true);
+    const targetCode = (createdOrderCode || displayOrderCode).replace("#", "");
+    const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+
+    try {
+      if (targetCode) {
+        await fetch(`${apiBase}/client/orders/${encodeURIComponent(targetCode)}/simulate-payment`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+    } catch (e) {
+      console.warn("Simulate payment error (fallback local):", e);
+    }
+
     setTimeout(() => {
       setIsPaymentConfirmed(true);
       setCheckoutStage("PAYMENT_SUCCESS");
@@ -629,17 +734,61 @@ export default function CheckoutView() {
         });
       }
       clearCart();
-    }, 1500);
+      setIsSimulatingPayment(false);
+    }, 1200);
   };
 
-  // Auto-detect simulation after 9.5s of waiting on VIETQR_PAYMENT to demo autonomous SePay webhook
+  const handleRecheckPayment = async () => {
+    const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+    const targetCode = (createdOrderCode || displayOrderCode).replace("#", "");
+    try {
+      const resp = await fetch(`${apiBase}/client/orders/track/${encodeURIComponent(targetCode)}`);
+      const json = await resp.json();
+      if (json.status === 1 && json.data) {
+        const st = json.data.order_status;
+        if (st === "PAID_PENDING_APPROVAL" || st === "APPROVED_FOR_PRODUCTION") {
+          setIsWebhookVerified(true);
+          setIsPaymentConfirmed(true);
+          setCheckoutStage("PAYMENT_SUCCESS");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          clearCart();
+          return;
+        }
+      }
+      handleCopyToast("Checking: No incoming transfer detected yet from SePay.", "Notice");
+    } catch (e) {
+      handleCopyToast("Connecting to SePay gateway...", "Notice");
+    }
+  };
+
+  // Real-time Polling: Check Backend Order Status every 1.5s when on VietQR Payment screen
   useEffect(() => {
-    if (checkoutStage !== "VIETQR_PAYMENT" || isWebhookVerified) return;
-    const autoTimer = setTimeout(() => {
-      handleSimulateWebhook();
-    }, 9500);
-    return () => clearTimeout(autoTimer);
-  }, [checkoutStage, isWebhookVerified]);
+    const targetCode = (createdOrderCode || displayOrderCode).replace("#", "");
+    if (checkoutStage !== "VIETQR_PAYMENT" || !targetCode || isPaymentConfirmed) return;
+    const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+
+    const pollTimer = setInterval(async () => {
+      try {
+        const resp = await fetch(`${apiBase}/client/orders/track/${encodeURIComponent(targetCode)}`);
+        const json = await resp.json();
+        if (json.status === 1 && json.data) {
+          const status = json.data.order_status;
+          // When SePay webhook processes the bank transfer, status becomes PAID_PENDING_APPROVAL
+          if (status === "PAID_PENDING_APPROVAL" || status === "APPROVED_FOR_PRODUCTION") {
+            setIsWebhookVerified(true);
+            setIsPaymentConfirmed(true);
+            setCheckoutStage("PAYMENT_SUCCESS");
+            window.scrollTo({ top: 0, behavior: "smooth" });
+            clearCart();
+          }
+        }
+      } catch (e) {
+        // Silent retry
+      }
+    }, 1500);
+
+    return () => clearInterval(pollTimer);
+  }, [checkoutStage, createdOrderCode, displayOrderCode, isPaymentConfirmed]);
 
   // =========================================================================
   // VIEW 1: [GD-19] Dynamic VietQR Payment (Screen ID: f218bd48f44e43bba0f1a06cbab806ef)
@@ -655,19 +804,6 @@ export default function CheckoutView() {
             <span className="text-xs font-semibold">{toastMessage}</span>
           </div>
         )}
-
-        {/* Developer / Evaluator Sandbox Corner Pill */}
-        <div className="fixed bottom-6 left-6 z-40 hidden sm:flex items-center gap-2 bg-white/95 border border-[#7A3E2D]/30 backdrop-blur shadow-lg rounded-full px-3.5 py-2 text-xs">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
-          <span className="font-mono text-[11px] font-semibold text-[#4C0816]">SePay Sandbox:</span>
-          <button
-            type="button"
-            onClick={handleSimulateWebhook}
-            className="font-bold underline text-[#7A3E2D] hover:text-[#4C0816] transition-colors cursor-pointer"
-          >
-            Simulate Incoming Bank Webhook
-          </button>
-        </div>
 
         {/* Breadcrumb & Security Verification Bar */}
         <section className="w-full bg-[#F9F2EE] py-3.5 border-b border-[#7A3E2D]/10 px-4 sm:px-6 lg:px-12">
@@ -745,25 +881,34 @@ export default function CheckoutView() {
 
             {/* Dynamic VietQR Centerpiece */}
             <div className="flex flex-col items-center justify-center">
-              <div className="relative p-4 bg-white rounded-2xl shadow-sm border border-[#7A3E2D]/20 group">
-                <div className="w-56 h-56 sm:w-64 sm:h-64 bg-white p-2 rounded-xl flex items-center justify-center relative">
+              <div className="relative p-5 bg-white rounded-2xl shadow-md border-[2px] border-[#7A3E2D]/30 group">
+                <div className="w-64 h-64 sm:w-72 sm:h-72 bg-white rounded-xl flex items-center justify-center relative p-2">
                   <img
-                    src={`https://api.vietqr.io/image/970422-0905123456-compact2.jpg?amount=${totalAmount}&addInfo=CAKE881&accountName=TIEM%20BANH%20CUSTOMCAKEAI`}
-                    alt="Dynamic VietQR Code"
+                    src={
+                      vietQrInfo?.qr_data_url ||
+                      vietQrInfo?.sepay_qr_url ||
+                      `https://qr.sepay.vn/img?acc=0909322844&bank=VPBank&amount=${totalAmount}&des=${(createdOrderCode || displayOrderCode).replace(/#/g, "").replace(/-/g, "")}&template=qr_only`
+                    }
+                    alt="VietQR Napas 24/7 Payment Code"
                     className="w-full h-full object-contain"
                   />
                 </div>
 
                 {/* Quick Action Buttons Below QR */}
-                <div className="flex items-center justify-center gap-3 mt-3 pt-1 border-t border-[#7A3E2D]/10">
+                <div className="flex items-center justify-center gap-3 mt-3 pt-2 border-t border-[#7A3E2D]/10">
                   <a
-                    href={`https://api.vietqr.io/image/970422-0905123456-compact2.jpg?amount=${totalAmount}&addInfo=CAKE881&accountName=TIEM%20BANH%20CUSTOMCAKEAI`}
+                    href={
+                      vietQrInfo?.qr_data_url ||
+                      vietQrInfo?.sepay_qr_url ||
+                      `https://qr.sepay.vn/img?acc=0909322844&bank=VPBank&amount=${totalAmount}&des=${(createdOrderCode || displayOrderCode).replace(/#/g, "").replace(/-/g, "")}&template=qr_only`
+                    }
                     target="_blank"
                     rel="noreferrer"
-                    className="flex items-center gap-1 text-xs font-bold text-[#4C0816] bg-[#F3EDE9] px-3.5 py-1.5 rounded-full hover:bg-[#EDCDBE] transition-all border border-[#7A3E2D]/20"
+                    download={`VietQR_${(createdOrderCode || displayOrderCode).replace(/#/g, "")}.png`}
+                    className="flex items-center gap-1.5 text-xs font-bold text-[#4C0816] bg-[#F3EDE9] px-4 py-2 rounded-full hover:bg-[#EDCDBE] transition-all border border-[#7A3E2D]/20 cursor-pointer"
                   >
                     <Icon name="download" className="text-[16px]" />
-                    <span>Save VietQR Image</span>
+                    <span>Save QR Code</span>
                   </a>
                   <button
                     type="button"
@@ -775,10 +920,10 @@ export default function CheckoutView() {
                           url: window.location.href,
                         }).catch(() => {});
                       } else {
-                        handleCopyToast(orderCode.replace("#", ""), "QR Info copied to clipboard!");
+                        handleCopyToast(orderCode.replace("#", ""), "Order code copied!");
                       }
                     }}
-                    className="flex items-center gap-1 text-xs font-bold text-[#4C0816] bg-[#F3EDE9] px-3.5 py-1.5 rounded-full hover:bg-[#EDCDBE] transition-all border border-[#7A3E2D]/20 cursor-pointer"
+                    className="flex items-center gap-1.5 text-xs font-bold text-[#4C0816] bg-[#F3EDE9] px-4 py-2 rounded-full hover:bg-[#EDCDBE] transition-all border border-[#7A3E2D]/20 cursor-pointer"
                   >
                     <Icon name="share" className="text-[16px]" />
                     <span>Share</span>
@@ -791,7 +936,7 @@ export default function CheckoutView() {
                 <div className="inline-flex items-center gap-2 bg-[#FEF3C7] text-[#B45309] px-4 py-1.5 rounded-full text-xs font-bold shadow-xs border border-[#B45309]/20">
                   <span className="w-2 h-2 rounded-full bg-[#B45309] animate-ping"></span>
                   <Icon name="schedule" className="text-[16px]" />
-                  <span>Waiting for payment... (Code valid for <span className="font-mono">{formatCountdown(countdownSeconds)}</span>)</span>
+                  <span>Waiting for SePay webhook... (Code valid for <span className="font-mono">{formatCountdown(countdownSeconds)}</span>)</span>
                 </div>
                 <p className="text-xs text-[#544243] max-w-sm leading-snug">
                   Do not close this window. As soon as our SePay banking webhook detects your transfer, this page will automatically confirm and load your official invoice.
@@ -803,25 +948,25 @@ export default function CheckoutView() {
             <div className="bg-[#F9F2EE] rounded-xl p-4 border-[1.5px] border-[#7A3E2D] space-y-3">
               <div className="flex items-center justify-between pb-2 border-b border-[#7A3E2D]/15">
                 <span className="font-headline font-bold text-sm text-[#4C0816]">Manual Transfer Details</span>
-                <span className="text-xs text-[#71594D] font-medium">Alternative Option</span>
+                <span className="text-xs text-[#71594D] font-medium">VPBank Napas 24/7</span>
               </div>
 
               <div className="divide-y divide-[#7A3E2D]/10 text-xs">
                 <div className="flex items-center justify-between py-2">
                   <span className="text-[#544243]">Bank Name</span>
-                  <span className="font-bold text-[#1D1B19] text-right">VPBank (Vietnam Prosperous Bank)</span>
+                  <span className="font-bold text-[#1D1B19] text-right">{vietQrInfo?.bank_name || "VPBank"}</span>
                 </div>
                 <div className="flex items-center justify-between py-2">
                   <span className="text-[#544243]">Account Holder</span>
-                  <span className="font-bold text-[#1D1B19] uppercase tracking-wide text-right">TIEM BANH CUSTOMCAKEAI</span>
+                  <span className="font-bold text-[#1D1B19] uppercase tracking-wide text-right">{vietQrInfo?.account_name || "NGO THI PHUONG UYEN"}</span>
                 </div>
                 <div className="flex items-center justify-between py-2">
                   <span className="text-[#544243]">Account Number</span>
                   <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-[#4C0816] text-sm">0905123456</span>
+                    <span className="font-mono font-bold text-[#4C0816] text-sm">{vietQrInfo?.account_number || "0909322844"}</span>
                     <button
                       type="button"
-                      onClick={() => handleCopyToast("0905123456", "Account number copied!")}
+                      onClick={() => handleCopyToast(vietQrInfo?.account_number || "0909322844", "Account number copied!")}
                       className="inline-flex items-center text-xs font-bold text-[#4C0816] bg-white px-2 py-0.5 rounded shadow-xs border border-[#7A3E2D]/20 cursor-pointer hover:bg-[#FFF8F4]"
                     >
                       <Icon name="content_copy" className="text-[14px] mr-1" />
@@ -836,11 +981,11 @@ export default function CheckoutView() {
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="font-mono font-bold text-sm text-[#4C0816] bg-white px-2.5 py-0.5 rounded shadow-xs border border-[#7A3E2D]/20">
-                      CAKE881
+                      {vietQrInfo?.clean_memo || (createdOrderCode || displayOrderCode).replace(/#/g, "").replace(/-/g, "")}
                     </span>
                     <button
                       type="button"
-                      onClick={() => handleCopyToast("CAKE881", "Transfer memo copied!")}
+                      onClick={() => handleCopyToast(vietQrInfo?.clean_memo || (createdOrderCode || displayOrderCode).replace(/#/g, "").replace(/-/g, ""), "Transfer memo copied!")}
                       className="inline-flex items-center text-xs font-bold text-[#4C0816] bg-white px-2 py-0.5 rounded shadow-xs border border-[#7A3E2D]/20 cursor-pointer hover:bg-[#FFF8F4]"
                     >
                       <Icon name="content_copy" className="text-[14px] mr-1" />
@@ -854,52 +999,46 @@ export default function CheckoutView() {
               <div className="p-3 bg-[#FFDAD6]/40 rounded-lg flex items-start gap-2 border border-[#BA1A1A]/20">
                 <Icon name="error" className="text-[18px] text-[#BA1A1A] shrink-0 mt-0.5" />
                 <p className="text-xs text-[#544243] leading-relaxed">
-                  <strong className="text-[#BA1A1A]">Important:</strong> Please ensure your payment description contains strictly <code className="bg-white px-1 py-0.5 rounded font-mono font-bold text-[#BA1A1A] border border-[#BA1A1A]/20">CAKE881</code>. Our instant SePay automated webhook listener checks incoming balances every 2 seconds to verify your reservation automatically.
+                  <strong className="text-[#BA1A1A]">Important:</strong> Please ensure your payment description contains strictly <code className="bg-white px-1 py-0.5 rounded font-mono font-bold text-[#BA1A1A] border border-[#BA1A1A]/20">{vietQrInfo?.clean_memo || (createdOrderCode || displayOrderCode).replace(/#/g, "").replace(/-/g, "")}</code>. Our instant SePay automated webhook listener checks incoming balances to verify your reservation automatically.
                 </p>
               </div>
             </div>
 
-            {/* Automated SePay Webhook Listener status card */}
-            <div className="w-full bg-[#F4FBF7] border-[1.5px] border-[#2D6A4F] rounded-2xl p-4 sm:p-5 flex flex-col items-center justify-center text-center shadow-xs relative overflow-hidden space-y-3">
-              <div className="inline-flex items-center gap-2 bg-[#D8F3DC] text-[#2D6A4F] px-3.5 py-1.5 rounded-full text-xs font-bold shadow-xs border border-[#2D6A4F]/25">
-                <span className="relative flex h-2.5 w-2.5">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-600"></span>
-                </span>
-                <span>SePay Gateway Listener: <span className="font-mono">live-da-nang-cluster-04</span></span>
-                <span className="text-[#2D6A4F]/60">•</span>
-                <span>Polling: <span className="font-mono">2s</span></span>
-                <span className="text-[#2D6A4F]/60">•</span>
-                <span>Latency: <span className="font-mono">42ms</span></span>
-              </div>
-
+            {/* Automated Payment Verification status card */}
+            <div className="w-full bg-[#F4FBF7] border-[1.5px] border-[#2D6A4F] rounded-2xl p-5 flex flex-col items-center justify-center text-center shadow-xs relative overflow-hidden space-y-3">
               {isWebhookVerified ? (
                 <div className="p-4 bg-[#D8F3DC] border border-[#2D6A4F] rounded-xl text-center text-[#2D6A4F] w-full animate-in fade-in">
                   <div className="flex items-center justify-center gap-2 font-bold text-sm">
                     <Icon name="verified" className="text-[20px]" />
-                    <span>Payment Verified via SePay Webhook! Loading official invoice...</span>
+                    <span>Payment Verified! Loading official invoice...</span>
                   </div>
                   <p className="text-xs text-[#2D6A4F]/90 mt-1">
-                    Redirecting seamlessly to invoice &amp; atelier tracker  in 2 seconds...
+                    Redirecting to invoice &amp; atelier tracker in 2 seconds...
                   </p>
                 </div>
               ) : (
                 <>
                   <div className="flex items-center justify-center gap-2 text-[#2D6A4F] font-bold text-sm">
                     <Icon name="sync" className="text-[18px] animate-spin text-[#2D6A4F]" />
-                    <span>Awaiting bank notification from NAPAS network...</span>
+                    <span>Awaiting payment confirmation...</span>
                   </div>
                   <p className="text-xs text-[#544243] max-w-md">
-                    No action needed on this screen. Transfers are automatically detected within 3–8 seconds.
+                    Transfers are automatically detected within a few seconds.
                   </p>
-                  <button
-                    type="button"
-                    onClick={handleSimulateWebhook}
-                    className="px-4 py-2 rounded-full bg-[#2D6A4F] hover:bg-[#1B4332] text-white text-xs font-bold shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer mt-1"
-                  >
-                    <Icon name="check_circle" className="text-[16px]" />
-                    <span>Simulate Incoming Bank Webhook (Auto-Detect Paid)</span>
-                  </button>
+                  
+                  {/* SIMULATE PAYMENT (INSTANT PASS ORDER) */}
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={handleSimulateWebhook}
+                      disabled={isSimulatingPayment}
+                      className="px-6 py-2.5 rounded-full bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] text-xs font-bold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer border border-[#C9A45C]/40 active:scale-95 disabled:opacity-60"
+                      title="Simulate bank transfer confirmation for testing"
+                    >
+                      <Icon name="check_circle" className="text-[18px] text-[#C9A45C]" />
+                      <span>{isSimulatingPayment ? "Verifying..." : "Simulate Bank Transfer (Pass Order)"}</span>
+                    </button>
+                  </div>
                 </>
               )}
             </div>
@@ -915,21 +1054,12 @@ export default function CheckoutView() {
               </a>
               <button
                 type="button"
-                onClick={handleSimulateWebhook}
+                onClick={handleRecheckPayment}
                 className="hover:underline text-[#544243] hover:text-[#4C0816] cursor-pointer"
               >
                 Transfer completed but page hasn&apos;t updated? Re-check payment status
               </button>
             </div>
-          </div>
-
-          {/* Bottom Telemetry Trust Note */}
-          <div className="w-full mt-4 p-3 bg-[#F9F2EE] rounded-xl flex items-center justify-between text-[#71594D] text-xs border border-[#7A3E2D]/15">
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
-              <span>Encrypted Banking Listener: <strong className="text-[#4C0816] font-mono">sepay-vcb-vpb-node</strong></span>
-            </div>
-            <span className="font-bold text-[#4C0816]">Webhook SLA: 99.98%</span>
           </div>
         </div>
       </main>
@@ -1516,7 +1646,7 @@ export default function CheckoutView() {
                     onClick={() => continueAsGuest()}
                     className="px-3.5 py-1.5 rounded-full border border-[#7A3E2D]/30 text-[#71594D] text-xs hover:border-[#4C0816] hover:text-[#4C0816] transition-colors cursor-pointer shrink-0"
                   >
-                    Switch to Guest (Khách vãng lai)
+                    Switch to Guest Checkout
                   </button>
                 </div>
               ) : (
@@ -1529,7 +1659,7 @@ export default function CheckoutView() {
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-headline font-bold text-sm text-[#4C0816]">
-                            Guest Customer (Khách vãng lai)
+                            Guest Customer
                           </span>
                           <span className="text-[10px] bg-[#EDCDBE]/60 text-[#4C0816] px-2 py-0.5 rounded-full font-bold">
                             No Login Required
@@ -1774,15 +1904,15 @@ export default function CheckoutView() {
                             <div className="p-2.5 bg-[#f8f9fa] flex items-center justify-between text-[11px] font-bold text-[#5f6368]">
                               <span className="flex items-center gap-1.5">
                                 <Icon name="search" className="text-[14px] text-[#1A73E8]" />
-                                <span>Gợi ý địa chỉ (Đà Nẵng)</span>
+                                <span>Suggested Addresses (Da Nang)</span>
                               </span>
-                              <span>Khoảng cách từ tiệm</span>
+                              <span>Distance from Atelier</span>
                             </div>
 
                             {isLoadingPlaces && (
                               <div className="p-4 text-center text-xs text-[#5f6368] flex items-center justify-center gap-2">
                                 <Icon name="sync" className="text-[16px] animate-spin text-[#1A73E8]" />
-                                <span>Đang tìm địa chỉ tại Đà Nẵng...</span>
+                                <span>Searching address in Da Nang...</span>
                               </div>
                             )}
 
@@ -1833,7 +1963,7 @@ export default function CheckoutView() {
                             ) : (
                               !isLoadingPlaces && (
                                 <div className="p-4 text-center text-xs text-[#5f6368]">
-                                  Không tìm thấy địa chỉ phù hợp. Nhấn Enter hoặc nút Locate để định vị trực tiếp.
+                                  No matching address found. Press Enter or click Locate to pin directly.
                                 </div>
                               )
                             )}
@@ -1845,9 +1975,9 @@ export default function CheckoutView() {
                               <div className="p-2.5 bg-[#f8f9fa] flex items-center justify-between text-[11px] font-bold text-[#5f6368]">
                                 <span className="flex items-center gap-1.5">
                                   <Icon name="bookmark" className="text-[14px] text-[#1A73E8]" />
-                                  <span>Địa chỉ đã lưu trong hồ sơ</span>
+                                  <span>Saved Profile Addresses</span>
                                 </span>
-                                <span>Khoảng cách</span>
+                                <span>Distance</span>
                               </div>
                               {user.savedAddresses.map((addr) => (
                                 <button
@@ -1886,15 +2016,15 @@ export default function CheckoutView() {
                       </div>
                     )}
 
-                    {/* Clean Address Helper Hint (Zero popup suggestions, zero weather/traffic fluff) */}
+                    {/* Clean Address Helper Hint */}
                     <div className="flex items-center justify-between text-[11px] text-[#5f6368] pt-1 px-1">
                       <span className="flex items-center gap-1.5">
                         <Icon name="place" className="text-[#EA4335] text-[16px]" />
-                        <span>Nhập địa chỉ tại Đà Nẵng rồi nhấn <strong>Enter</strong> hoặc nút <strong>Locate</strong> để ghim vị trí.</span>
+                        <span>Enter Da Nang address and press <strong>Enter</strong> or click <strong>Locate</strong> to pin location.</span>
                       </span>
                       {currentDistance > 0 && (
                         <span className="font-bold text-[#1A73E8] bg-blue-50 px-2.5 py-0.5 rounded-full">
-                          {currentDistance.toFixed(1)} km từ tiệm
+                          {currentDistance.toFixed(1)} km from atelier
                         </span>
                       )}
                     </div>
@@ -1906,7 +2036,7 @@ export default function CheckoutView() {
                     <div className="bg-[#1A73E8] text-white px-4 py-2.5 flex items-center justify-between text-xs">
                       <div className="flex items-center gap-2">
                         <Icon name="explore" className="text-white text-[18px]" />
-                        <span className="font-bold tracking-tight">Google Maps Live Target Locator (Đà Nẵng)</span>
+                        <span className="font-bold tracking-tight">Google Maps Live Target Locator (Da Nang)</span>
                       </div>
                       <span className="text-[11px] text-white font-mono font-bold bg-white/20 px-2.5 py-0.5 rounded-full">
                         {currentDistance.toFixed(1)} km Road Distance
@@ -2339,6 +2469,58 @@ export default function CheckoutView() {
                 </div>
               </div>
 
+              {/* 🧪 SePay Live Bank Test Mode Selector */}
+              <div className="p-3.5 rounded-2xl bg-[#FFFBEB] border border-[#F59E0B]/40 shadow-xs space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
+                    <div>
+                      <p className="text-xs font-bold text-[#92400E]">Live Bank Transfer Test Mode</p>
+                      <p className="text-[10px] text-[#B45309]">Enable to verify VietQR &amp; SePay Webhook with a real micro-transfer</p>
+                    </div>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={isTest1dMode}
+                      onChange={(e) => setIsTest1dMode(e.target.checked)}
+                      className="sr-only peer"
+                    />
+                    <div className="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#4C0816]"></div>
+                  </label>
+                </div>
+
+                {isTest1dMode && (
+                  <div className="pt-2 border-t border-[#F59E0B]/20 flex items-center justify-between text-xs">
+                    <span className="text-[#92400E] text-[11px] font-medium">Test Amount:</span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setTestAmountChoice(1)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                          testAmountChoice === 1
+                            ? "bg-[#4C0816] text-white border-[#4C0816] shadow-xs"
+                            : "bg-white text-[#92400E] border-[#F59E0B]/40 hover:bg-[#FEF3C7]"
+                        }`}
+                      >
+                        1 VND
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTestAmountChoice(2000)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                          testAmountChoice === 2000
+                            ? "bg-[#4C0816] text-white border-[#4C0816] shadow-xs"
+                            : "bg-white text-[#92400E] border-[#F59E0B]/40 hover:bg-[#FEF3C7]"
+                        }`}
+                      >
+                        2,000 VND ⭐ (Recommended)
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* Cart Items List */}
               <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
                 {items.length > 0 ? (
@@ -2650,11 +2832,21 @@ export default function CheckoutView() {
               ) : (
                 <button
                   type="button"
+                  disabled={isSubmittingOrder}
                   onClick={handleConfirmOrder}
-                  className="w-full h-13 py-3.5 px-6 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white font-headline text-sm sm:text-base font-bold shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer active:translate-y-0.5"
+                  className="w-full h-13 py-3.5 px-6 rounded-full bg-[#4C0816] hover:bg-[#280006] disabled:opacity-60 text-white font-headline text-sm sm:text-base font-bold shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer active:translate-y-0.5"
                 >
-                  <span>Confirm Order &amp; Pay ({totalAmount.toLocaleString("vi-VN")} VND)</span>
-                  <Icon name="arrow_forward" className="text-[20px]" />
+                  {isSubmittingOrder ? (
+                    <>
+                      <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                      <span>Creating Order &amp; VietQR...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Confirm Order &amp; Pay ({totalAmount.toLocaleString("vi-VN")} VND)</span>
+                      <Icon name="arrow_forward" className="text-[20px]" />
+                    </>
+                  )}
                 </button>
               )}
 

@@ -36,13 +36,6 @@ export default function IntroSplashView() {
       if (!navigatedRef.current) {
         navigatedRef.current = true;
         setIsFadingOut(true);
-        if (typeof window !== "undefined") {
-          try {
-            sessionStorage.setItem("customcakeai_from_intro", "true");
-          } catch {
-            // Ignore storage restrictions if in private mode
-          }
-        }
         setTimeout(() => {
           router.push("/home");
         }, 200);
@@ -60,13 +53,6 @@ export default function IntroSplashView() {
     if (navigatedRef.current) return;
     navigatedRef.current = true;
     setIsFadingOut(true);
-    if (typeof window !== "undefined") {
-      try {
-        sessionStorage.setItem("customcakeai_from_intro", "true");
-      } catch {
-        // Ignore storage restrictions
-      }
-    }
     setTimeout(() => {
       router.push("/home");
     }, 150);

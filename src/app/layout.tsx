@@ -5,7 +5,12 @@ export const metadata: Metadata = {
   title: "CustomCakeAI — 2D Cake Personalization & Haute Pâtisserie Atelier",
   description: "Bespoke generative AI birthday cake personalization platform with real-time 2D Canvas Studio and precision bakery operations.",
   icons: {
-    icon: "/favicon.ico",
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico" },
+    ],
+    shortcut: "/favicon.ico",
+    apple: "/icon.svg",
   },
 };
 

@@ -69,7 +69,7 @@ const INITIAL_TASKS: CakeTask[] = [
     dueTagType: "urgent",
     ratio: "Ratio: 22cm + 16cm",
     sketchUrl:
-      "https://lh3.googleusercontent.com/aida/AEtjO1VlcbsNMhpqTxKzOIWIC7tOQFeNPZzUemwuqhXC61zPGOunua93kJbMaq64aGQW2kS7w5EygsvXeMNKq22E1RjINuLe6lsXLs6n8cK3PFEVMfDVAvKXPDV9VtGayoVNjCrF3fn9wQnzSFQafUIkXV2IN5J21J0JIvn4JM3YKzExlEP6Jp_-43gs0mp3I-6dBOavsxGY27K9sh0rh6GqEgBoOzlXe-Lve3Uyo6TV0UCOQbPGKmnc3_AirA",
+      "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=800&auto=format&fit=crop&q=80",
     specs: [
       "2 Tiers: 22cm Base + 16cm Top (Sponge Leveled)",
       "Pastel Blush Pink Whipped Buttercream",
@@ -159,9 +159,9 @@ const INITIAL_TASKS: CakeTask[] = [
     specs: ["20cm Sponge • Glossy Dark Chocolate Ganache Drip"],
     qaPhotos: {
       turntableUrl:
-        "https://lh3.googleusercontent.com/aida/AEtjO1WQmbxkmCAMclQfTJ6kIRKVL8l8UW-Wp3RC98mzYWWfxtUh0NdoZHVYABZT6vbWL3iEACCsyzhuMn5THV8lDg-J4mmLdBBJR2eaj3BTiqKlohwn4IpH4K723oo02YYF-pJNzMlCiOljnTCs2ke1oUO4J8WZvQ8iSVZcbfqbMlTm8JTyo0UZTGM156yHKVQUpAhXEPkK5p__cYhl48GZpHEoOvCduSgpevziSStJhvkTzu1W0n3967rVfg",
+        "https://images.unsplash.com/photo-1535254973040-607b474cb50d?w=800&auto=format&fit=crop&q=80",
       boxUrl:
-        "https://lh3.googleusercontent.com/aida/AEtjO1U7MeRKuC8Ed2xe_5E8_dhkRpL8JvWWr8UvggSPDi9doctxz4HhQUR7vfBIL4FhR_yPcMoplrVPps_vLP5mq3lZgWJc0kGeMGZM782-FMXD475Xu2csBVFguQQpli9zLXZGA09ra7aWIKTxHeY9SE_Trc-SizL5hINW7YG6Q_vXUI74lPwQZNUdnjBc3rMuYRkQu1131WjXPferaz_CBpvXLbDL_vPESmIU7aD3EIDL3KmH6IyraHGB1w",
+        "https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?w=800&auto=format&fit=crop&q=80",
       approvedAt: "10:45 AM",
     },
   },
@@ -176,9 +176,9 @@ const INITIAL_TASKS: CakeTask[] = [
     specs: ["16cm Bento • Minimalist Korean Piping"],
     qaPhotos: {
       turntableUrl:
-        "https://lh3.googleusercontent.com/aida/AEtjO1WQmbxkmCAMclQfTJ6kIRKVL8l8UW-Wp3RC98mzYWWfxtUh0NdoZHVYABZT6vbWL3iEACCsyzhuMn5THV8lDg-J4mmLdBBJR2eaj3BTiqKlohwn4IpH4K723oo02YYF-pJNzMlCiOljnTCs2ke1oUO4J8WZvQ8iSVZcbfqbMlTm8JTyo0UZTGM156yHKVQUpAhXEPkK5p__cYhl48GZpHEoOvCduSgpevziSStJhvkTzu1W0n3967rVfg",
+        "https://images.unsplash.com/photo-1535254973040-607b474cb50d?w=800&auto=format&fit=crop&q=80",
       boxUrl:
-        "https://lh3.googleusercontent.com/aida/AEtjO1U7MeRKuC8Ed2xe_5E8_dhkRpL8JvWWr8UvggSPDi9doctxz4HhQUR7vfBIL4FhR_yPcMoplrVPps_vLP5mq3lZgWJc0kGeMGZM782-FMXD475Xu2csBVFguQQpli9zLXZGA09ra7aWIKTxHeY9SE_Trc-SizL5hINW7YG6Q_vXUI74lPwQZNUdnjBc3rMuYRkQu1131WjXPferaz_CBpvXLbDL_vPESmIU7aD3EIDL3KmH6IyraHGB1w",
+        "https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?w=800&auto=format&fit=crop&q=80",
       approvedAt: "10:15 AM",
     },
   },

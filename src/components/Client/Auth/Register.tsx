@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useAuthStore, MOCK_SAVED_ADDRESSES, getTodayFormattedDate } from "@/stores/authStore";
+import { useAuthStore } from "@/stores/authStore";
 import Icon from "@/components/Common/Icon";
 
 export default function RegisterView() {
@@ -11,7 +11,7 @@ export default function RegisterView() {
   const searchParams = useSearchParams();
   const redirectPath = searchParams.get("redirect") || "/home";
 
-  const { loginAsMember, continueAsGuest } = useAuthStore();
+  const { continueAsGuest } = useAuthStore();
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -21,11 +21,13 @@ export default function RegisterView() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [error, setError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    setSuccessMessage("");
 
     if (!fullName || !email || !phone || !password) {
       setError("Please complete all required fields.");
@@ -43,60 +45,36 @@ export default function RegisterView() {
     }
 
     setLoading(true);
-    let resolvedDist = 2.1;
-    let resolvedLat = 16.0396;
-    let resolvedLng = 108.2178;
-    let resolvedDistrict = "Hải Châu District, Da Nang City";
 
-    if (streetAddress.trim()) {
-      try {
-        const res = await fetch(`/api/places?q=${encodeURIComponent(streetAddress.trim())}`);
-        if (res.ok) {
-          const data = await res.json();
-          if (data.length > 0) {
-            resolvedDist = data[0].distanceKm;
-            resolvedLat = data[0].lat;
-            resolvedLng = data[0].lng;
-            resolvedDistrict = data[0].secondaryText || resolvedDistrict;
-          }
-        }
-      } catch (err) {
-        console.warn("Register address geocoding fallback:", err);
+    try {
+      const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+      const res = await fetch(`${apiBase}/client/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          full_name: fullName,
+          email: email,
+          password: password,
+          phone: phone,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (data.status === 1) {
+        setSuccessMessage(
+          "Registration successful! An activation link has been sent to your email. Please check your inbox and click 'Activate Now' within 24 hours to activate your account."
+        );
+        setLoading(false);
+      } else {
+        setError(data.message || "Registration failed. Please check your information.");
+        setLoading(false);
       }
+    } catch (err) {
+      console.error("Register API error:", err);
+      setError("Unable to connect to backend server (http://localhost:8000). Please make sure the backend is running.");
+      setLoading(false);
     }
-
-    loginAsMember({
-      id: `CUST-${Date.now().toString().slice(-4)}`,
-      name: fullName,
-      email: email,
-      phone: phone,
-      memberSince: getTodayFormattedDate(),
-      fixedAddress: {
-        streetAddress: streetAddress || "45 Bạch Đằng, Thạch Thang, Hải Châu, Đà Nẵng",
-        district: resolvedDistrict,
-        city: "Đà Nẵng",
-        notes: "",
-      },
-      savedAddresses: streetAddress
-        ? [
-            {
-              id: `addr-${Date.now()}`,
-              label: "Nhà riêng (Mặc định)",
-              recipientName: fullName,
-              phone: phone,
-              streetAddress: streetAddress,
-              district: resolvedDistrict,
-              distanceKm: resolvedDist,
-              lat: resolvedLat,
-              lng: resolvedLng,
-              isDefault: true,
-            },
-            ...MOCK_SAVED_ADDRESSES,
-          ]
-        : MOCK_SAVED_ADDRESSES,
-    });
-    setLoading(false);
-    router.push(redirectPath);
   };
 
   const handleContinueAsGuest = () => {
@@ -118,7 +96,7 @@ export default function RegisterView() {
             Create Customer Account
           </h1>
           <p className="text-xs text-[#71594D]">
-            Save bespoke 2D blueprints, track order history and auto-fill Da Nang delivery addresses.
+            Save bespoke 2D blueprints, track order history and receive activation verification via email.
           </p>
         </div>
 
@@ -129,125 +107,162 @@ export default function RegisterView() {
           </div>
         )}
 
-        {/* Registration Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-[#71594D] uppercase tracking-wider block">
-              Full Name *
-            </label>
-            <input
-              type="text"
-              required
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              placeholder="Thạch Hoài Trang"
-              className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/50 text-sm text-[#280006] placeholder-[#71594D]/50 outline-none transition-all"
-            />
+        {/* Success Alert / Email Notification */}
+        {successMessage ? (
+          <div className="p-6 bg-[#2D6A4F]/10 border-2 border-[#2D6A4F]/30 rounded-2xl text-center space-y-4 animate-in fade-in zoom-in-95 duration-200">
+            <div className="w-14 h-14 rounded-full bg-[#2D6A4F] text-[#FFF8F4] text-2xl flex items-center justify-center mx-auto shadow-md">
+              ✉️
+            </div>
+            <div className="space-y-1">
+              <h3 className="font-headline text-xl font-bold text-[#4C0816]">Check Your Email</h3>
+              <p className="text-xs text-[#544243] leading-relaxed max-w-md mx-auto">
+                {successMessage}
+              </p>
+            </div>
+            <div className="p-3 bg-white rounded-xl border border-[#2D6A4F]/20 text-[11px] text-[#71594D] space-y-1">
+              <p>Email sent to: <strong className="text-[#4C0816]">{email}</strong></p>
+              <p>Activation validity: <strong className="text-[#8C6926]">24 hours</strong></p>
+            </div>
+            <div className="pt-2">
+              <Link
+                href="/login"
+                className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-full bg-[#4C0816] hover:bg-[#280006] text-[#FFF8F4] text-xs font-bold transition-all shadow-md"
+              >
+                <span>Proceed to Sign In</span>
+                <Icon name="arrow_forward" className="text-[14px]" />
+              </Link>
+            </div>
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        ) : (
+          /* Registration Form */
+          <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-[#71594D] uppercase tracking-wider block">
-                Email Address *
+                Full Name *
               </label>
               <input
-                type="email"
+                type="text"
                 required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="customer@domain.com"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="e.g. Eleanor Vance"
                 className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/50 text-sm text-[#280006] placeholder-[#71594D]/50 outline-none transition-all"
               />
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[#71594D] uppercase tracking-wider block">
+                  Email Address *
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="customer@domain.com"
+                  className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/50 text-sm text-[#280006] placeholder-[#71594D]/50 outline-none transition-all"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[#71594D] uppercase tracking-wider block">
+                  Phone Number *
+                </label>
+                <input
+                  type="tel"
+                  required
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="0774568612"
+                  className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/50 text-sm text-[#280006] placeholder-[#71594D]/50 outline-none transition-all"
+                />
+              </div>
+            </div>
+
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-[#71594D] uppercase tracking-wider block">
-                Phone Number (Da Nang) *
+                Delivery Address (Optional)
               </label>
               <input
-                type="tel"
-                required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="0905 123 456"
+                type="text"
+                value={streetAddress}
+                onChange={(e) => setStreetAddress(e.target.value)}
+                placeholder="228 Hàn Thuyên, Hải Châu, Đà Nẵng"
                 className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/50 text-sm text-[#280006] placeholder-[#71594D]/50 outline-none transition-all"
               />
             </div>
-          </div>
 
-          {/* Delivery Address (Optional default) */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-[#71594D] uppercase tracking-wider block">
-              Default Delivery Address (Da Nang - Optional)
-            </label>
-            <input
-              type="text"
-              value={streetAddress}
-              onChange={(e) => setStreetAddress(e.target.value)}
-              placeholder="e.g. 45 Bạch Đằng, Hải Châu, Đà Nẵng"
-              className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/50 text-sm text-[#280006] placeholder-[#71594D]/50 outline-none transition-all"
-            />
-          </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[#71594D] uppercase tracking-wider block">
+                  Password *
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/50 text-sm text-[#280006] placeholder-[#71594D]/50 outline-none transition-all"
+                />
+              </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-[#71594D] uppercase tracking-wider block">
-                Password *
-              </label>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/50 text-sm text-[#280006] outline-none transition-all"
-              />
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-[#71594D] uppercase tracking-wider block">
+                  Confirm Password *
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/50 text-sm text-[#280006] placeholder-[#71594D]/50 outline-none transition-all"
+                />
+              </div>
             </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-[#71594D] uppercase tracking-wider block">
-                Confirm Password *
+            {/* Terms & Conditions Checkbox */}
+            <div className="pt-2">
+              <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={acceptTerms}
+                  onChange={(e) => setAcceptTerms(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 rounded border-[#7A3E2D] text-[#4C0816] focus:ring-[#4C0816]"
+                />
+                <span className="text-xs text-[#71594D] leading-relaxed">
+                  I agree to the{" "}
+                  <Link href="/terms" className="text-[#4C0816] font-bold hover:underline">
+                    Terms of Service
+                  </Link>{" "}
+                  and{" "}
+                  <Link href="/privacy" className="text-[#4C0816] font-bold hover:underline">
+                    Privacy Policy
+                  </Link>
+                  .
+                </span>
               </label>
-              <input
-                type="password"
-                required
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/50 text-sm text-[#280006] outline-none transition-all"
-              />
             </div>
-          </div>
 
-          <div className="pt-2">
-            <label className="flex items-start gap-2.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={acceptTerms}
-                onChange={(e) => setAcceptTerms(e.target.checked)}
-                className="w-4 h-4 mt-0.5 rounded border-[#7A3E2D] text-[#4C0816] focus:ring-[#4C0816]"
-              />
-              <span className="text-xs text-[#71594D] leading-tight">
-                I agree to the CustomCakeAI Terms of Service, Privacy Policy and fresh bakery fulfillment conditions.
-              </span>
-            </label>
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-3.5 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white font-bold text-sm shadow-md transition-all active:scale-[0.98] disabled:opacity-60 flex items-center justify-center gap-2 mt-4 cursor-pointer"
-          >
-            {loading ? (
-              <span>Creating Atelier Account...</span>
-            ) : (
-              <>
-                <span>Complete Registration</span>
-                <Icon name="arrow_forward" className="text-[16px]" />
-              </>
-            )}
-          </button>
-        </form>
+            {/* Submit Button */}
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full py-3.5 px-4 rounded-full bg-[#4C0816] hover:bg-[#280006] text-[#FFF8F4] font-bold text-sm tracking-wide shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed mt-2"
+            >
+              {loading ? (
+                <span>Sending Activation Email...</span>
+              ) : (
+                <>
+                  <span>Create Account</span>
+                  <Icon name="arrow_forward" className="text-[16px]" />
+                </>
+              )}
+            </button>
+          </form>
+        )}
 
         {/* Divider & Guest Customer Callout */}
         <div className="relative my-2">

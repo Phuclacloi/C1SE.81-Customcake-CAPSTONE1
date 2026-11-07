@@ -208,7 +208,7 @@ export const mockCakes: CakeItem[] = [
     "size": "20cm",
     "flavor": "Dark Roast Mocha",
     "filename": "cake_023_15252530.jpg",
-    "url": "https://images.unsplash.com/photo-1525253086316-d0c936c814f8?w=1000&auto=format&fit=crop&q=80"
+    "url": "https://images.unsplash.com/photo-1515037893149-de7f840978e2?w=1000&auto=format&fit=crop&q=80"
   },
   {
     "id": "CAKE-025",
@@ -659,7 +659,7 @@ export const mockCakes: CakeItem[] = [
     "size": "20cm",
     "flavor": "Espresso Mocha",
     "filename": "cake_060_15252530.jpg",
-    "url": "https://images.unsplash.com/photo-1525253086316-d0c936c814f8?w=1000&auto=format&fit=crop&q=80"
+    "url": "https://images.unsplash.com/photo-1515037893149-de7f840978e2?w=1000&auto=format&fit=crop&q=80"
   },
   {
     "id": "CAKE-061",

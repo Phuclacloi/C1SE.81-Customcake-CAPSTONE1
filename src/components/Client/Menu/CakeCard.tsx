@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import Icon from "@/components/Common/Icon";
@@ -11,7 +11,16 @@ export interface CakeCardProps {
   readonly onOrderClick?: (cake: MenuCakeItem) => void;
 }
 
+const FALLBACK_CAKE_IMAGE =
+  "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=1000&auto=format&fit=crop&q=80";
+
 export default function CakeCard({ cake, onOrderClick }: CakeCardProps) {
+  const [imgSrc, setImgSrc] = useState(cake.img);
+
+  useEffect(() => {
+    setImgSrc(cake.img);
+  }, [cake.img]);
+
   return (
     <article className="flex flex-col bg-white rounded-2xl border-[1.5px] border-[#7A3E2D]/20 shadow-sm overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:shadow-xl group">
       {/* 1. Cake Image with Badges (Clickable to Details) */}
@@ -21,12 +30,13 @@ export default function CakeCard({ cake, onOrderClick }: CakeCardProps) {
         title={`View details for ${cake.name}`}
       >
         <Image
-          src={cake.img}
+          src={imgSrc}
           alt={cake.alt}
           fill
           sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
           className="object-cover group-hover:scale-105 transition-transform duration-500"
           loading="lazy"
+          onError={() => setImgSrc(FALLBACK_CAKE_IMAGE)}
         />
 
         {/* Floating Price Badge (Top Left) */}

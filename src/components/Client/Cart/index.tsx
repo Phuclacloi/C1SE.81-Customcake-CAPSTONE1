@@ -262,15 +262,15 @@ export default function CartView() {
                 </div>
                 <div className="space-y-1 flex-1">
                   <h4 className="font-headline font-bold text-xs sm:text-sm text-[#BF360C]">
-                    Artisan Snacks Delivery Policy (Đơn tối thiểu 100K)
+                    Artisan Snacks Delivery Policy (Minimum 100,000 VND)
                   </h4>
                   <p className="text-xs text-[#544243] leading-relaxed">
-                    Bánh ăn vặt nướng thủ công chỉ nhận giao hàng tận nơi từ đơn hàng <strong>100.000 VNĐ</strong> trở lên.
-                    Hiện tại giỏ hàng: <strong>{snackStatus.snackTotal.toLocaleString("vi-VN")} ₫</strong> (cần thêm{" "}
-                    <strong>{snackStatus.remainingToMin.toLocaleString("vi-VN")} ₫</strong> để ship tận nơi).
+                    Fresh handcrafted snacks require a minimum order of <strong>100,000 VND</strong> for courier delivery.
+                    Current cart: <strong>{snackStatus.snackTotal.toLocaleString("vi-VN")} VND</strong> (add{" "}
+                    <strong>{snackStatus.remainingToMin.toLocaleString("vi-VN")} VND</strong> to qualify for delivery).
                   </p>
                   <p className="text-[11px] text-[#71594D]">
-                    Quý khách có thể mua thêm bánh hoặc chọn <strong>Self Pickup</strong> (nhận trực tiếp tại tiệm 439 Phan Châu Trinh) không giới hạn số tiền.
+                    You can add more items or choose <strong>Self Pickup</strong> at 439 Phan Châu Trinh with no minimum amount.
                   </p>
                   <div className="pt-1 flex gap-3">
                     <Link
@@ -636,14 +636,14 @@ export default function CartView() {
                     <div className="p-3 rounded-xl bg-[#FFDAD6]/40 border border-[#BA1A1A]/30 flex items-center justify-between text-xs text-[#BA1A1A] gap-2">
                       <div className="flex items-center gap-1.5">
                         <Icon name="warning" className="text-[16px] shrink-0" />
-                        <span>Địa chỉ vượt quá bán kính 10 km ({deliveryInfo.distanceKm.toFixed(1)} km). Vui lòng chuyển sang Nhận tại tiệm (Self Pickup).</span>
+                        <span>Address exceeds 10 km service radius ({deliveryInfo.distanceKm.toFixed(1)} km). Please switch to In-Store Pickup (Self Pickup).</span>
                       </div>
                       <button
                         type="button"
                         onClick={() => setFulfillmentType("pickup")}
                         className="px-3 py-1 rounded-full bg-[#BA1A1A] text-white font-bold text-[10px] shrink-0 hover:bg-[#93000a] cursor-pointer"
                       >
-                        Chuyển Pickup
+                        Switch to Pickup
                       </button>
                     </div>
                   )}

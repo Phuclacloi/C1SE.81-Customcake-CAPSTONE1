@@ -10,6 +10,8 @@ interface PageProps {
   };
 }
 
+export const dynamicParams = true;
+
 export function generateStaticParams() {
   return MENU_CAKES.map((c) => ({
     id: c.id,

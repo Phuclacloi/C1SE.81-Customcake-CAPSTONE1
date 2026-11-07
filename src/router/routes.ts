@@ -255,6 +255,18 @@ export const APP_ROUTES: AppRoute[] = [
     requiredRole: "SALES_STAFF",
     description: "In-stock catalog management & inventory status toggle",
   },
+  {
+    path: "/sales/revenue",
+    name: "Sales Revenue Analytics",
+    screenId: "GD-32-REV",
+    actor: "SALES",
+    component: () => import("../components/Sales/Revenue/index"),
+    componentPath: "../components/Sales/Revenue/index.tsx",
+    layout: "SalesLayout",
+    requiresAuth: true,
+    requiredRole: "SALES_STAFF",
+    description: "Sales station shift revenue, VietQR SePay matching, and channel analytics",
+  },
 
   // ============================================================================
   // 3. ACTOR: KITCHEN STAFF / NV-BEP (Trần Văn Phúc Duy phụ trách)
@@ -350,6 +362,18 @@ export const APP_ROUTES: AppRoute[] = [
     requiresAuth: true,
     requiredRole: "ADMIN",
     description: "RBAC account manager for 4 internal roles (Sales, Baker, Decor, Admin)",
+  },
+  {
+    path: "/admin/catalog",
+    name: "Cake Menu & Categories Management",
+    screenId: "GD-39-CAT",
+    actor: "ADMIN",
+    component: () => import("../components/Sales/Catalog/index"),
+    componentPath: "../components/Sales/Catalog/index.tsx",
+    layout: "AdminLayout",
+    requiresAuth: true,
+    requiredRole: "ADMIN",
+    description: "Executive catalog ledger, category creation with icons, and storefront menu sync",
   },
   {
     path: "/admin/pricing",

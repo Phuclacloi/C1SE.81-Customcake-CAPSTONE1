@@ -74,15 +74,12 @@ export interface DeliveryInfo {
 
 export const DEFAULT_DELIVERY_INFO: DeliveryInfo = {
   fulfillmentType: "delivery",
-  streetAddress: "Tòa nhà G trường đại học Duy Tân, Hoàng Minh Thảo, Hòa Khánh Nam, Liên Chiểu, Đà Nẵng",
-  district: "Liên Chiểu District, Da Nang City",
-  distanceKm: 9.1,
-  lat: 16.0602,
-  lng: 108.1565,
-  placeId: "dtu-1",
-  trafficCondition: "MODERATE",
-  trafficStatusText: "Moderate traffic via Tôn Đức Thắng",
-  trafficSubtext: "Estimated 10-15 mins transit from 439 Phan Châu Trinh • 9.1 km real road route",
+  streetAddress: "",
+  district: "Hai Chau District",
+  distanceKm: 0,
+  lat: 16.0396,
+  lng: 108.2178,
+  placeId: "",
 };
 
 interface CartState {

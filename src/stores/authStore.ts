@@ -29,65 +29,17 @@ export interface UserProfile {
   fixedAddress: FixedAddress;
   tier?: string;
   savedAddresses: SavedAddress[];
+  authProvider?: "LOCAL" | "GOOGLE" | "LOCAL_GOOGLE";
 }
 
 export const DEFAULT_FIXED_ADDRESS: FixedAddress = {
-  streetAddress: "Tòa nhà G trường đại học Duy Tân, Hoàng Minh Thảo, Hòa Khánh Nam",
-  district: "Liên Chiểu District",
-  city: "Đà Nẵng",
-  notes: "Tòa nhà G phòng Lab CNTT, giao trong giờ hành chính",
+  streetAddress: "",
+  district: "Hai Chau District",
+  city: "Da Nang City",
+  notes: "",
 };
 
-export const MOCK_SAVED_ADDRESSES: SavedAddress[] = [
-  {
-    id: "addr-dtu",
-    label: "Duy Tan University (Tòa nhà G)",
-    recipientName: "Thạch Hoài Trang",
-    phone: "0774568612",
-    streetAddress: "Tòa nhà G trường đại học Duy Tân, Hoàng Minh Thảo, Hòa Khánh Nam, Liên Chiểu, Đà Nẵng",
-    district: "Liên Chiểu District, Da Nang City",
-    distanceKm: 9.1,
-    lat: 16.0602,
-    lng: 108.1565,
-    isDefault: true,
-  },
-  {
-    id: "addr-1",
-    label: "Nhà riêng (Hàn Thuyên)",
-    recipientName: "Thạch Hoài Trang",
-    phone: "0774568612",
-    streetAddress: "228 Hàn Thuyên, Hòa Cường Bắc, Hải Châu, Đà Nẵng",
-    district: "Hải Châu District, Da Nang City",
-    distanceKm: 2.1,
-    lat: 16.0396,
-    lng: 108.2178,
-    isDefault: false,
-  },
-  {
-    id: "addr-2",
-    label: "Văn phòng (Bạch Đằng)",
-    recipientName: "Thạch Hoài Trang",
-    phone: "0774568612",
-    streetAddress: "45 Bạch Đằng, Thạch Thang, Hải Châu, Đà Nẵng",
-    district: "Hải Châu District, Da Nang City",
-    distanceKm: 2.1,
-    lat: 16.0715,
-    lng: 108.2241,
-    isDefault: false,
-  },
-  {
-    id: "addr-3",
-    label: "Cơ sở Trần Phú",
-    recipientName: "Thạch Hoài Trang",
-    phone: "0774568612",
-    streetAddress: "123 Trần Phú, Hải Châu 1, Hải Châu, Đà Nẵng",
-    district: "Hải Châu District, Da Nang City",
-    distanceKm: 1.6,
-    lat: 16.0682,
-    lng: 108.2235,
-    isDefault: false,
-  },
-];
+export const MOCK_SAVED_ADDRESSES: SavedAddress[] = [];
 
 export const getTodayFormattedDate = () => {
   return new Date().toLocaleDateString("en-US", {
@@ -99,12 +51,13 @@ export const getTodayFormattedDate = () => {
 
 export const MOCK_MEMBER_USER: UserProfile = {
   id: "CUST-001",
-  name: "Thạch Hoài Trang",
-  email: "thachtrang@example.com",
-  phone: "0774568612",
+  name: "Eleanor Vance",
+  email: "eleanor.vance@example.com",
+  phone: "0909322844",
   memberSince: getTodayFormattedDate(),
   fixedAddress: DEFAULT_FIXED_ADDRESS,
-  savedAddresses: MOCK_SAVED_ADDRESSES,
+  savedAddresses: [],
+  authProvider: "LOCAL",
 };
 
 interface AuthState {

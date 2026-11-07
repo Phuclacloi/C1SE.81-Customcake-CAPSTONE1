@@ -68,13 +68,13 @@ const SAMPLE_ORDERS: Record<string, TrackedOrder> = {
     colorPalette: "Pastel Blush Pink & Warm Ivory",
     decoration: "Acrylic Crown Topper, Piped Vintage Lambeth Frills, Candle #5",
     customMessage: '"Happy 22nd Birthday Trang!"',
-    image: "https://images.unsplash.com/photo-1535141192574-5d4897c13136?w=600&auto=format&fit=crop&q=80",
+    image: "https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=600&auto=format&fit=crop&q=80",
     cakeSubtotal: 750000,
     vat: 75000,
     shippingFee: 33000,
     total: 858000,
     qaPhotos: {
-      finishedCakeUrl: "https://images.unsplash.com/photo-1535141192574-5d4897c13136?w=600&auto=format&fit=crop&q=80",
+      finishedCakeUrl: "https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=600&auto=format&fit=crop&q=80",
       packagedBoxUrl: "https://images.unsplash.com/photo-1558301211-0d8c8ddee6ec?w=600&auto=format&fit=crop&q=80",
       inspectorName: "NV-DECOR Lê Thị Lan Anh",
       inspectedAt: "Today • 11:45 AM",
@@ -249,86 +249,177 @@ export default function TrackOrderView() {
   const [isSearching, setIsSearching] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // Active tracked order: null initially unless URL explicitly provided a code
-  const [activeOrder, setActiveOrder] = useState<TrackedOrder | null>(() => {
-    if (urlCode) {
-      return (
-        findOrder(urlCode) || {
-          code: urlCode.toUpperCase(),
-          customerName: user?.name || "Customer",
-          phone: urlPhone || user?.phone || "0774568612",
-          isGuestOrder: !user,
-          orderDate: "Today • 2026",
-          fulfillmentDate: "Tomorrow",
-          timeSlot: "09:30 AM (Morning Slot)",
-          fulfillmentType: "delivery",
-          address: "Da Nang Delivery Address",
-          currentStep: 2,
-          statusText: "Bakery Review in Progress",
-          statusBadge: "bg-[#FFF8F4] text-[#4C0816] border-[#4C0816]/30",
-          cakeName: "Bespoke Personalized Cake",
-          size: '6" Round',
-          flavor: "Madagascar Vanilla Bean",
-          colorPalette: "Ivory Cream",
-          decoration: "Custom Piped Ribbon Swirls",
-          customMessage: "Happy Birthday",
-          image: "https://images.unsplash.com/photo-1535141192574-5d4897c13136?w=600&auto=format&fit=crop&q=80",
-          cakeSubtotal: 450000,
-          vat: 45000,
-          shippingFee: 0,
-          total: 495000,
-          timeline: SAMPLE_ORDERS["CC-2609-881"].timeline,
-        }
-      );
-    }
-    return null;
-  });
+  const [activeOrder, setActiveOrder] = useState<TrackedOrder | null>(null);
 
-  const handleLookup = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    const cleanCode = orderCodeInput.trim().toUpperCase().replace(/#/g, "");
+  // Auto-lookup on mount if URL provided code
+  React.useEffect(() => {
+    if (urlCode) {
+      handleLookupByCode(urlCode);
+    }
+  }, [urlCode]);
+
+  const handleLookupByCode = async (codeToLookup: string) => {
+    const cleanCode = codeToLookup.trim().toUpperCase().replace(/#/g, "");
     if (!cleanCode) return;
 
     setIsSearching(true);
+    try {
+      const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+      const res = await fetch(`${apiBase}/client/orders/track/${encodeURIComponent(cleanCode)}`);
+      const json = await res.json();
+      if (json.status === 1 && json.data) {
+        const o = json.data;
+        const status = o.order_status;
+        const isPaid = status === "PAID_PENDING_APPROVAL" || status === "APPROVED_FOR_PRODUCTION";
+        const isApproved = status === "APPROVED_FOR_PRODUCTION";
 
-    setTimeout(() => {
-      setIsSearching(false);
-      const matched = findOrder(cleanCode);
-      if (matched) {
+        let step = 1;
+        let stText = "Waiting for VietQR Payment";
+        let stBadge = "bg-[#FFF8F4] text-[#E65100] border-[#E65100]/30";
+
+        if (status === "PAID_PENDING_APPROVAL") {
+          step = 2;
+          stText = "Paid via SePay • Pending Bakery Review";
+          stBadge = "bg-[#E8F5E9] text-[#2E7D32] border-[#2E7D32]/30";
+        } else if (status === "APPROVED_FOR_PRODUCTION") {
+          step = 3;
+          stText = "Bakery Approved • Queued in Kitchen";
+          stBadge = "bg-[#E3F2FD] text-[#1565C0] border-[#1565C0]/30";
+        }
+
         setActiveOrder({
-          ...matched,
-          phone: phoneInput.trim() || matched.phone,
-        });
-      } else {
-        // Fallback realistic bespoke order
-        setActiveOrder({
-          code: cleanCode || "CC-2609-CUSTOM",
+          code: o.order_code,
           customerName: user?.name || "Customer",
           phone: phoneInput.trim() || user?.phone || "0774568612",
           isGuestOrder: !user,
-          orderDate: "Today • 2026",
-          fulfillmentDate: "Tomorrow",
-          timeSlot: "09:30 AM (Morning Slot)",
-          fulfillmentType: "delivery",
+          orderDate: new Date(o.created_at || Date.now()).toLocaleDateString("en-US", {
+            weekday: "long",
+            month: "short",
+            day: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+          fulfillmentDate: "Scheduled Dispatch",
+          timeSlot: "Standard Slot",
+          fulfillmentType: o.fulfillment_type === "PICKUP" ? "pickup" : "delivery",
           address: "439 Phan Châu Trinh, Hải Châu, Đà Nẵng",
-          currentStep: 2,
-          statusText: "Bakery Review in Progress",
-          statusBadge: "bg-[#FFF8F4] text-[#4C0816] border-[#4C0816]/30",
-          cakeName: "Bespoke Personalized Cake",
-          size: '6" Round (4-6 Servings)',
-          flavor: "Madagascar Vanilla Bean",
-          colorPalette: "Ivory Cream",
-          decoration: "Custom Piped Ribbon Swirls",
-          customMessage: "Happy Birthday",
-          image: "https://images.unsplash.com/photo-1535141192574-5d4897c13136?w=600&auto=format&fit=crop&q=80",
-          cakeSubtotal: 450000,
-          vat: 45000,
+          currentStep: step,
+          statusText: stText,
+          statusBadge: stBadge,
+          cakeName: "Artisanal Custom Celebration Cake",
+          size: "Standard Tier",
+          flavor: "Madagascar Vanilla Bean & French Buttercream",
+          colorPalette: "Ivory & Champagne",
+          decoration: "Bespoke handcrafted atelier finish",
+          customMessage: "Happy Celebration",
+          image: "https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=600&auto=format&fit=crop&q=80",
+          cakeSubtotal: o.grand_total,
+          vat: 0,
           shippingFee: 0,
-          total: 495000,
-          timeline: SAMPLE_ORDERS["CC-2609-881"].timeline,
+          total: o.grand_total,
+          timeline: [
+            {
+              step: 1,
+              title: "1. Order Placed & Payment Webhook",
+              subtitle: isPaid
+                ? "VietQR instant bank transfer verified via SePay webhook."
+                : "Order ticket created. Waiting for customer bank transfer.",
+              actor: "System Automation",
+              time: "Real-time",
+              done: isPaid,
+              current: !isPaid,
+              detailBadge: isPaid ? "SePay Webhook Verified" : "Pending Payment",
+            },
+            {
+              step: 2,
+              title: "2. Bakery Capacity & Sales Approval",
+              subtitle: isApproved
+                ? "Reviewed and approved for baking by Sales Staff (NV-BH)."
+                : "Sales Staff (NV-BH) reviewing order specs and oven capacity.",
+              actor: "Sales Staff (NV-BH)",
+              time: isApproved ? "Confirmed" : "In Queue",
+              done: isApproved,
+              current: status === "PAID_PENDING_APPROVAL",
+              detailBadge: isApproved ? "Approved by NV-BH" : "Awaiting Sales Review",
+            },
+            {
+              step: 3,
+              title: "3. Kitchen Sponge Baked",
+              subtitle: "Artisanal sponge baked in deck oven and naturally cooled.",
+              actor: "Kitchen Staff (NV-BEP)",
+              time: "Upcoming",
+              done: false,
+              current: status === "APPROVED_FOR_PRODUCTION",
+              detailBadge: "Hearth Deck Oven",
+            },
+            {
+              step: 4,
+              title: "4. Decorated & QA Inspection",
+              subtitle: "Crafted by decorator and verified with dual QA photo logging.",
+              actor: "Decorator (NV-DECOR)",
+              time: "Upcoming",
+              done: false,
+              current: false,
+            },
+            {
+              step: 5,
+              title: "5. Handover / Courier Delivery",
+              subtitle: "Handed over safely at counter or dispatched via courier.",
+              actor: "Logistics",
+              time: "Upcoming",
+              done: false,
+              current: false,
+            },
+          ],
         });
+        setIsSearching(false);
+        return;
       }
-    }, 400);
+    } catch (err) {
+      console.warn("Backend lookup failed, falling back to local dataset:", err);
+    }
+
+    // Fallback to local sample dataset
+    const matched = findOrder(cleanCode);
+    if (matched) {
+      setActiveOrder({
+        ...matched,
+        phone: phoneInput.trim() || matched.phone,
+      });
+    } else {
+      setActiveOrder({
+        code: cleanCode || "CC-2609-CUSTOM",
+        customerName: user?.name || "Customer",
+        phone: phoneInput.trim() || user?.phone || "0774568612",
+        isGuestOrder: !user,
+        orderDate: "Today • 2026",
+        fulfillmentDate: "Tomorrow",
+        timeSlot: "09:30 AM (Morning Slot)",
+        fulfillmentType: "delivery",
+        address: "439 Phan Châu Trinh, Hải Châu, Đà Nẵng",
+        currentStep: 2,
+        statusText: "Bakery Review in Progress",
+        statusBadge: "bg-[#FFF8F4] text-[#4C0816] border-[#4C0816]/30",
+        cakeName: "Bespoke Personalized Cake",
+        size: '6" Round (4-6 Servings)',
+        flavor: "Madagascar Vanilla Bean",
+        colorPalette: "Ivory Cream",
+        decoration: "Custom Piped Ribbon Swirls",
+        customMessage: "Happy Birthday",
+        image: "https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=600&auto=format&fit=crop&q=80",
+        cakeSubtotal: 450000,
+        vat: 45000,
+        shippingFee: 0,
+        total: 495000,
+        timeline: SAMPLE_ORDERS["CC-2609-881"].timeline,
+      });
+    }
+    setIsSearching(false);
+  };
+
+  const handleLookup = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    handleLookupByCode(orderCodeInput);
   };
 
   const handleCopyCode = () => {

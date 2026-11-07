@@ -14,6 +14,7 @@ export default function AdminHeader() {
   const getPageTitle = () => {
     if (pathname.includes("/pricing")) return "Cake Pricing Matrix & Live Calculator";
     if (pathname.includes("/vouchers")) return "Promotion Vouchers & Discount Control";
+    if (pathname.includes("/notifications")) return "Notifications Hub";
     if (pathname.includes("/capacity")) return "Kitchen Baking Capacity & Intake Control";
     if (pathname.includes("/revenue")) return "Bakery Revenue Reports & Fiscal Separation";
     if (pathname.includes("/settlement")) return "Payment Settlement & Cash Drawer Balancing";
@@ -28,7 +29,7 @@ export default function AdminHeader() {
   };
 
   return (
-    <header className="sticky top-0 z-40 h-20 bg-white/90 backdrop-blur-xl border-b border-[#7A3E2D]/20 px-6 sm:px-8 flex items-center justify-between shadow-xs">
+    <header className="sticky top-0 z-40 h-16 bg-white/90 backdrop-blur-xl border-b border-[#7A3E2D]/20 px-6 sm:px-8 flex items-center justify-between shadow-xs">
       {/* 1. Left Breadcrumb & Title */}
       <div className="flex items-center gap-3">
         <div className="w-2.5 h-2.5 rounded-full bg-[#7A3E2D]/60 hidden sm:block"></div>
@@ -54,7 +55,7 @@ export default function AdminHeader() {
       <div className="flex items-center gap-4">
         <div className="text-right hidden xl:flex flex-col">
           <span className="text-xs font-bold text-[#280006]">Station ADM-01</span>
-          <span className="text-[11px] text-[#71594D] font-mono">439 Phan Châu Trinh</span>
+          <span className="text-[11px] text-[#71594D] font-mono">Executive Atelier</span>
         </div>
 
         <div className="flex items-center gap-2">
