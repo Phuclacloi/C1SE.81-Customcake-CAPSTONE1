@@ -102,9 +102,9 @@ class SepayPaymentService:
         if transfer_type != "in":
             return {"status": 0, "message": "Ignored: transferType is not 'in'"}
 
-        # 2. Extract order_code from content (supports banks that strip hyphens, e.g. CAKE20261024C150)
+        # 2. Extract order_code from content (supports banks that strip hyphens, e.g. CAKE20261024C150, CAKEPOS821)
         clean_content = content.replace("-", "").replace(" ", "").upper()
-        match = re.search(r"(CAKE\d+[A-Z0-9]+)", clean_content)
+        match = re.search(r"(CAKE[A-Z0-9]+|POS\d+)", clean_content)
         extracted_normalized = match.group(1) if match else None
 
         with get_db() as conn:
@@ -175,12 +175,18 @@ class SepayPaymentService:
                 payment_id = payment_record["payment_id"]
 
                 # 6. Advance order state to PAID_PENDING_APPROVAL (Strict Human-in-the-loop Invariant)
+                # Counter walk-in orders (In-store POS) are already paid at counter and do not require custom cake kitchen review
                 if is_full_payment:
+                    is_counter = (
+                        (order_code and (order_code.startswith("CAKE-POS-") or order_code.startswith("POS-")))
+                        or (address_snapshot and "Counter Walk-in" in str(address_snapshot))
+                    )
+                    next_status = "READY_FOR_HANDOFF" if is_counter else "PAID_PENDING_APPROVAL"
                     cur.execute("""
                         UPDATE orders 
-                        SET order_status = 'PAID_PENDING_APPROVAL', updated_at = CURRENT_TIMESTAMP
+                        SET order_status = %s, updated_at = CURRENT_TIMESTAMP
                         WHERE order_id = %s;
-                    """, (order_id,))
+                    """, (next_status, order_id))
 
                     # 7. Customer Notification
                     cur.execute("""
@@ -193,8 +199,13 @@ class SepayPaymentService:
                         f"/track/{order_code}"
                     ))
 
-                    # 8. Trigger Master Mail Confirmation
-                    MailService.send_order_confirmation(customer_email, order_code, float(amount))
+                    # 8. Trigger Master Mail Confirmation (Background thread to prevent webhook timeout)
+                    import threading
+                    threading.Thread(
+                        target=MailService.send_order_confirmation,
+                        args=(customer_email, order_code, float(amount)),
+                        daemon=True
+                    ).start()
 
         return {
             "status": 1,

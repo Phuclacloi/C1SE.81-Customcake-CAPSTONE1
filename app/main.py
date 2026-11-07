@@ -1,8 +1,10 @@
-from fastapi import FastAPI
+from typing import Optional
+from fastapi import FastAPI, Request, Header
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.api.v1.api_router import api_router
-from app.api.v1.endpoints import voice
+from app.api.v1.endpoints import voice, sales, webhook
+from app.services.sepay_service import SepayPaymentService
 from app.schemas.response_envelope import ApiResponse
 
 # Canonical 5 Actors & Subsystems Swagger Tags Documentation
@@ -73,8 +75,11 @@ app.add_middleware(
 # Include Master API v1 Router (e.g. /api/v1/voice/upload)
 app.include_router(api_router, prefix="/api/v1")
 
-# Also alias /api/voice directly (matches legacy / non-versioned paths from User Story specs)
+# Also alias /api/voice and /api/sales directly (matches User Story specs)
 app.include_router(voice.router, prefix="/api/voice", tags=["Voice & Audio Pipeline"], include_in_schema=False)
+app.include_router(sales.router, prefix="/api/sales", tags=["Sales Staff (NV-BH)"], include_in_schema=False)
+app.include_router(webhook.router, prefix="/webhook", tags=["Payments & Webhook"], include_in_schema=False)
+app.include_router(webhook.router, prefix="", tags=["Payments & Webhook"], include_in_schema=False)
 
 
 @app.get("/", tags=["Healthcheck"], response_model=ApiResponse)
@@ -92,4 +97,25 @@ def root_healthcheck():
             "subsystems": ["VOICE_PIPELINE", "SEPAY_WEBHOOK"]
         },
         message="CustomCakeAI Backend API Core is operational"
+    )
+
+
+@app.post("/", tags=["Payments & Webhook"], response_model=ApiResponse)
+async def root_post_webhook(
+    request: Request,
+    authorization: Optional[str] = Header(None)
+):
+    """
+    Direct root POST handler catching SePay pings when the base tunnel URL is configured without path suffix.
+    Processes webhook payment notifications and returns 200 OK.
+    """
+    try:
+        payload = await request.json()
+    except Exception:
+        payload = {}
+
+    result = SepayPaymentService.process_webhook_payload(payload)
+    return ApiResponse.success(
+        data=result,
+        message=result.get("message", "SePay root webhook processed successfully")
     )
