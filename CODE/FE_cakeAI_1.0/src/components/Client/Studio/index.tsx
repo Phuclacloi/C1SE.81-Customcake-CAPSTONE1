@@ -34,6 +34,7 @@ const OCCASIONS: OccasionOption[] = [
   { id: "birthday", name: "Birthday" },
   { id: "wedding", name: "Wedding Banquet" },
   { id: "anniversary", name: "Anniversary" },
+  { id: "teachers_day", name: "Teachers' Day Celebration" },
   { id: "party", name: "Celebration & Party" },
 ];
 
@@ -165,7 +166,7 @@ const AI_CONCEPTS: AiConceptDraft[] = [
     imgUrl:
       "https://lh3.googleusercontent.com/aida-public/AB6AXuDROPxGQY8B-FVP5MtiSgYbVASIqKnfMuB-T1Iaj0qjNA9kIh4pm-67DK7fRA3bSRrWobTHdaw5NcScWv4YVY0e_GSjiPEbrSxUeo_nkc3N3WeGDuUS333N-rXQc56T7mq2_72erP8xkrPrXWwIxQ4bFHaruWy8QtOKSiySFxXnWJfciaSJb07_zip23QNMHbMNTG4tuBawgVkyx4QdWUq0CQGQ10YM9dH6bNQg1gMAGp5k4Fepig4",
     cakePrice: 370000,
-    tag: "Recommended Match ✦",
+    tag: "Recommended Match",
   },
   {
     id: 2,
@@ -456,7 +457,7 @@ export default function StudioView() {
   const router = useRouter();
   const addItem = useCartStore((s) => s.addItem);
   const { spec, setSize, setTiers, setFrostingColor, setLettering } = useCakeStudioStore();
-  const { isAuthenticated, user, loginAsMember } = useAuthStore();
+  const { isAuthenticated, user, loginAsMember, hasHydrated } = useAuthStore();
   const [hasMounted, setHasMounted] = useState(false);
 
   useEffect(() => {
@@ -477,6 +478,13 @@ export default function StudioView() {
   const [selectedOccasion, setSelectedOccasion] = useState("Birthday");
   const [customOccasionNote, setCustomOccasionNote] = useState("");
   const [isCustomOccasionActive, setIsCustomOccasionActive] = useState(false);
+  const [specExplanations, setSpecExplanations] = useState<{
+    lettering?: string;
+    frosting?: string;
+    sponge?: string;
+    architecture?: string;
+    occasion?: string;
+  }>({});
 
   // Computed active occasion label
   const effectiveOccasion =
@@ -952,13 +960,18 @@ export default function StudioView() {
       setLetteringTextInput("");
     }
 
-    // 0.1 Context Occasion Detection (General categories only: Birthday, Wedding, Anniversary, Celebration)
+    // 0.1 Context Occasion Detection (General categories & Special Celebrations)
     if (t.includes("sinh nhật") || t.includes("birthday")) {
       setSelectedOccasion("Birthday");
     } else if (t.includes("cưới") || t.includes("wedding")) {
       setSelectedOccasion("Wedding Banquet");
     } else if (t.includes("kỷ niệm") || t.includes("anniversary")) {
       setSelectedOccasion("Anniversary");
+    } else if (t.includes("nhà giáo") || t.includes("thầy") || t.includes("cô") || t.includes("20/11") || t.includes("teacher") || t.includes("tri ân")) {
+      setSelectedOccasion("Teachers' Day Celebration");
+      if (!extractedLettering) {
+        setLetteringTextInput("Tri Ân Thầy Cô 20/11");
+      }
     } else if (t.includes("tiệc") || t.includes("party")) {
       setSelectedOccasion("Celebration & Party");
     }
@@ -982,7 +995,7 @@ export default function StudioView() {
     } else if (t.includes("màu xanh lá") || t.includes("matcha") || t.includes("xanh mint") || t.includes("mint")) {
       const greenColor = PASTEL_PALETTE.find((c) => c.name === "Fresh Mint") || PASTEL_PALETTE[6];
       setSelectedColor(greenColor);
-    } else if (t.includes("màu xanh dương") || t.includes("xanh biển") || t.includes("sky blue") || t.includes("elsa") || t.includes("frozen")) {
+    } else if (t.includes("màu xanh dương") || t.includes("xanh biển") || t.includes("sky blue") || t.includes("elsa") || t.includes("frozen") || t.includes("doraemon") || t.includes("doremon") || t.includes("đoremon")) {
       const blueColor = PASTEL_PALETTE.find((c) => c.name === "Sky Blue") || PASTEL_PALETTE[8];
       setSelectedColor(blueColor);
     } else if (t.includes("màu trắng") || t.includes("trang") || t.includes("white")) {
@@ -991,6 +1004,9 @@ export default function StudioView() {
     } else if (t.includes("màu tím") || t.includes("tim") || t.includes("lavender")) {
       const purpleColor = PASTEL_PALETTE.find((c) => c.name === "Baby Lavender") || PASTEL_PALETTE[9];
       setSelectedColor(purpleColor);
+    } else if (t.includes("nhà giáo") || t.includes("thầy") || t.includes("cô") || t.includes("20/11") || t.includes("teacher") || t.includes("tri ân")) {
+      const yellowColor = PASTEL_PALETTE.find((c) => c.name === "Pastel Lemon") || PASTEL_PALETTE[5];
+      setSelectedColor(yellowColor);
     } else {
       // Default to neutral gourmet butter cream if no color or theme specified
       const neutralColor = PASTEL_PALETTE.find((c) => c.name === "Butter Cream") || PASTEL_PALETTE[4];
@@ -1017,6 +1033,9 @@ export default function StudioView() {
     } else if (t.includes("bá tước") || t.includes("earl grey")) {
       const eg = SPONGE_FLAVORS.find((s) => s.id === "sp-earlgrey");
       if (eg) setSelectedSponge(eg);
+    } else if (t.includes("nhà giáo") || t.includes("thầy") || t.includes("cô") || t.includes("20/11") || t.includes("teacher") || t.includes("tri ân")) {
+      const eg = SPONGE_FLAVORS.find((s) => s.id === "sp-earlgrey") || SPONGE_FLAVORS[4];
+      setSelectedSponge(eg);
     } else {
       // Standard neutral vanilla chiffon base (+0 VND)
       const vani = SPONGE_FLAVORS.find((s) => s.id === "sp-vani") || SPONGE_FLAVORS[1];
@@ -1028,6 +1047,25 @@ export default function StudioView() {
     else if (t.includes("24cm") || t.includes("24 cm")) setSelectedSizeCm(24);
     else if (t.includes("28cm") || t.includes("28 cm")) setSelectedSizeCm(28);
     else setSelectedSizeCm(20);
+
+    // 5. Default explanations for fallback
+    if (t.includes("nhà giáo") || t.includes("thầy") || t.includes("cô") || t.includes("20/11") || t.includes("teacher") || t.includes("tri ân")) {
+      setSpecExplanations({
+        occasion: "National educator tribute celebration honoring mentors and teachers with deep gratitude",
+        lettering: "Heartfelt traditional Vietnamese tribute banner honoring educators on 20/11",
+        frosting: "Warm academic pastel tone expressing gratitude and honor",
+        sponge: "Aromatic bergamot black tea crumb favored for educator gatherings",
+        architecture: "Standard 1 Tier (20cm, 8–10 servings) ideal for gifting teachers",
+      });
+    } else {
+      setSpecExplanations({
+        occasion: "Theme matched to celebration",
+        lettering: "Optional inscription on presentation board",
+        frosting: "Matched to theme & natural palette",
+        sponge: "Standard airy chiffon base",
+        architecture: "Standard celebration sizing (8–10 servings)",
+      });
+    }
   };
 
   // Transition from Screen 1 to Screen 2
@@ -1043,8 +1081,10 @@ export default function StudioView() {
         return;
       }
       setIsValidatingPrompt(true);
+      const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+
       try {
-        const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+        // Step A: Policy Gate Check
         const resp = await fetch(`${apiBase}/client/studio/intercept-scope`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1052,7 +1092,6 @@ export default function StudioView() {
         });
         const json = await resp.json();
         if (json.status === 0) {
-          // Block immediately right here at Stage 1 before transitioning!
           setPoliceChiefAlert({
             title: "Bakery Standards Policy Gate Notice",
             message: json.message || "Request declined due to bakery confectionery standards.",
@@ -1060,21 +1099,58 @@ export default function StudioView() {
           setIsValidatingPrompt(false);
           return;
         }
+
+        // Step B: Intelligent AI Spec Extraction via 9Router & domain models
+        const extractResp = await fetch(`${apiBase}/client/studio/extract-specs`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt_text: promptText }),
+        });
+        const extractJson = await extractResp.json();
+        if (extractJson.status === 1 && extractJson.data) {
+          const s = extractJson.data;
+          if (s.occasion) {
+            setSelectedOccasion(s.occasion);
+          }
+          if (s.lettering_text !== undefined && s.lettering_text !== null) {
+            setLetteringTextInput(s.lettering_text);
+          }
+          if (s.frosting_color) {
+            const foundColor = PASTEL_PALETTE.find(
+              (c) => c.name.toLowerCase() === s.frosting_color.toLowerCase()
+            );
+            if (foundColor) setSelectedColor(foundColor);
+          }
+          if (s.sponge_flavor) {
+            const foundSponge = SPONGE_FLAVORS.find(
+              (sp) => sp.name.toLowerCase() === s.sponge_flavor.toLowerCase() ||
+                      sp.id.toLowerCase() === s.sponge_flavor.toLowerCase() ||
+                      s.sponge_flavor.toLowerCase().includes(sp.name.toLowerCase().split(" ")[0])
+            );
+            if (foundSponge) setSelectedSponge(foundSponge);
+          }
+          if (s.tiers) {
+            setSelectedTiers(s.tiers === 2 ? 2 : 1);
+          }
+          if (s.diameter_cm) {
+            setSelectedSizeCm(Number(s.diameter_cm));
+          }
+          setSpecExplanations({
+            lettering: s.lettering_explanation,
+            frosting: s.frosting_explanation,
+            sponge: s.sponge_explanation,
+            architecture: s.architecture_explanation,
+            occasion: s.occasion_explanation,
+          });
+        } else {
+          syncSpecsFromText(promptText);
+        }
       } catch (err) {
-        console.warn("Scope pre-check network warning:", err);
+        console.warn("Scope pre-check / extract-specs network warning:", err);
+        syncSpecsFromText(promptText);
       } finally {
         setIsValidatingPrompt(false);
       }
-
-      // 1. Isolate Option 2 state: Reset specs to clean defaults so Option 1 form values never bleed into Option 2
-      setSelectedTiers(1);
-      setSelectedSizeCm(20);
-      setSelectedSponge(SPONGE_FLAVORS[1]); // Standard Vanille de Madagascar (0 VND surcharge)
-      setSelectedColor(PASTEL_PALETTE[4]); // Neutral Butter Cream
-      setLetteringTextInput(""); // Clean empty lettering
-
-      // 2. Extract only what user actually stated in their voice / prompt
-      syncSpecsFromText(promptText);
     }
     setStage("CONFIRM_SPECS");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1090,6 +1166,20 @@ export default function StudioView() {
     setLoadingStatusText("Connecting to Bakery Standards Policy Gate for validation...");
 
     const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+
+    // Active progress increment while AI synthesizes bespoke concept (~25s)
+    const progressInterval = setInterval(() => {
+      setLoadingProgress((prev) => {
+        if (prev < 60) {
+          setLoadingStatusText("Synthesizing concept via Gemini 3.8 Flash High...");
+          return prev + 5;
+        } else if (prev < 82) {
+          setLoadingStatusText("Rendering photorealistic confectionery textures via Atelier AI...");
+          return prev + 2;
+        }
+        return prev;
+      });
+    }, 2000);
 
     try {
       setLoadingProgress(50);
@@ -1131,6 +1221,7 @@ export default function StudioView() {
         body: JSON.stringify(payload),
       });
 
+      clearInterval(progressInterval);
       const json = await resp.json();
 
       if (json.status === 0) {
@@ -1178,9 +1269,13 @@ export default function StudioView() {
       setStage("CHOOSE_CONCEPT");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
-      console.warn("AI generation network error, fallback to local concepts:", err);
-      setLoadingProgress(100);
-      setStage("CHOOSE_CONCEPT");
+      clearInterval(progressInterval);
+      console.warn("AI generation network error:", err);
+      setStage("CONFIRM_SPECS");
+      setPoliceChiefAlert({
+        title: "Atelier Connection Notice",
+        message: "Unable to complete AI concept synthesis due to a temporary network timeout or server latency. Please click generate again to retry.",
+      });
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   };
@@ -1423,8 +1518,45 @@ export default function StudioView() {
     }
   };
 
+  // Proceed directly to canonical Atelier Checkout page with real address suggestions, route map, and 2,000 VND test mode
+  const handleProceedToCheckout = () => {
+    useCartStore.getState().clearCart();
+    addItem({
+      id: `bespoke-canvas-${chosenConcept.id}-${Date.now()}`,
+      cakeId: `BESPOKE-CANVAS-${chosenConcept.id}`,
+      cakeName: `${chosenConcept.title} (Personalized 2D Canvas)`,
+      cakeImage: chosenConcept.imgUrl,
+      price: canvasBakeryTotal || 160000,
+      quantity: 1,
+      category: "Bespoke 2D AI Studio",
+      customization: {
+        size: selectedSizeCm,
+        tiers: selectedTiers,
+        spongeFlavor: selectedSponge?.name || "Vanille de Madagascar",
+        frostingColor: selectedColor?.hex || selectedColor?.name || "#FFF8F4",
+        letteringText: letteringText,
+        letteringColor: "#4C0816",
+        blueprintId: savedBlueprintId || undefined,
+        toppers: [
+          chosenConcept.topper,
+          ...(hasDrawings ? ["Hand-Drawn Pastel Sketch & Piping"] : []),
+          ...attachedItemsList.map((a) => a.name),
+        ].filter(Boolean) as string[],
+        accessories: attachedItemsList.map((a) =>
+          a.id === "acc-silk-bow"
+            ? `${a.name} (${ribbonColorName}) (+${a.price.toLocaleString("vi-VN")} VND)`
+            : `${a.name} (+${a.price.toLocaleString("vi-VN")} VND)`
+        ),
+        customConceptImageUrl: chosenConcept.imgUrl,
+      },
+    });
+    router.push("/checkout");
+  };
+
   // Confirm and submit order from GD-18
   const handleConfirmOrder = async () => {
+    handleProceedToCheckout();
+    return;
     setIsSubmittingOrder(true);
     addItem({
       id: `bespoke-canvas-${chosenConcept.id}-${Date.now()}`,
@@ -1457,7 +1589,13 @@ export default function StudioView() {
 
     try {
       const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
-      const token = typeof window !== "undefined" ? localStorage.getItem("accessToken") || localStorage.getItem("auth_token") : null;
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("cakeai_token") ||
+            localStorage.getItem("access_token") ||
+            localStorage.getItem("accessToken") ||
+            localStorage.getItem("auth_token")
+          : null;
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (token) headers["Authorization"] = `Bearer ${token}`;
 
@@ -1646,11 +1784,35 @@ export default function StudioView() {
     );
   };
 
+  // Check if token exists in localStorage / cookie even before Zustand completes hydration
+  const hasLocalToken =
+    typeof window !== "undefined" &&
+    Boolean(
+      localStorage.getItem("cakeai_token") ||
+      localStorage.getItem("access_token") ||
+      localStorage.getItem("accessToken") ||
+      document.cookie.includes("cakeai_token=") ||
+      document.cookie.includes("client_token=")
+    );
+
+  if (!hasMounted || (!hasHydrated && hasLocalToken)) {
+    return (
+      <main className="w-full pt-16 pb-28 bg-[#FFF8F4] min-h-[calc(100vh-5rem)] flex items-center justify-center px-4">
+        <div className="flex flex-col items-center gap-3 text-[#4C0816]">
+          <div className="w-8 h-8 border-2 border-[#4C0816] border-t-transparent rounded-full animate-spin" />
+          <span className="text-xs font-bold font-headline uppercase tracking-widest text-[#71594D]">
+            Loading Atelier Studio...
+          </span>
+        </div>
+      </main>
+    );
+  }
+
   // ===========================================================================
   // ATELIER MEMBER ACCESS GATE
   // Rule: Registered members only can use AI Studio. Guests are guided to Menu.
   // ===========================================================================
-  if (hasMounted && !isAuthenticated) {
+  if (hasMounted && hasHydrated && !isAuthenticated && !hasLocalToken) {
     return (
       <main className="w-full pt-16 pb-28 bg-[#FFF8F4] min-h-[calc(100vh-5rem)] flex items-center justify-center px-4">
         <div className="max-w-xl w-full bg-white rounded-3xl p-8 sm:p-10 border border-[#7A3E2D]/20 shadow-xl text-center flex flex-col items-center">
@@ -1688,13 +1850,44 @@ export default function StudioView() {
           {/* Quick Demo Bypass for testing */}
           <button
             type="button"
-            onClick={() =>
-              loginAsMember({
-                name: "Atelier Test Member",
-                email: "member@customcakeai.com",
-                phone: "0909123456",
-              })
-            }
+            onClick={async () => {
+              try {
+                const apiBase =
+                  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+                const res = await fetch(`${apiBase}/client/auth/login`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    email: "customer@customcake.vn",
+                    password: "CakeAI@2026",
+                  }),
+                });
+                const data = await res.json();
+                if (data.status === 1) {
+                  loginAsMember(
+                    {
+                      id: data.data.user.user_id,
+                      name: data.data.user.full_name,
+                      email: data.data.user.email,
+                      phone: data.data.user.phone || "0774568612",
+                      authProvider: "LOCAL",
+                    },
+                    data.data.access_token
+                  );
+                  return;
+                }
+              } catch (_) {}
+              loginAsMember(
+                {
+                  id: "d4fdb95b-7349-4432-9113-aaec6665f72e",
+                  name: "Customer Test",
+                  email: "customer@customcake.vn",
+                  phone: "0774568612",
+                  authProvider: "LOCAL",
+                },
+                "mock-cust-token"
+              );
+            }}
             className="text-xs text-[#7A3E2D] hover:underline mb-6 flex items-center gap-1.5 opacity-80 cursor-pointer"
           >
             <Icon name="bolt" className="text-[16px] text-[#C9A45C]" />
@@ -1789,12 +1982,12 @@ export default function StudioView() {
                   Bespoke 2D AI Atelier • Da Nang Kitchen
                 </span>
                 <span className="inline-flex items-center gap-1 text-[#C9A45C] text-xs font-bold">
-                  <Icon name="auto_awesome" className="text-[14px]" />
+                  <Icon name="palette" className="text-[14px]" />
                   Direct Generative Studio
                 </span>
               </div>
               <h1 className="font-headline text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#4C0816] tracking-tight">
-                Design Your Dream Birthday Cake
+                Design Your Dream Celebration Cake
               </h1>
               <p className="text-xs sm:text-sm text-[#71594D] max-w-3xl leading-relaxed">
                 Select your preferred creative path below: use natural language and voice assistance, or sketch your custom cake freely on our 2D canvas (Uniqlo UTme! style) for AI refinement.
@@ -2325,7 +2518,7 @@ export default function StudioView() {
                   <div className="p-4 bg-[#FFF8F4] rounded-2xl border border-[#7A3E2D]/20 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
                     <div className="flex items-center gap-2.5 text-xs text-[#71594D]">
                       <span className="w-8 h-8 rounded-full bg-[#EDCDBE] text-[#4C0816] flex items-center justify-center shrink-0">
-                        <Icon name="auto_awesome" className="text-[18px]" />
+                        <Icon name="draw" className="text-[18px]" />
                       </span>
                       <p className="leading-snug">
                         Draw your cake freely. When satisfied, click below to capture your canvas sketch. AI will refine it into <strong>3 realistic confectionery concepts</strong>.
@@ -2338,7 +2531,7 @@ export default function StudioView() {
                       onClick={handleGenerateFromSketch}
                       className="w-full sm:w-auto px-7 h-12 rounded-full bg-[#4C0816] hover:bg-[#58111A] disabled:opacity-50 text-[#FFDEA4] font-headline font-bold text-xs sm:text-sm shadow-md hover:shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap border border-[#C9A45C]/30"
                     >
-                      <Icon name="auto_awesome" className="text-[18px] text-[#C9A45C]" />
+                      <Icon name="palette" className="text-[18px] text-[#C9A45C]" />
                       <span>Capture &amp; AI Generate Cake →</span>
                     </button>
                   </div>
@@ -2670,7 +2863,7 @@ export default function StudioView() {
                   onClick={handleProceedToConfirmSpecs}
                   className="w-full h-12 rounded-full bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] font-headline font-bold text-sm shadow-md hover:shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer mt-4"
                 >
-                  <Icon name="auto_awesome" className="text-[18px] text-[#C9A45C]" />
+                  <Icon name="palette" className="text-[18px] text-[#C9A45C]" />
                   <span>Confirm Culinary Specifications →</span>
                 </button>
               </div>
@@ -2784,7 +2977,7 @@ export default function StudioView() {
                 disabled={isValidatingPrompt}
                 className="w-full sm:w-auto h-12 px-8 rounded-full bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] font-headline font-bold text-sm shadow-md hover:shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0 disabled:opacity-60"
               >
-                <span>{isValidatingPrompt ? "Validating prompt..." : "Confirm & Generate Cake Concept →"}</span>
+                <span>{isValidatingPrompt ? "Extracting Smart Recommendations..." : "Confirm & Generate Cake Concept →"}</span>
               </button>
             </div>
           </div>
@@ -2887,14 +3080,14 @@ export default function StudioView() {
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-[#C9A45C] animate-pulse" />
                     <span className="text-xs font-bold text-[#4C0816] uppercase tracking-wider flex items-center gap-1.5">
-                      <Icon name="auto_awesome" className="text-[16px] text-[#C9A45C]" />
+                      <Icon name="psychology" className="text-[16px] text-[#4C0816]" />
                       {creationMode === "FORM_SPECS"
                         ? "Derived from Option 1: Culinary Specs (3NF Form)"
                         : "Derived from Option 2: Natural Voice & Prompt (AI Dual-Path)"}
                     </span>
                   </div>
                   <span className="px-2.5 py-0.5 rounded-full bg-[#4C0816] text-[#FFDEA4] text-[10px] font-bold">
-                    {creationMode === "FORM_SPECS" ? "3NF Verified ✦" : "Smart Recommendation ✦"}
+                    {creationMode === "FORM_SPECS" ? "3NF Verified" : "Smart Recommendation"}
                   </span>
                 </div>
 
@@ -2909,24 +3102,29 @@ export default function StudioView() {
                         <strong>Smart Parameter Extraction &amp; Suggestions:</strong>
                         <ul className="list-disc list-inside mt-1 space-y-0.5 text-[11px] text-[#2D6A4F]">
                           <li>
+                            Celebration Occasion: <strong>{effectiveOccasion}</strong>{" "}
+                            <em>({specExplanations.occasion || "Theme matched to celebration"})</em>
+                          </li>
+                          <li>
                             Board Inscription:{" "}
                             {letteringText ? (
                               <strong>&ldquo;{letteringText}&rdquo;</strong>
                             ) : (
                               <em>None (Optional — leave empty or customize below)</em>
-                            )}
+                            )}{" "}
+                            {specExplanations.lettering && <em>({specExplanations.lettering})</em>}
                           </li>
                           <li>
                             Frosting Tone: <strong>{selectedColor.name}</strong>{" "}
-                            <em>(Matched to theme &amp; natural palette)</em>
+                            <em>({specExplanations.frosting || "Matched to theme & natural palette"})</em>
                           </li>
                           <li>
                             Sponge Flavor: <strong>{selectedSponge.name}</strong>{" "}
-                            <em>(Standard airy chiffon base)</em>
+                            <em>({specExplanations.sponge || "Standard airy chiffon base"})</em>
                           </li>
                           <li>
                             Architecture: <strong>{selectedTiers === 1 ? "1 Tier" : "2 Tiers"} ({selectedSizeCm}cm)</strong>{" "}
-                            <em>(Standard celebration sizing)</em>
+                            <em>({specExplanations.architecture || "Standard celebration sizing"})</em>
                           </li>
                         </ul>
                       </div>
@@ -2945,7 +3143,13 @@ export default function StudioView() {
                 </div>
                 <select
                   value={effectiveOccasion}
-                  onChange={(e) => setSelectedOccasion(e.target.value)}
+                  onChange={(e) => {
+                    setSelectedOccasion(e.target.value);
+                    setSpecExplanations((prev) => ({
+                      ...prev,
+                      occasion: `Customized celebration theme tailored for ${e.target.value}`,
+                    }));
+                  }}
                   className="px-3 py-1.5 rounded-xl border border-[#7A3E2D]/20 bg-[#FFF8F4] text-xs font-bold text-[#4C0816] outline-none focus:border-[#4C0816] cursor-pointer"
                 >
                   {OCCASIONS.map((o) => (
@@ -2968,8 +3172,14 @@ export default function StudioView() {
                   value={`${selectedTiers}-${selectedSizeCm}`}
                   onChange={(e) => {
                     const [tiersStr, sizeStr] = e.target.value.split("-");
-                    setSelectedTiers(parseInt(tiersStr) as 1 | 2);
-                    setSelectedSizeCm(parseInt(sizeStr));
+                    const tiersVal = parseInt(tiersStr) as 1 | 2;
+                    const sizeVal = parseInt(sizeStr);
+                    setSelectedTiers(tiersVal);
+                    setSelectedSizeCm(sizeVal);
+                    setSpecExplanations((prev) => ({
+                      ...prev,
+                      architecture: `Customized sizing: ${tiersVal} Tier (${sizeVal}cm) celebration architecture`,
+                    }));
                   }}
                   className="px-3 py-1.5 rounded-xl border border-[#7A3E2D]/20 bg-[#FFF8F4] text-xs font-bold text-[#280006] outline-none focus:border-[#4C0816] cursor-pointer"
                 >
@@ -2995,7 +3205,13 @@ export default function StudioView() {
                   value={selectedSponge.id}
                   onChange={(e) => {
                     const sp = SPONGE_FLAVORS.find((s) => s.id === e.target.value);
-                    if (sp) setSelectedSponge(sp);
+                    if (sp) {
+                      setSelectedSponge(sp);
+                      setSpecExplanations((prev) => ({
+                        ...prev,
+                        sponge: `Custom internal crumb: ${sp.name} — exterior celebratory theme fully preserved`,
+                      }));
+                    }
                   }}
                   className="px-3 py-1.5 rounded-xl border border-[#7A3E2D]/20 bg-[#FFF8F4] text-xs font-bold text-[#280006] outline-none focus:border-[#4C0816] cursor-pointer"
                 >
@@ -3024,7 +3240,13 @@ export default function StudioView() {
                     value={selectedColor.name}
                     onChange={(e) => {
                       const clr = PASTEL_PALETTE.find((c) => c.name === e.target.value);
-                      if (clr) setSelectedColor(clr);
+                      if (clr) {
+                        setSelectedColor(clr);
+                        setSpecExplanations((prev) => ({
+                          ...prev,
+                          frosting: `Custom exterior tone: ${clr.name} buttercream base coat`,
+                        }));
+                      }
                     }}
                     className="px-3 py-1.5 rounded-xl border border-[#7A3E2D]/20 bg-[#FFF8F4] text-xs font-bold text-[#280006] outline-none focus:border-[#4C0816] cursor-pointer"
                   >
@@ -3048,7 +3270,13 @@ export default function StudioView() {
                 <input
                   type="text"
                   value={letteringText}
-                  onChange={(e) => setLetteringTextInput(e.target.value)}
+                  onChange={(e) => {
+                    setLetteringTextInput(e.target.value);
+                    setSpecExplanations((prev) => ({
+                      ...prev,
+                      lettering: e.target.value.trim() ? `Custom plaque inscription: "${e.target.value.trim()}"` : "None (Optional board inscription)",
+                    }));
+                  }}
                   placeholder="None (Leave empty or type custom text)"
                   maxLength={35}
                   className="px-3 py-1.5 rounded-xl border border-[#7A3E2D]/20 bg-[#FFF8F4] text-xs font-headline text-[#4C0816] font-bold outline-none focus:border-[#4C0816] text-right w-full max-w-[240px] sm:max-w-[280px] placeholder:text-[#71594D]/60 placeholder:font-normal placeholder:italic"
@@ -3110,7 +3338,7 @@ export default function StudioView() {
                 onClick={handleGenerateDrafts}
                 className="w-full sm:w-auto h-12 px-8 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-xs sm:text-sm font-headline font-bold shadow-lg hover:shadow-xl active:translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
-                <Icon name="auto_awesome" className="text-[18px] text-[#C9A45C]" />
+                <Icon name="palette" className="text-[18px] text-[#C9A45C]" />
                 <span>Generate 2D Cake Drafts</span>
                 <Icon name="arrow_forward" className="text-[16px]" />
               </button>
@@ -3218,9 +3446,8 @@ export default function StudioView() {
                 <div className="relative z-10 flex flex-col items-center">
                   <div className="px-4 py-1.5 rounded-full bg-[#4C0816] text-[#FFF8F4] flex items-center gap-1.5 shadow-md">
                     <Icon
-                      name="auto_awesome"
-                      className="text-[18px] text-[#C9A45C] animate-spin"
-                      style={{ animationDuration: "6s" }}
+                      name="cake"
+                      className="text-[18px] text-[#C9A45C]"
                     />
                     <span className="text-xs font-bold tracking-wide">Step 3: 2D Sketch Drafts</span>
                   </div>
@@ -3248,16 +3475,6 @@ export default function StudioView() {
 
               {/* 1. Illustrated Bakery Vintage Oven & Rising 2D Cake Mascot */}
               <div className="relative w-56 h-48 mx-auto flex items-center justify-center mb-4">
-                {/* Sparkles & Shimmer particles */}
-                <span className="absolute -top-1 right-6 text-[#C9A45C] text-lg animate-pulse">✦</span>
-                <span
-                  className="absolute top-10 left-4 text-[#fddccc] text-sm animate-bounce"
-                  style={{ animationDuration: "2.2s" }}
-                >
-                  ✧
-                </span>
-                <span className="absolute -bottom-2 right-10 text-[#7A3E2D] text-base">✦</span>
-                <span className="absolute top-2 left-12 text-[#C9A45C] text-xs">✦</span>
 
                 {/* Vintage Oven SVG Illustration with Rising Cake Animation */}
                 <svg
@@ -3556,7 +3773,7 @@ export default function StudioView() {
               {/* Step 3: Active */}
               <div className="flex items-center gap-2 px-3 py-2 rounded-full bg-[#4C0816] text-[#FFF8F4] shadow-sm">
                 <div className="w-5 h-5 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center shrink-0">
-                  <Icon name="auto_awesome" className="text-[14px]" />
+                  <Icon name="palette" className="text-[14px]" />
                 </div>
                 <span className="text-xs font-bold truncate">3. Choose 2D Sketch</span>
               </div>
@@ -3574,9 +3791,9 @@ export default function StudioView() {
           {/* Header Section */}
           <header className="flex flex-col items-center text-center max-w-3xl mx-auto mb-6">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#fddccc] text-[#4C0816] text-xs font-bold mb-2">
-              <Icon name="auto_awesome" className="text-[15px] text-[#C9A45C]" />
+              <Icon name="palette" className="text-[15px] text-[#C9A45C]" />
               <span className="whitespace-nowrap uppercase tracking-wider">
-                ATELIER ARCHITECTURE • Bespoke 2D Concept Master
+                ATELIER ARCHITECTURE • Bespoke 2D Concept Elevation
               </span>
             </div>
             <h1 className="font-headline text-2xl sm:text-4xl font-extrabold text-[#4C0816] mb-2">
@@ -3730,7 +3947,7 @@ export default function StudioView() {
                   {isRecommended && (
                     <div className="absolute top-4 right-4 z-10">
                       <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#C9A45C] text-white text-[11px] font-bold whitespace-nowrap shadow-sm">
-                        Recommended Match ✦
+                        Recommended Match
                       </span>
                     </div>
                   )}
@@ -3824,7 +4041,7 @@ export default function StudioView() {
                   name="autorenew"
                   className={`text-[18px] text-[#C9A45C] ${isRegenerating ? "animate-spin" : ""}`}
                 />
-                <span>✦ Generate 3 New Variations</span>
+                <span>Generate 3 New Variations</span>
               </button>
 
               {/* Back to Specifications */}
@@ -3934,7 +4151,7 @@ export default function StudioView() {
               </button>
               {/* Step 4: Active */}
               <div className="flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#4C0816] text-[#FFF8F4] shadow-sm">
-                <Icon name="auto_awesome" className="text-[15px] text-[#C9A45C]" />
+                <Icon name="palette" className="text-[15px] text-[#C9A45C]" />
                 <span className="text-xs font-bold tracking-wide">2. Choose Concept</span>
               </div>
             </div>
@@ -5248,10 +5465,7 @@ export default function StudioView() {
                 <div className="flex flex-col gap-3 pt-1">
                   <button
                     type="button"
-                    onClick={() => {
-                      setStage("DELIVERY_ORDER_CONFIRM");
-                      if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
-                    }}
+                    onClick={handleProceedToCheckout}
                     className="inline-flex items-center justify-center gap-2 w-full h-12 px-6 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-xs sm:text-sm font-headline font-bold shadow-md hover:shadow-lg active:translate-y-0.5 transition-all cursor-pointer"
                   >
                     <span>Proceed to Delivery &amp; Payment ({gd16PreviewTotal.toLocaleString("vi-VN")} VND)</span>
@@ -5911,7 +6125,7 @@ export default function StudioView() {
                 {/* Primary CTA Button */}
                 <button
                   type="button"
-                  onClick={handleConfirmOrder}
+                  onClick={handleProceedToCheckout}
                   className="w-full h-12 rounded-full bg-[#4C0816] hover:bg-[#38040f] text-white font-headline text-xs sm:text-sm font-bold shadow-lg hover:shadow-xl transition-all duration-200 flex items-center justify-center gap-2 group active:translate-y-0.5 cursor-pointer"
                 >
                   <span>Confirm Order &amp; Pay ({finalDue.toLocaleString("vi-VN")} VND)</span>

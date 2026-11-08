@@ -39,10 +39,10 @@ class Settings(BaseSettings):
     AI_SERVICE_URL: str = "http://127.0.0.1:8001"
     AI_TIMEOUT_SECONDS: int = 60
 
-    # Auth & JWT
+    # Auth & JWT (7-day stable session lifetime)
     JWT_SECRET: str = "CakeAI_SuperSecretJwtKey_C1SE81_2026_SecureKey"
     JWT_ALGORITHM: str = "HS256"
-    JWT_TTL_MINUTES: int = 1440
+    JWT_TTL_MINUTES: int = 10080
 
     # SePay Webhook
     SEPAY_API_TOKEN: str = "CAKEAI_SEPAY_SECURE_TOKEN_2026"

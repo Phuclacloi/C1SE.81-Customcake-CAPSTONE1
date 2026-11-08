@@ -24,9 +24,25 @@ import {
 } from "lucide-react";
 import { KitchenTask, KitchenTaskStatus } from "../types";
 import { initialKitchenTasks } from "../mockKitchenTasks";
+import { kitchenService } from "@/services/kitchenService";
 
 export default function KitchenBoardView() {
   const [tasks, setTasks] = useState<KitchenTask[]>(initialKitchenTasks);
+
+  useEffect(() => {
+    let mounted = true;
+    kitchenService
+      .fetchTasks()
+      .then((liveTasks) => {
+        if (mounted && liveTasks && liveTasks.length > 0) {
+          setTasks(liveTasks);
+        }
+      })
+      .catch(console.warn);
+    return () => {
+      mounted = false;
+    };
+  }, []);
   const [selectedTask, setSelectedTask] = useState<KitchenTask | null>(null);
   const [isInspectModalOpen, setIsInspectModalOpen] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
@@ -308,6 +324,7 @@ export default function KitchenBoardView() {
     });
 
     if (targetStatus === "IN_OVEN") {
+      kitchenService.startBaking(task.id).catch(console.warn);
       setTasks((prev) =>
         prev.map((t) => {
           if (t.id === task.id) {
@@ -326,6 +343,7 @@ export default function KitchenBoardView() {
         `✓ Order ${task.orderCode} (${task.cakeTitle}) loaded into Oven Deck 1. Baking timer activated!`
       );
     } else if (targetStatus === "READY_FOR_DECOR") {
+      kitchenService.completeSponge(task.id).catch(console.warn);
       setTasks((prev) =>
         prev.map((t) => {
           if (t.id === task.id) {

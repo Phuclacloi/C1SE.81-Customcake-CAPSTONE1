@@ -3,7 +3,7 @@ import { StaffAccount } from "@/types/staff";
 export const mockStaffAccounts: StaffAccount[] = [
   {
     id: "ADMIN-01",
-    fullName: "Nguyễn Hữu Phúc",
+    fullName: "Huu Phuc Nguyen",
     role: "ADMIN",
     roleCode: "ADMIN",
     email: "huuking439@gmail.com",
@@ -13,7 +13,7 @@ export const mockStaffAccounts: StaffAccount[] = [
   },
   {
     id: "STAFF-BH-01",
-    fullName: "Tạ Quốc Thông",
+    fullName: "Quoc Thong Ta",
     role: "SALES_STAFF",
     roleCode: "NV-BH",
     email: "thong.sales@customcakeai.com",
@@ -23,7 +23,7 @@ export const mockStaffAccounts: StaffAccount[] = [
   },
   {
     id: "STAFF-BEP-01",
-    fullName: "Trần Văn Phúc Duy",
+    fullName: "Phuc Duy Tran",
     role: "KITCHEN_STAFF",
     roleCode: "NV-BEP",
     email: "duy.baker@customcakeai.com",
@@ -33,7 +33,7 @@ export const mockStaffAccounts: StaffAccount[] = [
   },
   {
     id: "STAFF-DEC-01",
-    fullName: "Từ Hoàng Phi Long",
+    fullName: "Phi Long Tu",
     role: "DECORATOR",
     roleCode: "NV-DECOR",
     email: "long.decor@customcakeai.com",

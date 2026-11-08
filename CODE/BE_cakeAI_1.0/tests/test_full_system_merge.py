@@ -1,35 +1,52 @@
 import sys
 import os
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-import urllib.request
-import urllib.error
 import json
 import uuid
 import time
-from app.core.database import get_db
+import io
+import wave
+from datetime import datetime, timezone, timedelta
 
-BASE = 'http://127.0.0.1:8000/api/v1'
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8')
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from fastapi.testclient import TestClient
+from app.main import app
+from app.core.database import get_db
+from app.core.config import settings
+
+client = TestClient(app)
 
 def api_call(path, method='GET', data=None, token=None):
-    headers = {'Content-Type': 'application/json'}
+    headers = {}
     if token:
         headers['Authorization'] = f'Bearer {token}'
-    req_data = json.dumps(data).encode('utf-8') if data else None
-    req = urllib.request.Request(f'{BASE}{path}', data=req_data, headers=headers, method=method)
+    full_path = f'/api/v1{path}'
+    if method == 'GET':
+        resp = client.get(full_path, headers=headers)
+    elif method == 'POST':
+        resp = client.post(full_path, json=data, headers=headers)
+    else:
+        resp = client.request(method, full_path, json=data, headers=headers)
     try:
-        resp = urllib.request.urlopen(req, timeout=90)
-        return resp.status, json.loads(resp.read().decode('utf-8'))
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read().decode('utf-8'))
+        return resp.status_code, resp.json()
+    except Exception:
+        return resp.status_code, {'raw': resp.text}
 
 def run_tests():
     # 1. Login as customer
     code, res = api_call('/client/auth/login', method='POST', data={
         'email': 'customer@customcake.vn',
-        'password': 'Password@123'
+        'password': 'CakeAI@2026'
     })
-    print('Customer login result:', code, res)
+    if code != 200:
+        code, res = api_call('/client/auth/login', method='POST', data={
+            'email': 'customer@customcake.vn',
+            'password': 'Password@123'
+        })
+    print('Customer login result:', code, res.get('message'))
     assert code == 200, f'Login failed: {res}'
     cust_token = res['data']['access_token']
     cust_user_id = res['data']['user']['user_id']
@@ -41,8 +58,6 @@ def run_tests():
     print('Voice Health:', code, res.get('data', {}).get('status'))
     assert code == 200
 
-    import io
-    import wave
     # Generate 1s silent PCM WAV in memory
     wav_buf = io.BytesIO()
     with wave.open(wav_buf, 'wb') as wf:
@@ -53,25 +68,13 @@ def run_tests():
     wav_bytes = wav_buf.getvalue()
 
     # Upload WAV to /voice/upload
-    boundary = f'----WebKitFormBoundary{uuid.uuid4().hex}'
-    body = (
-        f'--{boundary}\r\n'
-        f'Content-Disposition: form-data; name="file"; filename="test_voice.wav"\r\n'
-        f'Content-Type: audio/wav\r\n\r\n'
-    ).encode('utf-8') + wav_bytes + f'\r\n--{boundary}--\r\n'.encode('utf-8')
-
-    req = urllib.request.Request(
-        f'{BASE}/voice/upload',
-        data=body,
-        headers={
-            'Content-Type': f'multipart/form-data; boundary={boundary}',
-            'Authorization': f'Bearer {cust_token}'
-        },
-        method='POST'
+    resp = client.post(
+        '/api/v1/voice/upload',
+        files={'file': ('test_voice.wav', wav_bytes, 'audio/wav')},
+        headers={'Authorization': f'Bearer {cust_token}'}
     )
-    resp = urllib.request.urlopen(req, timeout=10)
-    up_res = json.loads(resp.read().decode('utf-8'))
-    print('Voice Upload Status:', resp.status, up_res.get('message'))
+    up_res = resp.json()
+    print('Voice Upload Status:', resp.status_code, up_res.get('message'))
     assert up_res.get('status') == 1
     voice_session_id = up_res['data']['session_id']
 
@@ -113,7 +116,6 @@ def run_tests():
 
     # 4. Test Create Order with Customer Bearer Token and Custom Blueprint
     print('=== TESTING ORDER CREATION WITH CUSTOMER ATTRIBUTION ===')
-    from datetime import datetime, timezone, timedelta
     due = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()
     code, res = api_call('/client/orders', method='POST', token=cust_token, data={
         'blueprint_id': blueprint_id,
@@ -150,7 +152,7 @@ def run_tests():
     # 6. Test SePay Webhook Simulation
     print('=== TESTING SEPAY WEBHOOK PAYMENT SETTLEMENT ===')
     transfer_amt = round(float(grand_total))
-    req_data = json.dumps({
+    webhook_payload = {
         'id': int(time.time()),
         'gateway': 'VPBank',
         'transactionDate': '2026-10-28 12:00:00',
@@ -163,21 +165,15 @@ def run_tests():
         'subAccount': None,
         'referenceCode': f'FT{uuid.uuid4().hex[:10].upper()}',
         'description': f'SEPAY {order_code}'
-    }).encode('utf-8')
+    }
 
-    from app.core.config import settings
-    req = urllib.request.Request(
-        f'{BASE}/webhook/sepay',
-        data=req_data,
-        headers={
-            'Content-Type': 'application/json',
-            'Authorization': f'Apikey {settings.SEPAY_API_TOKEN}'
-        },
-        method='POST'
+    resp = client.post(
+        '/api/v1/webhook/sepay',
+        json=webhook_payload,
+        headers={'Authorization': f'Apikey {settings.SEPAY_API_TOKEN}'}
     )
-    resp = urllib.request.urlopen(req, timeout=10)
-    webhook_res = json.loads(resp.read().decode('utf-8'))
-    print('SePay Webhook Status:', resp.status, webhook_res.get('message'))
+    webhook_res = resp.json()
+    print('SePay Webhook Status:', resp.status_code, webhook_res.get('message'))
     assert webhook_res.get('status') == 1
 
     # Check order status in DB (must be PAID_PENDING_APPROVAL)
@@ -192,8 +188,13 @@ def run_tests():
     print('=== TESTING SALES STAFF APPROVAL ===')
     code, res = api_call('/client/auth/login', method='POST', data={
         'email': 'sales@customcake.vn',
-        'password': 'Password@123'
+        'password': 'CakeAI@2026'
     })
+    if code != 200:
+        code, res = api_call('/client/auth/login', method='POST', data={
+            'email': 'sales@customcake.vn',
+            'password': 'Password@123'
+        })
     sales_token = res['data']['access_token']
 
     code, res = api_call('/sales/approvals/pending', method='GET', token=sales_token)

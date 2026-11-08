@@ -1,13 +1,38 @@
-# CustomCakeAI — Full-Stack Monorepo (`customecakeAI_userfull`)
+# CustomCakeAI — Full-Stack Monorepo (`customecakeAI_exceptAdmin`)
 
 Đề tài tốt nghiệp Kỹ nghệ phần mềm: **Hệ thống cá nhân hóa bánh kem nghệ nhân ứng dụng Trí tuệ Nhân tạo đa phương thức (CustomCakeAI)**.  
 Mã đề tài: **C1SE.81** | ĐH Duy Tân | GVHD: **ThS. Nguyễn Đăng Quang Huy**.
 
 ---
 
-## 📂 Cấu trúc Thư mục Hệ thống (`CODE/`)
+## 🎭 Completed Actors Scope (`customecakeAI_exceptAdmin`)
 
-Nhánh `customecakeAI_userfull` tích hợp đồng bộ đầy đủ **cả 3 dịch vụ trọng tâm** của toàn hệ sinh thái CustomCakeAI:
+Nhánh **`customecakeAI_exceptAdmin`** đánh dấu mốc hoàn thành toàn diện **4 Actors tác nghiệp trọng tâm** của hệ thống CustomCakeAI (chưa bao gồm phân hệ Quản trị viên cao cấp ADMIN):
+
+1. **Customer (Khách hàng)**:
+   - **Dual-Path AI Studio**: Option 1 (Tùy biến 3NF thông số kỹ thuật cốt bánh, kem phủ, tầng lớp) & Option 2 (Phác thảo Canvas / Giọng nói Whisper 16kHz & Text Prompt).
+   - **AI Concept Diffusion**: Trực quan hóa bản vẽ thiết kế 2D Haute Pâtisserie đồng bộ MinIO S3.
+   - **Storefront & Catalog**: Danh mục bánh nghệ nhân, giỏ hàng, thông tin giao hàng OSRM.
+   - **Web Checkout & VietQR**: Thanh toán động NAPAS 247 qua SePay (hỗ trợ chế độ test 2.000 VNĐ).
+   - **Order Tracking**: Theo dõi hành trình đơn hàng thời gian thực qua mã tra cứu.
+
+2. **Sales Staff (NV-BH - Merged Consultant & Sales)**:
+   - **Custom Order Approval Queue**: Danh sách duyệt đơn hàng tùy biến theo cơ chế FIFO.
+   - **Feasibility Review Station**: Trạm thẩm định khả thi vật lý (RQ3), tính toán giá 5 thành phần động, kiểm tra công suất lò, duyệt/từ chối/yêu cầu khách điều chỉnh.
+   - **Counter POS**: Bán lẻ trực tiếp tại quầy và ghi nhận doanh thu tức thời.
+   - **Customer CRM & Remittance**: Quản lý lịch sử khách hàng và bàn giao đơn hàng / đối soát tiền mặt.
+
+3. **Kitchen Staff (NV-BEP)**:
+   - **Kitchen Task Board**: Bảng nhiệm vụ làm bánh theo thời gian thực (Cốt bánh, Nướng bánh, Xếp tầng).
+   - **Sponge Detail Protocol**: Hướng dẫn thông số nhiệt độ nướng, độ ẩm, và xác nhận hoàn thành cốt bánh chuyển giao bộ phận Decorator.
+
+4. **Decorator (NV-DECOR)**:
+   - **Decor Task Board**: Trạm trang trí bánh kem theo concept 2D khách hàng đã duyệt.
+   - **QA Photo Evidence**: Giao thức bắt buộc chụp 2 góc ảnh kiểm định chất lượng (QA) trước khi cho phép đóng hộp và bàn giao vận chuyển.
+
+---
+
+## 📂 Cấu trúc Thư mục Hệ thống (`CODE/`)
 
 ```
 CODE/
@@ -20,21 +45,21 @@ CODE/
 │
 ├── BE_cakeAI_1.0/      # Core Backend FastAPI MVC (Port 8000)
 │   ├── app/
-│   │   ├── api/v1/     # 5 Actor Portals (Customer, Sales, Kitchen, Decorator, Admin) + Webhook
+│   │   ├── api/v1/     # Actor Endpoints (Client, Sales, Kitchen, Decorator) + Webhook SePay
 │   │   ├── core/       # PostgreSQL 16 3NF Connection Pool, JWT RBAC, Security
 │   │   ├── models/     # 15 Bảng 3NF Object Models
 │   │   ├── schemas/    # Pydantic V2 Request & Response Envelopes
-│   │   └── services/   # SePay VietQR NAPAS 247, PhoWhisper 16kHz Audio Pipeline
+│   │   └── services/   # Pricing 5-Part Service, SePay VietQR, Audio Pipeline
 │   └── tests/          # Integration & Attribution Test Suites (100% Pass)
 │
 └── FE_cakeAI_1.0/      # Next.js 14 Frontend Web App (Port 3000)
     ├── src/
-    │   ├── app/        # App Router 100% English (storefront, studio, cart, checkout, sales, kitchen, decorator, admin)
-    │   ├── components/ # Actor-First Components (Client, Sales, Kitchen, Decorator, Admin)
-    │   ├── layouts/    # Specialized Role Layouts & Portals
-    │   ├── stores/     # Zustand State Management (authStore, cartStore, orderStore, cakeStudioStore)
+    │   ├── app/        # App Router 100% English (storefront, studio, cart, checkout, sales, kitchen, decorator)
+    │   ├── components/ # Actor-First Components (Client, Sales, Kitchen, Decorator)
+    │   ├── layouts/    # Specialized Role Layouts & Workstations
+    │   ├── stores/     # Zustand State Management (authStore, staffAuthStore, cartStore, orderStore, cakeStudioStore)
     │   └── types/      # Strict TypeScript Contract Definitions
-    └── public/         # High-resolution Media Assets & C4/Chen ERD Interactive Architecture Diagrams
+    └── public/         # High-resolution Media Assets & Interactive Architecture Diagrams
 ```
 
 ---
@@ -69,6 +94,6 @@ npm run dev
 
 ## 🔒 Quy chuẩn Kỹ thuật
 * **100% Full English UI & Code:** Tuyệt đối không để lọt tiếng Việt trong route, nhãn giao diện hoặc nút bấm.
-* **Actor-First RBAC 5 Roles:** Customer (Khách hàng), Sales Staff (NV-BH), Kitchen Staff (NV-BEP), Decorator (NV-DECOR), Admin (ADMIN).
+* **Actor-First RBAC:** Khách hàng (Customer), Nhân viên Bán hàng (Sales Staff NV-BH), Nhân viên Bếp (Kitchen Staff NV-BEP), Thợ trang trí (Decorator NV-DECOR).
 * **Payment State Machine:** Quét mã VietQR SePay Webhook ➔ Trạng thái `PAID_PENDING_APPROVAL` (Bắt buộc Sales Staff duyệt trước khi vào lò `IN_PRODUCTION`).
 * **Zero Cash-Pull Policy:** Bộ lọc OKF Gate tự động phát hiện và từ chối các yêu cầu vi phạm an toàn thực phẩm.

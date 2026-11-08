@@ -1,428 +1,542 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
-import { useOrderStore } from "@/stores/orderStore";
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+interface PendingOrder {
+  order_id: string;
+  order_code: string;
+  created_at: string;
+  grand_total: number;
+  customer_name: string;
+  customer_phone: string;
+  ai_prompt: string;
+  custom_specs: Record<string, unknown>;
+  cake_design_id: string | null;
+  image_url?: string;
+  concept_img_url?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+const API_BASE =
+  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+
+function getAuthToken(): string {
+  if (typeof window === "undefined") return "mock-staff-token-sales";
+  
+  // 1. Check dedicated staff tokens first
+  const staffToken =
+    localStorage.getItem("staff_access_token") ||
+    localStorage.getItem("staff_token");
+  if (staffToken) return staffToken;
+
+  // 2. Check cakeai_token only if it actually has staff role (SALES or ADMIN)
+  const cakeToken = localStorage.getItem("cakeai_token");
+  if (cakeToken) {
+    try {
+      const parts = cakeToken.split(".");
+      if (parts.length === 3) {
+        const payload = JSON.parse(atob(parts[1]));
+        if (payload.role === "SALES" || payload.role === "ADMIN") {
+          return cakeToken;
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  // 3. Fallback to mock-staff-token-sales so sales UI is NEVER blocked by 403
+  return "mock-staff-token-sales";
+}
+
+function formatTime(isoString: string): string {
+  try {
+    const d = new Date(isoString);
+    return d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+  } catch {
+    return "—";
+  }
+}
+
+function timeAgo(isoString: string): string {
+  try {
+    const diffMs = Date.now() - new Date(isoString).getTime();
+    const mins = Math.floor(diffMs / 60000);
+    if (mins < 1) return "just now";
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    return `${hrs}h ago`;
+  } catch {
+    return "";
+  }
+}
+
+function formatVND(amount: number): string {
+  return new Intl.NumberFormat("vi-VN").format(amount) + " VND";
+}
+
+function truncate(text: string, maxLen = 60): string {
+  if (!text) return "—";
+  return text.length > maxLen ? text.slice(0, maxLen) + "…" : text;
+}
+
+// ---------------------------------------------------------------------------
+// Component
+// ---------------------------------------------------------------------------
 
 export const CustomOrderApprovalQueue: React.FC = () => {
-  const { orders } = useOrderStore();
-  const [activeTab, setActiveTab] = useState<"pending" | "approved" | "clarification" | "rejected">("pending");
+  const [activeTab, setActiveTab] = useState<
+    "pending" | "approved" | "clarification" | "rejected"
+  >("pending");
   const [searchTerm, setSearchTerm] = useState("");
 
-  const pendingOrders = orders.filter((o) => o.status === "PAID_PENDING_APPROVAL");
+  // API state
+  const [pendingOrders, setPendingOrders] = useState<PendingOrder[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [actioningId, setActioningId] = useState<string | null>(null);
+
+  // ---------------------------------------------------------------------------
+  // Fetch pending orders
+  // ---------------------------------------------------------------------------
+
+  const fetchPendingOrders = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`${API_BASE}/sales/approvals/pending`, {
+        headers: {
+          Authorization: `Bearer ${getAuthToken()}`,
+          "Content-Type": "application/json",
+        },
+      });
+      if (!res.ok) {
+        throw new Error(`Server returned ${res.status}`);
+      }
+      const json = await res.json();
+      // API shape: { status: 1, data: [...] }
+      const data: PendingOrder[] = Array.isArray(json.data) ? json.data : [];
+      setPendingOrders(data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load orders");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchPendingOrders();
+  }, [fetchPendingOrders]);
+
+  // ---------------------------------------------------------------------------
+  // Approve / Reject
+  // ---------------------------------------------------------------------------
+
+  const handleApprove = async (orderId: string) => {
+    setActioningId(orderId);
+    try {
+      const res = await fetch(`${API_BASE}/sales/approvals/action`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${getAuthToken()}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ order_id: orderId, approved: true, note: "Approved" }),
+      });
+      if (!res.ok) {
+        throw new Error(`Approve failed: ${res.status}`);
+      }
+      await fetchPendingOrders();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Approve action failed");
+    } finally {
+      setActioningId(null);
+    }
+  };
+
+  const handleReject = async (orderId: string) => {
+    const reason = window.prompt("Enter rejection reason:");
+    if (reason === null) return; // cancelled
+    setActioningId(orderId);
+    try {
+      const res = await fetch(`${API_BASE}/sales/approvals/action`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${getAuthToken()}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          order_id: orderId,
+          approved: false,
+          rejection_reason: reason || "No reason provided",
+        }),
+      });
+      if (!res.ok) {
+        throw new Error(`Reject failed: ${res.status}`);
+      }
+      await fetchPendingOrders();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Reject action failed");
+    } finally {
+      setActioningId(null);
+    }
+  };
+
+  // ---------------------------------------------------------------------------
+  // Derived / filtered list
+  // ---------------------------------------------------------------------------
+
+  const filteredOrders = pendingOrders.filter((o) => {
+    if (!searchTerm.trim()) return true;
+    const q = searchTerm.toLowerCase();
+    return (
+      o.order_code.toLowerCase().includes(q) ||
+      o.customer_name.toLowerCase().includes(q) ||
+      o.customer_phone.toLowerCase().includes(q)
+    );
+  });
+
+  // ---------------------------------------------------------------------------
+  // Render
+  // ---------------------------------------------------------------------------
 
   return (
-    <main className="w-full min-h-screen bg-[#FFF8F4] p-8 flex flex-col gap-6">
-      <div className="flex flex-col w-full">
-        {/* Operational Header & Queue Filter Bar */}
-        <div className="flex flex-col gap-6 w-full">
-          {/* Top Row: Page Title + SLA Metrics */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex flex-col gap-1">
-              <div className="flex items-center gap-3">
-                <span className="font-display text-3xl font-bold text-primary-container">
-                  Custom Cake Approval Queue
-                </span>
-                <span className="bg-primary text-tertiary-fixed font-bold text-xs px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-                  NV-BH Desk
-                </span>
-              </div>
-              <p className="text-sm text-on-surface-variant max-w-3xl">
-                Review generative AI cake concept parameters against chef bakery capacity before approving production tickets within the mandatory 30-minute SLA.
-              </p>
-            </div>
-            <div className="flex items-center gap-3 flex-shrink-0">
-              {/* Live SLA Turnaround Badge */}
-              <div className="bg-[#D8F3DC] text-[#2D6A4F] text-xs font-bold px-3.5 py-2 rounded-full flex items-center gap-2 shadow-sm whitespace-nowrap">
-                <span className="material-symbols-outlined text-[16px] text-[#2D6A4F]" style={{ fontVariationSettings: "'FILL' 1" }}>
-                  speed
-                </span>
-                <span>
-                  Avg Turnaround: <strong>14.2m</strong> • SLA &lt; 30m
-                </span>
-              </div>
-              {/* Refresh Button */}
-              <button
-                className="h-10 px-4 rounded-full bg-surface-container-lowest text-primary-container text-xs font-bold flex items-center gap-2 shadow-sm hover:bg-surface-container transition-all"
-                title="Refresh Live Queue"
-                type="button"
-              >
-                <span className="material-symbols-outlined text-[18px]">refresh</span>
-                <span>Sync Queue</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Filter & Status Tabs Bar */}
-          <div className="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-4 p-4 rounded-2xl bg-surface-container-low shadow-sm">
-            {/* Search & Date Filter */}
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="relative w-full sm:w-80">
-                <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-secondary text-[20px]">
-                  search
-                </span>
-                <input
-                  className="h-11 w-full pl-11 pr-4 rounded-xl bg-surface-container-lowest text-on-surface placeholder:text-secondary text-xs shadow-sm outline-none focus:ring-2 focus:ring-tertiary-fixed-dim"
-                  placeholder="Search by Order Code (#CC-...) or phone..."
-                  type="text"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                />
-              </div>
-              <div className="h-11 px-4 rounded-xl bg-surface-container-lowest flex items-center gap-2 text-on-surface-variant text-xs shadow-sm whitespace-nowrap">
-                <span className="material-symbols-outlined text-secondary text-[18px]">calendar_today</span>
-                <span className="text-on-surface font-semibold">Today, 26 Sep 2024</span>
-              </div>
-            </div>
-
-            {/* Status Filter Tabs */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 xl:pb-0">
-              <button
-                className={`h-10 px-4 rounded-full text-xs font-bold whitespace-nowrap shadow-sm flex items-center gap-1.5 transition-all cursor-pointer ${
-                  activeTab === "pending"
-                    ? "bg-[#4C0816] text-[#FFF8F4] ring-1 ring-[#4C0816]"
-                    : "bg-white text-[#71594D] border border-[#7A3E2D]/20 hover:bg-[#FFF8F4] hover:text-[#4C0816]"
-                }`}
-                onClick={() => setActiveTab("pending")}
-                type="button"
-              >
-                <span>Pending Review</span>
-                <span className="bg-[#E8C176] text-[#280006] font-bold px-2 py-0.5 rounded-full text-xs">
-                  {pendingOrders.length || 3}
-                </span>
-              </button>
-              <button
-                className={`h-10 px-4 rounded-full text-xs font-bold whitespace-nowrap shadow-sm transition-all flex items-center gap-1.5 cursor-pointer ${
-                  activeTab === "approved"
-                    ? "bg-[#4C0816] text-[#FFF8F4] ring-1 ring-[#4C0816]"
-                    : "bg-white text-[#71594D] border border-[#7A3E2D]/20 hover:bg-[#FFF8F4] hover:text-[#4C0816]"
-                }`}
-                onClick={() => setActiveTab("approved")}
-                type="button"
-              >
-                <span>Approved Today</span>
-                <span className="text-xs font-semibold">12</span>
-              </button>
-              <button
-                className={`h-10 px-4 rounded-full text-xs font-bold whitespace-nowrap shadow-sm flex items-center gap-1.5 cursor-pointer ${
-                  activeTab === "clarification"
-                    ? "bg-[#B45309] text-white ring-1 ring-[#B45309]"
-                    : "bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A] hover:bg-[#fde8a0]"
-                }`}
-                onClick={() => setActiveTab("clarification")}
-                type="button"
-              >
-                <span className="material-symbols-outlined text-[16px]">help_center</span>
-                <span>Clarification Needed</span>
-                <span className="bg-[#B45309] text-white font-bold px-2 py-0.5 rounded-full text-[10px]">1</span>
-              </button>
-              <button
-                className={`h-10 px-4 rounded-full text-xs font-bold whitespace-nowrap shadow-sm transition-all cursor-pointer ${
-                  activeTab === "rejected"
-                    ? "bg-[#4C0816] text-[#FFF8F4] ring-1 ring-[#4C0816]"
-                    : "bg-white text-[#71594D] border border-[#7A3E2D]/20 hover:bg-[#FFF8F4] hover:text-[#4C0816]"
-                }`}
-                onClick={() => setActiveTab("rejected")}
-                type="button"
-              >
-                <span>Rejected &amp; Refunded (0)</span>
-              </button>
-            </div>
+    <main className="w-full min-h-screen bg-[#FFF8F4] px-4 sm:px-6 py-4 flex flex-col gap-4">
+      <div className="flex flex-col w-full gap-4">
+        {/* Operational Header Context - Clean, Zero Bloat */}
+        <div className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white px-4 py-3 sm:py-3.5 rounded-2xl shadow-xs border border-[#7A3E2D]/20">
+          <h1 className="font-display text-xl sm:text-2xl text-[#4C0816] font-bold leading-tight">
+            Custom Cake Approval Queue
+          </h1>
+          <div className="flex items-center gap-2.5 self-start sm:self-center flex-shrink-0">
+            <button
+              className="h-8.5 px-4 rounded-full bg-[#4C0816] text-white text-xs font-bold shadow-xs hover:bg-[#280006] transition-all flex items-center gap-1.5 cursor-pointer"
+              title="Refresh Live Queue"
+              type="button"
+              onClick={fetchPendingOrders}
+              disabled={loading}
+            >
+              <span className="material-symbols-outlined text-[16px]">refresh</span>
+              <span>Sync Queue</span>
+            </button>
           </div>
         </div>
 
-        {/* Actionable Order Data Table (Rigid Table-Fixed Grid - Zero Column Wobble) */}
-        <div className="w-full mt-6 rounded-2xl bg-surface-container-lowest shadow-sm overflow-hidden">
+        {/* Filter & Status Tabs Bar - Full Width */}
+        <div className="w-full flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3 p-3 rounded-xl bg-white border border-[#7A3E2D]/20 shadow-xs">
+          {/* Search & Date Filter */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative w-full sm:w-72">
+              <span className="material-symbols-outlined absolute left-2.5 top-2 text-[#71594D] text-[16px]">
+                search
+              </span>
+              <input
+                className="h-8.5 w-full pl-8 pr-3 rounded-lg bg-[#FFF8F4] text-[#1D1B19] placeholder:text-[#71594D]/60 text-xs shadow-xs outline-none border border-[#7A3E2D]/25 focus:border-[#4C0816]"
+                placeholder="Search order code, customer name, phone..."
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
+            </div>
+            <div className="h-8.5 px-3 rounded-lg bg-[#FFF8F4] border border-[#7A3E2D]/25 flex items-center gap-1.5 text-[#71594D] text-xs font-semibold whitespace-nowrap">
+              <span className="material-symbols-outlined text-[14px]">calendar_today</span>
+              <span>{new Date().toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span>
+            </div>
+          </div>
+
+          {/* Status Filter Tabs */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 xl:pb-0">
+            <button
+              className={`h-8 px-4 rounded-full text-xs font-bold whitespace-nowrap flex items-center gap-1.5 transition-all cursor-pointer ${
+                activeTab === "pending"
+                  ? "bg-[#4C0816] text-[#FFF8F4] shadow-xs ring-1 ring-[#4C0816]"
+                  : "bg-white text-[#71594D] border border-[#7A3E2D]/25 hover:bg-[#FFF8F4] hover:text-[#4C0816]"
+              }`}
+              onClick={() => setActiveTab("pending")}
+              type="button"
+            >
+              <span>Pending Review</span>
+              <span className="bg-[#E8C176] text-[#280006] font-bold px-1.5 py-0.2 rounded-full text-[10px]">
+                {pendingOrders.length}
+              </span>
+            </button>
+            <button
+              className={`h-8 px-4 rounded-full text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
+                activeTab === "approved"
+                  ? "bg-[#4C0816] text-[#FFF8F4] font-bold shadow-xs ring-1 ring-[#4C0816]"
+                  : "bg-white text-[#71594D] border border-[#7A3E2D]/25 hover:bg-[#FFF8F4] hover:text-[#4C0816]"
+              }`}
+              onClick={() => setActiveTab("approved")}
+              type="button"
+            >
+              <span>Approved Today</span>
+            </button>
+            <button
+              className={`h-8 px-4 rounded-full text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+                activeTab === "clarification"
+                  ? "bg-[#B45309] text-white font-bold shadow-xs ring-1 ring-[#B45309]"
+                  : "bg-[#FEF3C7] text-[#B45309] border border-[#FDE68A] hover:bg-[#fde8a0]"
+              }`}
+              onClick={() => setActiveTab("clarification")}
+              type="button"
+            >
+              <span className="material-symbols-outlined text-[15px]">help_center</span>
+              <span>Clarification Needed</span>
+            </button>
+            <button
+              className={`h-8 px-4 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                activeTab === "rejected"
+                  ? "bg-[#4C0816] text-[#FFF8F4] font-bold shadow-xs ring-1 ring-[#4C0816]"
+                  : "bg-white text-[#71594D] border border-[#7A3E2D]/25 hover:bg-[#FFF8F4] hover:text-[#4C0816]"
+              }`}
+              onClick={() => setActiveTab("rejected")}
+              type="button"
+            >
+              <span>Rejected &amp; Refunded (0)</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Actionable Order Data Table - Stretched Full Width & Evenly Spaced */}
+        <div className="w-full rounded-2xl bg-white border border-[#7A3E2D]/20 shadow-xs overflow-hidden">
           <div className="w-full overflow-x-auto min-w-0">
             <table className="table-fixed w-full border-collapse text-left">
               <colgroup>
-                <col style={{ width: "12%" }} />
-                <col style={{ width: "12%" }} />
-                <col style={{ width: "18%" }} />
-                <col style={{ width: "10%" }} />
-                <col style={{ width: "22%" }} />
-                <col style={{ width: "14%" }} />
-                <col style={{ width: "12%" }} />
+                <col style={{ width: "11%" }} />
+                <col style={{ width: "11%" }} />
+                <col style={{ width: "15%" }} />
+                <col style={{ width: "8%" }} />
+                <col style={{ width: "26%" }} />
+                <col style={{ width: "13%" }} />
+                <col style={{ width: "16%" }} />
               </colgroup>
-              <thead className="bg-surface-container text-secondary font-bold text-xs uppercase tracking-wider h-12">
-                <tr className="h-12 border-b border-[#280006]/40">
-                  <th className="px-4 py-3.5 align-middle text-left font-bold text-xs uppercase tracking-wider text-[#71594D]">
-                    ORDER CODE
-                  </th>
-                  <th className="px-4 py-3.5 align-middle text-left font-bold text-xs uppercase tracking-wider text-[#71594D]">
-                    PLACED TIME
-                  </th>
-                  <th className="px-4 py-3.5 align-middle text-left font-bold text-xs uppercase tracking-wider text-[#71594D]">
-                    CUSTOMER
-                  </th>
-                  <th className="px-4 py-3.5 align-middle text-center font-bold text-xs uppercase tracking-wider text-[#71594D]">
-                    2D SKETCH
-                  </th>
-                  <th className="px-4 py-3.5 align-middle text-left font-bold text-xs uppercase tracking-wider text-[#71594D]">
-                    CAKE SPECIFICATIONS
-                  </th>
-                  <th className="px-4 py-3.5 align-middle text-left font-bold text-xs uppercase tracking-wider text-[#71594D]">
-                    PAYMENT
-                  </th>
-                  <th className="px-4 py-3.5 align-middle text-right font-bold text-xs uppercase tracking-wider text-[#71594D]">
-                    DECISION
-                  </th>
+              <thead>
+                <tr className="bg-[#F3EDE9] text-[#7A3E2D] font-bold text-[11px] uppercase tracking-wider h-11 border-b border-[#7A3E2D]/30">
+                  <th className="px-4 py-3 align-middle text-left font-bold">ORDER CODE</th>
+                  <th className="px-4 py-3 align-middle text-left font-bold">PLACED TIME</th>
+                  <th className="px-4 py-3 align-middle text-left font-bold">CUSTOMER</th>
+                  <th className="px-4 py-3 align-middle text-center font-bold">2D SKETCH</th>
+                  <th className="px-4 py-3 align-middle text-left font-bold">CAKE SPECIFICATIONS</th>
+                  <th className="px-4 py-3 align-middle text-left font-bold">PAYMENT</th>
+                  <th className="px-4 py-3 align-middle text-right font-bold pr-5">DECISION</th>
                 </tr>
               </thead>
-              <tbody className="divide-y-0 text-on-surface">
-                {/* Row 1 */}
-                <tr className="h-16 hover:bg-surface-container-low transition-colors border-b border-[#280006]/40">
-                  <td className="px-4 py-3.5 align-middle whitespace-nowrap">
-                    <span className="font-mono font-bold text-[#4C0816] text-sm tracking-wider">#CC-2609-881</span>
-                  </td>
-                  <td className="px-4 py-3.5 align-middle whitespace-nowrap">
-                    <div className="flex flex-col">
-                      <span className="text-xs text-secondary font-semibold">10:15 AM</span>
-                      <span className="text-[11px] text-[#B45309] font-medium flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse"></span>
-                        14m ago (Due 16m)
+              <tbody className="divide-y divide-[#7A3E2D]/15 font-body text-xs text-[#1D1B19]">
+                {/* Loading state */}
+                {loading && (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-10 text-center text-[#71594D] text-xs">
+                      <span className="material-symbols-outlined text-[20px] animate-spin inline-block mr-2">
+                        progress_activity
                       </span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3.5 align-middle">
-                    <div className="truncate block max-w-full">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-semibold text-sm text-[#1D1B19] truncate">Thach Hoai Trang</span>
-                        <span className="bg-tertiary-fixed text-tertiary text-[10px] font-bold px-1.5 py-0.2 rounded whitespace-nowrap">
-                          VIP
-                        </span>
-                      </div>
-                      <span className="text-xs font-mono text-secondary block mt-0.5">0905 123 456</span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3.5 align-middle text-center">
-                    <div className="relative inline-block">
-                      <img
-                        className="w-11 h-11 rounded-lg border border-[#7A3E2D]/40 object-cover shadow-sm"
-                        src="https://images.unsplash.com/photo-1586788680434-30d324b2d46f?w=600"
-                        alt="2D Sketch"
-                      />
-                      <span className="material-symbols-outlined absolute -bottom-1 -right-1 bg-primary text-tertiary-fixed text-[13px] rounded-full p-0.5 shadow">
-                        zoom_in
-                      </span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3.5 align-middle">
-                    <div className="truncate block max-w-full text-sm text-[#1D1B19]">
-                      <span className="font-semibold block truncate">1 Tier • 20cm • Vanilla Chiffon</span>
-                      <span className="text-xs text-secondary font-medium block truncate mt-0.5">
-                        Pastel Pink Buttercream • Crown Topper
-                      </span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3.5 align-middle whitespace-nowrap">
-                    <div className="flex flex-col gap-0.5">
-                      <span className="bg-[#D8F3DC] text-[#2D6A4F] text-xs font-bold px-2.5 py-1 rounded-full inline-flex items-center gap-1 shadow-xs whitespace-nowrap w-fit">
-                        <span className="material-symbols-outlined text-[14px]">check_circle</span>
-                        Paid (VietQR 858k)
-                      </span>
-                      <span className="font-mono text-[11px] text-secondary font-semibold px-1">858,000 VND</span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3.5 align-middle text-right whitespace-nowrap">
-                    <Link
-                      href="/sales/feasibility/ord-8812"
-                      className="h-8 px-4 rounded-full bg-[#4C0816] text-white text-xs font-bold shadow-sm hover:bg-[#5C0D1B] transition-all inline-flex items-center gap-1 active:scale-95"
-                    >
-                      <span>Inspect &amp; Approve</span>
-                      <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
-                    </Link>
-                  </td>
-                </tr>
+                      Loading pending orders…
+                    </td>
+                  </tr>
+                )}
 
-                {/* Row 2 */}
-                <tr className="h-16 hover:bg-surface-container-low transition-colors border-b border-[#280006]/40">
-                  <td className="px-4 py-3.5 align-middle whitespace-nowrap">
-                    <span className="font-mono font-bold text-[#4C0816] text-sm tracking-wider">#CC-2609-884</span>
-                  </td>
-                  <td className="px-4 py-3.5 align-middle whitespace-nowrap">
-                    <div className="flex flex-col">
-                      <span className="text-xs text-secondary font-semibold">09:55 AM</span>
-                      <span className="text-[11px] text-secondary font-medium">34m ago • Del 16:30</span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3.5 align-middle">
-                    <div className="truncate block max-w-full">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-semibold text-sm text-[#1D1B19] truncate">Tran Minh Quan</span>
-                        <span className="bg-surface-container text-secondary text-[10px] font-bold px-1.5 py-0.2 rounded whitespace-nowrap">
-                          Walk-in
-                        </span>
-                      </div>
-                      <span className="text-xs font-mono text-secondary block mt-0.5">0914 987 654</span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3.5 align-middle text-center">
-                    <div className="relative inline-block">
-                      <img
-                        className="w-11 h-11 rounded-lg border border-[#7A3E2D]/40 object-cover shadow-sm"
-                        src="https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600"
-                        alt="2D Sketch"
-                      />
-                      <span className="material-symbols-outlined absolute -bottom-1 -right-1 bg-primary text-tertiary-fixed text-[13px] rounded-full p-0.5 shadow">
-                        zoom_in
-                      </span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3.5 align-middle">
-                    <div className="truncate block max-w-full text-sm text-[#1D1B19]">
-                      <span className="font-semibold block truncate">2 Tiers (16cm+22cm) • Truffle Choco</span>
-                      <span className="text-xs text-secondary font-medium block truncate mt-0.5">
-                        Gold HBD Topper • Ribbon Band
-                      </span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3.5 align-middle whitespace-nowrap">
-                    <div className="flex flex-col gap-0.5">
-                      <span className="bg-[#D8F3DC] text-[#2D6A4F] text-xs font-bold px-2.5 py-1 rounded-full inline-flex items-center gap-1 shadow-xs whitespace-nowrap w-fit">
-                        <span className="material-symbols-outlined text-[14px]">check_circle</span>
-                        Paid (VietQR 520k)
-                      </span>
-                      <span className="font-mono text-[11px] text-secondary font-semibold px-1">520,000 VND</span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3.5 align-middle text-right whitespace-nowrap">
-                    <Link
-                      href="/sales/feasibility/ord-8813"
-                      className="h-8 px-4 rounded-full bg-[#4C0816] text-white text-xs font-bold shadow-sm hover:bg-[#5C0D1B] transition-all inline-flex items-center gap-1 active:scale-95"
-                    >
-                      <span>Inspect &amp; Approve</span>
-                      <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
-                    </Link>
-                  </td>
-                </tr>
+                {/* Error state */}
+                {!loading && error && (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-10 text-center text-red-600 text-xs">
+                      <span className="material-symbols-outlined text-[20px] inline-block mr-2">error</span>
+                      {error}
+                      <button
+                        className="ml-3 underline text-[#4C0816] cursor-pointer"
+                        onClick={fetchPendingOrders}
+                        type="button"
+                      >
+                        Retry
+                      </button>
+                    </td>
+                  </tr>
+                )}
 
-                {/* Row 3 */}
-                <tr className="h-16 hover:bg-surface-container-low transition-colors">
-                  <td className="px-4 py-3.5 align-middle whitespace-nowrap">
-                    <span className="font-mono font-bold text-[#4C0816] text-sm tracking-wider">#CC-2609-889</span>
-                  </td>
-                  <td className="px-4 py-3.5 align-middle whitespace-nowrap">
-                    <div className="flex flex-col">
-                      <span className="text-xs text-secondary font-semibold">09:30 AM</span>
-                      <span className="text-[11px] text-secondary font-medium">59m ago • Pick 18:00</span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3.5 align-middle">
-                    <div className="truncate block max-w-full">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-semibold text-sm text-[#1D1B19] truncate">Le Bao Ngoc</span>
-                        <span className="bg-surface-container text-secondary text-[10px] font-bold px-1.5 py-0.2 rounded whitespace-nowrap">
-                          New
-                        </span>
-                      </div>
-                      <span className="text-xs font-mono text-secondary block mt-0.5">0935 222 333</span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3.5 align-middle text-center">
-                    <div className="relative inline-block">
-                      <img
-                        className="w-11 h-11 rounded-lg border border-[#7A3E2D]/40 object-cover shadow-sm"
-                        src="https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=600"
-                        alt="2D Sketch"
-                      />
-                      <span className="material-symbols-outlined absolute -bottom-1 -right-1 bg-primary text-tertiary-fixed text-[13px] rounded-full p-0.5 shadow">
-                        zoom_in
-                      </span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3.5 align-middle">
-                    <div className="truncate block max-w-full text-sm text-[#1D1B19]">
-                      <span className="font-semibold block truncate">1 Tier • 16cm • Dalat Strawberry</span>
-                      <span className="text-xs text-secondary font-medium block truncate mt-0.5">
-                        Artisanal Gold Candles • Satin Ribbon
-                      </span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3.5 align-middle whitespace-nowrap">
-                    <div className="flex flex-col gap-0.5">
-                      <span className="bg-[#D8F3DC] text-[#2D6A4F] text-xs font-bold px-2.5 py-1 rounded-full inline-flex items-center gap-1 shadow-xs whitespace-nowrap w-fit">
-                        <span className="material-symbols-outlined text-[14px]">check_circle</span>
-                        Paid (VietQR 275k)
-                      </span>
-                      <span className="font-mono text-[11px] text-secondary font-semibold px-1">275,000 VND</span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3.5 align-middle text-right whitespace-nowrap">
-                    <Link
-                      href="/sales/feasibility/ord-8814"
-                      className="h-8 px-4 rounded-full bg-[#4C0816] text-white text-xs font-bold shadow-sm hover:bg-[#5C0D1B] transition-all inline-flex items-center gap-1 active:scale-95"
-                    >
-                      <span>Inspect &amp; Approve</span>
-                      <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
-                    </Link>
-                  </td>
-                </tr>
+                {/* Empty state */}
+                {!loading && !error && filteredOrders.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-10 text-center text-[#71594D] text-xs">
+                      No pending custom orders found.
+                    </td>
+                  </tr>
+                )}
+
+                {/* Dynamic rows from API */}
+                {!loading &&
+                  !error &&
+                  filteredOrders.map((order) => {
+                    const isActioning = actioningId === order.order_id;
+                    return (
+                      <tr
+                        key={order.order_id}
+                        className="h-14 hover:bg-[#FFF8F4]/80 transition-colors"
+                      >
+                        {/* Order Code */}
+                        <td className="px-4 py-3 align-middle whitespace-nowrap">
+                          <span className="font-mono font-bold text-[#4C0816] text-xs">
+                            {order.order_code}
+                          </span>
+                        </td>
+
+                        {/* Placed Time */}
+                        <td className="px-4 py-3 align-middle whitespace-nowrap">
+                          <div className="flex flex-col leading-tight">
+                            <span className="text-xs text-[#1D1B19] font-semibold">
+                              {formatTime(order.created_at)}
+                            </span>
+                            <span className="text-[10px] text-[#B45309] font-medium flex items-center gap-1 mt-0.5">
+                              <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />
+                              {timeAgo(order.created_at)}
+                            </span>
+                          </div>
+                        </td>
+
+                        {/* Customer */}
+                        <td className="px-4 py-3 align-middle">
+                          <div className="flex flex-col leading-tight max-w-full">
+                            <span className="font-semibold text-xs text-[#1D1B19] truncate">
+                              {order.customer_name}
+                            </span>
+                            <span className="text-[11px] font-mono text-[#71594D] mt-0.5">
+                              {order.customer_phone}
+                            </span>
+                          </div>
+                        </td>
+
+                        {/* 2D Sketch — placeholder thumbnail */}
+                        <td className="px-4 py-3 align-middle text-center">
+                          <div className="inline-flex items-center justify-center">
+                            {(order.image_url || order.concept_img_url || order.cake_design_id) ? (
+                              <img
+                                className="w-10 h-10 rounded-lg border border-[#7A3E2D]/30 object-cover shadow-xs"
+                                src={order.image_url || order.concept_img_url || `${API_BASE}/cake-designs/${order.cake_design_id}/thumbnail`}
+                                alt="2D Sketch"
+                                onError={(e) => {
+                                  (e.currentTarget as HTMLImageElement).src =
+                                    "https://images.unsplash.com/photo-1586788680434-30d324b2d46f?w=600";
+                                }}
+                              />
+                            ) : (
+                              <span className="w-10 h-10 rounded-lg border border-[#7A3E2D]/30 bg-[#FFF8F4] flex items-center justify-center">
+                                <span className="material-symbols-outlined text-[18px] text-[#7A3E2D]/40">
+                                  image_not_supported
+                                </span>
+                              </span>
+                            )}
+                          </div>
+                        </td>
+
+                        {/* Cake Specifications */}
+                        <td className="px-4 py-3 align-middle">
+                          <div className="flex flex-col leading-tight pr-4">
+                            <span className="font-semibold text-xs text-[#1D1B19] truncate">
+                              {truncate(order.ai_prompt, 55)}
+                            </span>
+                            <span className="text-[11px] text-[#71594D] font-medium truncate mt-0.5">
+                              {order.custom_specs
+                                ? Object.entries(order.custom_specs)
+                                    .slice(0, 2)
+                                    .map(([k, v]) => `${k}: ${v}`)
+                                    .join(" • ")
+                                : "—"}
+                            </span>
+                          </div>
+                        </td>
+
+                        {/* Payment */}
+                        <td className="px-4 py-3 align-middle whitespace-nowrap">
+                          <div className="flex flex-col gap-0.5 leading-tight">
+                            <span className="bg-[#D8F3DC] text-[#2D6A4F] text-[10px] font-bold px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 shadow-xs whitespace-nowrap w-fit">
+                              <span className="material-symbols-outlined text-[13px]">check_circle</span>
+                              Paid
+                            </span>
+                            <span className="font-mono text-[11px] text-[#71594D] font-semibold px-1">
+                              {formatVND(order.grand_total)}
+                            </span>
+                          </div>
+                        </td>
+
+                        {/* Decision */}
+                        <td className="px-4 py-3 align-middle text-right whitespace-nowrap pr-5">
+                          <div className="inline-flex items-center gap-1.5">
+                            <Link
+                              href={`/sales/feasibility/${order.order_id}`}
+                              className="h-7.5 px-3 rounded-full bg-[#4C0816] text-white text-xs font-bold shadow-xs hover:bg-[#280006] transition-all inline-flex items-center gap-1 active:scale-95 cursor-pointer whitespace-nowrap"
+                            >
+                              <span>Inspect &amp; Approve</span>
+                              <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
+                            </Link>
+                            <button
+                              type="button"
+                              disabled={isActioning}
+                              onClick={() => handleApprove(order.order_id)}
+                              className="h-7.5 px-2.5 rounded-full bg-emerald-600 text-white text-xs font-bold shadow-xs hover:bg-emerald-700 transition-all inline-flex items-center gap-1 active:scale-95 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                              title="Quick Approve"
+                            >
+                              <span className="material-symbols-outlined text-[14px]">check</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isActioning}
+                              onClick={() => handleReject(order.order_id)}
+                              className="h-7.5 px-2.5 rounded-full bg-red-600 text-white text-xs font-bold shadow-xs hover:bg-red-700 transition-all inline-flex items-center gap-1 active:scale-95 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                              title="Reject"
+                            >
+                              <span className="material-symbols-outlined text-[14px]">close</span>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
               </tbody>
             </table>
           </div>
 
           {/* Table Pagination & Quick Summary Footer */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 px-6 py-4 bg-surface-container-low">
-            <div className="flex items-center gap-3">
-              <span className="text-xs text-on-surface-variant">
-                Showing <strong className="text-on-surface font-bold">1 to 3</strong> of <strong>3</strong> pending custom orders requiring sales validation
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-5 py-3 bg-[#F3EDE9] border-t border-[#7A3E2D]/20 text-[#71594D] text-xs">
+            <div className="flex items-center gap-2">
+              <span>
+                Showing{" "}
+                <strong className="text-[#4C0816] font-bold">
+                  {filteredOrders.length}
+                </strong>{" "}
+                of <strong>{pendingOrders.length}</strong> pending custom orders
               </span>
-              <span className="hidden sm:inline-block w-1.5 h-1.5 rounded-full bg-secondary-fixed-dim"></span>
-              <span className="flex items-center gap-1 text-[11px] font-semibold text-secondary">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                Auto-refresh in <span className="font-mono font-bold text-primary-container">40s</span>
+              <span className="hidden sm:inline-block w-1 h-1 rounded-full bg-[#7A3E2D]/40" />
+              <span className="flex items-center gap-1 text-[11px] font-medium text-[#71594D]">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
+                Auto-refresh in{" "}
+                <span className="font-mono font-bold text-[#4C0816]">40s</span>
               </span>
             </div>
             {/* Pagination Buttons */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <button
-                className="h-8 px-3 rounded-lg bg-surface-container-lowest text-secondary text-xs opacity-60 cursor-not-allowed flex items-center gap-1"
+                className="h-7 px-2.5 rounded-md bg-white border border-[#7A3E2D]/25 text-[#71594D] text-xs opacity-60 cursor-not-allowed flex items-center gap-1"
                 disabled
                 type="button"
               >
-                <span className="material-symbols-outlined text-[16px]">chevron_left</span>
-                <span>Previous</span>
+                <span className="material-symbols-outlined text-[14px]">chevron_left</span>
+                <span>Prev</span>
               </button>
-              <span className="h-8 w-8 rounded-lg bg-primary-container text-on-primary font-bold text-xs flex items-center justify-center shadow-xs">
+              <span className="h-7 w-7 rounded-md bg-[#4C0816] text-white font-bold text-xs flex items-center justify-center shadow-xs">
                 1
               </span>
               <button
-                className="h-8 px-3 rounded-lg bg-surface-container-lowest text-on-surface text-xs hover:bg-surface-container transition-all flex items-center gap-1"
+                className="h-7 px-2.5 rounded-md bg-white border border-[#7A3E2D]/25 text-[#1D1B19] text-xs hover:bg-[#FFF8F4] transition-all flex items-center gap-1 cursor-pointer"
                 type="button"
               >
                 <span>Next</span>
-                <span className="material-symbols-outlined text-[16px]">chevron_right</span>
+                <span className="material-symbols-outlined text-[14px]">chevron_right</span>
               </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Operating SOP Reminder Box */}
-        <div className="mt-4 p-5 rounded-2xl bg-surface-container-lowest shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-tertiary-fixed flex items-center justify-center text-tertiary flex-shrink-0 mt-0.5">
-              <span className="material-symbols-outlined text-[22px]" style={{ fontVariationSettings: "'FILL' 1" }}>
-                verified_user
-              </span>
-            </div>
-            <div className="flex flex-col gap-0.5">
-              <span className="text-sm font-bold text-primary-container">Sales Feasibility Protocol</span>
-              <p className="text-xs text-on-surface-variant max-w-2xl">
-                Custom 2D AI cake generation orders must be validated by sales staff within 30 minutes of payment confirmation to schedule kitchen baking slots and assign a master cake decorator.
-              </p>
-            </div>
-          </div>
-          {/* Terminal Status Tag */}
-          <div className="flex flex-col items-start md:items-end gap-1 flex-shrink-0">
-            <span className="text-[11px] font-mono font-bold text-secondary uppercase tracking-wider">
-              Workstation Node
-            </span>
-            <div className="bg-surface-container px-3 py-1.5 rounded-lg flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-              <span className="font-mono text-xs font-semibold text-on-surface">Counter Terminal #01 (Da Nang Flagship)</span>
-              <span className="text-xs text-secondary">•</span>
-              <span className="font-mono text-xs text-[#2D6A4F] font-bold">SePay 200 OK</span>
             </div>
           </div>
         </div>

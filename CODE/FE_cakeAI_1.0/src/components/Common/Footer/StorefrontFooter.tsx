@@ -78,7 +78,7 @@ export default function StorefrontFooter() {
             <div className="space-y-2.5 text-xs sm:text-[13px] text-[#544243]">
               <p className="flex items-start gap-2">
                 <Icon name="location_on" className="text-[18px] text-[#7A3E2D] shrink-0 mt-0.5" />
-                <span>439 Phan Châu Trinh, Hải Châu District, Da Nang</span>
+                <span>439 Phan Chau Trinh, Hai Chau District, Da Nang</span>
               </p>
               <p className="flex items-center gap-2">
                 <Icon name="schedule" className="text-[18px] text-[#7A3E2D] shrink-0" />
@@ -148,7 +148,7 @@ export default function StorefrontFooter() {
         {/* Centered Atelier Copyright */}
         <div className="pt-8 text-center">
           <p className="text-xs text-[#71594D]">
-            © 2026 CustomCakeAI Atelier. All rights reserved. Capstone Project C1SE.81 (Đại học Duy Tân).
+            © 2026 CustomCakeAI Atelier. All rights reserved. Capstone Project C1SE.81 (Duy Tan University).
           </p>
         </div>
       </div>

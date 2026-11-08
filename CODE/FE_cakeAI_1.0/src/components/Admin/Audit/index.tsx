@@ -38,7 +38,7 @@ export default function AdminAuditView() {
       payload: {
         eventId: "EVT-881-APPR",
         orderCode: "#CC-2609-881",
-        customer: "Thạch Hoài Trang",
+        customer: "Trang Thach",
         feasibilityScore: 0.96,
         operator: "Nguyen Huu Phuc (NV-BH)",
         workstation: "Front Desk S-01",
@@ -201,7 +201,7 @@ export default function AdminAuditView() {
       payload: {
         eventId: "EVT-874-INIT",
         job: "EOD_RESET_AND_DAY_START",
-        location: "439 Phan Châu Trinh, Đà Nẵng",
+        location: "439 Phan Chau Trinh, Da Nang",
         dailyCapacityCeiling: 20,
         activeStaffAccounts: 6,
         posDrawerOpeningFloat: 500000,

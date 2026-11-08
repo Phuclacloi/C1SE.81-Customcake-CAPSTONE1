@@ -37,6 +37,9 @@ class OrderCreateRequest(BaseModel):
     delivery_address: str
     due_time: datetime
     test_amount: Optional[float] = None
+    recipient_name: Optional[str] = None
+    recipient_phone: Optional[str] = None
+    recipient_email: Optional[str] = None
     items: Optional[List[OrderItemCreate]] = []
 
 
@@ -73,3 +76,8 @@ class OrderApprovalRequest(BaseModel):
     order_id: str
     approved: bool
     rejection_reason: Optional[str] = None
+
+
+class OrderTrackQueryRequest(BaseModel):
+    order_code: str
+    phone: str

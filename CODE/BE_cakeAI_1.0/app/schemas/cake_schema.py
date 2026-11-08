@@ -59,6 +59,11 @@ class DesignBlueprintResponse(BaseModel):
     created_at: Optional[datetime] = None
 
 
+class ExtractSpecsRequest(BaseModel):
+    prompt_text: Optional[str] = None
+    text: Optional[str] = None
+
+
 class FormConceptRequest(BaseModel):
     occasion: str = "Birthday"
     tiers: int = 1
@@ -67,6 +72,10 @@ class FormConceptRequest(BaseModel):
     frosting_color: str = "Butter Cream"
     lettering_text: Optional[str] = None
     prompt_text: Optional[str] = ""
+    recipient_name: Optional[str] = None
+    recipient_phone: Optional[str] = None
+    recipient_email: Optional[str] = None
 
     class Config:
         from_attributes = True
+

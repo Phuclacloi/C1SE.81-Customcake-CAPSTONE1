@@ -48,194 +48,49 @@ interface TrackedOrder {
   };
 }
 
-const SAMPLE_ORDERS: Record<string, TrackedOrder> = {
-  "CC-2609-881": {
-    code: "CC-2609-881",
-    customerName: "Thạch Hoài Trang",
-    phone: "0774568612",
-    isGuestOrder: false,
-    orderDate: "Friday, Oct 8, 2026 • 10:30 AM",
-    fulfillmentDate: "Saturday, Oct 9, 2026",
-    timeSlot: "09:30 AM (Morning Slot)",
-    fulfillmentType: "delivery",
-    address: "Tòa nhà G trường đại học Duy Tân, Hòa Khánh Nam, Liên Chiểu, Đà Nẵng (8.2 km)",
-    currentStep: 3,
-    statusText: "Baking in Oven",
-    statusBadge: "bg-[#FFF3E0] text-[#E65100] border-[#E65100]/30",
-    cakeName: "Vintage Buttercream Lambeth Rose",
-    size: '1-Tier 20cm (4-6 Servings)',
-    flavor: "Madagascar Vanilla Bean & Fresh Da Lat Strawberries",
-    colorPalette: "Pastel Blush Pink & Warm Ivory",
-    decoration: "Acrylic Crown Topper, Piped Vintage Lambeth Frills, Candle #5",
-    customMessage: '"Happy 22nd Birthday Trang!"',
-    image: "https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=600&auto=format&fit=crop&q=80",
-    cakeSubtotal: 750000,
-    vat: 75000,
-    shippingFee: 33000,
-    total: 858000,
-    qaPhotos: {
-      finishedCakeUrl: "https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=600&auto=format&fit=crop&q=80",
-      packagedBoxUrl: "https://images.unsplash.com/photo-1558301211-0d8c8ddee6ec?w=600&auto=format&fit=crop&q=80",
-      inspectorName: "NV-DECOR Lê Thị Lan Anh",
-      inspectedAt: "Today • 11:45 AM",
-    },
-    timeline: [
-      {
-        step: 1,
-        title: "1. Order Placed",
-        subtitle: "VietQR instant payment webhook verified & settled. Order ticket assigned priority queuing in atelier schedule.",
-        actor: "System Automation",
-        time: "Today 14:15",
-        done: true,
-        current: false,
-        detailBadge: "VietQR Ref: VQR-8810-DNG • Automated Settlement",
-      },
-      {
-        step: 2,
-        title: "2. Bakery Approved",
-        subtitle: "Custom 2D design schematics, cake diameter, tier stabilization, and ingredients reviewed and confirmed by Sales Team (NV-BH).",
-        actor: "Sales Staff (NV-BH)",
-        time: "Today 14:35",
-        done: true,
-        current: false,
-        detailBadge: "Approved by Chef Trinh • Da Nang Central Atelier",
-      },
-      {
-        step: 3,
-        title: "3. Baking in Oven",
-        subtitle: "Fresh vanilla chiffon sponge layers are slowly baking in our artisanal hearth deck oven at calibrated temperature for an airy, cloud-like crumb texture.",
-        actor: "Kitchen Staff (NV-BEP)",
-        time: "In Progress Right Now",
-        done: false,
-        current: true,
-        detailBadge: "Deck Hearth Oven No. 2 • Batch #881 • Est. Next Step: Today at 16:30",
-      },
-      {
-        step: 4,
-        title: "4. Decorating",
-        subtitle: "Buttercream swirls, custom hand-piped inscription & gold topper staging according to approved pastel blush theme.",
-        actor: "Decorator (NV-DECOR)",
-        time: "Upcoming Step",
-        done: false,
-        current: false,
-        detailBadge: "Topping: Pastel Blush buttercream & 18cm Acrylic Crown",
-      },
-      {
-        step: 5,
-        title: "5. Order Completed",
-        subtitle: "Cake finished, sealed in presentation case, and prepared for courier dispatch direct to Hai Chau District.",
-        actor: "Courier Logistics",
-        time: "Final Step",
-        done: false,
-        current: false,
-        detailBadge: "Courier Handoff Window: Tomorrow 14:00 – 15:00",
-      },
-    ],
-  },
-  "ORD-2026-7734": {
-    code: "ORD-2026-7734",
-    customerName: "Thạch Hoài Trang",
-    phone: "0774568612",
-    isGuestOrder: true,
-    orderDate: "Tuesday, Sep 28, 2026 • 02:15 PM",
-    fulfillmentDate: "Wednesday, Sep 29, 2026",
-    timeSlot: "03:00 PM (Afternoon Slot)",
-    fulfillmentType: "delivery",
-    address: "45 Bạch Đằng, Thạch Thang, Hải Châu, Đà Nẵng (1.8 km)",
-    currentStep: 5,
-    statusText: "Delivered to Doorstep",
-    statusBadge: "bg-[#D8F3DC] text-[#2D6A4F] border-[#2D6A4F]/30",
-    cakeName: "Minimalist Korean Bento Cake",
-    size: '4" Bento (1-2 Servings)',
-    flavor: "Earl Grey Bergamot Chiffon",
-    colorPalette: "Sage Green & Cream",
-    decoration: "Minimalist cursive lettering & edible daisy blooms",
-    customMessage: '"Happy Graduation Day Trang"',
-    image: "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600&auto=format&fit=crop&q=80",
-    cakeSubtotal: 220000,
-    vat: 22000,
-    shippingFee: 0,
-    total: 242000,
-    qaPhotos: {
-      finishedCakeUrl: "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600&auto=format&fit=crop&q=80",
-      packagedBoxUrl: "https://images.unsplash.com/photo-1549465220-1a8b9238cd48?w=600&auto=format&fit=crop&q=80",
-      inspectorName: "NV-DECOR Tran Van Minh",
-      inspectedAt: "Sep 29 • 01:15 PM",
-    },
-    timeline: [
-      {
-        step: 1,
-        title: "1. Order Placed",
-        subtitle: "Instant webhook receipt confirmed via VietQR automated bank transfer.",
-        actor: "System Automation",
-        time: "Sep 28, 02:15 PM",
-        done: true,
-        current: false,
-        detailBadge: "VietQR Ref: VQR-7734-DNG",
-      },
-      {
-        step: 2,
-        title: "2. Bakery Approved",
-        subtitle: "Bento specification and minimalist piping plan approved by Sales Staff.",
-        actor: "Sales Staff (NV-BH)",
-        time: "Sep 28, 02:30 PM",
-        done: true,
-        current: false,
-        detailBadge: "Approved by NV-BH",
-      },
-      {
-        step: 3,
-        title: "3. Kitchen Sponge Baked",
-        subtitle: "Earl grey chiffon sponge baked in deck oven and naturally cooled.",
-        actor: "Kitchen Staff (NV-BEP)",
-        time: "Sep 28, 03:45 PM",
-        done: true,
-        current: false,
-        detailBadge: "Batch #773 • Hearth Oven K-01",
-      },
-      {
-        step: 4,
-        title: "4. Decorated & QA Verified",
-        subtitle: "Smooth cream finish with dual QA photographic inspection photos uploaded.",
-        actor: "Decorator (NV-DECOR)",
-        time: "Sep 29, 10:00 AM",
-        done: true,
-        current: false,
-        detailBadge: "Inspected & Approved",
-      },
-      {
-        step: 5,
-        title: "5. Delivered to Doorstep",
-        subtitle: "Handed over safely to recipient at Bạch Đằng riverside.",
-        actor: "Courier Logistics",
-        time: "Sep 29, 03:00 PM",
-        done: true,
-        current: false,
-        detailBadge: "Signed by Customer Trang",
-      },
-    ],
-  },
+// Contextual Stage Icon & Badge Resolver for Artisanal Pâtisserie Workflow
+const getStageIcon = (step: number, state: "done" | "current" | "upcoming") => {
+  if (state === "done") {
+    switch (step) {
+      case 1: return "receipt_long";      // Order Placed & Payment Settled
+      case 2: return "fact_check";        // Bakery Feasibility Approved
+      case 3: return "bakery_dining";     // Hearth Oven Baked
+      case 4: return "photo_camera";      // QA Inspection Verified
+      case 5: return "home";              // Safely Delivered to Patron
+      default: return "check_circle";
+    }
+  }
+  if (state === "current") {
+    switch (step) {
+      case 1: return "qr_code_scanner";       // Awaiting VietQR Transfer
+      case 2: return "rate_review";           // Sales Staff reviewing feasibility
+      case 3: return "local_fire_department"; // Baking in Hearth Deck Oven
+      case 4: return "brush";                 // Artisan Decorating & Piping
+      case 5: return "local_shipping";        // Courier In Transit / Ready for Pickup
+      default: return "local_fire_department";
+    }
+  }
+  // Upcoming stages
+  switch (step) {
+    case 1: return "receipt_long";
+    case 2: return "verified_user";
+    case 3: return "bakery_dining";
+    case 4: return "brush";
+    case 5: return "inventory_2";
+    default: return "schedule";
+  }
 };
 
-// Alias mappings
-SAMPLE_ORDERS["ORD-2026-8819"] = SAMPLE_ORDERS["CC-2609-881"];
-SAMPLE_ORDERS["#CC-2609-881"] = SAMPLE_ORDERS["CC-2609-881"];
-SAMPLE_ORDERS["#ORD-2026-8819"] = SAMPLE_ORDERS["CC-2609-881"];
-SAMPLE_ORDERS["#ORD-2026-7734"] = SAMPLE_ORDERS["ORD-2026-7734"];
-SAMPLE_ORDERS["CC-2609-773"] = SAMPLE_ORDERS["ORD-2026-7734"];
-
-function findOrder(code: string): TrackedOrder | null {
-  const clean = code.trim().toUpperCase().replace(/#/g, "");
-  if (!clean) return null;
-
-  if (SAMPLE_ORDERS[clean]) return SAMPLE_ORDERS[clean];
-  if (SAMPLE_ORDERS[`#${clean}`]) return SAMPLE_ORDERS[`#${clean}`];
-
-  if (clean.includes("881")) return SAMPLE_ORDERS["CC-2609-881"];
-  if (clean.includes("773")) return SAMPLE_ORDERS["ORD-2026-7734"];
-
-  return null;
-}
+const getStageBadgeIcon = (step: number) => {
+  switch (step) {
+    case 1: return "payments";
+    case 2: return "verified";
+    case 3: return "heat";
+    case 4: return "palette";
+    case 5: return "local_shipping";
+    default: return "info";
+  }
+};
 
 export default function TrackOrderView() {
   const searchParams = useSearchParams();
@@ -247,180 +102,176 @@ export default function TrackOrderView() {
   const [orderCodeInput, setOrderCodeInput] = useState(urlCode);
   const [phoneInput, setPhoneInput] = useState(urlPhone || user?.phone || "");
   const [isSearching, setIsSearching] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
   const [copied, setCopied] = useState(false);
 
   const [activeOrder, setActiveOrder] = useState<TrackedOrder | null>(null);
+  const [isResendingEmail, setIsResendingEmail] = useState(false);
+  const [emailSentMsg, setEmailSentMsg] = useState("");
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [lastRefreshedAt, setLastRefreshedAt] = useState<Date>(new Date());
 
-  // Auto-lookup on mount if URL provided code
-  React.useEffect(() => {
-    if (urlCode) {
-      handleLookupByCode(urlCode);
-    }
-  }, [urlCode]);
-
-  const handleLookupByCode = async (codeToLookup: string) => {
-    const cleanCode = codeToLookup.trim().toUpperCase().replace(/#/g, "");
-    if (!cleanCode) return;
-
-    setIsSearching(true);
+  const handleResendEmail = async () => {
+    if (!activeOrder) return;
+    setIsResendingEmail(true);
+    setEmailSentMsg("");
     try {
       const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
-      const res = await fetch(`${apiBase}/client/orders/track/${encodeURIComponent(cleanCode)}`);
+      const cleanCode = activeOrder.code.replace("#", "").trim();
+      const cleanPhone = phoneInput.replace(/\D/g, "");
+      const res = await fetch(`${apiBase}/client/orders/${encodeURIComponent(cleanCode)}/resend-email?phone=${encodeURIComponent(cleanPhone)}`, {
+        method: "POST",
+      });
       const json = await res.json();
+      if (json.status === 1) {
+        setEmailSentMsg(json.message || "Official receipt and thank-you email sent directly to your Gmail!");
+      } else {
+        setEmailSentMsg(json.message || "Failed to send email.");
+      }
+    } catch {
+      setEmailSentMsg("Unable to connect to mail service.");
+    } finally {
+      setIsResendingEmail(false);
+      setTimeout(() => setEmailSentMsg(""), 7000);
+    }
+  };
+
+  // Auto-lookup on mount if URL provided both code and phone
+  React.useEffect(() => {
+    if (urlCode && urlPhone) {
+      handleLookupByCode(urlCode, urlPhone);
+    }
+  }, [urlCode, urlPhone]);
+
+  const handleLookupByCode = async (codeToLookup: string, phoneToLookup?: string, showSpinner = true) => {
+    const cleanCode = codeToLookup.trim().toUpperCase().replace(/#/g, "");
+    const rawPhone = phoneToLookup !== undefined ? phoneToLookup : phoneInput;
+    const cleanPhone = rawPhone.replace(/\D/g, "");
+
+    if (!cleanCode) {
+      setErrorMessage("Please enter your Order Reference Code (e.g. CAKE-20261104-0F5A).");
+      return;
+    }
+
+    if (!cleanPhone) {
+      setErrorMessage("Please enter your 10-digit Phone Number.");
+      return;
+    }
+
+    if (cleanPhone.length !== 10) {
+      setErrorMessage("Phone number must be exactly 10 digits (e.g. 0774568612).");
+      return;
+    }
+
+    if (showSpinner) {
+      setIsSearching(true);
+    }
+    setErrorMessage("");
+
+    try {
+      const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+      const res = await fetch(`${apiBase}/client/orders/track/${encodeURIComponent(cleanCode)}?phone=${encodeURIComponent(cleanPhone)}`);
+      const json = await res.json();
+
       if (json.status === 1 && json.data) {
         const o = json.data;
-        const status = o.order_status;
-        const isPaid = status === "PAID_PENDING_APPROVAL" || status === "APPROVED_FOR_PRODUCTION";
-        const isApproved = status === "APPROVED_FOR_PRODUCTION";
-
-        let step = 1;
-        let stText = "Waiting for VietQR Payment";
-        let stBadge = "bg-[#FFF8F4] text-[#E65100] border-[#E65100]/30";
-
-        if (status === "PAID_PENDING_APPROVAL") {
-          step = 2;
-          stText = "Paid via SePay • Pending Bakery Review";
-          stBadge = "bg-[#E8F5E9] text-[#2E7D32] border-[#2E7D32]/30";
-        } else if (status === "APPROVED_FOR_PRODUCTION") {
-          step = 3;
-          stText = "Bakery Approved • Queued in Kitchen";
-          stBadge = "bg-[#E3F2FD] text-[#1565C0] border-[#1565C0]/30";
-        }
-
         setActiveOrder({
-          code: o.order_code,
-          customerName: user?.name || "Customer",
-          phone: phoneInput.trim() || user?.phone || "0774568612",
+          code: o.code || o.order_code,
+          customerName: o.customer_name || user?.name || "Valued Patron",
+          phone: o.phone_masked || o.phone || cleanPhone,
           isGuestOrder: !user,
-          orderDate: new Date(o.created_at || Date.now()).toLocaleDateString("en-US", {
-            weekday: "long",
-            month: "short",
-            day: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-          }),
-          fulfillmentDate: "Scheduled Dispatch",
-          timeSlot: "Standard Slot",
-          fulfillmentType: o.fulfillment_type === "PICKUP" ? "pickup" : "delivery",
-          address: "439 Phan Châu Trinh, Hải Châu, Đà Nẵng",
-          currentStep: step,
-          statusText: stText,
-          statusBadge: stBadge,
-          cakeName: "Artisanal Custom Celebration Cake",
-          size: "Standard Tier",
-          flavor: "Madagascar Vanilla Bean & French Buttercream",
-          colorPalette: "Ivory & Champagne",
-          decoration: "Bespoke handcrafted atelier finish",
-          customMessage: "Happy Celebration",
-          image: "https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=600&auto=format&fit=crop&q=80",
-          cakeSubtotal: o.grand_total,
+          orderDate: o.order_date || "Placed",
+          fulfillmentDate: o.fulfillment_date || "Scheduled Dispatch",
+          timeSlot: o.time_slot || "Standard Delivery Slot",
+          fulfillmentType: o.fulfillment_type || "delivery",
+          address: o.address || "Atelier Da Nang",
+          currentStep: o.current_step || 1,
+          statusText: o.status_text || "Processing",
+          statusBadge: o.status_badge || "bg-[#FFF8F4] text-[#E65100] border-[#E65100]/30",
+          cakeName: o.cake_name || "Artisanal Custom Cake",
+          size: o.size || "Standard Size",
+          flavor: o.flavor || "Madagascar Vanilla Bean & French Buttercream",
+          colorPalette: o.color_palette || "Artisan Ivory",
+          decoration: o.decoration || "Bespoke handcrafted finish",
+          customMessage: o.custom_message || "",
+          image: o.image || "https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=600&auto=format&fit=crop&q=80",
+          cakeSubtotal: o.cake_subtotal || o.grand_total,
           vat: 0,
-          shippingFee: 0,
-          total: o.grand_total,
-          timeline: [
-            {
-              step: 1,
-              title: "1. Order Placed & Payment Webhook",
-              subtitle: isPaid
-                ? "VietQR instant bank transfer verified via SePay webhook."
-                : "Order ticket created. Waiting for customer bank transfer.",
-              actor: "System Automation",
-              time: "Real-time",
-              done: isPaid,
-              current: !isPaid,
-              detailBadge: isPaid ? "SePay Webhook Verified" : "Pending Payment",
-            },
-            {
-              step: 2,
-              title: "2. Bakery Capacity & Sales Approval",
-              subtitle: isApproved
-                ? "Reviewed and approved for baking by Sales Staff (NV-BH)."
-                : "Sales Staff (NV-BH) reviewing order specs and oven capacity.",
-              actor: "Sales Staff (NV-BH)",
-              time: isApproved ? "Confirmed" : "In Queue",
-              done: isApproved,
-              current: status === "PAID_PENDING_APPROVAL",
-              detailBadge: isApproved ? "Approved by NV-BH" : "Awaiting Sales Review",
-            },
-            {
-              step: 3,
-              title: "3. Kitchen Sponge Baked",
-              subtitle: "Artisanal sponge baked in deck oven and naturally cooled.",
-              actor: "Kitchen Staff (NV-BEP)",
-              time: "Upcoming",
-              done: false,
-              current: status === "APPROVED_FOR_PRODUCTION",
-              detailBadge: "Hearth Deck Oven",
-            },
-            {
-              step: 4,
-              title: "4. Decorated & QA Inspection",
-              subtitle: "Crafted by decorator and verified with dual QA photo logging.",
-              actor: "Decorator (NV-DECOR)",
-              time: "Upcoming",
-              done: false,
-              current: false,
-            },
-            {
-              step: 5,
-              title: "5. Handover / Courier Delivery",
-              subtitle: "Handed over safely at counter or dispatched via courier.",
-              actor: "Logistics",
-              time: "Upcoming",
-              done: false,
-              current: false,
-            },
-          ],
+          shippingFee: o.shipping_fee || 0,
+          total: o.total || o.grand_total,
+          timeline: (o.timeline || []).map((t: any) => ({
+            step: t.step,
+            title: t.title,
+            subtitle: t.subtitle,
+            actor: t.actor,
+            time: t.time,
+            done: t.done,
+            current: t.current,
+            detailBadge: t.detail_badge || t.detailBadge,
+          })),
+          qaPhotos: o.qa_photos ? {
+            finishedCakeUrl: o.qa_photos.finished_cake_url || o.qa_photos.finishedCakeUrl,
+            packagedBoxUrl: o.qa_photos.packaged_box_url || o.qa_photos.packagedBoxUrl,
+            inspectorName: o.qa_photos.inspector_name || o.qa_photos.inspectorName,
+            inspectedAt: o.qa_photos.inspected_at || o.qa_photos.inspectedAt,
+          } : undefined,
         });
-        setIsSearching(false);
-        return;
+        setErrorMessage("");
+      } else {
+        setActiveOrder(null);
+        setErrorMessage(json.message || "Order not found. Please verify your order code and phone number.");
       }
     } catch (err) {
-      console.warn("Backend lookup failed, falling back to local dataset:", err);
+      console.error("Backend tracking error:", err);
+      setActiveOrder(null);
+      setErrorMessage("Unable to connect to backend server. Please make sure the backend is running.");
+    } finally {
+      setIsSearching(false);
+      setIsRefreshing(false);
+      setLastRefreshedAt(new Date());
     }
-
-    // Fallback to local sample dataset
-    const matched = findOrder(cleanCode);
-    if (matched) {
-      setActiveOrder({
-        ...matched,
-        phone: phoneInput.trim() || matched.phone,
-      });
-    } else {
-      setActiveOrder({
-        code: cleanCode || "CC-2609-CUSTOM",
-        customerName: user?.name || "Customer",
-        phone: phoneInput.trim() || user?.phone || "0774568612",
-        isGuestOrder: !user,
-        orderDate: "Today • 2026",
-        fulfillmentDate: "Tomorrow",
-        timeSlot: "09:30 AM (Morning Slot)",
-        fulfillmentType: "delivery",
-        address: "439 Phan Châu Trinh, Hải Châu, Đà Nẵng",
-        currentStep: 2,
-        statusText: "Bakery Review in Progress",
-        statusBadge: "bg-[#FFF8F4] text-[#4C0816] border-[#4C0816]/30",
-        cakeName: "Bespoke Personalized Cake",
-        size: '6" Round (4-6 Servings)',
-        flavor: "Madagascar Vanilla Bean",
-        colorPalette: "Ivory Cream",
-        decoration: "Custom Piped Ribbon Swirls",
-        customMessage: "Happy Birthday",
-        image: "https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=600&auto=format&fit=crop&q=80",
-        cakeSubtotal: 450000,
-        vat: 45000,
-        shippingFee: 0,
-        total: 495000,
-        timeline: SAMPLE_ORDERS["CC-2609-881"].timeline,
-      });
-    }
-    setIsSearching(false);
   };
 
   const handleLookup = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    handleLookupByCode(orderCodeInput);
+    handleLookupByCode(orderCodeInput, phoneInput, true);
   };
+
+  const handleManualRefresh = () => {
+    if (!activeOrder) return;
+    setIsRefreshing(true);
+    handleLookupByCode(activeOrder.code, phoneInput, false);
+  };
+
+  // Real-time Background Auto-polling every 3.5s while order is actively progressing
+  React.useEffect(() => {
+    if (!activeOrder) return;
+    const isFinished =
+      activeOrder.statusText?.toLowerCase().includes("delivered") ||
+      activeOrder.statusText?.toLowerCase().includes("cancelled");
+    if (isFinished) return;
+
+    // Fast 3.5s polling loop for real-time actor handoff synchronization
+    const intervalId = setInterval(() => {
+      handleLookupByCode(activeOrder.code, phoneInput, false);
+    }, 3500);
+
+    // Immediate refetch when user focuses window or switches back to tab
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === "visible") {
+        handleLookupByCode(activeOrder.code, phoneInput, false);
+      }
+    };
+
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+
+    return () => {
+      clearInterval(intervalId);
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+    };
+  }, [activeOrder?.code, activeOrder?.statusText, phoneInput]);
 
   const handleCopyCode = () => {
     if (!activeOrder) return;
@@ -429,10 +280,6 @@ export default function TrackOrderView() {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  // =========================================================================
-  // VIEW 1: [GD-21] Guest Order Lookup Screen (Screen ID: 21a955a08f694f329c59bb22fb8b915a)
-  // Appears when customer navigates / hovers into Track Order before lookup
-  // =========================================================================
   if (!activeOrder) {
     return (
       <main className="w-full min-h-[calc(100vh-5rem)] bg-[#FFF8F4] flex flex-col justify-between py-8 sm:py-12 px-4 sm:px-6 lg:px-8">
@@ -490,31 +337,44 @@ export default function TrackOrderView() {
                       spellCheck="false"
                       value={orderCodeInput}
                       onChange={(e) => setOrderCodeInput(e.target.value.toUpperCase())}
-                      placeholder="#CC-2609-881"
+                      placeholder="e.g. CAKE-20261104-0F5A"
                       className="w-full h-[52px] px-4 rounded-xl bg-white border-2 border-[#7A3E2D]/25 text-lg font-bold tracking-widest text-[#1D1B19] text-center placeholder-[#544243]/50 focus:outline-none focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] transition-all uppercase shadow-inner"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="text-xs font-bold tracking-wider text-[#71594D] block mb-1.5 uppercase text-center">
-                    Phone Number *
-                  </label>
+                  <div className="flex items-center justify-between mb-1.5 px-1">
+                    <label className="text-xs font-bold tracking-wider text-[#71594D] uppercase">
+                      Phone Number (10 digits) *
+                    </label>
+                    <span className="text-[10px] font-bold text-[#71594D]/70 bg-[#F3EDE9] px-2 py-0.5 rounded-full">
+                      {phoneInput.replace(/\D/g, "").length}/10 digits
+                    </span>
+                  </div>
                   <div className="relative">
                     <input
                       type="tel"
                       required
                       autoComplete="tel"
+                      maxLength={10}
                       value={phoneInput}
-                      onChange={(e) => setPhoneInput(e.target.value)}
+                      onChange={(e) => setPhoneInput(e.target.value.replace(/\D/g, "").slice(0, 10))}
                       placeholder="e.g. 0774568612"
-                      className="w-full h-[50px] px-4 rounded-xl bg-white border-2 border-[#7A3E2D]/25 text-sm font-semibold text-[#1D1B19] text-center placeholder-[#544243]/50 focus:outline-none focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] transition-all shadow-inner"
+                      className="w-full h-[50px] px-4 rounded-xl bg-white border-2 border-[#7A3E2D]/25 text-sm font-semibold text-[#1D1B19] text-center placeholder-[#544243]/50 focus:outline-none focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] transition-all shadow-inner tracking-widest"
                     />
                   </div>
                   <span className="text-[11px] text-[#544243] text-center mt-1.5 block">
                     Find this code in your order confirmation email or VietQR transfer memo.
                   </span>
                 </div>
+
+                {errorMessage && (
+                  <div className="p-3.5 rounded-xl bg-[#FFF8F4] border border-[#BA1A1A]/30 text-[#BA1A1A] text-xs font-semibold flex items-center gap-2 animate-in fade-in">
+                    <Icon name="error" className="text-[18px] shrink-0 text-[#BA1A1A]" />
+                    <span>{errorMessage}</span>
+                  </div>
+                )}
 
                 <button
                   type="submit"
@@ -534,35 +394,6 @@ export default function TrackOrderView() {
                   )}
                 </button>
               </form>
-
-              {/* Quick Demo Pre-filled Chips */}
-              <div className="pt-2 flex flex-col items-center gap-2 border-t border-[#7A3E2D]/10">
-                <span className="text-[11px] font-bold text-[#71594D]">Quick Demo Cases:</span>
-                <div className="flex flex-wrap gap-2 justify-center">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOrderCodeInput("#CC-2609-881");
-                      setPhoneInput("0774568612");
-                      setActiveOrder(SAMPLE_ORDERS["CC-2609-881"]);
-                    }}
-                    className="px-3 py-1 rounded-full bg-[#FFF8F4] hover:bg-[#EDCDBE]/50 border border-[#7A3E2D]/20 text-[11px] font-semibold text-[#4C0816] cursor-pointer transition-colors"
-                  >
-                    🎂 #CC-2609-881 (Stage 3: Baking in Oven)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOrderCodeInput("#ORD-2026-7734");
-                      setPhoneInput("0774568612");
-                      setActiveOrder(SAMPLE_ORDERS["ORD-2026-7734"]);
-                    }}
-                    className="px-3 py-1 rounded-full bg-[#FFF8F4] hover:bg-[#EDCDBE]/50 border border-[#7A3E2D]/20 text-[11px] font-semibold text-[#2D6A4F] cursor-pointer transition-colors"
-                  >
-                    🧁 #ORD-2026-7734 (Stage 5: Delivered)
-                  </button>
-                </div>
-              </div>
 
               {/* Guest Access Chip */}
               <div>
@@ -677,15 +508,22 @@ export default function TrackOrderView() {
           </div>
           <div className="flex flex-wrap items-center gap-3 shrink-0">
             <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#4C0816] text-white shadow-sm ring-2 ring-[#4C0816]/20">
-              <Icon name="local_fire_department" className="text-[18px] text-[#FFDEA4] animate-pulse" />
+              <Icon name={getStageIcon(activeOrder.currentStep, "current")} className="text-[18px] text-[#FFDEA4] animate-pulse" />
               <span className="text-xs font-bold whitespace-nowrap">
                 Stage {activeOrder.currentStep}: {activeOrder.statusText}
               </span>
             </div>
-            <div className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#D8F3DC] text-[#2D6A4F] shadow-sm text-xs font-bold whitespace-nowrap">
-              <Icon name="check_circle" className="text-[18px]" />
-              <span>Paid (VietQR {activeOrder.total.toLocaleString("vi-VN")} VND)</span>
-            </div>
+            {activeOrder.currentStep >= 2 ? (
+              <div className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#D8F3DC] text-[#2D6A4F] shadow-sm text-xs font-bold whitespace-nowrap">
+                <Icon name="check_circle" className="text-[18px]" />
+                <span>Paid (VietQR {activeOrder.total.toLocaleString("vi-VN")} VND)</span>
+              </div>
+            ) : (
+              <div className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#FFF3E0] text-[#E65100] border border-[#E65100]/30 shadow-sm text-xs font-bold whitespace-nowrap">
+                <Icon name="schedule" className="text-[18px]" />
+                <span>Awaiting Payment ({activeOrder.total.toLocaleString("vi-VN")} VND)</span>
+              </div>
+            )}
           </div>
         </div>
 
@@ -703,10 +541,22 @@ export default function TrackOrderView() {
                     Atelier Milestones
                   </h2>
                 </div>
-                <span className="px-3 py-1 rounded-full bg-[#F3EDE9] text-[#71594D] text-xs font-semibold flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-[#2D6A4F]"></span>
-                  <span>Kitchen on Schedule</span>
-                </span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={handleManualRefresh}
+                    disabled={isRefreshing}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F3EDE9] hover:bg-[#EDCDBE] text-[#4C0816] text-xs font-bold shadow-xs transition-all cursor-pointer disabled:opacity-60 active:scale-95"
+                    title="Click to check for live status updates from bakery hearth and decor stations"
+                  >
+                    <Icon name="sync" className={`text-[14px] ${isRefreshing ? "animate-spin text-[#E65100]" : ""}`} />
+                    <span>{isRefreshing ? "Checking..." : "Refresh Live"}</span>
+                  </button>
+                  <span className="px-3 py-1.5 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-xs font-semibold flex items-center gap-1.5 shadow-xs">
+                    <span className="w-2 h-2 rounded-full bg-[#2D6A4F] animate-ping"></span>
+                    <span>Live Bakery Feed</span>
+                  </span>
+                </div>
               </div>
 
               {/* Vertical Timeline Track with Burgundy Spine */}
@@ -719,7 +569,7 @@ export default function TrackOrderView() {
                     return (
                       <div key={stage.step} className="relative flex items-start gap-5 sm:gap-6 group">
                         <div className="relative z-10 w-11 h-11 rounded-full bg-[#D8F3DC] text-[#2D6A4F] flex items-center justify-center shadow-md ring-4 ring-white shrink-0">
-                          <Icon name="check" className="text-[22px] font-bold" />
+                          <Icon name={getStageIcon(stage.step, "done")} className="text-[20px] font-bold" />
                         </div>
                         <div className="flex-1 bg-[#F9F2EE] rounded-xl p-5 border border-[#7A3E2D]/15 hover:border-[#7A3E2D]/40 transition-colors">
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-2">
@@ -735,7 +585,7 @@ export default function TrackOrderView() {
                           </p>
                           {stage.detailBadge && (
                             <div className="mt-3 pt-3 border-t border-[#7A3E2D]/10 flex items-center gap-2 text-[#71594D] text-xs font-semibold">
-                              <Icon name="verified" className="text-[16px]" />
+                              <Icon name={getStageBadgeIcon(stage.step)} className="text-[16px] text-[#2D6A4F]" />
                               <span>{stage.detailBadge}</span>
                             </div>
                           )}
@@ -748,7 +598,7 @@ export default function TrackOrderView() {
                     return (
                       <div key={stage.step} className="relative flex items-start gap-5 sm:gap-6 group">
                         <div className="relative z-10 w-11 h-11 rounded-full bg-[#4C0816] text-[#FFF8F4] flex items-center justify-center shadow-lg ring-4 ring-[#FFDEA4]/60 shrink-0 animate-pulse">
-                          <Icon name="local_fire_department" className="text-[24px] text-[#FFDEA4]" />
+                          <Icon name={getStageIcon(stage.step, "current")} className="text-[22px] text-[#FFDEA4]" />
                         </div>
                         <div className="flex-1 bg-[#4C0816] text-[#FFF8F4] rounded-xl p-5 shadow-lg border border-[#280006] ring-2 ring-[#4C0816]/40 relative overflow-hidden">
                           {/* Warm Ambient Glow */}
@@ -772,8 +622,8 @@ export default function TrackOrderView() {
                           </p>
                           <div className="mt-4 pt-3.5 border-t border-white/15 flex flex-wrap items-center justify-between gap-3 text-xs text-[#FFB2B7] relative z-10">
                             <span className="flex items-center gap-1.5 font-semibold">
-                              <Icon name="heat" className="text-[16px]" />
-                              <span>{stage.detailBadge || "Artisan Deck Hearth Oven No. 2"}</span>
+                              <Icon name={getStageBadgeIcon(stage.step)} className="text-[16px] text-[#FFDEA4]" />
+                              <span>{stage.detailBadge || "Artisan Craftsmanship In Progress"}</span>
                             </span>
                             <span className="font-bold text-white bg-white/10 px-2.5 py-1 rounded-md">
                               Next Step: {stage.time}
@@ -789,7 +639,7 @@ export default function TrackOrderView() {
                     <div key={stage.step} className="relative flex items-start gap-5 sm:gap-6 group opacity-85">
                       <div className="relative z-10 w-11 h-11 rounded-full bg-[#F3EDE9] text-[#71594D] flex items-center justify-center shadow-xs ring-4 ring-white shrink-0">
                         <Icon
-                          name={stage.step === 4 ? "brush" : "inventory_2"}
+                          name={getStageIcon(stage.step, "upcoming")}
                           className="text-[20px]"
                         />
                       </div>
@@ -807,7 +657,7 @@ export default function TrackOrderView() {
                         </p>
                         {stage.detailBadge && (
                           <div className="mt-3 pt-3 border-t border-[#7A3E2D]/10 flex items-center gap-2 text-[#71594D] text-xs font-semibold">
-                            <Icon name="palette" className="text-[16px]" />
+                            <Icon name={getStageBadgeIcon(stage.step)} className="text-[16px] text-[#71594D]" />
                             <span>{stage.detailBadge}</span>
                           </div>
                         )}
@@ -923,6 +773,28 @@ export default function TrackOrderView() {
                   <span className="text-[#71594D] font-medium">Scheduled Window:</span>
                   <span className="font-bold text-[#4C0816]">{activeOrder.fulfillmentDate} • {activeOrder.timeSlot}</span>
                 </div>
+              </div>
+
+              {/* Instant Gmail Receipt Dispatch Button */}
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={handleResendEmail}
+                  disabled={isResendingEmail}
+                  className="w-full py-2.5 px-4 rounded-xl bg-[#4C0816] hover:bg-[#3D0611] text-[#FFF8F4] text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm hover:shadow disabled:opacity-60"
+                >
+                  <Icon
+                    name={isResendingEmail ? "progress_activity" : "mail"}
+                    className={`text-[16px] text-[#C9A45C] ${isResendingEmail ? "animate-spin" : ""}`}
+                  />
+                  <span>{isResendingEmail ? "Sending Invoice to Gmail..." : "Send Official Invoice to Gmail"}</span>
+                </button>
+                {emailSentMsg && (
+                  <div className="p-2.5 rounded-xl bg-[#D8F3DC] border border-[#2D6A4F]/30 text-[#2D6A4F] text-xs font-semibold flex items-center gap-2 animate-in fade-in">
+                    <Icon name="check_circle" className="text-[16px] shrink-0 text-[#2D6A4F]" />
+                    <span>{emailSentMsg}</span>
+                  </div>
+                )}
               </div>
 
               {/* Cake Bespoke Specifications */}
