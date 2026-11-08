@@ -26,6 +26,7 @@ from app.schemas.cake_schema import (
     DesignBlueprintCreate,
     DesignBlueprintResponse,
     FormConceptRequest,
+    ExtractSpecsRequest,
 )
 from app.schemas.task_schema import (
     ProductionTaskResponse,

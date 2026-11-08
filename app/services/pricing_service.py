@@ -1,25 +1,45 @@
-from decimal import Decimal
-from typing import Dict, Any, Union, List, Optional
 import math
+import urllib.request
+import json
+from decimal import Decimal
+from datetime import date, datetime
+from typing import Dict, Any, List, Optional, Union
+from uuid import UUID
+from app.core.database import get_db
+
+# Tọa độ Xưởng bánh Atelier CustomCakeAI: 439 Phan Châu Trinh, Hải Châu, Đà Nẵng
+ATELIER_LATITUDE = 16.0592
+ATELIER_LONGITUDE = 108.2195
+ORIGIN_LAT = 16.0592
+ORIGIN_LNG = 108.2195
+MAX_DELIVERY_DISTANCE_KM = 10.0
+MAX_DAILY_WORKSHOP_CAPACITY = 15
 
 
 class PricingCalculationService:
     """
-    Canonical 5-Part Dynamic Pricing Formula Engine for CustomCakeAI Atelier.
-    
-    Formula:
-      Grand Total = Giá cốt bánh gốc + Phụ phí số tầng + Phụ phí màu kem & vị + Tiền phụ kiện + Phí ship Google Maps (- Giảm giá Voucher)
+    Bộ máy định giá động 5 thành phần (5-Part Dynamic Pricing Engine) & OSRM / Google Maps
+    dành cho Atelier Bánh Nghệ Nhân CustomCakeAI (C1SE.81).
     """
 
-    # 1. Base Sponge Cake Price Matrix (Aligned with size 16-28cm, ranging 120k - 250k)
+    # Bảng giá chuẩn cốt bánh đường kính 12cm
+    BASE_PRICE_12CM = Decimal("250000")
+
+    # 1. Base Sponge Cake Price Matrix
     BASE_SPONGE_PRICES = {
-        16.0: Decimal("120000"),  # 4–6 pax (Phổ thông)
-        20.0: Decimal("160000"),  # 8–10 pax (Chuẩn xưởng bán chạy nhất)
-        24.0: Decimal("200000"),  # 12–15 pax
-        28.0: Decimal("250000"),  # 16–20 pax
+        16.0: Decimal("120000"),
+        20.0: Decimal("160000"),
+        24.0: Decimal("200000"),
+        28.0: Decimal("250000"),
     }
 
-    # 2. Tier Architecture Surcharges (Phụ phí gia cố trục dowel rod)
+    # 2. Hệ số phụ phí số tầng bánh (Structural Tier Multipliers)
+    TIER_MULTIPLIERS = {
+        1: Decimal("0"),       # 1 tầng: không phụ phí cấu trúc
+        2: Decimal("180000"),  # 2 tầng: gia cố trụ chịu lực + công xếp tầng
+        3: Decimal("380000"),  # 3 tầng: khung trụ đa điểm nghệ thuật
+        4: Decimal("650000"),  # 4 tầng: kết cấu đại tiệc cao cấp
+    }
     TIER_SURCHARGE = {
         1: Decimal("0"),
         2: Decimal("40000"),
@@ -27,33 +47,38 @@ class PricingCalculationService:
         4: Decimal("140000"),
     }
 
-    # 3. Sponge Flavor Premiums
+    # 3. Phụ phí vị cốt bánh thượng hạng
     FLAVOR_SURCHARGE = {
         "Vanille de Madagascar": Decimal("0"),
-        "Valrhona Chocolate 70%": Decimal("15000"),
-        "Kyoto Uji Matcha Organic": Decimal("15000"),
-        "Matcha Uji & White Peach": Decimal("15000"),
-        "Red Velvet & Cream Cheese": Decimal("15000"),
-        "Earl Grey Lavender Infusion": Decimal("10000"),
-        "Earl Grey & Bergamot": Decimal("10000"),
+        "Valrhona Chocolate 70%": Decimal("35000"),
+        "Kyoto Uji Matcha Organic": Decimal("25000"),
+        "Matcha Uji & White Peach": Decimal("45000"),
+        "Earl Grey & Bergamot": Decimal("30000"),
+        "Earl Grey Lavender Infusion": Decimal("25000"),
+        "Red Velvet & Cream Cheese": Decimal("40000"),
+        "Passionfruit & Mango Curd": Decimal("35000"),
     }
 
-    # 4. Artisan Frosting Palette Surcharges
+    # 4. Phụ phí màu kem nghệ thuật thủ công
     FROSTING_SURCHARGE = {
+        "Pure White Buttercream": Decimal("0"),
         "Butter Cream": Decimal("0"),
-        "Classic Ivory": Decimal("0"),
         "Pure White": Decimal("0"),
-        "Blush Pink": Decimal("10000"),
-        "Lavender Mist": Decimal("10000"),
-        "Sage Green": Decimal("10000"),
-        "Sky Blue": Decimal("10000"),
-        "Midnight Navy": Decimal("15000"),
-        "Ruby Velvet": Decimal("15000"),
-        "Champagne Gold": Decimal("15000"),
+        "Classic Ivory": Decimal("0"),
+        "Blush Pink": Decimal("15000"),
+        "Lavender Mist": Decimal("15000"),
+        "Sage Green": Decimal("15000"),
+        "Sky Blue": Decimal("15000"),
+        "Midnight Navy": Decimal("25000"),
+        "Ruby Velvet": Decimal("30000"),
+        "Champagne Gold": Decimal("35000"),
+        "Velvet Burgundy": Decimal("40000"),
+        "Deep Navy & Ombre": Decimal("45000"),
+        "Pastel Marble Palette": Decimal("50000"),
+        "Emerald & Gold Leaf": Decimal("55000"),
     }
 
-    # Origin Atelier coordinates (439 Phan Châu Trinh, Hải Châu, Đà Nẵng)
-    ORIGIN_LAT = 16.0544
+    ORIGIN_LAT = 16.0592
     ORIGIN_LNG = 108.2195
 
     @classmethod
@@ -71,6 +96,52 @@ class PricingCalculationService:
         else:
             return Decimal(str(int(round(250000.0 * (d / 28.0), -3))))
 
+    @staticmethod
+    def calculate_distance_km(
+        dest_lat: Optional[float] = None,
+        dest_lon: Optional[float] = None,
+        manual_km: Optional[float] = None
+    ) -> float:
+        """
+        Tính khoảng cách thực tế từ xưởng bánh (439 Phan Châu Trinh) tới địa chỉ khách.
+        Ưu tiên gọi OpenStreetMap OSRM API; nếu mất mạng thì dùng công thức Haversine đường chim bay * 1.35.
+        """
+        if manual_km is not None and manual_km >= 0:
+            return round(manual_km, 2)
+
+        if dest_lat is None or dest_lon is None:
+            return 3.0  # Mặc định cự ly nội thành 3km nếu không truyền tọa độ
+
+        # Thử gọi OSRM public API
+        try:
+            url = (
+                f"http://router.project-osrm.org/route/v1/driving/"
+                f"{ATELIER_LONGITUDE},{ATELIER_LATITUDE};{dest_lon},{dest_lat}?overview=false"
+            )
+            req = urllib.request.Request(url, headers={"User-Agent": "CustomCakeAI-OSRM/1.0"})
+            with urllib.request.urlopen(req, timeout=2.0) as response:
+                if response.status == 200:
+                    data = json.loads(response.read().decode())
+                    if data.get("routes") and len(data["routes"]) > 0:
+                        distance_meters = data["routes"][0]["distance"]
+                        return round(distance_meters / 1000.0, 2)
+        except Exception:
+            pass  # Fallback sang Haversine
+
+        # Haversine Formula (Đường chim bay * hệ số quanh co đường phố 1.35)
+        dlat = math.radians(dest_lat - ATELIER_LATITUDE)
+        dlon = math.radians(dest_lon - ATELIER_LONGITUDE)
+        a = (
+            math.sin(dlat / 2) ** 2
+            + math.cos(math.radians(ATELIER_LATITUDE))
+            * math.cos(math.radians(dest_lat))
+            * math.sin(dlon / 2) ** 2
+        )
+        c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+        straight_km = 6371.0 * c
+        road_km = straight_km * 1.35
+        return round(road_km, 2)
+
     @classmethod
     def calculate_google_maps_shipping(
         cls,
@@ -81,13 +152,7 @@ class PricingCalculationService:
         subtotal: Decimal = Decimal("0")
     ) -> Dict[str, Any]:
         """
-        Calculates Google Maps delivery fee from 439 Phan Chau Trinh Atelier.
-        Rules:
-          - Self-Pickup: 0 VND
-          - Subtotal >= 500,000 VND: Free Shipping (0 VND)
-          - Distance <= 2.0 km: Free Shipping (0 VND)
-          - Distance 2.0 km - 10.0 km: 10,000 VND / km beyond 2km
-          - Distance > 10.0 km: Exceeds safe cold-chain delivery limit (is_deliverable = False)
+        Calculates Google Maps / OSRM delivery fee from 439 Phan Chau Trinh Atelier.
         """
         is_pickup = "PICKUP" in fulfillment_type.upper()
         if is_pickup:
@@ -100,36 +165,26 @@ class PricingCalculationService:
                 "note": "Counter Self-Pickup at 439 Phan Chau Trinh (No delivery charge)"
             }
 
-        # Resolve distance km if coordinates provided
         computed_km = float(distance_km or 0.0)
         if (computed_km <= 0.0) and (dest_lat is not None) and (dest_lng is not None):
-            R = 6371.0
-            d_lat = math.radians(dest_lat - cls.ORIGIN_LAT)
-            d_lng = math.radians(dest_lng - cls.ORIGIN_LNG)
-            a = (
-                math.sin(d_lat / 2) ** 2
-                + math.cos(math.radians(cls.ORIGIN_LAT)) * math.cos(math.radians(dest_lat)) * math.sin(d_lng / 2) ** 2
-            )
-            c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
-            # 1.32x urban road winding factor for Da Nang streets (matching Google Maps driving distance)
-            computed_km = round(R * c * 1.32, 1)
+            computed_km = cls.calculate_distance_km(dest_lat, dest_lng)
 
-        is_over_10km = computed_km > 10.0
+        is_over_10km = computed_km > MAX_DELIVERY_DISTANCE_KM
         is_deliverable = not is_over_10km
 
         if not is_deliverable:
             shipping_fee = Decimal("0")
-            note = "Exceeds 10km safe chilled courier radius from 439 Phan Chau Trinh. Please select Self-Pickup."
+            note = f"Khoảng cách {computed_km}km vượt quá bán kính bảo đảm chất lượng ({MAX_DELIVERY_DISTANCE_KM}km). Quý khách vui lòng chọn hình thức Nhận tại xưởng."
         elif subtotal >= Decimal("500000"):
             shipping_fee = Decimal("0")
             note = "Complimentary Delivery Privilege for Orders from 500,000 VND"
-        elif computed_km <= 2.0:
-            shipping_fee = Decimal("0")
-            note = "Complimentary Inner-City Atelier Delivery (Within 2.0 km)"
+        elif computed_km <= 3.0:
+            shipping_fee = Decimal("15000")
+            note = f"Standard Chilled Courier (Within 3.0 km): {computed_km:.1f} km"
         else:
-            fee_num = round((computed_km - 2.0) * 10000.0, -3)
-            shipping_fee = Decimal(str(int(fee_num)))
-            note = f"Standard Google Maps Chilled Courier (10,000 VND/km beyond 2km): {computed_km:.1f} km"
+            extra_km = math.ceil(computed_km - 3.0)
+            shipping_fee = Decimal("15000") + Decimal(str(extra_km * 5000))
+            note = f"Standard Chilled Courier (15k base + 5k/extra km): {computed_km:.1f} km"
 
         return {
             "fulfillment_type": "DELIVERY",
@@ -138,6 +193,194 @@ class PricingCalculationService:
             "is_deliverable": is_deliverable,
             "is_over_10km": is_over_10km,
             "note": note
+        }
+
+    @classmethod
+    def calculate_5part_pricing(
+        cls,
+        diameter_cm: float,
+        tiers: int = 1,
+        sponge_flavor: str = "Vanille de Madagascar",
+        frosting_color: str = "Champagne Gold",
+        accessory_ids: Optional[List[UUID]] = None,
+        voucher_code: Optional[str] = None,
+        delivery_address: Optional[str] = None,
+        dest_lat: Optional[float] = None,
+        dest_lon: Optional[float] = None,
+        distance_km: Optional[float] = None,
+        fulfillment_type: str = "DELIVERY"
+    ) -> Dict[str, Any]:
+        """
+        Định giá động 5 thành phần (US #8):
+          1. Giá cốt bánh gốc theo đường kính + vị
+          2. Phụ phí số tầng
+          3. Phụ phí màu kem nghệ thuật
+          4. Tiền phụ kiện
+          5. Phí vận chuyển OSRM
+        """
+        line_items: List[Dict[str, Any]] = []
+
+        # 1. Base sponge price
+        effective_diameter = max(12.0, min(diameter_cm, 45.0))
+        size_factor = Decimal(str(round((effective_diameter / 12.0) ** 1.35, 4)))
+        base_sponge_price = round(cls.BASE_PRICE_12CM * size_factor, -3)
+
+        flavor_fee = Decimal("0")
+        for k, v in cls.FLAVOR_SURCHARGE.items():
+            if k.lower() in sponge_flavor.lower():
+                flavor_fee = v
+                break
+
+        part1_base_total = base_sponge_price + flavor_fee
+        line_items.append({
+            "item_name": f"Cốt bánh {sponge_flavor} (Ø {effective_diameter}cm)",
+            "category": "BASE_SPONGE",
+            "unit_price": float(part1_base_total),
+            "quantity": 1,
+            "total_amount": float(part1_base_total),
+            "notes": f"Đường kính {effective_diameter}cm, vị {sponge_flavor}"
+        })
+
+        # 2. Tier surcharge
+        part2_tier_surcharge = cls.TIER_MULTIPLIERS.get(int(tiers), Decimal("0"))
+        if part2_tier_surcharge > 0:
+            line_items.append({
+                "item_name": f"Phụ phí kết cấu {tiers} tầng (Trục chịu lực & công tạo hình)",
+                "category": "TIER_STRUCTURE",
+                "unit_price": float(part2_tier_surcharge),
+                "quantity": 1,
+                "total_amount": float(part2_tier_surcharge),
+                "notes": f"Gia cố kết cấu tháp {tiers} tầng tiêu chuẩn xưởng"
+            })
+
+        # 3. Frosting surcharge
+        part3_frosting_surcharge = Decimal("0")
+        for k, v in cls.FROSTING_SURCHARGE.items():
+            if k.lower() in frosting_color.lower():
+                part3_frosting_surcharge = v
+                break
+
+        if part3_frosting_surcharge > 0:
+            line_items.append({
+                "item_name": f"Màu kem nghệ thuật: {frosting_color}",
+                "category": "ARTISAN_FROSTING",
+                "unit_price": float(part3_frosting_surcharge),
+                "quantity": 1,
+                "total_amount": float(part3_frosting_surcharge),
+                "notes": "Phối màu kem thủ công chuẩn Haute Pâtisserie"
+            })
+
+        # 4. Accessories cost
+        part4_accessories_cost = Decimal("0")
+        if accessory_ids:
+            with get_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT accessory_id, accessory_name, price FROM accessories WHERE accessory_id = ANY(%s::uuid[]);",
+                        (accessory_ids,)
+                    )
+                    rows = cur.fetchall()
+                    for acc in rows:
+                        p = Decimal(str(acc["price"]))
+                        part4_accessories_cost += p
+                        line_items.append({
+                            "item_name": f"Phụ kiện: {acc['accessory_name']}",
+                            "category": "ACCESSORY",
+                            "unit_price": float(p),
+                            "quantity": 1,
+                            "total_amount": float(p),
+                            "notes": "Phụ kiện trang trí chính hãng đi kèm"
+                        })
+
+        # Subtotal cake revenue before discount
+        subtotal_cake_revenue = part1_base_total + part2_tier_surcharge + part3_frosting_surcharge + part4_accessories_cost
+
+        # Voucher discount
+        discount_amount = Decimal("0")
+        voucher_applied = None
+        if voucher_code:
+            with get_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT code, discount_pct FROM vouchers WHERE UPPER(code) = UPPER(%s) AND is_active = TRUE AND valid_until > CURRENT_TIMESTAMP;",
+                        (voucher_code,)
+                    )
+                    v = cur.fetchone()
+                    if v:
+                        voucher_applied = v["code"]
+                        pct = Decimal(str(v["discount_pct"]))
+                        discount_amount = round(subtotal_cake_revenue * (pct / Decimal("100")), -3)
+
+        # 5. Shipping fee calculation
+        actual_distance = cls.calculate_distance_km(dest_lat, dest_lon, distance_km)
+        shipping_fee = Decimal("0")
+        is_deliverable = True
+        delivery_warning = None
+
+        if fulfillment_type.upper() in ["PICKUP", "SELF_PICKUP"]:
+            shipping_fee = Decimal("0")
+            line_items.append({
+                "item_name": "Tự đến nhận bánh tại tiệm (439 Phan Châu Trinh)",
+                "category": "SHIPPING",
+                "unit_price": 0.0,
+                "quantity": 1,
+                "total_amount": 0.0,
+                "notes": "Miễn phí vận chuyển nhận tại quầy"
+            })
+        else:
+            if actual_distance > MAX_DELIVERY_DISTANCE_KM:
+                is_deliverable = False
+                delivery_warning = (
+                    f"Khoảng cách {actual_distance}km vượt quá bán kính bảo đảm chất lượng ({MAX_DELIVERY_DISTANCE_KM}km). "
+                    "Khách hàng vui lòng chọn hình thức 'Tự đến nhận bánh tại tiệm' (PICKUP) hoặc liên hệ Hotline."
+                )
+
+            if actual_distance <= 3.0:
+                shipping_fee = Decimal("15000")
+            else:
+                extra_km = math.ceil(actual_distance - 3.0)
+                shipping_fee = Decimal("15000") + Decimal(str(extra_km * 5000))
+
+            line_items.append({
+                "item_name": f"Phí vận chuyển OSRM ({actual_distance}km từ xưởng)",
+                "category": "SHIPPING",
+                "unit_price": float(shipping_fee),
+                "quantity": 1,
+                "total_amount": float(shipping_fee),
+                "notes": f"Khoảng cách {actual_distance}km — Giao bánh tươi bằng xe lạnh chuyên dụng"
+            })
+
+        cake_after_discount = max(Decimal("0"), subtotal_cake_revenue - discount_amount)
+        grand_total = cake_after_discount + shipping_fee
+
+        return {
+            "base_cake_price": float(round(part1_base_total, 2)),
+            "tier_surcharge": float(round(part2_tier_surcharge, 2)),
+            "frosting_surcharge": float(round(part3_frosting_surcharge, 2)),
+            "accessories_cost": float(round(part4_accessories_cost, 2)),
+            "subtotal_cake_revenue": float(round(subtotal_cake_revenue, 2)),
+            "discount_amount": float(round(discount_amount, 2)),
+            "voucher_applied": voucher_applied,
+            "distance_km": float(actual_distance),
+            "shipping_fee": float(round(shipping_fee, 2)),
+            "grand_total": float(round(grand_total, 2)),
+            "is_deliverable": is_deliverable,
+            "delivery_warning": delivery_warning,
+            "line_items": line_items,
+            # Backward-compatibility wrappers for friend's frontend views:
+            "5_part_breakdown": {
+                "part_1_base_sponge": {"amount": float(part1_base_total), "diameter_cm": diameter_cm},
+                "part_2_tier_surcharge": {"amount": float(part2_tier_surcharge), "tiers": tiers},
+                "part_3_artisan_frosting_and_flavor": {"amount": float(part3_frosting_surcharge + flavor_fee)},
+                "part_4_accessories": {"amount": float(part4_accessories_cost)},
+                "part_5_google_maps_shipping": {"amount": float(shipping_fee), "distance_km": float(actual_distance), "is_over_10km": not is_deliverable}
+            },
+            "financial_summary": {
+                "cake_revenue": float(subtotal_cake_revenue),
+                "discount_amount": float(discount_amount),
+                "shipping_fee": float(shipping_fee),
+                "final_amount_due": float(grand_total)
+            }
         }
 
     @classmethod
@@ -156,121 +399,19 @@ class PricingCalculationService:
         discount_pct: Union[Decimal, float] = Decimal("0"),
         voucher_code: Optional[str] = None
     ) -> Dict[str, Any]:
-        """
-        Calculates exact 5-Part Dynamic Pricing Breakdown (Task #19):
-          1. Giá cốt bánh gốc (base_sponge_price)
-          2. Phụ phí số tầng (tier_surcharge)
-          3. Phụ phí màu kem & vị nghệ thuật (frosting_surcharge + flavor_surcharge)
-          4. Tiền phụ kiện (accessories_cost)
-          5. Phí ship Google Maps (google_maps_shipping_fee)
-        """
-        # Part 1: Base Sponge Price (120k - 250k)
-        base_sponge_price = cls.get_base_sponge_price(diameter_cm)
-
-        # Part 2: Tier Surcharge (0k - 40k)
-        tier_surcharge = cls.TIER_SURCHARGE.get(int(tiers), Decimal("0"))
-
-        # Part 3: Artisan Frosting & Flavor Surcharge (0k - 25k)
-        flavor_extra = Decimal("0")
-        for k, v in cls.FLAVOR_SURCHARGE.items():
-            if k.lower() in sponge_flavor.lower():
-                flavor_extra = v
-                break
-
-        frosting_extra = Decimal("0")
-        for k, v in cls.FROSTING_SURCHARGE.items():
-            if k.lower() in frosting_color.lower():
-                frosting_extra = v
-                break
-        artisan_finish_fee = flavor_extra + frosting_extra
-
-        # Part 4: Accessories Cost
-        acc_total = Decimal("0")
-        accessories_breakdown: List[Dict[str, Any]] = []
-        if accessories_items:
-            for item in accessories_items:
-                item_price = Decimal(str(item.get("price", 0)))
-                qty = int(item.get("quantity", 1))
-                item_subtotal = item_price * qty
-                acc_total += item_subtotal
-                accessories_breakdown.append({
-                    "name": item.get("name", "Artisan Accessory"),
-                    "unit_price": float(item_price),
-                    "quantity": qty,
-                    "subtotal": float(item_subtotal)
-                })
-
-        # Cake Operating Revenue before discount
-        cake_revenue = (
-            base_sponge_price
-            + tier_surcharge
-            + artisan_finish_fee
-            + acc_total
-        )
-
-        # Voucher Discount Calculation
-        disc_pct_dec = Decimal(str(discount_pct))
-        discount_amount = Decimal(str(round(float(cake_revenue * (disc_pct_dec / Decimal("100"))), 2)))
-
-        # Part 5: Google Maps Chilled Courier Shipping Fee
-        shipping_calc = cls.calculate_google_maps_shipping(
-            fulfillment_type=fulfillment_type,
-            distance_km=distance_km,
+        """Wrapper method maintaining full compatibility with friend's dashboard view."""
+        return cls.calculate_5part_pricing(
+            diameter_cm=diameter_cm,
+            tiers=tiers,
+            sponge_flavor=sponge_flavor,
+            frosting_color=frosting_color,
+            voucher_code=voucher_code,
+            delivery_address=address,
             dest_lat=dest_lat,
-            dest_lng=dest_lng,
-            subtotal=cake_revenue
+            dest_lon=dest_lng,
+            distance_km=distance_km,
+            fulfillment_type=fulfillment_type
         )
-        shipping_fee = shipping_calc["shipping_fee"]
-
-        # Grand Total
-        grand_total = max(Decimal("0"), cake_revenue - discount_amount) + shipping_fee
-
-        return {
-            "grand_total": float(grand_total),
-            "currency": "VND",
-            "is_deliverable": shipping_calc["is_deliverable"],
-            "5_part_breakdown": {
-                "part_1_base_sponge": {
-                    "label": "Base Sponge Cake Matrix",
-                    "diameter_cm": diameter_cm,
-                    "amount": float(base_sponge_price)
-                },
-                "part_2_tier_surcharge": {
-                    "label": "Tier Architecture Surcharge",
-                    "tiers": tiers,
-                    "amount": float(tier_surcharge)
-                },
-                "part_3_artisan_frosting_and_flavor": {
-                    "label": "Artisan Palette & Flavor Surcharge",
-                    "sponge_flavor": sponge_flavor,
-                    "frosting_color": frosting_color,
-                    "flavor_extra": float(flavor_extra),
-                    "frosting_extra": float(frosting_extra),
-                    "amount": float(artisan_finish_fee)
-                },
-                "part_4_accessories": {
-                    "label": "Artisan Accents & Accessories",
-                    "items": accessories_breakdown,
-                    "amount": float(acc_total)
-                },
-                "part_5_google_maps_shipping": {
-                    "label": "Google Maps Chilled Courier Fee",
-                    "fulfillment_type": fulfillment_type,
-                    "distance_km": shipping_calc["distance_km"],
-                    "is_over_10km": shipping_calc["is_over_10km"],
-                    "amount": float(shipping_fee),
-                    "note": shipping_calc["note"]
-                }
-            },
-            "financial_summary": {
-                "cake_revenue": float(cake_revenue),
-                "voucher_code": voucher_code,
-                "discount_pct": float(disc_pct_dec),
-                "discount_amount": float(discount_amount),
-                "shipping_fee": float(shipping_fee),
-                "final_amount_due": float(grand_total)
-            }
-        }
 
     @classmethod
     def calculate_custom_cake(
@@ -284,21 +425,68 @@ class PricingCalculationService:
         distance_km: float = 0.0,
         fulfillment_type: str = "HOME_DELIVERY"
     ) -> Dict[str, Any]:
-        """Helper for order checkout and backend endpoints."""
-        res = cls.calculate_5part_dynamic_pricing(
+        """Legacy helper for order checkout."""
+        res = cls.calculate_5part_pricing(
             diameter_cm=diameter_cm,
             tiers=tiers,
             sponge_flavor=flavor,
             frosting_color=frosting_color,
-            accessories_items=[{"name": "Add-on", "price": float(accessories_cost), "quantity": 1}] if accessories_cost else None,
-            fulfillment_type=fulfillment_type,
             distance_km=distance_km,
-            discount_pct=discount_pct
+            fulfillment_type=fulfillment_type
         )
         return {
-            "cake_revenue": res["financial_summary"]["cake_revenue"],
-            "discount_amount": res["financial_summary"]["discount_amount"],
-            "shipping_fee": res["financial_summary"]["shipping_fee"],
-            "grand_total": res["financial_summary"]["final_amount_due"],
+            "cake_revenue": res["subtotal_cake_revenue"],
+            "discount_amount": res["discount_amount"],
+            "shipping_fee": res["shipping_fee"],
+            "grand_total": res["grand_total"],
             "breakdown": res["5_part_breakdown"]
+        }
+
+    @classmethod
+    def check_workshop_capacity(cls, target_date: date) -> Dict[str, Any]:
+        """
+        Đếm số bánh nghệ nhân trong ngày hẹn giao (due_time).
+        Nếu đã đạt trần 15 bánh/ngày thì cảnh báo xưởng quá tải.
+        Chỉ tính các đơn đã duyệt sản xuất hoặc đang sản xuất trong ngày đó.
+        """
+        date_str = target_date.strftime("%Y-%m-%d")
+
+        with get_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    SELECT COUNT(*) as current_count
+                    FROM orders
+                    WHERE (
+                        (DATE(due_time) = %s AND order_status IN ('APPROVED_FOR_PRODUCTION', 'IN_PRODUCTION', 'READY_FOR_DELIVERY', 'COMPLETED'))
+                        OR (order_status IN ('APPROVED_FOR_PRODUCTION', 'IN_PRODUCTION') AND DATE(updated_at) = %s AND (due_time IS NULL OR DATE(due_time) <= %s))
+                    )
+                    AND order_status NOT IN ('CANCELLED', 'REJECTED', 'PAID_PENDING_APPROVAL', 'SUBMITTED', 'PENDING_PAYMENT');
+                """, (date_str, date_str, date_str))
+                row = cur.fetchone()
+                current_orders = row["current_count"] if row else 0
+
+        max_capacity = MAX_DAILY_WORKSHOP_CAPACITY
+        available_slots = max(0, max_capacity - current_orders)
+        is_available = available_slots > 0
+
+        if is_available:
+            status_tag = "AVAILABLE"
+            message = (
+                f"Ngày {date_str} xưởng còn nhận được {available_slots}/{max_capacity} chiếc bánh thủ công."
+            )
+        else:
+            status_tag = "FULL"
+            message = (
+                f"Xưởng đã đạt công suất tối đa ({max_capacity}/{max_capacity} bánh) cho ngày {date_str}. "
+                "Cảnh báo xưởng quá tải, vui lòng chọn ngày giao khác!"
+            )
+
+        return {
+            "date": date_str,
+            "current_orders": current_orders,
+            "max_capacity": max_capacity,
+            "available_slots": available_slots,
+            "is_available": is_available,
+            "status": status_tag,
+            "message": message
         }

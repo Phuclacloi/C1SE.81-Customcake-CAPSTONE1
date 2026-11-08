@@ -19,7 +19,10 @@ def optional_staff_user(authorization: Optional[str] = Header(None)) -> Optional
     if not authorization or not authorization.startswith("Bearer "):
         return None
     token = authorization.split("Bearer ", 1)[1].strip()
-    return decode_token(token)
+    try:
+        return decode_token(token)
+    except Exception:
+        return None
 
 
 # ==============================================================================

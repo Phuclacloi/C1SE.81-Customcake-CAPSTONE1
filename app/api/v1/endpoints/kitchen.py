@@ -15,8 +15,11 @@ def optional_kitchen_guard(authorization: Optional[str] = Header(None)) -> Optio
     if not authorization or not authorization.startswith("Bearer "):
         return None
     token = authorization.split("Bearer ", 1)[1].strip()
-    payload = decode_token(token)
-    return payload
+    try:
+        payload = decode_token(token)
+        return payload
+    except Exception:
+        return None
 
 
 @router.get("/board/tasks", response_model=ApiResponse)

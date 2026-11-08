@@ -15,7 +15,7 @@ import string
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Optional, List
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Query, Request, status, Body
 from fastapi.responses import HTMLResponse
 
 from app.core.config import settings
@@ -38,6 +38,7 @@ from app.schemas import (
     OrderCreateRequest,
     OrderTrackQueryRequest,
     FormConceptRequest,
+    ExtractSpecsRequest,
 )
 from app.core.config import settings
 from app.services.mail_service import MailService
@@ -709,6 +710,73 @@ async def intercept_scope(req: dict):
         return ApiResponse.success(message="Allowed to proceed.")
 
 
+@router.post("/studio/extract-specs", response_model=ApiResponse)
+async def extract_studio_specs(req: ExtractSpecsRequest = Body(default_factory=ExtractSpecsRequest)):
+    """
+    Intelligent NLP Intent and Specification Extraction for Step 2 Confirm Details.
+    Forwards customer voice/prompt to AI Microservice (Port 8001 / 9Router)
+    with local domain-grounded fallback.
+    """
+    text_to_extract = (req.prompt_text or req.text or "").strip()
+    ai_url = f"{settings.AI_SERVICE_URL.rstrip('/')}/api/v1/ai/extract-specs"
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(6.0, connect=1.0)) as http_client:
+            resp = await http_client.post(ai_url, json={"prompt_text": text_to_extract})
+            if resp.status_code == 200:
+                data = resp.json()
+                if data.get("status") == 1 and "specs" in data:
+                    return ApiResponse.success(data=data["specs"], message="Specifications extracted successfully.")
+    except Exception as e:
+        logger.warning(f"[EXTRACT SPECS WARNING] {e}")
+
+    # Fallback heuristic domain mapper
+    t = text_to_extract.lower()
+    if any(k in t for k in ["nhà giáo", "nha giao", "thầy cô", "thay co", "thầy", "cô giáo", "20/11", "20-11", "tri ân", "tri an", "teacher"]):
+        specs = {
+            "occasion": "Teachers' Day Celebration",
+            "occasion_explanation": "National educator tribute celebration honoring mentors and teachers with deep gratitude",
+            "lettering_text": "Tri Ân Thầy Cô 20/11",
+            "lettering_explanation": "Suggested educator appreciation tribute banner",
+            "frosting_color": "Pastel Lemon",
+            "frosting_explanation": "Warm academic pastel tone expressing gratitude and honor",
+            "sponge_flavor": "Earl Grey Lavender Infusion",
+            "sponge_explanation": "Aromatic bergamot black tea crumb favored for educator gatherings",
+            "tiers": 1,
+            "diameter_cm": 20,
+            "architecture_explanation": "Standard 1 Tier (20cm, 8–10 servings) ideal for gifting teachers"
+        }
+    elif any(k in t for k in ["sinh nhật", "sinh nhat", "birthday"]):
+        is_rose = any(k in t for k in ["hoa hồng", "hoa hong", "rose", "phụ nữ", "phu nu", "nữ", "hồng", "pink", "floral"])
+        specs = {
+            "occasion": "Birthday",
+            "occasion_explanation": "Joyful milestone celebration tailored for family and friends",
+            "lettering_text": "Happy Birthday",
+            "lettering_explanation": "Celebratory birthday greeting",
+            "frosting_color": "Pastel Rose" if is_rose else "Butter Cream",
+            "frosting_explanation": "Soft romantic rose palette with delicate piped petal accents" if is_rose else "Warm celebration palette",
+            "sponge_flavor": "Vanille de Madagascar",
+            "sponge_explanation": "Standard airy vanilla chiffon base",
+            "tiers": 1,
+            "diameter_cm": 20,
+            "architecture_explanation": "Standard celebration sizing (8–10 servings)"
+        }
+    else:
+        specs = {
+            "occasion": "Celebration & Party",
+            "occasion_explanation": "Versatile celebratory concept tailored to your custom occasion",
+            "lettering_text": "",
+            "lettering_explanation": "Optional inscription on presentation board",
+            "frosting_color": "Butter Cream",
+            "frosting_explanation": "Matched to theme & natural palette",
+            "sponge_flavor": "Vanille de Madagascar",
+            "sponge_explanation": "Standard airy chiffon base",
+            "tiers": 1,
+            "diameter_cm": 20,
+            "architecture_explanation": "Standard celebration sizing (8–10 servings)"
+        }
+    return ApiResponse.success(data=specs, message="Specifications extracted via domain rules.")
+
+
 @router.post("/studio/generate-form-concept", response_model=ApiResponse)
 async def generate_form_concept(req: FormConceptRequest, user: Optional[dict] = Depends(get_optional_current_user)):
     """
@@ -730,7 +798,7 @@ async def generate_form_concept(req: FormConceptRequest, user: Optional[dict] = 
     }
 
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=5.0)) as http_client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=2.0)) as http_client:
             resp = await http_client.post(ai_url, json=payload)
             if resp.status_code == 400:
                 err_data = resp.json()
@@ -836,6 +904,8 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
         with conn.cursor() as cur:
             # 1. Resolve customer identity (Authenticated or Guest checkout)
             if user_id:
+                if recipient_name_clean:
+                    cur.execute("UPDATE users SET full_name = %s WHERE user_id = %s;", (recipient_name_clean, user_id))
                 if recipient_phone_clean:
                     cur.execute("UPDATE users SET phone = %s WHERE user_id = %s;", (recipient_phone_clean, user_id))
             else:
@@ -938,7 +1008,7 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                 voucher_id,
                 order_code,
                 fulfillment_norm,
-                (f"{req.delivery_address} (Phone: {recipient_phone_clean})" if recipient_phone_clean and recipient_phone_clean not in (req.delivery_address or "") else req.delivery_address),
+                (f"{recipient_name_clean} - {req.delivery_address} (Phone: {recipient_phone_clean})" if recipient_name_clean else (f"{req.delivery_address} (Phone: {recipient_phone_clean})" if recipient_phone_clean and recipient_phone_clean not in (req.delivery_address or "") else req.delivery_address)),
                 cake_revenue,
                 shipping_fee,
                 discount_amount,
@@ -1253,6 +1323,12 @@ def _build_tracking_payload(cur, order):
         "current_step": step,
         "status_text": status_text,
         "status_badge": status_badge,
+        # Lifecycle boolean flags for frontend progress indicators
+        "is_paid": is_paid,
+        "is_approved": is_approved,
+        "is_baked": is_baked,
+        "is_qa_done": is_qa_done,
+        "is_delivered": is_delivered,
         "customer_name": customer_name,
         "phone": masked_phone,
         "phone_masked": masked_phone,

@@ -59,6 +59,11 @@ class DesignBlueprintResponse(BaseModel):
     created_at: Optional[datetime] = None
 
 
+class ExtractSpecsRequest(BaseModel):
+    prompt_text: Optional[str] = None
+    text: Optional[str] = None
+
+
 class FormConceptRequest(BaseModel):
     occasion: str = "Birthday"
     tiers: int = 1
