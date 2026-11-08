@@ -56,13 +56,18 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
   const pathname = usePathname();
   const router = useRouter();
   const cartItems = useCartStore((s) => s.items);
-  const { user, loginAsMember, continueAsGuest, logout } = useAuthStore();
+  const { user, loginAsMember, continueAsGuest, logout, checkAndSyncSession } = useAuthStore();
 
   const storeNotifications = useNotificationStore((s) => s.notifications);
   const [showNotifications, setShowNotifications] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
 
   const [lastViewedAt, setLastViewedAt] = useState<number>(0);
+
+  useEffect(() => {
+    // Non-blocking background session verification and profile sync on mount
+    checkAndSyncSession();
+  }, []);
 
   useEffect(() => {
     try {

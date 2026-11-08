@@ -52,6 +52,8 @@ const getAuthHeaders = (): Record<string, string> => {
   };
   if (typeof window !== "undefined") {
     const token =
+      localStorage.getItem("cakeai_token") ||
+      localStorage.getItem("access_token") ||
       localStorage.getItem("token") ||
       localStorage.getItem("staff_access_token") ||
       sessionStorage.getItem("staff_access_token");

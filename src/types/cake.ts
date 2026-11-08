@@ -35,6 +35,7 @@ export interface CakeCustomizationSpec {
   accessories: string[];
   customConceptImageUrl?: string;
   canvasJson?: any;
+  blueprintId?: string;
 }
 
 export type CakeShape = "ROUND" | "HEART" | "SQUARE" | "MULTI_TIER";

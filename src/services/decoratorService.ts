@@ -99,6 +99,8 @@ const getAuthHeaders = (): HeadersInit => {
   };
   if (typeof window !== "undefined") {
     const token =
+      localStorage.getItem("cakeai_token") ||
+      localStorage.getItem("access_token") ||
       localStorage.getItem("staffToken") ||
       localStorage.getItem("accessToken") ||
       localStorage.getItem("token");

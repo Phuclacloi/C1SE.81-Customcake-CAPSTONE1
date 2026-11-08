@@ -243,16 +243,35 @@ export default function TrackOrderView() {
     handleLookupByCode(activeOrder.code, phoneInput, false);
   };
 
-  // Background Auto-polling every 20 seconds while order is actively progressing
+  // Real-time Background Auto-polling every 3.5s while order is actively progressing
   React.useEffect(() => {
-    if (!activeOrder || activeOrder.currentStep === 5) return;
+    if (!activeOrder) return;
+    const isFinished =
+      activeOrder.statusText?.toLowerCase().includes("delivered") ||
+      activeOrder.statusText?.toLowerCase().includes("cancelled");
+    if (isFinished) return;
 
+    // Fast 3.5s polling loop for real-time actor handoff synchronization
     const intervalId = setInterval(() => {
       handleLookupByCode(activeOrder.code, phoneInput, false);
-    }, 20000);
+    }, 3500);
 
-    return () => clearInterval(intervalId);
-  }, [activeOrder?.code, phoneInput]);
+    // Immediate refetch when user focuses window or switches back to tab
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === "visible") {
+        handleLookupByCode(activeOrder.code, phoneInput, false);
+      }
+    };
+
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+
+    return () => {
+      clearInterval(intervalId);
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+    };
+  }, [activeOrder?.code, activeOrder?.statusText, phoneInput]);
 
   const handleCopyCode = () => {
     if (!activeOrder) return;

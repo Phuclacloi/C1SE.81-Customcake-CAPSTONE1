@@ -631,10 +631,18 @@ export default function CheckoutView() {
     setIsSubmittingOrder(true);
     try {
       const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
-      const token = typeof window !== "undefined" ? localStorage.getItem("accessToken") || localStorage.getItem("auth_token") || localStorage.getItem("cakeai_token") : null;
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("cakeai_token") ||
+            localStorage.getItem("access_token") ||
+            localStorage.getItem("accessToken") ||
+            localStorage.getItem("auth_token")
+          : null;
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (token) headers["Authorization"] = `Bearer ${token}`;
+      const bpId = items?.find((it) => it.customization?.blueprintId)?.customization?.blueprintId;
       const payload = {
+        blueprint_id: bpId || undefined,
         fulfillment_type: fulfillmentType === "delivery" ? "DELIVERY" : "PICKUP",
         delivery_address: streetAddress + (district ? `, ${district}` : ""),
         due_time: new Date(Date.now() + 86400000).toISOString(),
@@ -679,11 +687,15 @@ export default function CheckoutView() {
           setCheckoutStage("PAYMENT_SUCCESS");
           window.scrollTo({ top: 0, behavior: "smooth" });
           if (!user && createAccountWithOrder) {
-            loginAsMember({
-              name: customerName,
-              email: customerEmail,
-              phone: customerPhone,
-            });
+            loginAsMember(
+              {
+                name: customerName,
+                email: customerEmail,
+                phone: customerPhone,
+                authProvider: "LOCAL",
+              },
+              "mock-cust-token"
+            );
           }
           setTimeout(() => {
             clearCart();
@@ -726,11 +738,15 @@ export default function CheckoutView() {
       setCheckoutStage("PAYMENT_SUCCESS");
       window.scrollTo({ top: 0, behavior: "smooth" });
       if (!user && createAccountWithOrder) {
-        loginAsMember({
-          name: customerName,
-          email: customerEmail,
-          phone: customerPhone,
-        });
+        loginAsMember(
+          {
+            name: customerName,
+            email: customerEmail,
+            phone: customerPhone,
+            authProvider: "LOCAL",
+          },
+          "mock-cust-token"
+        );
       }
       clearCart();
       setIsSimulatingPayment(false);
