@@ -388,6 +388,8 @@ def get_order_detail(order_id: str, user: Optional[dict] = Depends(get_optional_
 @router.post("/orders/{order_id}/approve", response_model=ApiResponse)
 def approve_order_by_id(order_id: str, user: Optional[dict] = Depends(get_optional_current_user)):
     """Sales Staff: Duyệt nhanh đơn hàng chuyển sang trạm Bếp nướng cốt (APPROVED_FOR_PRODUCTION)."""
+    if user and user.get("role") not in ["SALES", "ADMIN"]:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden: Only SALES or ADMIN staff can approve orders.")
     staff_id = (user.get("sub") or user.get("user_id")) if user else "8bb4b143-cc99-47ef-a0a2-419a6db1abb0"
     with get_db() as conn:
         with conn.cursor() as cur:
