@@ -26,40 +26,40 @@ export default function StationHeader({
   const staff = useStaffAuthStore((s) => s.currentStaff);
 
   return (
-    <header className="w-full bg-[#FFFFFF] border-b-2 border-[#7A3E2D]/20 px-4 sm:px-6 py-3.5 flex items-center justify-between shadow-sm sticky top-0 z-30">
+    <header className="w-full h-14 max-h-14 shrink-0 bg-[#FFFFFF] border-b border-[#7A3E2D]/20 px-4 sm:px-6 flex items-center justify-between shadow-2xs sticky top-0 z-30">
       {/* Brand & Station Info */}
-      <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-[#4C0816] text-white flex items-center justify-center font-bold text-xl shadow">
+      <div className="flex items-center gap-2.5">
+        <div className="w-8 h-8 rounded-lg bg-[#4C0816] text-white flex items-center justify-center font-bold text-lg shadow-xs">
           {stationIcon}
         </div>
         <div>
-          <div className="font-headline text-lg sm:text-xl font-bold text-[#4C0816] leading-none">
+          <div className="font-headline text-base sm:text-lg font-bold text-[#4C0816] leading-none">
             {stationTitle}
           </div>
-          <div className="text-[11px] sm:text-xs text-[#71594D] font-bold uppercase tracking-wider mt-1">
+          <div className="text-[10px] text-[#71594D] font-bold uppercase tracking-wider mt-0.5">
             {stationSubtitle}
           </div>
         </div>
       </div>
 
       {/* Status Pills & Staff Account Chip */}
-      <div className="flex items-center gap-3 sm:gap-4">
+      <div className="flex items-center gap-2.5 sm:gap-3">
         {/* Live Indicator */}
-        <div className="hidden md:flex items-center gap-2 bg-[#F3EDE9] px-3 py-1.5 rounded-lg border border-[#7A3E2D]/20 text-xs font-bold text-[#4C0816]">
+        <div className="hidden md:flex items-center gap-1.5 bg-[#F3EDE9] px-2.5 py-1 rounded-md border border-[#7A3E2D]/20 text-[11px] font-bold text-[#4C0816]">
           <span className="w-2 h-2 rounded-full bg-[#2D6A4F] animate-pulse"></span>
           <span>{statusText}</span>
         </div>
 
         {/* Authenticated Staff Chip */}
-        <div className="flex items-center gap-2.5 bg-[#FFF8F4] border border-[#7A3E2D] px-3 py-1.5 rounded-full shadow-sm">
-          <div className="w-7 h-7 rounded-full bg-[#4C0816] text-white flex items-center justify-center text-xs font-bold">
+        <div className="flex items-center gap-2 bg-[#FFF8F4] border border-[#7A3E2D]/40 px-2.5 py-1 rounded-full shadow-2xs">
+          <div className="w-6 h-6 rounded-full bg-[#4C0816] text-white flex items-center justify-center text-[10px] font-bold">
             {roleShortCode}
           </div>
           <div className="text-left">
             <span className="block text-xs font-bold text-[#4C0816] leading-tight">
               {staff.fullName}
             </span>
-            <span className="block text-[10px] text-[#71594D] font-mono leading-none">
+            <span className="block text-[9px] text-[#71594D] font-mono leading-none">
               {roleBadgeText}
             </span>
           </div>
