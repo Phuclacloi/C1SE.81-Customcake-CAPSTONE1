@@ -1,0 +1,85 @@
+================================================================================
+          CUSTOMCAKEAI (C1SE.81) — PROMPT & HUONG DAN CAI DAT MINIO S3
+      (Danh cho thanh vien hoac dan vao AI Agent: Cursor / Claude / ChatGPT)
+================================================================================
+
+--------------------------------------------------------------------------------
+MUC 1: PROMPT DAN VAO AI AGENT (CURSOR / CLAUDE CODE / CHATGPT / COPILOT)
+--------------------------------------------------------------------------------
+(Copy toan bo doan ben duoi va dan cho AI Agent cua ban de no tu dong cai):
+
+"""
+Ban la chuyen vien DevOps va He thong. Hay giup toi cai dat, cau hinh va khoi dong MinIO Object Storage (S3 Localhost) tren he dieu hanh Windows cho du an CustomCakeAI (C1SE.81) ma KHONG CAN DOCKER:
+
+1. Kiem tra thu muc du an:
+   - File thuc thi: tools\minio\minio.exe
+   - Thu muc luu tru data: storage\minio_data
+   - Neu trong thu muc tools\minio\ chua co minio.exe, hay tai truc tiep tu GitHub Release chinh thuc:
+     Link: https://github.com/minio/minio/releases/download/RELEASE.2025-09-07T16-13-09Z/minio.windows-amd64.RELEASE.2025-09-07T16-13-09Z.exe
+     Luu vao: tools\minio\minio.exe
+
+2. Thiet lap thong so chay MinIO:
+   - Port S3 API: 9000 (Dung cho Backend upload/download anh banh)
+   - Port Web Console: 9001 (Dung cho nguoi dung xem va quan ly tren trinh duyet)
+   - Root User (Access Key): minioadmin
+   - Root Password (Secret Key): minioadmin
+
+3. Khoi dong MinIO Server:
+   Chay lenh bang duong dan tuong doi:
+   tools\minio\minio server storage\minio_data --address :9000 --console-address :9001
+
+4. Tao Bucket & Phan quyen Public Download:
+   - Tao bucket ten: customcakeai-media
+   - Set quyen Anonymous Download (de Frontend va khach hang load duoc anh banh truc tiep qua URL http://localhost:9000/customcakeai-media/... ma khong bi chan 403 Forbidden).
+
+5. Kiem tra ket qua:
+   - Healthcheck: http://127.0.0.1:9000/minio/health/live tra ve HTTP 200.
+   - Dashboard: http://127.0.0.1:9001 dang nhap thanh cong voi minioadmin / minioadmin.
+"""
+
+================================================================================
+MUC 2: HUONG DAN NGUOI THAT TU CAY BANG TAY (CHI TRONG 2 PHUT)
+================================================================================
+
+--------------------------------------------------------------------------------
+CACH 1: DUNG NGAY FILE CO SAN TRONG DU AN (NHANH NHAT - KHONG CAN TAI GI THEM)
+--------------------------------------------------------------------------------
+Trong file giai nen CAPSTONE1_C1SE81.zip, doi ngu da tich hop san toan bo cong cu
+tai thu muc tools\minio\ (gom ca minio.exe va mc.exe quan tri).
+
+Ban chi can mo Terminal tai thu muc goc du an CAPSTONE1 va go:
+
+  tools\minio\minio server storage\minio_data --console-address :9001
+
+=> Khi man hinh hien:
+   API:   http://127.0.0.1:9000
+   WebUI: http://127.0.0.1:9001
+La thanh cong 100%!
+Mo trinh duyet: http://localhost:9001 (User: minioadmin / Pass: minioadmin).
+
+
+--------------------------------------------------------------------------------
+CACH 2: TAI MOI TU DAU CHO MAY TRANG (NEU CHUA CO FILE)
+--------------------------------------------------------------------------------
+Neu ban cai tren mot may tinh hoan toan moi ma chua co thu muc tools:
+
+Buoc 1: Mo PowerShell va tai MinIO Server (ban Native Windows):
+  mkdir -p tools\minio
+  mkdir -p storage\minio_data
+  curl -L "https://github.com/minio/minio/releases/download/RELEASE.2025-09-07T16-13-09Z/minio.windows-amd64.RELEASE.2025-09-07T16-13-09Z.exe" -o "tools\minio\minio.exe"
+
+Buoc 2: Tai MinIO Client (mc.exe) de cau hinh Bucket:
+  curl -L "https://github.com/minio/mc/releases/download/RELEASE.2025-08-13T08-35-41Z/mc.windows-amd64.RELEASE.2025-08-13T08-35-41Z.exe" -o "tools\minio\mc.exe"
+
+Buoc 3: Khoi dong MinIO Server:
+  tools\minio\minio.exe server storage\minio_data --address :9000 --console-address :9001
+
+Buoc 4: Mo mot Terminal khac va khoi tao Bucket `customcakeai-media`:
+  tools\minio\mc.exe alias set local http://127.0.0.1:9000 minioadmin minioadmin
+  tools\minio\mc.exe mb local/customcakeai-media
+  tools\minio\mc.exe anonymous set download local/customcakeai-media
+
+=> Ket qua:
+  Bucket `customcakeai-media` da duoc tao va mo quyen download cong khai!
+  Tat ca anh banh AI concept_img_url va anh nghiem thu cake_pic se duoc luu tai day.
+================================================================================

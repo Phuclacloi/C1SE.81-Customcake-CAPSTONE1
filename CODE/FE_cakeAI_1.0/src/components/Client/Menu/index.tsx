@@ -33,6 +33,54 @@ export default function MenuView() {
     maxPrice: 1000000,
   });
 
+  const [cakesList, setCakesList] = useState<MenuCakeItem[]>(MENU_CAKES);
+
+  // Synchronize with backend PostgreSQL cakes published by Sales
+  useEffect(() => {
+    const fetchLiveCakes = async () => {
+      try {
+        const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000/api/v1";
+        const res = await fetch(`${apiBase}/client/catalog/cakes`);
+        const json = await res.json();
+        if (json.status === 1 && Array.isArray(json.data) && json.data.length > 0) {
+          const liveCakes: MenuCakeItem[] = json.data
+            .filter((c: any) => c.is_available)
+            .map((c: any) => {
+              const matchedStatic = MENU_CAKES.find(
+                (m) => m.name.toLowerCase() === c.cake_name.toLowerCase()
+              );
+              return {
+                id: c.cake_id,
+                name: c.cake_name,
+                price: c.base_price,
+                priceFormatted: `From ${Math.round(c.base_price).toLocaleString("vi-VN")} VND`,
+                size: matchedStatic?.size || "Size 16cm (4–6 servings)",
+                desc: matchedStatic?.desc || "Artisanal atelier recipe baked fresh daily with premium ingredients.",
+                mainCategory: matchedStatic?.mainCategory || "Birthday Cakes",
+                subCategory: matchedStatic?.subCategory || "Fresh Milk Cream Cake",
+                sizes: matchedStatic?.sizes || ["16cm / 4–6 pax", "20cm / 8–10 pax"],
+                img: c.image_url || matchedStatic?.img || "/images/cakes/vanilla_bean_fresh_cream.jpg",
+                alt: c.cake_name,
+                isBestseller: matchedStatic?.isBestseller || false,
+                isNew: matchedStatic?.isNew || false,
+              };
+            });
+
+          const combined = [
+            ...liveCakes,
+            ...MENU_CAKES.filter(
+              (m) => !liveCakes.some((l) => l.name.toLowerCase() === m.name.toLowerCase())
+            ),
+          ];
+          setCakesList(combined);
+        }
+      } catch (err) {
+        console.warn("Failed to fetch live cakes from API:", err);
+      }
+    };
+    fetchLiveCakes();
+  }, []);
+
   // 2. Synchronize with URL Search Params from Home categories & Navbar dropdown
   useEffect(() => {
     const categoryParam = searchParams.get("category");
@@ -78,7 +126,7 @@ export default function MenuView() {
 
   // 4. Filter & Sort Pipeline
   const filteredCakes = useMemo(() => {
-    return MENU_CAKES.filter((cake) => {
+    return cakesList.filter((cake) => {
       // Main category filter
       if (selectedMainCategory !== "All" && cake.mainCategory !== selectedMainCategory) {
         return false;

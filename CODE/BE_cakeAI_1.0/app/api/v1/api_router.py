@@ -7,6 +7,7 @@ from app.api.v1.endpoints import decorator
 from app.api.v1.endpoints import admin
 from app.api.v1.endpoints import webhook
 from app.api.v1.endpoints import voice
+from app.api.v1.endpoints import feasibility_production
 
 api_router = APIRouter()
 
@@ -30,3 +31,6 @@ api_router.include_router(voice.router, prefix="/voice", tags=["Voice & Audio Pi
 
 # External: SePay Banking Webhook (/api/v1/webhook)
 api_router.include_router(webhook.router, prefix="/webhook", tags=["Payments & Webhook"])
+
+# Subsystem: Kitchen & Feasibility Engine (Thông - RQ3)
+api_router.include_router(feasibility_production.router, tags=["Kitchen & Feasibility Engine (Thông - RQ3)"])

@@ -29,8 +29,11 @@ from app.schemas.cake_schema import (
 from app.schemas.task_schema import (
     ProductionTaskResponse,
     TaskActionRequest,
+    ProductionTaskClaimRequest,
     QaInspectionSubmitRequest,
+    QaInspectionCreateRequest,
     QaInspectionResponse,
+    FeasibilityValidateRequest,
 )
 from app.schemas.voucher_schema import (
     VoucherCreateRequest,
@@ -72,8 +75,11 @@ __all__ = [
     "DesignBlueprintResponse",
     "ProductionTaskResponse",
     "TaskActionRequest",
+    "ProductionTaskClaimRequest",
     "QaInspectionSubmitRequest",
+    "QaInspectionCreateRequest",
     "QaInspectionResponse",
+    "FeasibilityValidateRequest",
     "VoucherCreateRequest",
     "VoucherResponse",
     "VoucherVerifyRequest",

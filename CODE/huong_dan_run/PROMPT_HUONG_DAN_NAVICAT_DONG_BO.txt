@@ -1,0 +1,157 @@
+================================================================================
+     CUSTOMCAKEAI (C1SE.81) — PROMPT & HUONG DAN DONG BO NAVICAT PREMIUM 100%
+      (Danh cho 5 thanh vien va dan vao AI Agent tren Cursor / Claude / ChatGPT)
+================================================================================
+
+--------------------------------------------------------------------------------
+MUC 1: PROMPT DAN VAO AI AGENT (CURSOR / CLAUDE CODE / CHATGPT / COPILOT)
+--------------------------------------------------------------------------------
+(Copy toan bo doan ben duoi va dan cho AI Agent cua ban de no tu dong huong dan va check):
+
+"""
+Ban la Chuyen vien Quan tri Co so du lieu (Database Administrator). Hay giup toi ket noi, khoi tao va dong bo 100% Co so du lieu PostgreSQL 16 tren phan mem Navicat Premium cho du an CustomCakeAI (C1SE.81):
+
+1. Yeu cau tien quyet:
+   - PostgreSQL 16 Localhost phai dang chay tren Port 5432:
+     Lenh bat: tools\pgsql\bin\postgres -D storage\pgsql_data
+     (Kiem tra hien thi: "database system is ready to accept connections").
+
+2. Thong so ket noi Navicat chuan dong bo:
+   - Connection Type:   PostgreSQL
+   - Connection Name:   CustomCakeAI_PG16
+   - Host:              localhost (hoac 127.0.0.1)
+   - Port:              5432
+   - Initial Database:  customcakeai_db
+   - User Name:         postgres
+   - Password:          postgres (hoac de trong neu dung ban portable trust)
+
+3. Khoi tao 15 bang 3NF chuan xac:
+   - Su dung lenh CLI Backend de tao tu dong (tranh sai sot):
+     cd CODE\BE_cakeAI_1.0
+     python manage.py migrate
+     python manage.py seed
+   - Hoac chay truc tiep file script SQL qua Navicat:
+     MD_SQL&c4\tableSQL\08_POSTGRESQL_15_TABLES_3NF.sql
+
+4. Kiem tra nghiem thu (Verification Checklist) du 15 bang 3NF:
+   Mở: customcakeai_db -> Schemas -> public -> Tables (Bam F5 Refresh):
+     1. accessories
+     2. ai_design_sessions
+     3. cake_accessories (Khoa chinh phuc hop: cake_id + accessory_id)
+     4. cake_categories
+     5. cakes
+     6. customer_addresses
+     7. design_blueprints
+     8. notifications
+     9. order_items
+     10. orders (Chua cac truong Ban chup ke toan bat bien)
+     11. payments
+     12. production_tasks (1:1 voi orders)
+     13. qa_inspections (Chua cake_pic va box_pic)
+     14. users (Chua 5 tai khoan mac dinh cua 5 Actors)
+     15. vouchers
+
+5. Kiem tra du lieu mau trong bang `users`:
+   - customer@customcake.vn   (CUSTOMER)
+   - sales@customcake.vn      (SALES)
+   - kitchen@customcake.vn    (KITCHEN)
+   - decorator@customcake.vn  (DECORATOR)
+   - admin@customcake.vn      (ADMIN)
+   - Mat khau chung: CakeAI@2026
+"""
+
+================================================================================
+MUC 2: HUONG DAN CHI TIET TUNG BUOC CHO THANH VIEN (THAO TAC TRUC QUAN)
+================================================================================
+
+--------------------------------------------------------------------------------
+BUOC 1: BAT SERVER POSTGRESQL 16 (BAT BUOC TRUOC KHI MO NAVICAT)
+--------------------------------------------------------------------------------
+Mo Terminal tai thu muc goc du an CAPSTONE1 va go:
+
+  tools\pgsql\bin\postgres -D storage\pgsql_data
+
+=> Giu nguyen cua so Terminal nay chay ngam (khong tat).
+
+
+--------------------------------------------------------------------------------
+BUOC 2: TAO KET NOI MOI TRONG NAVICAT PREMIUM (15 HOAC 16)
+--------------------------------------------------------------------------------
+1. Mo phan mem Navicat Premium.
+2. O goc tren ben trai, bam vao nut **Connection** (Bieu tuong nut cam/xanh).
+3. Chon **PostgreSQL** tu danh sach tha xuong.
+4. Dien chinh xac cac o thong tin:
+   -------------------------------------------------------------
+   | Muc                   | Gia tri can dien                  |
+   -------------------------------------------------------------
+   | Connection Name       | CustomCakeAI_PG16                 |
+   | Host                  | localhost  (hoac 127.0.0.1)       |
+   | Port                  | 5432                              |
+   | Initial Database      | customcakeai_db                   |
+   | User Name             | postgres                          |
+   | Password              | postgres  (hoac de trong)         |
+   -------------------------------------------------------------
+5. Nhap vao nut **Test Connection** o goc duoi ben trai:
+   => Hien popup thong bao: **Connection Successful** (Ket noi thanh cong).
+6. Bam **OK** de luu ket noi.
+
+
+--------------------------------------------------------------------------------
+BUOC 3: NAP 15 BANG VA DU LIEU MAU (CHON 1 TRONG 2 CACH)
+--------------------------------------------------------------------------------
+
+>>> CACH A (KHUYEN KHICH - NHANH NHAT & CHUAN 100%):
+Mo Terminal thu 2, di chuyen vao thu muc BE va go 2 dong lenh:
+  cd CODE\BE_cakeAI_1.0
+  python manage.py migrate
+  python manage.py seed
+=> He thong tu dong tao Database `customcakeai_db`, nap du 15 bang 3NF va 5 tai khoan mau!
+
+>>> CACH B (CHAY TRUC TIEP TRONG NAVICAT):
+1. Nhap chuot phai vao ket noi `CustomCakeAI_PG16` vua tao -> Chon **New Database...**
+2. Dat Database Name: `customcakeai_db`, Encoding: `UTF8` -> Bam **Save**.
+3. Nhap dup chuot de mo `customcakeai_db` (bieu tuong chuyen mau xanh).
+4. Chuot phai vao `customcakeai_db` -> Chon **Execute SQL File...**
+5. O muc File: Bam vao nut `...` va chon den file:
+   CAPSTONE1\MD_SQL&c4\tableSQL\08_POSTGRESQL_15_TABLES_3NF.sql
+6. Bam **Start** -> Cho chay 100% (Finished successfully) -> Bam **Close**.
+
+
+--------------------------------------------------------------------------------
+BUOC 4: NGHIEM THU & XEM DU LIEU TRONG NAVICAT
+--------------------------------------------------------------------------------
+1. Mo cay thu muc ben trai Navicat:
+   CustomCakeAI_PG16
+     └── customcakeai_db
+           └── Schemas
+                 └── public
+                       └── Tables  <-- BAM PHIM F5 (REFRESH)
+
+2. Kiem tra danh sach du 15 bang sau:
+   [X] accessories
+   [X] ai_design_sessions
+   [X] cake_accessories
+   [X] cake_categories
+   [X] cakes
+   [X] customer_addresses
+   [X] design_blueprints
+   [X] notifications
+   [X] order_items
+   [X] orders
+   [X] payments
+   [X] production_tasks
+   [X] qa_inspections
+   [X] users
+   [X] vouchers
+
+3. Nhap dup chuot vao bang `users`:
+   => Kiem tra thay 5 dong tai khoan:
+      - customer@customcake.vn   | CUSTOMER
+      - sales@customcake.vn      | SALES
+      - kitchen@customcake.vn    | KITCHEN
+      - decorator@customcake.vn  | DECORATOR
+      - admin@customcake.vn      | ADMIN
+   => Mat khau mac dinh de dang nhap test API: CakeAI@2026
+
+Chuc mung ban da khoi tao va dong bo 100% Co so du lieu CustomCakeAI tren Navicat!
+================================================================================

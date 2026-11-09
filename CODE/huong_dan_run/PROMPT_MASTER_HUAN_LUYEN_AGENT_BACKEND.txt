@@ -1,0 +1,194 @@
+================================================================================
+     CUSTOMCAKEAI (C1SE.81) — MASTER PROMPT HUAN LUYEN AI AGENT & DEV GUIDE
+         (Danh cho 5 thanh vien va AI Agent tren Cursor / Claude / ChatGPT)
+================================================================================
+
+DU AN: CustomCakeAI (C1SE.81) — Nen tang TMDT Banh Nghe Nhan & Dieu Phoi San Xuat Tich Hop AI
+GIANG VIEN HUONG DAN: ThS. Nguyen Dang Quang Huy
+KHOA: CMU-SE 450 & CMU-IS 450 (Do an Tot nghiep Capstone DTU)
+CONG NGHE BACKEND: Python 3.11+, FastAPI MVC, PostgreSQL 16 3NF + pgvector, MinIO S3 Local, JWT RBAC 5 Roles, Swagger UI
+
+================================================================================
+PHAN 1: HUONG DAN CLONE GIT & PHAN CHIA NHANH (BAT BUOC LAM DUNG)
+================================================================================
+
+1. Nhanh goc lam mau (Base Template): BE-env
+   - Link repo: https://github.com/Phuclacloi/C1SE.81-Customcake-CAPSTONE1.git
+   - Nhanh BE-env da duoc setup san day du: Database 15 bang, MinIO S3, CLI manage.py, Swagger 22 API, Master Mail va CORS.
+
+2. Lenh clone chuan xac cho tung thanh vien:
+   Mo Terminal tai thu muc CAPSTONE1/CODE va go:
+   
+   git clone -b BE-env https://github.com/Phuclacloi/C1SE.81-Customcake-CAPSTONE1.git BE_cakeAI_1.0
+   cd BE_cakeAI_1.0
+   copy .env.example .env
+
+3. Tao nhanh ca nhan theo tung nhiem vu tren Techkan:
+   - Trang Thach:    git checkout -b feature/be-customer
+   - Nguyen Huu Phuc: git checkout -b feature/be-sales
+   - Vo Viet Thong:  git checkout -b feature/be-kitchen
+   - Duy:             git checkout -b feature/be-decorator
+   - Le Hoang Long:   git checkout -b feature/be-admin-payment
+
+4. Quy tac commit & push khong bao gio bi xung dot Git (Zero-Conflict):
+   - Tuyet doi KHONG push file .env hay thu muc .venv len git.
+   - Khi lam xong chi commit tren nhanh ca nhan cua minh:
+       git add app/
+       git commit -m "feat(be): hoan thanh nghiep vu <ten_chuc_nang>"
+       git push -u origin feature/be-<ten_nhanh>
+   - Sau do tao Pull Request tren GitHub vao nhanh BE-env hoac BE-1.0 de Truong nhom merge.
+
+
+================================================================================
+PHAN 2: 5 NGUYEN TAC BAT BIEN (HARD GUARDRAILS — VI PHAM SE BI TACH DO AN)
+================================================================================
+
+Moi thanh vien va AI Agent cua ho phai tuyet doi tuan thu 5 nguyen tac sau:
+
+1. 100% ZERO CASH-PULL:
+   Doi tuong kinh doanh la tiem banh thu cong nghe nhan, doanh thu tu banh kem va phu kien.
+   Tuyet doi KHONG code cac tinh nang: rut tien mat, ket tien, tien hoan lai, vi dien tu hay escrow.
+
+2. DUNG CHUAN 5 ACTORS (LOAI BO 100% NV-TV):
+   He thong co 5 tac nhan duy nhat:
+     - Customer (Khach hang)
+     - Sales Staff (NV-BH — da gop Tu van va Ban hang vao lam 1 de tinh gon)
+     - Kitchen Staff (NV-BEP — tho nuong cot banh)
+     - Decorator (NV-DECOR — tho trang tri & nghiem thu QA)
+     - Admin (ADMIN — chu tiem quan tri he thong)
+   Khong tao them role NV-TV (tu van) rieng, khong tao role Shipper rieng.
+
+3. WEB/PWA THUAN TUY (NOI KHONG VOI PHAN CUNG):
+   Khong code cac chuc nang ket noi may POS, may in hoa don nhiet, man hinh KDS cam ung cong nghiep, lo nuong IoT hay mam xoay 360 do.
+   Giao dien thu ngan la Sales Checkout & COD Web View.
+
+4. KHOA DUYET DON AN TOAN (MANDATORY HUMAN APPROVAL):
+   Khi ngan hang SePay ban Webhook bao khach chuyen khoan thanh cong, he thong chi duoc phep cap nhat don hang sang trang thai: PAID_PENDING_APPROVAL.
+   Trang thai chuyen vao bep APPROVED_FOR_PRODUCTION bat buoc phai do Nhan vien Ban hang (NV-BH) bam nut duyet thu cong sau khi tham dinh ban ve.
+
+5. NGHIEM THU QA THUC TE BANG ANH CHUP THAT:
+   Bang qa_inspections bat buoc luu 2 anh:
+     - cake_pic: Anh chup chiec banh that sau khi trang tri xong de so sanh voi anh AI concept_img_url.
+     - box_pic:  Anh chup banh da dong hop can than truoc khi xuat xuong.
+   Khong su dung mam xoay 360 do hay video 3D scanning.
+
+
+================================================================================
+PHAN 3: CHI TIET SCOPE FILE & NHIEM VU CUA 5 THANH VIEN TREN TECHKAN
+================================================================================
+
+--------------------------------------------------------------------------------
+1. TRANG THACH — FRONTEND & BACKEND CUSTOMER / AUTH
+--------------------------------------------------------------------------------
+- Nhanh Git: feature/be-customer
+- File duoc phep sua:
+    • app/api/v1/endpoints/client.py
+    • app/services/mail_service.py
+    • CODE/BE_cakeAI_1.0/.env (dien MAIL_PASSWORD cua Gmail)
+- User Stories dam nhan:
+    • US #9 (1 SP): Customer Registration & Login (Email/Password & Google OAuth).
+    • US #10 (3 SP): Customer Order Creation & Voucher Check API.
+- Nghiep vu chi tiet:
+    • Hoan thien luong dang ky: khach nhap thong tin -> he thong gui ma OTP 6 so qua Gmail -> khach nhap ma de active.
+    • Dien Mat khau ung dung Gmail (App Password) vao .env tai: MAIL_PASSWORD.
+    • API dang nhap tra ve JWT Bearer Token gom user_id, email, role.
+    • API them gio hang, chon phu kien, tao don hang (Orders, OrderItems).
+    • API tra cuu don hang cong khai tai /api/v1/client/orders/track/{order_code}.
+
+--------------------------------------------------------------------------------
+2. NGUYEN HUU PHUC — SALES API & AI SERVICE ORCHESTRATION
+--------------------------------------------------------------------------------
+- Nhanh Git: feature/be-sales
+- File duoc phep sua:
+    • app/api/v1/endpoints/sales.py
+    • app/services/pricing_service.py
+    • Thu muc CODE/AI/ (Toan bo code Python AI microservice)
+- User Stories dam nhan:
+    • US #6 (3 SP): Sales Custom Order Feasibility Review & 5-Part Pricing Override.
+    • US #7 (5 SP): PhoWhisper Speech-to-Text Pipeline & NLP Cake Slot Extraction.
+- Nghiep vu chi tiet:
+    • API cho Nhan vien Ban hang xem danh sach don cho duyet (PAID_PENDING_APPROVAL).
+    • API cho phep NV-BH bam Duyet don -> cap nhat APPROVED_FOR_PRODUCTION va sinh ProductionTask cho Bep.
+    • Tinh chinh cong thuc gia 5 thanh phan: (Size + Tiers + Flavor + Frosting + Accessories) * (1 - Discount) + Shipping.
+    • Xay dung service tai CODE/AI/: tiep nhan file ghi am .wav -> chay PhoWhisper ASR -> boc tach cac truong (diameter_cm, tiers, sponge_flavor, frosting_color) tra ve JSON cho BE.
+
+--------------------------------------------------------------------------------
+3. VO VIET THONG — KITCHEN WORKSHOP BOARD & SPONGE PRODUCTION
+--------------------------------------------------------------------------------
+- Nhanh Git: feature/be-kitchen
+- File duoc phep sua:
+    • app/api/v1/endpoints/kitchen.py
+- User Stories dam nhan:
+    • US #11 (3 SP): Production Task Board API for Kitchen Baker (NV-BEP).
+- Nghiep vu chi tiet:
+    • API lay danh sach ca lam viec cua trạm Bep (/api/v1/kitchen/board/tasks).
+    • API cho tho bep bam "Nhan ca nuong" -> chuyen task_status = IN_PROGRESS, order_status = BAKING.
+    • Tho bep xem thong so ban ve: duong kinh banh, so tang, vi cot banh de tien hanh danh bot va nuong.
+    • API bam "Nuong xong cot" (/api/v1/kitchen/board/complete-sponge) -> tu dong chuyen station_type sang DECOR de ban giao cho tho trang tri.
+
+--------------------------------------------------------------------------------
+4. DUY — DECORATOR BOARD & FEASIBILITY ENGINE & QA
+--------------------------------------------------------------------------------
+- Nhanh Git: feature/be-decorator
+- File duoc phep sua:
+    • app/api/v1/endpoints/decorator.py
+    • app/services/feasibility_service.py
+- User Stories dam nhan:
+    • US #12 (5 SP): Feasibility Rule Engine (RQ3) & QA Photographic Inspection API.
+- Nghiep vu chi tiet:
+    • API lay danh sach ca lam viec cua trạm Decor (/api/v1/decorator/board/tasks) kem theo anh AI concept_img_url de tho decor nhin mau bat bong kem va gan phu kien.
+    • API cho tho Decor bam "Nhan ca trang tri" -> chuyen order_status = DECORATING.
+    • API Nghiem thu QA (/api/v1/decorator/board/submit-qa): upload link anh banh that (cake_pic) va anh dong hop (box_pic) vao bang qa_inspections -> chuyen don hang sang READY_FOR_HANDOFF.
+    • Hoan thien FeasibilityRuleEngine: kiem tra ty le duong kinh tang tren/tang duoi (tang tren phai nho hon tang duoi it nhat 4cm), ty le chieu cao <= 2.2, bat buoc tru do chiu luc cho banh tu 2 tang tro len.
+
+--------------------------------------------------------------------------------
+5. LE HOANG LONG — BACKEND CORE, PAYMENT & ADMIN API
+--------------------------------------------------------------------------------
+- Nhanh Git: feature/be-admin-payment
+- File duoc phep sua:
+    • app/api/v1/endpoints/admin.py
+    • app/api/v1/endpoints/webhook.py
+    • app/services/sepay_service.py
+    • app/core/ (config, database, security)
+- User Stories dam nhan:
+    • US #8 (5 SP): FastAPI Core Setup, JWT RBAC 5 Roles & SePay Webhook Service.
+- Nghiep vu chi tiet:
+    • Webhook SePay: bat su kien chuyen khoan VietQR, kiem tra token Authorization: Apikey *** chong trung lap bang sepay_tx_id, doi trang thai don sang PAID_PENDING_APPROVAL.
+    • API Admin quan ly danh sach tai khoan 5 Actor, phan quyen, khoa tai khoan.
+    • API Admin tao va quan ly ma giam gia Voucher (code, discount_pct, valid_until).
+    • API Admin phat thong bao Broadcast toan he thong (user_id = NULL) trong bang notifications.
+
+
+================================================================================
+PHAN 4: BO LENH CHAY HANG NGAY (100% DUONG DAN TUONG DOI)
+================================================================================
+
+Mo Terminal tai thu muc goc du an: CAPSTONE1/
+
+Terminal 1 — Bat PostgreSQL 16 (Port 5432):
+  tools\pgsql\bin\postgres -D storage\pgsql_data
+
+Terminal 2 — Bat MinIO S3 Storage (Port 9000 & 9001):
+  tools\minio\minio server storage\minio_data --console-address :9001
+  (Web quan tri anh: http://localhost:9001 | User: minioadmin / Pass: minioadmin)
+
+Terminal 3 — Thao tac Backend:
+  cd CODE\BE_cakeAI_1.0
+  pip install -r requirements.txt      (chi chay 1 lan dau)
+  python manage.py status             (kiem tra ket noi CSDL & MinIO)
+  python manage.py migrate            (tao/cap nhat 15 bang 3NF)
+  python manage.py seed               (nap 5 tai khoan mau & catalog)
+  python manage.py serve              (khoi dong server API tai http://127.0.0.1:8000)
+
+Tài liệu Swagger UI tương tác trực tiếp: http://127.0.0.1:8000/docs
+
+
+================================================================================
+PHAN 5: THONG TIN 5 TAI KHOAN MAU (MAT KHAU CHUNG: CakeAI@2026)
+================================================================================
+1. Khach hang (Customer):     customer@customcake.vn
+2. Nhan vien Ban hang (Sales): sales@customcake.vn
+3. Tho Lam Banh (Kitchen):    kitchen@customcake.vn
+4. Tho Trang Tri (Decorator):  decorator@customcake.vn
+5. Quan Tri Vien (Admin):      admin@customcake.vn
+================================================================================

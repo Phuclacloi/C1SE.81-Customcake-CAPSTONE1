@@ -356,7 +356,7 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
               <div className="pt-3 mt-1 border-t border-[#7A3E2D]/15 flex items-center justify-between text-xs text-[#544243]">
                 <span className="font-medium">Staff: Tu Hoang Phi Long [NV-BH]</span>
                 <span className="font-mono text-[11px] bg-[#F3EDE9] px-2 py-0.5 rounded font-semibold text-[#1D1B19]">
-                  POS-DN-01
+                  SALES-01
                 </span>
               </div>
             </section>

@@ -1,0 +1,80 @@
+================================================================================
+     CUSTOMCAKEAI (C1SE.81) — MASTER AUDIT PROMPT: DONG BO KIEN TRUC STUDIO DUAL-PATH
+      (Bat buoc nap cho AI Agent de ra soat, cap nhat toan bo tai lieu & code)
+================================================================================
+
+--------------------------------------------------------------------------------
+MUC 1: DOAN PROMPT MASTER DAN VAO AI AGENT (CURSOR / CLAUDE / ANTIGRAVITY / CHATGPT)
+--------------------------------------------------------------------------------
+(Copy toan bo doan ben duoi va dan cho AI Agent):
+
+"""
+Ban la Kien truc su Truong He thong (Chief System Architect) cua du an CustomCakeAI (C1SE.81).
+Hay tien hanh RA SOAT VA DONG BO TOAN DIEN (Comprehensive Architectural Audit) toan bo ma nguon, file Markdown dac ta va tai lieu dao tao (Training) de dam bao 100% tinh nhat quan ve kien truc STUDIO DUAL-PATH:
+
+================================================================================
+1. TUYEN BO THAY THE KIEN TRUC (ARCHITECTURAL SUPERSEDENCE)
+================================================================================
+- LUONG CU (DA BI KHAI TU / OBSOLETE & CAM SU DUNG):
+  "Khach noi mic / dien form -> AI ve ra chiec banh 2D dep hoan chinh -> Khach cam chiec banh AI do bo vao Canvas 2D de gan them tem phu kien."
+  => LY DO LOAI BO: Chiec banh do AI ve ra von da hoan thien va rat dep, viec bat khach cam banh AI do dua vao ban ve de custome nua la hoan toan vo nghia, lam roi loan trai nghiem va triet tieu gia tri cua Canvas!
+
+- LUONG MOI CHUAN MUC (CANONICAL STUDIO DUAL-PATH ARCHITECTURE — HOC TAP MO HINH UNQLO UTME!):
+  Tai man hinh Studio (/studio), he thong tach biet ro rang thanh 2 CON DUONG DOC LAP (2 DEDICATED OPTIONS):
+
+  * OPTION 1 (VOICE & FORM TEXT):
+    Khach hang su dung Giong noi (Voice STT qua PhoWhisper) hoac dien Form bieu mau thong so banh (vi, mau kem, kich thuoc, so tang) -> Du lieu van ban duoc chuyen den AI -> AI tao ra anh banh 2D nghe nhan hoan chinh (Luu link anh vao `concept_img_url` trong bang `ai_design_sessions`).
+
+  * OPTION 2 (2D FREEHAND CANVAS SKETCH — VE PHAC THAO TAY TU DO):
+    Khach hang tu tay ve phac thao y tuong chiec banh 2D cua rieng minh tren ban ve Canvas (Ban ve duoc phong to / thu nho tu do 50%–200%, LOAI BO HOAN TOAN cac tem dan phu kien vuong mien/hoa roi de khach tap trung ve phac thao cot banh, tang banh, hoa van) -> He thong capture ban ve phac thao tho nay duoi dang vector JSONB (Luu vao `canvas_data` trong bang `design_blueprints`) -> Gui ban phac thao cho AI -> AI dong vai tro nghe nhan hoi hoa nang cap, tao khoi, do bong, to mau thanh anh banh 2D nghe nhan that su (Luu vao `concept_img_url`).
+
+  * HA TANG DUNG CHUNG CHO CA 2 OPTION:
+    Sau khi AI tao ra anh banh concept_img_url (du tu Option 1 hay Option 2), ca 2 deu di qua tiep 3 buoc:
+    1. Feasibility Engine: Kiem tra do ben ket cau vat ly banh da tang (Phuc vu nghien cuu RQ3).
+    2. CLIP Catalog Recommender: Goi y Top 5 mau banh co san trong menu tiem co do tuong dong cao nhat (Phuc vu nghien cuu RQ2).
+    3. Cong thuc Dinh gia 5 thanh phan va Tien hanh Dat hang.
+
+================================================================================
+2. NHIEM VU RA SOAT & DIEU CHINH DONG BO CUA AGENT
+================================================================================
+Kiem tra va dam bao tat ca cac thanh phan sau da duoc dong bo tuyet doi theo quy tac moi:
+
+1. VE MAT CO SO DU LIEU (POSTGRESQL 16 - 3NF):
+   - Bang `ai_design_sessions`: Luu `prompt_text`, `voice_stt`, va `concept_img_url` (anh 2D hoan chinh do AI sinh ra cho ca 2 Option).
+   - Bang `design_blueprints`: Chua khoa ngoai `session_id` tro ve `ai_design_sessions(session_id)` (Quan he 1:1 Session-First). Truong `canvas_data` (JSONB) luu toa do net ve phac thao cua Option 2.
+   - Bang `orders`: Tro khoa ngoai `blueprint_id` ve `design_blueprints(blueprint_id)`.
+
+2. VE MAT FRONTEND (/studio):
+   - Co Tab chon ro rang: "Option 1: Voice & Smart Form" va "Option 2: 2D Freehand Canvas".
+   - Bàn vẽ Canvas 2D phai co tinh nang Zoom In / Zoom Out (50% - 200%), chuc nang ve co (brush), xoa (eraser), chon mau, chon so tang, khong chua tem phu kien rac.
+
+3. VE MAT BACKEND & API (FastAPI):
+   - Endpoint `/api/v1/client/studio/estimate-price`: Tinh gia 5 thanh phan tu thong so (diameter_cm, tiers, flavor, frosting_color, distance_km).
+   - Endpoint `/api/v1/client/studio/check-feasibility`: Kiem tra tinh kha thi vat ly RQ3.
+   - Microservice AI tai `CODE/AI/`: Tiep nhan text prompt (Option 1) hoac anh capture canvas_data (Option 2) de goi mo hinh 2D render.
+
+4. VE MAT TAI LIEU DAO TAO & DAC TA:
+   - Xoa bo hoan toan bat ky doan van ban nao mo ta viec "lay anh AI xong roi dua vao Canvas de sua".
+   - Luon khang dinh Studio la kien truc "DUAL-PATH": 2 con duong dau vao rieng biet (Voice/Form hoac Canvas phac thao) cung hoi tu ve ket qua anh 2D cua AI.
+"""
+
+================================================================================
+MUC 2: BANG TRA CUU NHANH TRUOC VA SAU KHI DONG BO
+================================================================================
+
+--------------------------------------------------------------------------------
+Tieu chi               | Luong cu (Sai/Obsolete)       | Luong moi chuan (Dual-Path)
+--------------------------------------------------------------------------------
+Dau vao cua AI         | Chi co Voice / Text Form       | Co 2 lua chon doc lap:
+                       |                                | 1. Voice / Text Form (Option 1)
+                       |                                | 2. Net ve phac thao Canvas (Option 2)
+--------------------------------------------------------------------------------
+Vai tro cua Canvas 2D  | Sua / gan tem vao anh banh     | Ban ve phac thao banh tu do (Uniqlo style),
+                       | ma AI da render xong (Vo nghia)| phong to/thu nho 50-200%, capture cho AI ve.
+--------------------------------------------------------------------------------
+Luu tru Database       | Khong ro noi luu anh ket qua   | ai_design_sessions.concept_img_url (Luu anh 2D)
+                       |                                | design_blueprints.canvas_data (Luu net ve tay)
+--------------------------------------------------------------------------------
+Cac buoc tiep theo     | Roi rac, thieu tinh he thong   | Ca 2 Option deu qua Feasibility (RQ3) ->
+                       |                                | CLIP Goi y top 5 (RQ2) -> Tinh gia 5 phan.
+================================================================================

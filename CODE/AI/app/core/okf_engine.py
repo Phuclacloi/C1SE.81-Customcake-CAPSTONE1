@@ -465,20 +465,28 @@ class OKFPoliceChiefEngine:
         tiers: int,
         diameter_cm: float,
         sponge_flavor: str,
-        frosting_color: Optional[str] = None
+        frosting_color: Optional[str] = None,
+        total_height_cm: Optional[float] = None
     ) -> Dict[str, Any]:
         """
-        Gate 2: Evaluates physical structural feasibility according to OKF physics invariants (RQ3).
+        Gate 2: Evaluates physical structural feasibility according to OKF physics invariants (RQ3 - Lead: Thông).
+        Checks 3 Physical Laws:
+          1. Diameter Stepping (Delta >= 4cm, Anti Top-Heavy).
+          2. Sponge Load Bearing (Chiffon max 2 tiers vs Butter Cake 3-4 tiers).
+          3. Height-to-Base Aspect Ratio (Aspect Ratio <= 1.8).
         """
         warnings: List[str] = []
+        violations: List[str] = []
+        suggestions: List[str] = []
         is_feasible = True
         status = "FEASIBLE"
         score = 100.0
 
-        # Rule 1: Single Tier Baseline
+        # Rule 1: Single Tier Baseline & Multi-Tier Diameter Stepping
         if tiers == 1:
             if diameter_cm < 12.0:
-                warnings.append(f"Đường kính {diameter_cm}cm quá nhỏ cho bánh 1 tầng (Tối thiểu 12cm).")
+                violations.append(f"Đường kính {diameter_cm}cm quá nhỏ cho bánh 1 tầng (Tối thiểu 12cm).")
+                suggestions.append("Vui lòng tăng đường kính đế bánh lên tối thiểu 16cm hoặc 20cm.")
                 is_feasible = False
                 status = "REJECTED"
                 score = 30.0
@@ -486,36 +494,29 @@ class OKFPoliceChiefEngine:
                 warnings.append(f"Đường kính {diameter_cm}cm đơn tầng quá lớn, có nguy cơ nứt gãy đáy.")
                 status = "WARNING"
                 score = 80.0
-            return {
-                "is_feasible": is_feasible,
-                "status": status,
-                "score": score,
-                "tiers": tiers,
-                "diameter_cm": diameter_cm,
-                "base_diameter_cm": diameter_cm,
-                "warnings": warnings,
-                "dowel_support_required": False
-            }
+        else:
+            min_base_diameter = 18.0 if tiers == 2 else (22.0 if tiers == 3 else 28.0)
+            if diameter_cm < min_base_diameter:
+                violations.append(
+                    f"Bánh {tiers} tầng yêu cầu đế tầng 1 tối thiểu {min_base_diameter}cm "
+                    f"để đảm bảo trọng tâm kết cấu (Hiện tại: {diameter_cm}cm)."
+                )
+                suggestions.append(f"Vui lòng tăng đường kính đế lên tối thiểu {min_base_diameter}cm!")
+                is_feasible = False
+                status = "REJECTED"
+                score = 40.0
 
-        # Rule 2: Multi-Tier Diameter Stepping
-        # Estimated ascending diameters: e.g. for tiers=2, if base is diameter_cm, tier 2 must be <= diameter_cm - 4cm
-        min_base_diameter = 18.0 if tiers == 2 else (22.0 if tiers == 3 else 28.0)
-        if diameter_cm < min_base_diameter:
-            warnings.append(
-                f"Bánh {tiers} tầng yêu cầu đế tầng 1 tối thiểu {min_base_diameter}cm "
-                f"để đảm bảo trọng tâm (Hiện tại: {diameter_cm}cm)."
-            )
-            is_feasible = False
-            status = "REJECTED"
-            score = 40.0
-
-        # Rule 3: Sponge Density & Load Bearing
-        fragile_sponges = ["Matcha Uji & White Peach", "Japanese Cotton Sponge", "Mousse"]
-        is_fragile = any(f.lower() in sponge_flavor.lower() for f in fragile_sponges)
+        # Rule 2: Sponge Density & Load Bearing
+        fragile_sponges = ["chiffon", "mousse", "cotton sponge", "japanese sponge", "matcha uji & white peach", "xốp nhẹ", "bông lan"]
+        is_fragile = any(f in sponge_flavor.lower() for f in fragile_sponges)
         if tiers >= 3 and is_fragile:
-            warnings.append(
-                f"Cốt bánh '{sponge_flavor}' có độ xốp nhẹ (Chiffon/Mousse), "
-                f"không thể chịu tải cho bánh {tiers} tầng. Yêu cầu chuyển sang cốt Socola Valrhona hoặc Red Velvet."
+            violations.append(
+                f"Cốt bánh '{sponge_flavor}' (Chiffon/Mousse xốp nhẹ) không thể chịu tải cho bánh {tiers} tầng. "
+                "Trọng lượng các tầng trên sẽ đè bẹp dúm tầng dưới thành đống bột nhão!"
+            )
+            suggestions.append(
+                f"Cốt Chiffon không chịu được {tiers} tầng. "
+                "Vui lòng đổi sang cốt Butter Cake hoặc tăng đáy tầng 1 lên 24cm!"
             )
             is_feasible = False
             status = "REJECTED"
@@ -524,8 +525,24 @@ class OKFPoliceChiefEngine:
             warnings.append(
                 f"Cốt '{sponge_flavor}' cần gia cố thêm đĩa lót chịu lực và cọc trụ acrylic giữa các tầng."
             )
-            status = "WARNING"
-            score = 75.0
+            if is_feasible:
+                status = "WARNING"
+                score = min(score, 75.0)
+
+        # Rule 3: Height-to-Base Aspect Ratio
+        effective_height = total_height_cm if (total_height_cm and total_height_cm > 0) else (tiers * 10.5)
+        aspect_ratio = effective_height / diameter_cm if diameter_cm > 0 else 1.0
+        if aspect_ratio > 1.8:
+            violations.append(
+                f"Tỉ lệ chiều cao/đường kính đế ({aspect_ratio:.2f}) vượt quá ngưỡng an toàn 1.8. "
+                "Bánh cao lênh khênh như tòa tháp, nguy cơ gãy đôi hoặc lật nghiêng khi vận chuyển xe máy qua đường dằn xóc Đà Nẵng!"
+            )
+            suggestions.append(f"Vui lòng tăng đường kính đế lên tối thiểu {math.ceil(effective_height / 1.5)}cm hoặc giảm số tầng!")
+            is_feasible = False
+            status = "REJECTED"
+            score = min(score, 35.0)
+        elif aspect_ratio > 1.5:
+            warnings.append(f"Tỉ lệ chiều cao/đường kính đế ({aspect_ratio:.2f}) tương đối cao. Cần hộp mica đệm cố định chuyên dụng.")
 
         dowel_required = tiers >= 2
 
@@ -533,12 +550,17 @@ class OKFPoliceChiefEngine:
             "is_feasible": is_feasible,
             "status": status,
             "score": score,
+            "author": "Thông (CustomCakeAI Lead Engineer - RQ3)",
             "tiers": tiers,
             "diameter_cm": diameter_cm,
             "base_diameter_cm": diameter_cm,
+            "total_height_cm": effective_height,
+            "aspect_ratio": round(aspect_ratio, 2),
             "sponge_flavor": sponge_flavor,
             "dowel_support_required": dowel_required,
-            "warnings": warnings
+            "violations": violations,
+            "warnings": warnings,
+            "suggestions": suggestions
         }
 
     def get_grounded_system_prompt(self) -> str:

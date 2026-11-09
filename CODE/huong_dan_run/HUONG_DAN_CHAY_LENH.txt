@@ -1,0 +1,138 @@
+================================================================================
+          CUSTOMCAKEAI (C1SE.81) — HUONG DAN TOAN DIEN CHAY DU AN
+         (Dung duong dan tuong doi - Chay duoc tren moi o dia C, D, E)
+================================================================================
+
+CHU Y: Moi thanh vien mo Terminal tai thu muc goc du an: CAPSTONE1/
+
+================================================================================
+MUC 0: CLONE MA NGUON TU GITHUB (CHI LAM 1 LAN DAU)
+================================================================================
+Mo Terminal tai thu muc CAPSTONE1 va tao thu muc CODE:
+  mkdir CODE
+  cd CODE
+
+1. Clone ma nguon Backend (Nhanh BE-env):
+  git clone -b BE-env https://github.com/Phuclacloi/C1SE.81-Customcake-CAPSTONE1.git BE_cakeAI_1.0
+  cd BE_cakeAI_1.0
+  copy .env.example .env
+  pip install -r requirements.txt
+  cd ..
+
+2. Clone ma nguon Frontend (Nhanh FE-1.0):
+  git clone -b FE-1.0 https://github.com/Phuclacloi/C1SE.81-Customcake-CAPSTONE1.git FE_cakeAI_1.0
+  cd FE_cakeAI_1.0
+  npm install
+  cd ..\..
+
+
+================================================================================
+MUC 1: QUY TRINH BAT 4 TERMINAL CHAY DU AN HANG NGAY
+================================================================================
+
+--------------------------------------------------------------------------------
+TERMINAL 1: BAT CO SO DU LIEU (POSTGRESQL 16) - Port 5432
+--------------------------------------------------------------------------------
+Mo Terminal 1 tai thu muc goc CAPSTONE1 va go:
+
+  tools\pgsql\bin\postgres -D storage\pgsql_data
+
+=> Khi thay hien: "database system is ready to accept connections" la thanh cong!
+   (De Terminal 1 nay chay ngam, khong tat).
+
+
+--------------------------------------------------------------------------------
+BUOC 2: BAT LUU TRU ANH (MINIO S3 OBJECT STORAGE) - Port 9000 & 9001
+--------------------------------------------------------------------------------
+Mo Terminal 2 tai thu muc goc CAPSTONE1 va go:
+
+  tools\minio\minio server storage\minio_data --console-address :9001
+
+=> Khi thay hien: "API: http://...:9000" va "WebUI: http://...:9001" la thanh cong!
+   - Web quan ly anh: http://localhost:9001
+   - Tai khoan dang nhap: minioadmin / minioadmin
+   (De Terminal 2 nay chay ngam, khong tat).
+
+
+--------------------------------------------------------------------------------
+BUOC 3: THAO TAC BACKEND (PYTHON FASTAPI) - Y HET LARAVEL ARTISAN
+--------------------------------------------------------------------------------
+Mo Terminal 3, di chuyen vao thu muc BE:
+
+  cd CODE\BE_cakeAI_1.0
+
+Cac lenh chay tuong duong ben PHP Laravel:
+
+1. KIEM TRA KET NOI HANG NGAY:
+   python manage.py status
+
+2. TAO & NAP 15 BANG VAO CSDL (Tuong duong: php artisan migrate):
+   python manage.py migrate
+
+3. NAP 5 TAI KHOAN MAU & MENU (Tuong duong: php artisan db:seed):
+   python manage.py seed
+
+4. KHOI DONG SERVER API BACKEND (Tuong duong: php artisan serve):
+   python manage.py serve
+   => Server chay tai:           http://127.0.0.1:8000
+=> Tai lieu Swagger API:      http://127.0.0.1:8000/docs
+=> Tai lieu ReDoc:            http://127.0.0.1:8000/redoc
+
+
+--------------------------------------------------------------------------------
+TERMINAL 4: KHOI DONG FRONTEND WEB APP (NEXT.JS 14) - Port 3000
+--------------------------------------------------------------------------------
+Mo Terminal 4, di chuyen vao thu muc FE:
+
+  cd CODE\FE_cakeAI_1.0
+  npm run dev
+
+=> Giao dien Web Client:      http://localhost:3000/home
+=> Studio Tao Banh Dual-Path: http://localhost:3000/studio
+=> Duyet don Ban Hang (Sales):http://localhost:3000/sales/approvals
+=> Bang Tram Bep (Kitchen):   http://localhost:3000/kitchen/board
+=> Bang Tram Decor (Decor):   http://localhost:3000/decorator/board
+=> Bang Quan Tri (Admin):     http://localhost:3000/admin/dashboard
+
+
+--------------------------------------------------------------------------------
+BUOC 4: KET NOI XEM BANG TREN NAVICAT PREMIUM 16
+--------------------------------------------------------------------------------
+1. Mo Navicat -> Chon Connection -> PostgreSQL.
+2. Dien thong so:
+   - Connection Name: CustomCakeAI_PG16
+   - Host:            localhost (hoac 127.0.0.1)
+   - Port:            5432
+   - Initial Database: customcakeai_db
+   - User Name:       postgres
+   - Password:        (de trong hoac go postgres)
+3. Bam "Test Connection" -> Connection Successful -> Bam OK.
+4. Mo: customcakeai_db -> Schemas -> public -> Tables -> Bam F5:
+   => Thay day du 15 bang:
+      1. accessories
+      2. ai_design_sessions
+      3. cake_accessories
+      4. cake_categories
+      5. cakes
+      6. customer_addresses
+      7. design_blueprints
+      8. notifications
+      9. order_items
+      10. orders
+      11. payments
+      12. production_tasks
+      13. qa_inspections
+      14. users
+      15. vouchers
+
+
+--------------------------------------------------------------------------------
+THONG TIN 5 TAI KHOAN KIEM THU (SEEDED ACCOUNTS)
+Mat khau chung cho tat ca: CakeAI@2026
+--------------------------------------------------------------------------------
+1. Khach hang (Customer):     customer@customcake.vn
+2. Nhan vien Ban hang (Sales): sales@customcake.vn
+3. Tho Lam Banh (Kitchen):    kitchen@customcake.vn
+4. Tho Trang Tri (Decorator):  decorator@customcake.vn
+5. Quan Tri Vien (Admin):      admin@customcake.vn
+================================================================================

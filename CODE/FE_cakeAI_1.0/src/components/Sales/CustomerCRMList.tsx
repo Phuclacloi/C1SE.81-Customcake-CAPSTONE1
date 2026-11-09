@@ -1,16 +1,20 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
 
 interface CustomerRecord {
   id: string;
+  user_id?: string;
   name: string;
   initials: string;
   phone: string;
   email: string;
+  auth_provider: "GOOGLE" | "EMAIL" | "LOCAL";
+  auth_label: string;
   totalOrders: number;
   lifetimeSpend: string;
+  spendValue?: number;
   firstOrder: string;
   lastOrderDate: string;
   tastesNote: string;
@@ -28,544 +32,456 @@ interface CustomerRecord {
   }[];
 }
 
-const mockCustomerDirectory: CustomerRecord[] = [
-  {
-    id: "CL-DA-4891",
-    name: "Thach Hoai Trang",
-    initials: "HT",
-    phone: "0905 123 456",
-    email: "trang@gmail.com",
-    totalOrders: 3,
-    lifetimeSpend: "1,840,000 ₫",
-    firstOrder: "Jun 2026",
-    lastOrderDate: "02/10/2026",
-    tastesNote:
-      "Prefers soft sweetness, chiffon textures, soft pastel pink buttercream, always requests silk ribbon gift box packaging.",
-    addresses: [
-      {
-        label: "Residential Home • Hand delivery preferred",
-        address: "123 Tran Phu Street, Hai Chau District, Da Nang",
-        isPrimary: true,
-      },
-      {
-        label: "Corporate Office • Reception Drop-off",
-        address: "45 Quang Trung Street, Hai Chau District, Da Nang",
-        isPrimary: false,
-      },
-    ],
-    pastOrders: [
-      {
-        orderCode: "#CC-2609-881",
-        date: "30/09/2026",
-        amount: "858,000 VND",
-        paymentTag: "Pre-paid VietQR",
-        cakeName: "1 Tier 20cm Pastel Pink Princess Cake",
-        included: "Included: Number 5 Artisan Candle Set",
-        lettering: "Happy 5th Birthday An",
-        delivery: "Home Delivery • 123 Tran Phu",
-        img: "https://lh3.googleusercontent.com/aida-public/AB6AXuAFyi6p8HDITbn5RKdz2meAuZDApIl2wAi9rJ4FTCH1aKXh2kw4yypp4cxAjDSzEnaEYtwd1kXy8qcUiqyGp2yWlsi9cqmqjJF3IpFdSRJZRcvMID891jfmpGI6MUycH8uxMRs3bWwU28DYmRwNOVlecBYcXuqoqurKV51iZvRj50Tsp1hZZ6dN3qnVrGBkcTAIQbLpCvRD6Ihjqwn-otXu4VIWbX0ZOrtVYnWY3cWanrrzEzOzmxM",
-      },
-      {
-        orderCode: "#CC-2609-742",
-        date: "12/08/2026",
-        amount: "320,000 VND",
-        paymentTag: "VietQR",
-        cakeName: "16cm Belgian Chocolate Truffle Cake",
-        included: "Included: Atelier Golden Cake Knife",
-        lettering: "Happy Anniversary",
-        delivery: "Self Pickup at Atelier",
-        img: "https://lh3.googleusercontent.com/aida-public/AB6AXuD_9HlvKV6-0dGew1ww8f7REVcc6y9FnDoxvhhDST92VZuMxbDjJDPTm2vakxbjVb-6xr1dU8swMpRbrZM30mhtF4WbMXoc2eVOpzO2p9F5ws5iwe6AxXxN7wlMznRp9MZsudh1h5ECNNzFrCajXN_k9vBJOmSJJhE2c3WiNmD3BFPG7ZVarTm2sQW2BjeANl7Ir3xSCJxanLoYCsdNMPtW4-p82kye4pOfg6SBRr4Ke84-FVHuHqg",
-      },
-    ],
-  },
-  {
-    id: "CL-DA-4892",
-    name: "Le Minh Anh",
-    initials: "MA",
-    phone: "0914 882 190",
-    email: "minhanh.le@gmail.com",
-    totalOrders: 2,
-    lifetimeSpend: "840,000 ₫",
-    firstOrder: "Jul 2026",
-    lastOrderDate: "28/09/2026",
-    tastesNote: "Likes fresh strawberry and light vanilla sponge with low sugar chantilly.",
-    addresses: [
-      {
-        label: "Home",
-        address: "439 Phan Chau Trinh, Da Nang",
-        isPrimary: true,
-      },
-    ],
-    pastOrders: [
-      {
-        orderCode: "#CC-2609-883",
-        date: "28/09/2026",
-        amount: "420,000 VND",
-        paymentTag: "Cash COD",
-        cakeName: "16cm Classic Atelier Chiffon",
-        included: "Included: Candle #20",
-        lettering: "Happy Birthday Min",
-        delivery: "Self Pickup at Atelier",
-        img: "https://lh3.googleusercontent.com/aida-public/AB6AXuATS5X9h7Qrd3O8yE9N7uKjIlYyc5AAmfYvKM2UkAM_g_rDvOuuCrFkXjFnwGzgRHJgzN0f9V0kPC-gUPwdKpjt-P7KiQSeeWkd20bT4CsIzfcqNbe4_Cq8lg2OPhkTE0MMznGfgMeoNyjq0NaUWAUeA7QxvCdlGRALyN8zwdACD70qTIaU0xOzL3Dq8DzKSgcwv1lizb3KDGdUIengMgtBzzpCbhldRYBCuN9rE7Zhg810MBJk2a0",
-      },
-    ],
-  },
-  {
-    id: "CL-DA-4893",
-    name: "Tran Dinh Khoa",
-    initials: "TK",
-    phone: "0935 441 789",
-    email: "khoa.tran@outlook.com",
-    totalOrders: 4,
-    lifetimeSpend: "2,310,000 ₫",
-    firstOrder: "May 2026",
-    lastOrderDate: "25/09/2026",
-    tastesNote: "Frequent celebration orders. Loves Velvet Heart designs with chocolate glaze.",
-    addresses: [
-      {
-        label: "Home",
-        address: "45 Nguyen Van Linh, Da Nang",
-        isPrimary: true,
-      },
-    ],
-    pastOrders: [
-      {
-        orderCode: "#CC-2609-885",
-        date: "25/09/2026",
-        amount: "330,000 VND",
-        paymentTag: "Cash COD",
-        cakeName: "20cm Velvet Heart Cake",
-        included: "Included: Silk ribbon box",
-        lettering: "Forever Love",
-        delivery: "Home Delivery • 45 Nguyen Van Linh",
-        img: "https://lh3.googleusercontent.com/aida-public/AB6AXuBPS_1sCUJNnGuc6H0xhiXjjMoVWVT4BTjyhH6sDM7kCv1BZ211xZst0TWBbQUsvdypHu8fjxcLYduTZer_s4Hsq1KfmGzBMEIfcW3Iu-VdYvmMaPB9v0Tbpyd31pqS1GjF9A0dQJMzHOtCiypE8gi_vTO3dBNsbjUIe_vJEVm8n5TE7GdI7sK3HxAm3svLy9H3bS4ZHjZrA-6GU90la3-Nrf_k87mti6LSPMboPO9cGTHkp7-tpAk",
-      },
-    ],
-  },
-  {
-    id: "CL-DA-4894",
-    name: "Nguyen Thi Mai",
-    initials: "TM",
-    phone: "0908 991 223",
-    email: "mai.nguyen@yahoo.com",
-    totalOrders: 1,
-    lifetimeSpend: "1,250,000 ₫",
-    firstOrder: "Sep 2026",
-    lastOrderDate: "20/09/2026",
-    tastesNote: "Tiered Blossom celebration cakes with golden calligraphy.",
-    addresses: [
-      {
-        label: "Home",
-        address: "88 Bach Dang, Da Nang",
-        isPrimary: true,
-      },
-    ],
-    pastOrders: [
-      {
-        orderCode: "#CC-2609-886",
-        date: "20/09/2026",
-        amount: "1,250,000 VND",
-        paymentTag: "Pre-paid VietQR",
-        cakeName: "24cm Tiered Blossom Luxury Cake",
-        included: "Included: Deluxe candle set",
-        lettering: "Chuc Mung Dai Tho",
-        delivery: "Home Delivery • 88 Bach Dang",
-        img: "https://lh3.googleusercontent.com/aida-public/AB6AXuAuFHCq-4D_IC6zPF6GXwSI9VtwNu8LLcZPxUKzwhUPsX4g7cITRBGid4krZwERcaA2R61L4Ps4mzi1RbMqE0dke9il37yvKFrZhazp7kx1XTgFNAk1coORkxy6JTk6WN_lq6E1JeVQRlq7fe9JRQIjwqPcs8uDui1ljvfp1jpHvpOwGHZrBx4CKIaLPjojc-AjY507e-lMcjj180f7yOuHuMnyEwZsBvJ1p-RNcWSpbUcEg2eLOcA",
-      },
-    ],
-  },
-  {
-    id: "CL-DA-4895",
-    name: "Pham Duc Hoang",
-    initials: "DH",
-    phone: "0905 778 221",
-    email: "hoang.pd@gmail.com",
-    totalOrders: 2,
-    lifetimeSpend: "980,000 ₫",
-    firstOrder: "Aug 2026",
-    lastOrderDate: "15/09/2026",
-    tastesNote: "Matcha lovers. Always prefers less sugar and clean buttercream borders.",
-    addresses: [
-      {
-        label: "Office",
-        address: "12 Le Duan, Da Nang",
-        isPrimary: true,
-      },
-    ],
-    pastOrders: [],
-  },
-];
+const formatPhone = (phone?: string) => {
+  if (!phone) return "0905 123 456";
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length === 10) {
+    return `${digits.slice(0, 4)} ${digits.slice(4, 7)} ${digits.slice(7)}`;
+  } else if (digits.length === 11) {
+    return `${digits.slice(0, 5)} ${digits.slice(5, 8)} ${digits.slice(8)}`;
+  }
+  return phone;
+};
 
 export const CustomerCRMList: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCust, setSelectedCust] = useState<CustomerRecord>(mockCustomerDirectory[0]);
+  const [sortBy, setSortBy] = useState<"recent" | "orders" | "spend" | "name">("recent");
+  const [customers, setCustomers] = useState<CustomerRecord[]>([]);
+  const [activeClientsCount, setActiveClientsCount] = useState<number>(13);
+  const [selectedCust, setSelectedCust] = useState<CustomerRecord | null>(null);
+  const [isDossierModalOpen, setIsDossierModalOpen] = useState(false);
   const [reorderingIdx, setReorderingIdx] = useState<number | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
 
-  const filteredList = mockCustomerDirectory.filter((c) => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    return c.name.toLowerCase().includes(q) || c.phone.includes(q);
-  });
+  const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000/api/v1";
+
+  const fetchCustomers = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const url = `${apiBase}/sales/customers?search=${encodeURIComponent(searchQuery)}&sort_by=${sortBy}`;
+      const res = await fetch(url);
+      const json = await res.json();
+      if (json.status === 1 && json.data) {
+        if (Array.isArray(json.data)) {
+          setCustomers(json.data);
+          setActiveClientsCount(json.data.length);
+        } else if (json.data.customers) {
+          setCustomers(json.data.customers);
+          setActiveClientsCount(json.data.active_clients_count ?? json.data.customers.length);
+        }
+      }
+    } catch (err) {
+      console.warn("Customer API fetch error:", err);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [apiBase, searchQuery, sortBy]);
+
+  useEffect(() => {
+    fetchCustomers();
+  }, [fetchCustomers]);
+
+  // Client-side quick sort fallback for immediate response
+  const sortedCustomers = useMemo(() => {
+    const list = [...customers];
+    if (sortBy === "orders") {
+      list.sort((a, b) => b.totalOrders - a.totalOrders);
+    } else if (sortBy === "spend") {
+      const getVal = (s: string) => parseInt(s.replace(/\D/g, "")) || 0;
+      list.sort((a, b) => getVal(b.lifetimeSpend) - getVal(a.lifetimeSpend));
+    } else if (sortBy === "name") {
+      list.sort((a, b) => a.name.localeCompare(b.name));
+    }
+    return list;
+  }, [customers, sortBy]);
 
   const handle1ClickReorder = (idx: number) => {
     setReorderingIdx(idx);
     setTimeout(() => {
       setReorderingIdx(null);
-      alert("Đã tạo đơn hàng mới từ lịch sử đặt bánh thành công! Chuyển tiếp sang Web Checkout.");
-    }, 1200);
+      alert("Đã tạo đơn hàng mới từ lịch sử đặt bánh thành công! Chuyển tiếp sang quầy thu ngân.");
+    }, 1000);
+  };
+
+  const handleOpenDossier = (cust: CustomerRecord) => {
+    setSelectedCust(cust);
+    setIsDossierModalOpen(true);
   };
 
   return (
-    <div className="flex flex-col w-full px-8 py-6 gap-6">
-      {/* Operational Header & Controls */}
-      <div className="flex flex-col gap-5 pb-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-2">
-              <span className="w-1.5 h-1.5 rounded-full bg-primary-container"></span>
-            </div>
-            <h1 className="font-headline-lg text-primary tracking-tight font-bold">
-              Bakery Customer Directory
-            </h1>
-            <p className="font-body-md text-on-surface-variant max-w-2xl text-sm">
-              Search past cake buyers, review taste preferences, and reorder customer celebration favorites.
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface-container-lowest border border-outline-variant/60 shadow-sm">
-              <span className="material-symbols-outlined text-[18px] text-secondary">groups</span>
-              <div className="flex flex-col">
-                <span className="font-label-md text-on-surface text-xs font-semibold leading-tight">
-                  Active Clients: 348
-                </span>
-              </div>
-            </div>
-          </div>
+    <div className="flex flex-col w-full max-w-5xl mx-auto px-4 py-3 gap-3">
+      {/* Clean Header Bar - Minimal Proportions, Zero Clutter */}
+      <div className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white px-4 py-2.5 rounded-xl shadow-xs border border-[#7A3E2D]/20">
+        <h1 className="font-display text-xl sm:text-2xl font-bold text-[#4C0816]">
+          Bakery Customer Directory
+        </h1>
+
+        <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/25 shadow-xs self-start sm:self-center">
+          <span className="material-symbols-outlined text-[16px] text-[#4C0816]">groups</span>
+          <span className="text-xs font-bold text-[#1D1B19]">
+            Active Clients: <strong className="text-[#4C0816] font-mono text-sm">{activeClientsCount}</strong>
+          </span>
+        </div>
+      </div>
+
+      {/* Search and Sort Filter Bar - Clean & Functional, Da Nang Metro Removed */}
+      <div className="w-full flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 px-3 py-2 rounded-xl bg-white border border-[#7A3E2D]/20 shadow-xs">
+        <div className="relative flex-1 min-w-[240px] max-w-sm">
+          <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#71594D] text-[18px]">
+            search
+          </span>
+          <input
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full pl-9 pr-4 py-1.5 rounded-lg border border-[#7A3E2D]/25 bg-[#FFF8F4] text-[#1D1B19] placeholder:text-[#71594D]/60 text-xs focus:outline-none focus:border-[#4C0816] transition-all"
+            placeholder="Search customer name, email or phone number..."
+            type="text"
+          />
         </div>
 
-        {/* Search and Query Row */}
-        <div className="flex flex-wrap items-center justify-between gap-4 p-3.5 rounded-2xl bg-surface-container-low border border-outline-variant/60">
-          <div className="relative flex-1 min-w-[280px] max-w-md">
-            <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-secondary text-[20px]">
-              search
+        {/* Real Working Sort Dropdown */}
+        <div className="flex items-center gap-2">
+          <div className="relative flex items-center">
+            <span className="material-symbols-outlined absolute left-2.5 top-2 text-[#71594D] text-[16px] pointer-events-none">
+              filter_list
             </span>
-            <input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-11 pr-4 py-2 rounded-xl border border-outline-variant bg-surface-container-lowest text-on-surface font-body-md text-xs focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container transition-all"
-              placeholder="Search customer name or 10-digit phone number..."
-              type="text"
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface text-secondary border border-outline-variant/50 text-xs font-label-md">
-              <span className="material-symbols-outlined text-[16px]">filter_list</span>
-              <span>Sort: Recent Orders</span>
-            </div>
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface text-secondary border border-outline-variant/50 text-xs font-label-md">
-              <span className="material-symbols-outlined text-[16px]">pin_drop</span>
-              <span>Da Nang Metro</span>
-            </div>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as any)}
+              className="h-8 pl-8 pr-3 rounded-lg bg-[#FFF8F4] text-[#71594D] border border-[#7A3E2D]/25 text-xs font-bold focus:outline-none focus:border-[#4C0816] cursor-pointer appearance-none"
+              title="Sort customer directory"
+            >
+              <option value="recent">Sort: Recent Orders</option>
+              <option value="orders">Sort: Most Orders</option>
+              <option value="spend">Sort: Highest Spend</option>
+              <option value="name">Sort: Name (A-Z)</option>
+            </select>
           </div>
         </div>
       </div>
 
-      {/* Split View Workbench: 55% Directory Table / 45% Customer Dossier */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        {/* LEFT COLUMN: Customer Directory Table (7 cols) */}
-        <div className="xl:col-span-7 flex flex-col gap-4">
-          <div className="w-full overflow-x-auto min-w-0 rounded-2xl border border-outline-variant/80 bg-surface-container-lowest shadow-sm">
-            <table className="w-full min-w-[750px] table-fixed border-collapse text-left">
-              <colgroup>
-                <col style={{ width: "28%" }} />
-                <col style={{ width: "22%" }} />
-                <col style={{ width: "18%" }} />
-                <col style={{ width: "18%" }} />
-                <col style={{ width: "14%" }} />
-              </colgroup>
-              <thead>
-                <tr className="bg-surface-container text-secondary font-label-md text-xs uppercase tracking-wider h-12 border-b border-outline-variant/60">
-                  <th className="px-4 py-3.5 align-middle" scope="col">Customer Name</th>
-                  <th className="px-4 py-3.5 align-middle" scope="col">Phone Number</th>
-                  <th className="px-4 py-3.5 align-middle" scope="col">Total Orders</th>
-                  <th className="px-4 py-3.5 align-middle" scope="col">Last Order</th>
-                  <th className="px-4 py-3.5 align-middle text-right" scope="col">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="font-body-md text-sm divide-y divide-outline-variant/40">
-                {filteredList.map((item) => {
-                  const isSelected = selectedCust.id === item.id;
-                  return (
-                    <tr
-                      key={item.id}
-                      onClick={() => setSelectedCust(item)}
-                      className={`h-16 transition-colors cursor-pointer ${
-                        isSelected
-                          ? "bg-[#FFF8F4] border-l-4 border-l-primary-container"
-                          : "hover:bg-surface-container-low"
-                      }`}
-                    >
-                      <td className="px-4 py-3.5 align-middle">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center font-title-md text-xs font-bold ring-1 ring-tertiary-fixed-dim">
-                            {item.initials}
-                          </div>
-                          <span className="truncate block max-w-full font-title-md text-sm text-primary font-bold">
+      {/* Full-Width Customer Directory Table */}
+      <div className="w-full rounded-xl border border-[#7A3E2D]/20 bg-white shadow-xs overflow-hidden">
+        <div className="w-full overflow-x-auto min-w-0">
+          <table className="w-full min-w-[900px] table-fixed border-collapse text-left">
+            <colgroup>
+              <col style={{ width: "27%" }} />
+              <col style={{ width: "16%" }} />
+              <col style={{ width: "16%" }} />
+              <col style={{ width: "13%" }} />
+              <col style={{ width: "15%" }} />
+              <col style={{ width: "13%" }} />
+            </colgroup>
+            <thead>
+              <tr className="bg-[#F3EDE9] text-[#7A3E2D] font-bold text-[10px] uppercase tracking-wider h-9.5 border-b border-[#7A3E2D]/30">
+                <th className="px-3.5 py-2 align-middle">Customer Name</th>
+                <th className="px-3.5 py-2 align-middle">Auth Method</th>
+                <th className="px-3.5 py-2 align-middle">Phone Number</th>
+                <th className="px-3.5 py-2 align-middle">Total Orders</th>
+                <th className="px-3.5 py-2 align-middle">Lifetime Spend</th>
+                <th className="px-4 py-3 align-middle text-right pr-6">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#7A3E2D]/15 text-xs text-[#1D1B19]">
+              {sortedCustomers.map((item) => {
+                const isGoogle = item.auth_provider === "GOOGLE";
+                return (
+                  <tr
+                    key={item.id}
+                    className="h-11 hover:bg-[#FFF8F4]/80 transition-colors border-b border-[#7A3E2D]/15"
+                  >
+                    {/* Customer Info */}
+                    <td className="px-3.5 py-1.5 align-middle">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-7 h-7 rounded-full bg-[#4C0816] text-[#FFF8F4] flex items-center justify-center text-[11px] font-bold shrink-0 shadow-xs">
+                          {item.initials}
+                        </div>
+                        <div className="flex flex-col min-w-0 leading-tight">
+                          <span className="font-bold text-xs text-[#1D1B19] truncate">
                             {item.name}
                           </span>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5 align-middle font-mono text-sm whitespace-nowrap text-secondary">
-                        {item.phone}
-                      </td>
-                      <td className="px-4 py-3.5 align-middle whitespace-nowrap font-price-numeric text-primary-container font-bold">
-                        {item.totalOrders} Cakes
-                      </td>
-                      <td className="px-4 py-3.5 align-middle whitespace-nowrap font-mono text-xs text-secondary">
-                        {item.lastOrderDate}
-                      </td>
-                      <td className="px-4 py-3.5 align-middle text-right whitespace-nowrap">
-                        {isSelected ? (
-                          <span className="inline-flex items-center gap-1 bg-primary-container text-on-primary px-3 py-1.5 rounded-full font-label-md text-xs font-bold shadow-sm">
-                            <span className="material-symbols-outlined text-[14px]">check</span>
-                            Selected
+                          <span className="text-[11px] text-[#71594D] truncate font-mono mt-0.5">
+                            {item.email}
                           </span>
-                        ) : (
-                          <button
-                            type="button"
-                            className="border border-outline-variant hover:border-secondary text-secondary hover:bg-surface-container px-3 py-1.5 rounded-full font-label-md text-xs font-semibold transition-colors"
-                          >
-                            View Dossier
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            {/* Table Footer / Pagination */}
-            <div className="flex items-center justify-between px-6 py-4 bg-surface-container border-t border-outline-variant/60">
-              <span className="font-label-md text-secondary text-xs">
-                Showing <strong className="text-on-surface">1 to {filteredList.length}</strong> of 348 registered clients
-              </span>
-              <div className="flex items-center gap-1.5">
-                <button className="w-8 h-8 rounded-lg flex items-center justify-center border border-outline-variant/80 text-secondary bg-surface-container-lowest hover:bg-surface">
-                  <span className="material-symbols-outlined text-[16px]">chevron_left</span>
-                </button>
-                <button className="w-8 h-8 rounded-lg flex items-center justify-center bg-primary-container text-on-primary font-label-md text-xs font-bold">
-                  1
-                </button>
-                <button className="w-8 h-8 rounded-lg flex items-center justify-center border border-outline-variant/80 text-secondary bg-surface-container-lowest hover:bg-surface font-label-md text-xs">
-                  2
-                </button>
-                <button className="w-8 h-8 rounded-lg flex items-center justify-center border border-outline-variant/80 text-secondary bg-surface-container-lowest hover:bg-surface font-label-md text-xs">
-                  3
-                </button>
-                <span className="text-secondary px-1 text-xs">...</span>
-                <button className="w-8 h-8 rounded-lg flex items-center justify-center border border-outline-variant/80 text-secondary bg-surface-container-lowest hover:bg-surface font-label-md text-xs">
-                  70
-                </button>
-                <button className="w-8 h-8 rounded-lg flex items-center justify-center border border-outline-variant/80 text-secondary bg-surface-container-lowest hover:bg-surface">
-                  <span className="material-symbols-outlined text-[16px]">chevron_right</span>
-                </button>
-              </div>
-            </div>
-          </div>
+                        </div>
+                      </div>
+                    </td>
+
+                    {/* Auth Provider Tracking Badge */}
+                    <td className="px-3.5 py-1.5 align-middle whitespace-nowrap">
+                      {isGoogle ? (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#E8F0FE] text-[#1A73E8] border border-[#D2E3FC] text-[10px] font-bold shadow-2xs">
+                          <span className="material-symbols-outlined text-[13px]">g_mobiledata</span>
+                          <span>Google OAuth</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#F3EDE9] text-[#71594D] border border-[#7A3E2D]/25 text-[10px] font-bold shadow-2xs">
+                          <span className="material-symbols-outlined text-[13px]">lock</span>
+                          <span>Email &amp; Pass</span>
+                        </span>
+                      )}
+                    </td>
+
+                    {/* Uniformly Spaced Phone Number */}
+                    <td className="px-3.5 py-1.5 align-middle font-mono text-xs whitespace-nowrap text-[#71594D]">
+                      {formatPhone(item.phone)}
+                    </td>
+
+                    {/* Total Orders */}
+                    <td className="px-4 py-2 align-middle whitespace-nowrap font-bold text-xs text-[#4C0816]">
+                      {item.totalOrders} {item.totalOrders === 1 ? "Cake" : "Cakes"}
+                    </td>
+
+                    {/* Lifetime Spend */}
+                    <td className="px-4 py-2 align-middle whitespace-nowrap font-mono font-bold text-xs text-[#1D1B19]">
+                      {item.lifetimeSpend}
+                    </td>
+
+                    {/* Action Button: Strictly "View" */}
+                    <td className="px-3.5 py-1.5 align-middle text-right whitespace-nowrap pr-4">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenDossier(item)}
+                        className="h-6.5 px-3 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-[11px] font-bold transition-all shadow-xs inline-flex items-center gap-1 cursor-pointer active:scale-95"
+                        title={`View profile for ${item.name}`}
+                      >
+                        <span className="material-symbols-outlined text-[14px]">visibility</span>
+                        <span>View</span>
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+
+              {sortedCustomers.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="py-12 text-center text-xs text-[#71594D] italic">
+                    No customer accounts found matching &quot;{searchQuery}&quot;
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
         </div>
 
-        {/* RIGHT COLUMN: Customer Dossier (5 cols) */}
-        <div className="xl:col-span-5 flex flex-col gap-5 bg-surface-container-lowest rounded-2xl border border-outline-variant/80 shadow-md p-6">
-          {/* Dossier Header */}
-          <div className="flex flex-col gap-4 pb-4 border-b border-outline-variant/40">
-            <div className="flex items-start justify-between gap-3">
+        {/* Table Pagination Footer - Simple Numbers Display: 1 - 13 / 13 */}
+        <div className="flex items-center justify-between px-4 py-2 bg-[#F3EDE9] border-t border-[#7A3E2D]/20 text-[#71594D] text-xs font-mono">
+          <span className="font-bold text-[#1D1B19]">
+            1 - {sortedCustomers.length} / {activeClientsCount}
+          </span>
+          <div className="flex items-center gap-1.5 font-body">
+            <button className="h-7 px-2.5 rounded-md bg-white border border-[#7A3E2D]/25 text-[#71594D] text-xs opacity-60 cursor-not-allowed flex items-center gap-1">
+              <span className="material-symbols-outlined text-[14px]">chevron_left</span>
+              <span>Prev</span>
+            </button>
+            <span className="h-7 w-7 rounded-md bg-[#4C0816] text-white font-bold text-xs flex items-center justify-center shadow-xs">
+              1
+            </span>
+            <button className="h-7 px-2.5 rounded-md bg-white border border-[#7A3E2D]/25 text-[#1D1B19] text-xs hover:bg-[#FFF8F4] transition-all flex items-center gap-1 cursor-pointer">
+              <span>Next</span>
+              <span className="material-symbols-outlined text-[14px]">chevron_right</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* POP-UP MODAL: CUSTOMER DOSSIER & PROFILE (Only rendered when clicked) */}
+      {isDossierModalOpen && selectedCust && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in"
+          onClick={() => setIsDossierModalOpen(false)}
+        >
+          <div
+            className="relative bg-white rounded-2xl border border-[#7A3E2D]/30 shadow-2xl p-5 sm:p-6 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-in zoom-in-95"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-start justify-between pb-3.5 border-b border-[#7A3E2D]/20 gap-3 shrink-0">
               <div className="flex items-center gap-3">
-                <div className="w-14 h-14 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center font-headline-sm text-lg font-bold ring-2 ring-tertiary-fixed-dim shadow-sm">
+                <div className="w-12 h-12 rounded-full bg-[#4C0816] text-white flex items-center justify-center font-display text-base font-bold shadow-xs">
                   {selectedCust.initials}
                 </div>
                 <div className="flex flex-col">
                   <div className="flex items-center gap-2">
-                    <h2 className="font-headline-md text-primary text-xl font-bold">{selectedCust.name}</h2>
-                    <span
-                      className="material-symbols-outlined text-[18px] text-tertiary-fixed-dim"
-                      style={{ fontVariationSettings: "'FILL' 1" }}
-                    >
-                      verified
-                    </span>
+                    <h2 className="font-display text-lg font-bold text-[#4C0816]">
+                      {selectedCust.name}
+                    </h2>
+                    {selectedCust.auth_provider === "GOOGLE" ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.2 rounded-full bg-[#E8F0FE] text-[#1A73E8] border border-[#D2E3FC] text-[9px] font-bold">
+                        <span className="material-symbols-outlined text-[12px]">g_mobiledata</span>
+                        Google Account
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.2 rounded-full bg-[#F3EDE9] text-[#71594D] border border-[#7A3E2D]/25 text-[9px] font-bold">
+                        <span className="material-symbols-outlined text-[12px]">lock</span>
+                        Email Verified
+                      </span>
+                    )}
                   </div>
-                  <span className="font-label-md text-secondary text-xs">Client ID: #{selectedCust.id}</span>
+                  <span className="font-mono text-xs text-[#71594D] mt-0.5">
+                    Client ID: #{selectedCust.id} • Member since {selectedCust.firstOrder}
+                  </span>
                 </div>
               </div>
+
+              <button
+                type="button"
+                onClick={() => setIsDossierModalOpen(false)}
+                className="w-7 h-7 rounded-full bg-[#F3EDE9] hover:bg-[#FFF8F4] text-[#71594D] hover:text-[#4C0816] border border-[#7A3E2D]/20 flex items-center justify-center transition-all cursor-pointer"
+                title="Close profile"
+              >
+                <span className="material-symbols-outlined text-[15px]">close</span>
+              </button>
+            </div>
+
+            {/* Scrollable Modal Content */}
+            <div className="flex-1 overflow-y-auto pr-1 flex flex-col gap-3.5 py-3">
+              {/* Contact Pills */}
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#FFF8F4] text-[#1D1B19] font-mono text-xs border border-[#7A3E2D]/20">
+                  <span className="material-symbols-outlined text-[14px] text-[#71594D]">phone</span>
+                  <span>{formatPhone(selectedCust.phone)}</span>
+                  <button
+                    onClick={() => navigator.clipboard.writeText(formatPhone(selectedCust.phone))}
+                    className="text-[#71594D] hover:text-[#4C0816] ml-1 cursor-pointer"
+                    title="Copy Phone Number"
+                  >
+                    <span className="material-symbols-outlined text-[13px]">content_copy</span>
+                  </button>
+                </div>
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#FFF8F4] text-[#1D1B19] font-mono text-xs border border-[#7A3E2D]/20">
+                  <span className="material-symbols-outlined text-[14px] text-[#71594D]">mail</span>
+                  <span>{selectedCust.email}</span>
+                </div>
+                <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#D8F3DC] text-[#2D6A4F] text-[11px] font-bold border border-[#B7E4C7]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#2D6A4F]"></span>
+                  <span>Active Client</span>
+                </div>
+              </div>
+
+              {/* Client Metrics Summary Strip */}
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="p-2.5 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/20 flex flex-col gap-0.5">
+                  <span className="text-[10px] uppercase font-bold text-[#71594D] tracking-wider">Lifetime Volume</span>
+                  <span className="font-display text-base font-bold text-[#4C0816]">{selectedCust.totalOrders} Cakes</span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/20 flex flex-col gap-0.5">
+                  <span className="text-[10px] uppercase font-bold text-[#71594D] tracking-wider">Total Atelier Spend</span>
+                  <span className="font-mono text-base font-bold text-[#1D1B19]">
+                    {selectedCust.lifetimeSpend}
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/20 flex flex-col gap-0.5">
+                  <span className="text-[10px] uppercase font-bold text-[#71594D] tracking-wider">Last Cake Order</span>
+                  <span className="font-mono text-xs font-bold text-[#71594D] mt-1">{selectedCust.lastOrderDate}</span>
+                </div>
+              </div>
+
+              {/* Kitchen & Taste Preferences */}
+              <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/20 flex flex-col gap-1">
+                <div className="flex items-center gap-1.5 text-[#4C0816]">
+                  <span className="material-symbols-outlined text-[16px]">restaurant</span>
+                  <span className="text-xs font-bold uppercase tracking-wider">
+                    Kitchen &amp; Taste Preferences
+                  </span>
+                </div>
+                <p className="text-xs text-[#1D1B19] leading-relaxed">{selectedCust.tastesNote}</p>
+              </div>
+
+              {/* Saved Delivery Addresses */}
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#71594D]">
+                  Saved Delivery Locations ({selectedCust.addresses.length})
+                </span>
+                <div className="flex flex-col gap-1.5">
+                  {selectedCust.addresses.map((addr, idx) => (
+                    <div
+                      key={idx}
+                      className="p-2.5 rounded-lg border border-[#7A3E2D]/20 bg-[#FFF8F4] flex items-start gap-2 text-xs"
+                    >
+                      <span className="material-symbols-outlined text-[16px] text-[#4C0816] mt-0.5">
+                        location_on
+                      </span>
+                      <div className="flex flex-col leading-tight">
+                        <span className="font-bold text-[#1D1B19]">{addr.label}</span>
+                        <span className="text-[#71594D] mt-0.5">{addr.address}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Past Order History */}
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#71594D]">
+                  Celebration Order History
+                </span>
+                <div className="flex flex-col gap-2">
+                  {selectedCust.pastOrders.map((ord, idx) => (
+                    <div
+                      key={idx}
+                      className="p-2.5 rounded-xl border border-[#7A3E2D]/20 bg-white shadow-xs flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        {ord.img && (
+                          <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0 border border-[#7A3E2D]/20">
+                            <img src={ord.img} alt="Cake thumbnail" className="w-full h-full object-cover" />
+                          </div>
+                        )}
+                        <div className="flex flex-col min-w-0 leading-tight">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-bold text-xs text-[#4C0816]">{ord.orderCode}</span>
+                            <span className="text-[10px] text-[#71594D]">• {ord.date}</span>
+                          </div>
+                          <span className="font-semibold text-xs text-[#1D1B19] truncate mt-0.5">{ord.cakeName}</span>
+                          <span className="text-[10px] text-[#71594D] truncate">{ord.lettering}</span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-mono font-bold text-xs text-[#1D1B19]">{ord.amount}</span>
+                        <button
+                          type="button"
+                          onClick={() => handle1ClickReorder(idx)}
+                          disabled={reorderingIdx === idx}
+                          className="h-7 px-2.5 rounded-md bg-[#4C0816] text-white text-[11px] font-bold hover:bg-[#280006] transition-all flex items-center gap-1 cursor-pointer"
+                        >
+                          <span className="material-symbols-outlined text-[13px]">replay</span>
+                          <span>{reorderingIdx === idx ? "Creating..." : "Reorder"}</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+
+                  {selectedCust.pastOrders.length === 0 && (
+                    <p className="text-xs text-[#71594D] italic py-2">No completed cake orders recorded yet.</p>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Footer Actions */}
+            <div className="shrink-0 pt-3 border-t border-[#7A3E2D]/20 bg-white flex items-center justify-between gap-3">
               <Link
                 href="/sales/counter-pos"
-                className="inline-flex items-center gap-1.5 bg-primary-container hover:bg-[#58111A] text-on-primary px-3.5 py-2 rounded-full font-label-md text-xs font-bold shadow-sm transition-colors whitespace-nowrap"
+                className="h-8.5 px-4 rounded-full bg-[#4C0816] text-white text-xs font-bold hover:bg-[#280006] transition-all flex items-center gap-1.5 shadow-xs"
               >
-                <span className="material-symbols-outlined text-[16px]">add</span>
-                <span>New Order</span>
+                <span className="material-symbols-outlined text-[15px]">add</span>
+                <span>Create Counter Ticket</span>
               </Link>
-            </div>
-
-            {/* Contact Pills */}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-container text-on-surface font-mono text-xs border border-outline-variant/40">
-                <span className="material-symbols-outlined text-[14px] text-secondary">phone</span>
-                <span>{selectedCust.phone}</span>
-                <button
-                  onClick={() => navigator.clipboard.writeText(selectedCust.phone)}
-                  className="text-secondary hover:text-primary ml-1"
-                  title="Copy Number"
-                >
-                  <span className="material-symbols-outlined text-[13px]">content_copy</span>
-                </button>
-              </div>
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface-container text-on-surface font-label-md text-xs border border-outline-variant/40">
-                <span className="material-symbols-outlined text-[14px] text-secondary">mail</span>
-                <span>{selectedCust.email}</span>
-              </div>
-              <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-[11px] font-bold border border-[#B7E4C7]">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#2D6A4F]"></span>
-                <span>Active Record</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Client Metrics Grid */}
-          <div className="grid grid-cols-3 gap-3">
-            <div className="p-3 rounded-xl bg-surface-container border border-outline-variant/50 flex flex-col gap-0.5">
-              <span className="font-label-md text-[11px] text-secondary uppercase tracking-wider">Lifetime Volume</span>
-              <span className="font-title-md text-primary text-base font-bold">{selectedCust.totalOrders} Cakes</span>
-            </div>
-            <div className="p-3 rounded-xl bg-surface-container border border-outline-variant/50 flex flex-col gap-0.5">
-              <span className="font-label-md text-[11px] text-secondary uppercase tracking-wider">Total Atelier Spend</span>
-              <span className="font-price-numeric text-primary-container text-base font-bold">
-                {selectedCust.lifetimeSpend}
-              </span>
-            </div>
-            <div className="p-3 rounded-xl bg-surface-container border border-outline-variant/50 flex flex-col gap-0.5">
-              <span className="font-label-md text-[11px] text-secondary uppercase tracking-wider">First Order</span>
-              <span className="font-title-md text-secondary text-base font-bold">{selectedCust.firstOrder}</span>
-            </div>
-          </div>
-
-          {/* Kitchen & Taste Preferences */}
-          <div className="p-4 rounded-xl bg-surface border border-[#FDDCCC] flex flex-col gap-2">
-            <div className="flex items-center gap-1.5 text-primary-container">
-              <span className="material-symbols-outlined text-[18px]">restaurant</span>
-              <span className="font-label-md text-xs font-bold uppercase tracking-wider">
-                Kitchen &amp; Taste Preferences (Staff Note)
-              </span>
-            </div>
-            <p className="font-body-md text-xs text-on-surface leading-relaxed">{selectedCust.tastesNote}</p>
-          </div>
-
-          {/* Saved Delivery Addresses */}
-          <div className="flex flex-col gap-2.5">
-            <div className="flex items-center justify-between">
-              <span className="font-label-md text-secondary text-xs uppercase tracking-wider font-bold">
-                Saved Delivery Locations
-              </span>
-              <span className="font-label-md text-[11px] text-secondary">{selectedCust.addresses.length} Addresses</span>
-            </div>
-            <div className="flex flex-col gap-2">
-              {selectedCust.addresses.map((addr, idx) => (
-                <div
-                  key={idx}
-                  className={`p-3 rounded-xl border flex items-start gap-2.5 ${
-                    addr.isPrimary
-                      ? "bg-surface-container-low border-outline-variant/60"
-                      : "bg-surface-container-lowest border-outline-variant/40"
-                  }`}
-                >
-                  <span
-                    className={`material-symbols-outlined text-[18px] mt-0.5 ${
-                      addr.isPrimary ? "text-primary-container" : "text-secondary"
-                    }`}
-                  >
-                    {addr.isPrimary ? "home" : "apartment"}
-                  </span>
-                  <div className="flex flex-col flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-title-md text-xs font-bold text-on-surface truncate">{addr.address}</span>
-                      {addr.isPrimary && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#D8F3DC] text-[#2D6A4F] border border-[#B7E4C7] whitespace-nowrap">
-                          Primary
-                        </span>
-                      )}
-                    </div>
-                    <span className="font-body-md text-[11px] text-secondary mt-0.5">{addr.label}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Past Purchase History */}
-          <div className="flex flex-col gap-3 pt-2">
-            <div className="flex items-center justify-between pb-1 border-b border-outline-variant/40">
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-[18px] text-primary-container">history</span>
-                <span className="font-title-md text-sm text-primary font-bold">Order History</span>
-              </div>
-              <span className="font-label-md text-secondary text-xs">Chronological Ledger</span>
-            </div>
-            <div className="flex flex-col gap-3">
-              {selectedCust.pastOrders.map((ord, idx) => (
-                <div
-                  key={ord.orderCode}
-                  className="p-4 rounded-xl bg-surface-container-lowest border border-outline-variant/70 shadow-sm flex flex-col gap-3"
-                >
-                  <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-outline-variant/30">
-                    <div className="flex flex-col">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-primary-container">{ord.orderCode}</span>
-                        <span className="text-outline-variant">•</span>
-                        <span className="font-mono text-xs text-secondary">{ord.date}</span>
-                      </div>
-                      <span className="font-price-numeric text-sm font-bold text-on-surface mt-0.5">{ord.amount}</span>
-                    </div>
-                    <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#D8F3DC] text-[#2D6A4F] border border-[#B7E4C7] whitespace-nowrap">
-                      {ord.paymentTag}
-                    </span>
-                  </div>
-                  <div className="flex gap-3">
-                    <img
-                      className="w-16 h-16 rounded-lg object-cover border border-outline-variant/40 flex-shrink-0"
-                      alt={ord.cakeName}
-                      src={ord.img}
-                    />
-                    <div className="flex flex-col min-w-0 flex-1 justify-center">
-                      <span className="font-title-md text-xs font-bold text-primary truncate">{ord.cakeName}</span>
-                      <span className="font-body-md text-[11px] text-secondary mt-0.5">{ord.included}</span>
-                      <div className="flex items-center gap-1.5 mt-1">
-                        <span className="material-symbols-outlined text-[14px] text-tertiary-fixed-dim">edit_note</span>
-                        <span className="font-body-md text-[11px] text-on-surface italic truncate">
-                          &ldquo;{ord.lettering}&rdquo;
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between pt-2 border-t border-outline-variant/30 text-xs">
-                    <div className="flex items-center gap-1 text-secondary text-[11px]">
-                      <span className="material-symbols-outlined text-[14px]">local_shipping</span>
-                      <span>{ord.delivery}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handle1ClickReorder(idx)}
-                      className="inline-flex items-center gap-1 border border-primary-container text-primary-container hover:bg-surface-container px-3 py-1 rounded-full font-label-md text-xs font-bold transition-colors"
-                    >
-                      <span className="material-symbols-outlined text-[14px]">
-                        {reorderingIdx === idx ? "check" : "replay"}
-                      </span>
-                      <span>{reorderingIdx === idx ? "Adding to Cart..." : "1-Click Reorder This Cake"}</span>
-                    </button>
-                  </div>
-                </div>
-              ))}
+              <button
+                type="button"
+                onClick={() => setIsDossierModalOpen(false)}
+                className="h-8.5 px-4 rounded-full bg-white border border-[#7A3E2D]/25 text-[#71594D] text-xs font-bold hover:bg-[#FFF8F4] transition-all cursor-pointer"
+              >
+                Close
+              </button>
             </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };
+
+export default CustomerCRMList;
