@@ -61,18 +61,16 @@ export default function SignInView() {
       const data = await res.json();
 
       if (data.status === 1) {
-        loginAsMember({
-          id: data.data.user.user_id,
-          name: data.data.user.full_name,
-          email: data.data.user.email,
-          phone: data.data.user.phone || "",
-          authProvider: "GOOGLE",
-        });
-
-        if (typeof document !== "undefined") {
-          document.cookie = `cakeai_token=${data.data.access_token}; path=/;`;
-          document.cookie = `cakeai_role=CUSTOMER; path=/;`;
-        }
+        loginAsMember(
+          {
+            id: data.data.user.user_id,
+            name: data.data.user.full_name,
+            email: data.data.user.email,
+            phone: data.data.user.phone || "",
+            authProvider: "GOOGLE",
+          },
+          data.data.access_token
+        );
 
         setShowGoogleModal(false);
         setLoading(false);
@@ -164,21 +162,16 @@ export default function SignInView() {
       const data = await res.json();
 
       if (data.status === 1) {
-        loginAsMember({
-          id: data.data.user.user_id,
-          name: data.data.user.full_name,
-          email: data.data.user.email,
-          phone: data.data.user.phone || "",
-        });
-
-        if (typeof document !== "undefined") {
-          document.cookie = `cakeai_token=${data.data.access_token}; path=/;`;
-          document.cookie = `cakeai_role=CUSTOMER; path=/;`;
-          try {
-            localStorage.setItem("cakeai_token", data.data.access_token);
-            localStorage.setItem("access_token", data.data.access_token);
-          } catch (_) {}
-        }
+        loginAsMember(
+          {
+            id: data.data.user.user_id,
+            name: data.data.user.full_name,
+            email: data.data.user.email,
+            phone: data.data.user.phone || "",
+            authProvider: "LOCAL",
+          },
+          data.data.access_token
+        );
 
         setLoading(false);
         router.push(redirectPath);
@@ -220,21 +213,16 @@ export default function SignInView() {
       const data = await res.json();
 
       if (data.status === 1) {
-        loginAsMember({
-          id: data.data.user.user_id,
-          name: data.data.user.full_name,
-          email: data.data.user.email,
-          phone: data.data.user.phone || "",
-        });
-
-        if (typeof document !== "undefined") {
-          document.cookie = `cakeai_token=${data.data.access_token}; path=/;`;
-          document.cookie = `cakeai_role=CUSTOMER; path=/;`;
-          try {
-            localStorage.setItem("cakeai_token", data.data.access_token);
-            localStorage.setItem("access_token", data.data.access_token);
-          } catch (_) {}
-        }
+        loginAsMember(
+          {
+            id: data.data.user.user_id,
+            name: data.data.user.full_name,
+            email: data.data.user.email,
+            phone: data.data.user.phone || "",
+            authProvider: "GOOGLE",
+          },
+          data.data.access_token
+        );
 
         setShowGoogleModal(false);
         setLoading(false);

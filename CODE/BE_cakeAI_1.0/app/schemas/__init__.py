@@ -17,6 +17,7 @@ from app.schemas.order_schema import (
     OrderResponse,
     OrderTrackResponse,
     OrderApprovalRequest,
+    OrderTrackQueryRequest,
 )
 from app.schemas.cake_schema import (
     CakeCategoryResponse,
@@ -25,6 +26,7 @@ from app.schemas.cake_schema import (
     DesignBlueprintCreate,
     DesignBlueprintResponse,
     FormConceptRequest,
+    ExtractSpecsRequest,
 )
 from app.schemas.task_schema import (
     ProductionTaskResponse,

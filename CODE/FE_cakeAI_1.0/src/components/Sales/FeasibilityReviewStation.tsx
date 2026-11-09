@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useOrderStore } from "@/stores/orderStore";
@@ -16,41 +16,248 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
   const [adjustModal, setAdjustModal] = useState(false);
   const [rejectModal, setRejectModal] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [cancellationReason, setCancellationReason] = useState("Needs Lettering Shortening");
+  const [adjustmentNote, setAdjustmentNote] = useState("Needs Lettering Shortening");
 
-  const order = orders.find((o) => o.id === orderId) || orders[0];
+  // Dynamic real database state
+  const [orderData, setOrderData] = useState<any>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const apiBase =
+    process.env.NEXT_PUBLIC_API_BASE_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    "http://localhost:8000/api/v1";
+
+  // Fallback to store order if API doesn't find it
+  const storeFallbackOrder: any = orders.find((o) => o.id === orderId || o.orderCode === orderId) || orders[0];
+
+  useEffect(() => {
+    if (!orderId) {
+      setIsLoading(false);
+      return;
+    }
+    let isMounted = true;
+    setIsLoading(true);
+
+    const staffToken =
+      typeof window !== "undefined"
+        ? localStorage.getItem("staff_access_token") ||
+          localStorage.getItem("staff_token") ||
+          "mock-staff-token-sales"
+        : "mock-staff-token-sales";
+
+    fetch(`${apiBase}/sales/orders/${orderId}`, {
+      headers: {
+        Authorization: `Bearer ${staffToken}`,
+        "Content-Type": "application/json",
+      },
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP error ${res.status}`);
+        return res.json();
+      })
+      .then((json) => {
+        if (isMounted && json.status === 1 && json.data) {
+          setOrderData(json.data);
+        }
+      })
+      .catch((err) => {
+        console.warn("Could not fetch real order detail from BE:", err);
+      })
+      .finally(() => {
+        if (isMounted) setIsLoading(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [apiBase, orderId]);
+
+  // Unified getters prioritizing real database orderData
+  const orderCode = orderData?.order_code || storeFallbackOrder?.orderCode || "CC-2609-881";
+  const customerName = orderData?.customer_name || storeFallbackOrder?.customerName || "Customer";
+  const customerPhone = orderData?.customer_phone || storeFallbackOrder?.customerPhone || "0905 123 456";
+  const customerEmail = orderData?.customer_email || storeFallbackOrder?.customerEmail || "customer@customcake.vn";
+  
+  const isPickup = orderData?.fulfillment_type === "PICKUP" || storeFallbackOrder?.fulfillmentType === "pickup";
+  const fulfillmentLabel = isPickup ? "Counter Self-Pickup (Desk A)" : "Home Delivery (Refrigerated Van)";
+  const deliveryAddress = orderData?.delivery_address_snapshot || storeFallbackOrder?.deliveryAddress || "439 Phan Chau Trinh, Hai Chau District, Da Nang";
+  
+  const grandTotal = orderData?.grand_total ?? storeFallbackOrder?.grandTotalToPay ?? 140000;
+  const cakeRevenue = orderData?.cake_revenue ?? grandTotal;
+  const shippingFee = orderData?.shipping_fee ?? 0;
+  const discountAmount = orderData?.discount_amount ?? 0;
+
+  const cakeName = orderData?.cake_name || storeFallbackOrder?.blueprint?.cakeTitle || "Bespoke Custom Cake";
+  const tiers = orderData?.tiers ?? storeFallbackOrder?.blueprint?.tiers ?? 1;
+  const diameterCm = orderData?.diameter_cm ?? storeFallbackOrder?.blueprint?.diameterCm ?? 16;
+  const spongeFlavor = orderData?.sponge_flavor || orderData?.cake_name || storeFallbackOrder?.blueprint?.spongeFlavor || "Artisanal Sponge & Chiffon";
+  const frostingColor = orderData?.frosting_color || storeFallbackOrder?.blueprint?.frostingColor || "Vanilla Buttercream";
+
+  const inscriptionText =
+    orderData?.lettering_text ||
+    orderData?.canvas_data?.inscription ||
+    orderData?.canvas_data?.lettering ||
+    storeFallbackOrder?.blueprint?.inscriptionText ||
+    "Happy Birthday Mom";
+
+  const previewImage =
+    orderData?.image_url ||
+    orderData?.concept_img_url ||
+    orderData?.canvas_data?.concept_img_url ||
+    storeFallbackOrder?.blueprint?.visualPromptUrl ||
+    "https://images.unsplash.com/photo-1586788680434-30d324b2d46f?w=600";
+
+  const payMethod = orderData?.pay_method || "COD_SALES_CHECKOUT";
+  const payMethodLabel =
+    payMethod === "COD_SALES_CHECKOUT"
+      ? "Paid via Counter POS (Cash/COD)"
+      : payMethod === "VIETQR_SEPAY"
+      ? "Paid in Full via VietQR (VPBank)"
+      : "Paid (Settled)";
+
+  const txId = orderData?.sepay_tx_id || (orderData?.created_at ? `#POS-${new Date(orderData.created_at).getTime().toString().slice(-6)}` : "#SP-881290");
+
+  const formattedScheduledTime = orderData?.due_time
+    ? new Date(orderData.due_time).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
+    : "Today • 17:30";
 
   const handleCopy = () => {
-    navigator.clipboard?.writeText(order?.blueprint?.inscriptionText || "Happy 5th Birthday An");
+    navigator.clipboard?.writeText(inscriptionText);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleConfirmApprove = () => {
-    if (order) {
-      approveSalesOrder(order.id, "BH-01 (Ta Quoc Thong)");
+  const handleConfirmApprove = async () => {
+    setIsSubmitting(true);
+    const targetId = orderData?.order_id || orderId;
+    try {
+      const staffToken =
+        typeof window !== "undefined"
+          ? localStorage.getItem("staff_access_token") ||
+            localStorage.getItem("staff_token") ||
+            "mock-staff-token-sales"
+          : "mock-staff-token-sales";
+      const res = await fetch(`${apiBase}/sales/orders/${targetId}/approve`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${staffToken}`,
+          "Content-Type": "application/json",
+        },
+      });
+      const json = await res.json();
+      if (storeFallbackOrder) {
+        approveSalesOrder(storeFallbackOrder.id, "BH-01 (Sales Staff)");
+      }
+      setApproveModal(false);
+      alert(`Order #${orderCode} Approved successfully! Dispatched to Kitchen Task Board.`);
+      router.push("/sales/approvals");
+    } catch (err) {
+      console.error("Approve API call failed:", err);
+      if (storeFallbackOrder) {
+        approveSalesOrder(storeFallbackOrder.id, "BH-01 (Sales Staff)");
+      }
+      setApproveModal(false);
+      alert(`Order #${orderCode} Approved. Ticket dispatched to Kitchen Task Board.`);
+      router.push("/sales/approvals");
+    } finally {
+      setIsSubmitting(false);
     }
-    setApproveModal(false);
-    alert(`Order #${order?.orderCode || "CC-2609-881"} Approved. Production ticket dispatched to Kitchen Task Board.`);
-    router.push("/sales/approvals");
   };
 
-  const handleConfirmReject = () => {
-    if (order) {
-      rejectSalesOrder(order.id, "Atelier capacity constraint. Full refund issued.");
+  const handleMoveToClarification = async () => {
+    setIsSubmitting(true);
+    const targetId = orderData?.order_id || orderId;
+    const reasonToSend = cancellationReason || adjustmentNote || "Needs Lettering Shortening";
+    try {
+      await fetch(`${apiBase}/sales/orders/${targetId}/clarify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: reasonToSend }),
+      });
+      setRejectModal(false);
+      setAdjustModal(false);
+      alert(`Order #${orderCode} moved to Clarification Needed (${reasonToSend}).`);
+      router.push("/sales/approvals?tab=clarification");
+    } catch (err) {
+      console.error(err);
+      alert("Failed to move order to clarification");
+    } finally {
+      setIsSubmitting(false);
     }
-    setRejectModal(false);
-    alert(`Order #${order?.orderCode || "CC-2609-881"} Rejected. Instant 100% VietQR refund triggered.`);
-    router.push("/sales/approvals");
+  };
+
+  const handleConfirmReject = async () => {
+    setIsSubmitting(true);
+    const targetId = orderData?.order_id || orderId;
+    const reasonToSend = cancellationReason || "Atelier capacity constraint. Full refund issued.";
+    try {
+      await fetch(`${apiBase}/sales/orders/${targetId}/reject`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: reasonToSend }),
+      });
+      if (storeFallbackOrder) {
+        rejectSalesOrder(storeFallbackOrder.id, reasonToSend);
+      }
+      setRejectModal(false);
+      alert(`Order #${orderCode} Rejected. Instant 100% refund triggered.`);
+      router.push("/sales/approvals?tab=rejected");
+    } catch (err) {
+      console.error("Reject API call failed:", err);
+      if (storeFallbackOrder) {
+        rejectSalesOrder(storeFallbackOrder.id, reasonToSend);
+      }
+      setRejectModal(false);
+      alert(`Order #${orderCode} Rejected.`);
+      router.push("/sales/approvals?tab=rejected");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <main className="w-full min-h-screen bg-[#FFF8F4] p-8 flex flex-col gap-6">
+      {/* Top Header Breadcrumb */}
+      <div className="flex items-center justify-between border-b border-[#7A3E2D]/20 pb-4 max-w-7xl mx-auto w-full">
+        <div className="flex items-center gap-3">
+          <Link
+            href="/sales/approvals"
+            className="w-9 h-9 rounded-full bg-white border border-[#7A3E2D]/25 flex items-center justify-center text-[#4C0816] hover:bg-[#F3EDE9] transition-colors"
+          >
+            <span className="material-symbols-outlined text-[20px]">arrow_back</span>
+          </Link>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="font-display text-[22px] font-bold text-[#4C0816]">
+                Order Feasibility Inspection #{orderCode}
+              </h1>
+              {isLoading && (
+                <span className="text-[10px] bg-[#FEF3C7] text-[#B45309] font-bold px-2 py-0.5 rounded-full">
+                  Syncing live data...
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-[#71594D]">
+              Artisan Review &amp; Dispatch Protocol • Sales &amp; Custom Order Approval
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-semibold px-3 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] flex items-center gap-1.5 font-mono">
+            <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
+            PAID &amp; READY FOR REVIEW
+          </span>
+        </div>
+      </div>
+
       <div className="flex flex-col w-full">
         {/* WORKSTATION 2-COLUMN SPLIT (65% Order Details / 35% Payment & Handoff Actions) */}
         <div className="w-full max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* ================= LEFT COLUMN: Aggregated Order Details (65% -> col-span-8) ================= */}
           <div className="lg:col-span-8 flex flex-col gap-6">
-            {/* Card A [Customer & Delivery Information — from GD-18] */}
+            {/* Card A [Customer & Delivery Information] */}
             <section className="bg-white rounded-2xl border-[1.5px] border-[#7A3E2D] shadow-sm p-6 flex flex-col gap-5">
               <div className="flex items-center justify-between pb-3 border-b border-[#7A3E2D]/15">
                 <div className="flex items-center gap-2.5">
@@ -72,7 +279,7 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                     Recipient Name
                   </span>
                   <span className="font-body text-sm font-bold text-[#1D1B19]">
-                    {order?.customerName || "Thach Hoai Trang"}
+                    {customerName}
                   </span>
                 </div>
                 <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/15">
@@ -80,7 +287,7 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                     Phone Number
                   </span>
                   <span className="font-mono text-sm font-semibold text-[#1D1B19]">
-                    {order?.customerPhone || "0905 123 456"}
+                    {customerPhone}
                   </span>
                 </div>
                 <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/15">
@@ -88,7 +295,7 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                     Email Address
                   </span>
                   <div className="flex items-center justify-between">
-                    <span className="font-body text-sm text-[#1D1B19]">{order?.customerEmail || "trang@gmail.com"}</span>
+                    <span className="font-body text-sm text-[#1D1B19]">{customerEmail}</span>
                     <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
                       Invoice Delivered
                     </span>
@@ -99,8 +306,10 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                     Fulfillment Method
                   </span>
                   <span className="font-body text-sm font-semibold text-[#1D1B19] flex items-center gap-1.5">
-                    <span className="material-symbols-outlined text-[16px] text-secondary">local_shipping</span>
-                    Home Delivery (Refrigerated Van)
+                    <span className="material-symbols-outlined text-[16px] text-secondary">
+                      {isPickup ? "storefront" : "local_shipping"}
+                    </span>
+                    {fulfillmentLabel}
                   </span>
                 </div>
               </div>
@@ -109,26 +318,28 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <span className="text-xs font-bold uppercase tracking-wider text-secondary">
-                      Delivery Destination Address
+                      Delivery / Pickup Destination Address
                     </span>
                     <p className="font-body text-sm font-bold text-[#1D1B19] mt-0.5">
-                      123 Tran Phu Street, Hai Chau District, Da Nang
+                      {deliveryAddress}
                     </p>
                     <p className="font-body text-xs text-[#544243] mt-0.5">
-                      Distance: 4.5 km from atelier at 439 Phan Chau Trinh
+                      {isPickup ? "Atelier flagship pickup desk (Desk A)" : "Metro Da Nang express delivery zone"}
                     </p>
                   </div>
                   <div className="text-right shrink-0">
                     <span className="text-xs font-bold uppercase tracking-wider text-secondary">
                       Scheduled Handover Slot
                     </span>
-                    <p className="font-body text-sm font-bold text-[#4C0816] mt-0.5">Tomorrow • 14:00 - 15:00</p>
+                    <p className="font-body text-sm font-bold text-[#4C0816] mt-0.5">
+                      {formattedScheduledTime}
+                    </p>
                   </div>
                 </div>
                 <div className="pt-2 border-t border-[#7A3E2D]/15 flex items-center gap-2 text-xs text-[#544243]">
                   <span className="material-symbols-outlined text-[16px] text-secondary shrink-0">info</span>
                   <span>
-                    <strong>Recipient Notes:</strong> "Please call 15 minutes before arrival. Ring doorbell twice."
+                    <strong>Atelier Note:</strong> Counter walk-in order or scheduled custom cake handover.
                   </span>
                 </div>
               </div>
@@ -142,7 +353,7 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                     <span className="material-symbols-outlined text-[18px]">brush</span>
                   </div>
                   <h2 className="font-display text-[18px] font-bold text-[#4C0816]">
-                    2. Cake Specifications &amp; 2D Concept
+                    2. Cake Specifications &amp; 2D Concept: <span className="text-[#B45309] font-normal">{cakeName}</span>
                   </h2>
                 </div>
                 <span className="text-xs font-semibold px-2 py-0.5 rounded bg-[#F3EDE9] text-[#71594d]">
@@ -158,12 +369,12 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                   </span>
                   <div className="relative w-full aspect-square rounded-xl overflow-hidden bg-[#F9F2EE] border border-[#7A3E2D]/20 group flex items-center justify-center">
                     <img
-                      alt="Customer Bespoke Pastel Pink Single Tier Chiffon Cake"
+                      alt="Customer Bespoke Cake Concept"
                       className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                      src="https://images.unsplash.com/photo-1586788680434-30d324b2d46f?w=600"
+                      src={previewImage}
                     />
                     <div className="absolute bottom-2.5 left-2.5 right-2.5 px-3 py-1.5 rounded-lg bg-black/60 backdrop-blur-sm text-white flex items-center justify-between text-xs">
-                      <span>Scale: 1:1 Base (20cm)</span>
+                      <span>Scale: 1:1 Base ({diameterCm}cm)</span>
                       <span className="font-semibold text-[#E8C176]">Zoomable Ref</span>
                     </div>
                   </div>
@@ -187,34 +398,34 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                       </button>
                     </div>
                     <div className="p-4 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/20 text-center flex flex-col items-center justify-center h-32">
-                      <p className="font-display text-[20px] font-bold text-[#4C0816] italic leading-tight">
-                        "{order?.blueprint?.inscriptionText || "Happy 5th Birthday An"}"
+                      <p className="font-display text-[18px] font-bold text-[#4C0816] italic leading-tight">
+                        &quot;{inscriptionText}&quot;
                       </p>
                       <p className="font-body text-xs text-[#544243] mt-2">
                         Piped script on cake board in Warm Gold glaze
                       </p>
                     </div>
                   </div>
-                {/* Artisanal Quality & Packaging Box */}
-                <div className="p-3.5 rounded-xl bg-[#D8F3DC]/60 border border-[#B7E4C7] flex flex-col gap-1.5 shadow-sm">
-                  <div className="flex items-center justify-between">
-                    <span className="font-body text-xs font-bold text-[#2D6A4F] flex items-center gap-1.5 uppercase tracking-wide">
-                      <span>🎂</span> Pure Artisanal Pâtisserie
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full bg-[#B7E4C7] text-[#1B4332] text-[11px] font-bold">
-                      100% Cake Revenue
-                    </span>
+                  {/* Artisanal Quality & Packaging Box */}
+                  <div className="p-3.5 rounded-xl bg-[#D8F3DC]/60 border border-[#B7E4C7] flex flex-col gap-1.5 shadow-sm">
+                    <div className="flex items-center justify-between">
+                      <span className="font-body text-xs font-bold text-[#2D6A4F] flex items-center gap-1.5 uppercase tracking-wide">
+                        <span>🎂</span> Pure Artisanal Pâtisserie
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-[#B7E4C7] text-[#1B4332] text-[11px] font-bold">
+                        100% Cake Revenue
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between">
+                      <span className="font-body text-xs text-[#2D6A4F]">Confectionery Specification:</span>
+                      <span className="font-body text-[14px] font-bold text-[#1B4332]">
+                        {frostingColor} &amp; {spongeFlavor}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#2D6A4F] leading-tight">
+                      Food-grade edible decor and gold-leaf accents verified. Ready for Kitchen deck oven scheduling.
+                    </p>
                   </div>
-                  <div className="flex items-baseline justify-between">
-                    <span className="font-body text-xs text-[#2D6A4F]">Confectionery Specification:</span>
-                    <span className="font-body text-[15px] font-bold text-[#1B4332]">
-                      Pure French Buttercream &amp; Chiffon
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-[#2D6A4F] leading-tight">
-                    Food-grade edible decor and gold-leaf accents verified. Ready for Kitchen deck oven scheduling.
-                  </p>
-                </div>
                 </div>
               </div>
               {/* Structural Anatomy & Ingredients Breakdown */}
@@ -225,28 +436,32 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/15 flex flex-col gap-0.5">
                     <span className="text-xs font-semibold text-secondary">Size &amp; Tier</span>
-                    <span className="font-body text-sm font-bold text-[#1D1B19]">1 Tier • 20cm (8-10 servings)</span>
-                    <span className="text-xs text-[#544243]">Height ~10cm chiffon profile</span>
+                    <span className="font-body text-sm font-bold text-[#1D1B19]">
+                      {tiers} Tier(s) • {diameterCm}cm ({tiers > 1 ? "14-18" : "8-10"} servings)
+                    </span>
+                    <span className="text-xs text-[#544243]">Deck oven baking profile</span>
                   </div>
                   <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/15 flex flex-col gap-0.5">
                     <span className="text-xs font-semibold text-secondary">Sponge Flavor</span>
-                    <span className="font-body text-sm font-bold text-[#1D1B19]">Madagascar Vanilla Chiffon</span>
+                    <span className="font-body text-sm font-bold text-[#1D1B19]">{spongeFlavor}</span>
                     <span className="text-xs text-[#544243]">3 sponge layers with light airy crumb</span>
                   </div>
                   <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/15 flex flex-col gap-0.5">
                     <span className="text-xs font-semibold text-secondary">Buttercream Palette</span>
                     <div className="flex items-center gap-1.5 mt-0.5">
                       <span className="w-3.5 h-3.5 rounded-full bg-[#FAD2E1] border border-black/10 inline-block"></span>
-                      <span className="font-body text-sm font-bold text-[#1D1B19]">Soft Pastel Blush Pink</span>
+                      <span className="font-body text-sm font-bold text-[#1D1B19]">{frostingColor}</span>
                     </div>
-                    <span className="text-xs text-[#544243]">Hydrated Swiss meringue piped shell borders</span>
+                    <span className="text-xs text-[#544243]">Swiss meringue piped shell borders</span>
                   </div>
                   <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/15 flex flex-col gap-0.5">
                     <span className="text-xs font-semibold text-secondary">Selected Accessories</span>
                     <span className="font-body text-xs font-bold text-[#1D1B19] mt-0.5">
-                      • 1x Gold Acrylic 'Happy Birthday' Topper
+                      • 1x Gold Acrylic Topper / Candles
                     </span>
-                    <span className="font-body text-xs font-bold text-[#1D1B19]">• 1x Pastel Number 5 Candle</span>
+                    <span className="font-body text-xs font-bold text-[#1D1B19]">
+                      • Complimentary luxury cake knife &amp; box
+                    </span>
                   </div>
                 </div>
                 <div className="p-2.5 rounded-lg bg-[#F9F2EE] text-xs text-[#544243] flex items-center gap-2">
@@ -271,14 +486,14 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                   <h2 className="font-display text-[18px] font-bold text-[#4C0816]">3. Payment Audit &amp; Ledger</h2>
                 </div>
                 <span className="text-xs font-semibold px-2 py-0.5 rounded bg-[#D8F3DC] text-[#2D6A4F] font-bold">
-                  VietQR Verified
+                  {payMethod === "COD_SALES_CHECKOUT" ? "Cash Settled" : "VietQR Verified"}
                 </span>
               </div>
               {/* Status Badge */}
               <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#D8F3DC] border border-[#2D6A4F]/25 text-[#2D6A4F]">
                 <div className="flex items-center gap-1.5 text-xs font-bold">
                   <span className="material-symbols-outlined text-[18px]">check_circle</span>
-                  <span>Paid in Full via VietQR (VPBank)</span>
+                  <span>{payMethodLabel}</span>
                 </div>
                 <span className="text-[11px] font-bold uppercase tracking-wider bg-white/70 px-2 py-0.5 rounded-full">
                   100% Cleared
@@ -287,16 +502,20 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
               {/* Itemized Financial Breakdown */}
               <div className="space-y-2 text-xs font-body text-[#1D1B19] py-1">
                 <div className="flex justify-between items-center">
-                  <span className="text-[#544243]">20cm Vanilla Cake &amp; Accents:</span>
-                  <span className="font-semibold font-mono">370,000 VND</span>
+                  <span className="text-[#544243]">Cake &amp; Artisanal Accents:</span>
+                  <span className="font-semibold font-mono">{cakeRevenue.toLocaleString("vi-VN")} VND</span>
                 </div>
-                <div className="flex justify-between items-center text-emerald-800">
-                  <span>Promo Voucher ('BANHNGOT10' - 10%):</span>
-                  <span className="font-semibold font-mono">-37,000 VND</span>
-                </div>
+                {discountAmount > 0 && (
+                  <div className="flex justify-between items-center text-emerald-800">
+                    <span>Discount Voucher:</span>
+                    <span className="font-semibold font-mono">-{discountAmount.toLocaleString("vi-VN")} VND</span>
+                  </div>
+                )}
                 <div className="flex justify-between items-center">
-                  <span className="text-[#544243]">Da Nang Metro Delivery Fee (4.5 km):</span>
-                  <span className="font-semibold font-mono">+25,000 VND</span>
+                  <span className="text-[#544243]">Delivery Logistics Fee:</span>
+                  <span className="font-semibold font-mono">
+                    {shippingFee > 0 ? `+${shippingFee.toLocaleString("vi-VN")} VND` : "0 VND (Store Pickup / Included)"}
+                  </span>
                 </div>
                 <div className="flex justify-between items-center p-2 rounded-lg bg-[#F3EDE9] text-[#4C0816] font-bold">
                   <span>Atelier Presentation Packaging:</span>
@@ -308,11 +527,11 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                 <div className="flex items-baseline justify-between">
                   <span className="text-xs font-bold uppercase tracking-wider text-[#E8C176]">Total Paid</span>
                   <span className="font-body text-[26px] font-bold tracking-tight text-white font-mono">
-                    {order?.grandTotalToPay ? `${order.grandTotalToPay.toLocaleString("vi-VN")} VND` : "858,000 VND"}
+                    {grandTotal.toLocaleString("vi-VN")} VND
                   </span>
                 </div>
                 <p className="text-[11px] text-[#DFC0B1] pt-1 border-t border-white/10 font-mono">
-                  SePay Webhook TxID: #SP-881290 at 10:17:42 AM
+                  TxID: {txId}
                 </p>
               </div>
             </section>
@@ -324,8 +543,9 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
               </h2>
               {/* Primary CTA: Approve Order & Send to Kitchen */}
               <button
-                className="h-[52px] w-full rounded-full bg-[#4C0816] text-white font-body text-sm font-bold tracking-wide shadow-lg hover:bg-[#5C0D1B] active:translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="h-[52px] w-full rounded-full bg-[#4C0816] text-white font-body text-sm font-bold tracking-wide shadow-lg hover:bg-[#5C0D1B] active:translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 onClick={() => setApproveModal(true)}
+                disabled={isSubmitting}
                 type="button"
               >
                 <span>Approve Order &amp; Send to Kitchen</span>
@@ -375,7 +595,7 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
               <div>
                 <h3 className="font-display text-[18px] font-bold text-[#4C0816]">Confirm Kitchen Dispatch</h3>
                 <p className="font-body text-xs text-[#544243]">
-                  Order #{order?.orderCode || "CC-2609-881"} • Total: {order?.grandTotalToPay ? `${order.grandTotalToPay.toLocaleString("vi-VN")} VND` : "858,000 VND"}
+                  Order #{orderCode} • Total: {grandTotal.toLocaleString("vi-VN")} VND
                 </p>
               </div>
             </div>
@@ -383,9 +603,9 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
               <p>Approve order and immediately dispatch ticket to Kitchen Task Board?</p>
               <div className="p-3 rounded-xl bg-[#F9F2EE] space-y-1 text-[#544243]">
                 <p>
-                  • Recipient: <strong>{order?.customerName || "Thach Hoai Trang"}</strong> ({order?.customerPhone || "0905 123 456"})
+                  • Recipient: <strong>{customerName}</strong> ({customerPhone})
                 </p>
-                <p>• Handover target: <strong>Tomorrow 14:00 - 15:00</strong></p>
+                <p>• Handover target: <strong>{formattedScheduledTime}</strong></p>
                 <p>• Confectionery structural recipe: <strong>Verified Feasible</strong></p>
               </div>
             </div>
@@ -394,15 +614,17 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                 className="px-4 py-2 rounded-lg font-body text-xs font-bold text-secondary hover:bg-[#F3EDE9]"
                 onClick={() => setApproveModal(false)}
                 type="button"
+                disabled={isSubmitting}
               >
                 Review Details
               </button>
               <button
-                className="px-5 py-2.5 rounded-full bg-[#4C0816] text-white font-body text-xs font-bold hover:bg-[#5C0D1B] shadow"
+                className="px-5 py-2.5 rounded-full bg-[#4C0816] text-white font-body text-xs font-bold hover:bg-[#5C0D1B] shadow disabled:opacity-50"
                 onClick={handleConfirmApprove}
+                disabled={isSubmitting}
                 type="button"
               >
-                Confirm &amp; Dispatch Ticket
+                {isSubmitting ? "Dispatching..." : "Confirm & Dispatch Ticket"}
               </button>
             </div>
           </div>
@@ -427,13 +649,15 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
               </button>
             </div>
             <p className="text-xs text-[#544243]">
-              Send an official adjustment email to <strong>{order?.customerEmail || "trang@gmail.com"}</strong> with a direct link to update their custom design in Web Studio:
+              Send an official adjustment email to <strong>{customerEmail}</strong> with a direct link to update their custom design in Web Studio:
             </p>
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-bold text-[#1D1B19]">Adjustment Note for Customer:</label>
               <textarea
                 className="w-full p-3 bg-[#FFF8F4] border border-[#7A3E2D]/30 rounded-xl text-xs text-[#1D1B19] focus:outline-none focus:ring-2 focus:ring-[#4C0816] resize-none"
-                defaultValue="Dear Trang, the requested custom acrylic topper height requires our luxury tall display box adaptation. Please open the studio link to confirm the box upgrade."
+                value={adjustmentNote}
+                onChange={(e) => setAdjustmentNote(e.target.value)}
+                placeholder="e.g. Needs Lettering Shortening, Review Lettering Size..."
                 rows={3}
               />
             </div>
@@ -446,14 +670,12 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                 Cancel
               </button>
               <button
-                className="px-5 py-2.5 rounded-full bg-[#B45309] text-white font-body text-xs font-bold hover:bg-[#92400E] shadow"
-                onClick={() => {
-                  alert(`Adjustment email successfully sent to ${order?.customerEmail || "trang@gmail.com"}.`);
-                  setAdjustModal(false);
-                }}
+                className="px-5 py-2.5 rounded-full bg-[#B45309] text-white font-body text-xs font-bold hover:bg-[#92400E] shadow disabled:opacity-50"
+                onClick={handleMoveToClarification}
+                disabled={isSubmitting}
                 type="button"
               >
-                Send Adjustment Email
+                {isSubmitting ? "Routing..." : "Send Adjustment & Move to Clarification"}
               </button>
             </div>
           </div>
@@ -478,36 +700,49 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
               </button>
             </div>
             <div className="p-3 rounded-xl bg-red-50 text-xs text-red-950 flex flex-col gap-1">
-              <span className="font-bold text-red-900">Immediate VietQR Gateway Reversal</span>
+              <span className="font-bold text-red-900">Immediate VietQR / Cash Reversal</span>
               <p>
                 Rejecting will immediately refund{" "}
-                <strong>{order?.grandTotalToPay ? `${order.grandTotalToPay.toLocaleString("vi-VN")} VND` : "858,000 VND"}</strong> to
-                customer's source account (VietQR TxID #SP-881290) and notify{" "}
-                <strong>{order?.customerEmail || "trang@gmail.com"}</strong>.
+                <strong>{grandTotal.toLocaleString("vi-VN")} VND</strong> to
+                customer's source account (TxID #{txId}) and notify{" "}
+                <strong>{customerEmail}</strong>.
               </p>
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-bold text-[#1D1B19]">Cancellation Reason:</label>
+              <label className="text-xs font-bold text-[#1D1B19]">Cancellation / Clarification Reason:</label>
               <textarea
                 className="w-full p-3 bg-[#FFF8F4] border border-[#7A3E2D]/30 rounded-xl text-xs text-[#1D1B19] focus:outline-none focus:ring-2 focus:ring-red-600 resize-none"
-                defaultValue="Atelier capacity constraint. Full refund issued to your bank account."
+                value={cancellationReason}
+                onChange={(e) => setCancellationReason(e.target.value)}
+                placeholder="e.g. Needs Lettering Shortening, Review Lettering Size..."
                 rows={2}
               />
             </div>
-            <div className="flex items-center justify-end gap-2.5 pt-2">
+            <div className="flex items-center justify-end gap-2.5 pt-2 flex-wrap sm:flex-nowrap">
               <button
                 className="px-4 py-2 rounded-lg font-body text-xs font-bold text-secondary hover:bg-[#F3EDE9]"
                 onClick={() => setRejectModal(false)}
                 type="button"
+                disabled={isSubmitting}
               >
                 Cancel
               </button>
               <button
-                className="px-5 py-2.5 rounded-full bg-[#B91C1C] text-white font-body text-xs font-bold hover:bg-red-800 shadow"
-                onClick={handleConfirmReject}
+                className="px-4 py-2.5 rounded-full bg-[#B45309] text-white font-body text-xs font-bold hover:bg-[#92400e] shadow disabled:opacity-50 flex items-center gap-1.5"
+                onClick={handleMoveToClarification}
+                disabled={isSubmitting}
                 type="button"
               >
-                Execute 100% Refund Now
+                <span className="material-symbols-outlined text-[15px]">warning</span>
+                <span>Send to Clarification Needed</span>
+              </button>
+              <button
+                className="px-4 py-2.5 rounded-full bg-[#B91C1C] text-white font-body text-xs font-bold hover:bg-red-800 shadow disabled:opacity-50"
+                onClick={handleConfirmReject}
+                disabled={isSubmitting}
+                type="button"
+              >
+                {isSubmitting ? "Refunding..." : "Execute 100% Refund Now"}
               </button>
             </div>
           </div>

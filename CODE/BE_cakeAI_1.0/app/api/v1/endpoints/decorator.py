@@ -16,8 +16,11 @@ def optional_decorator_guard(authorization: Optional[str] = Header(None)) -> Opt
     if not authorization or not authorization.startswith("Bearer "):
         return None
     token = authorization.split("Bearer ", 1)[1].strip()
-    payload = decode_token(token)
-    return payload
+    try:
+        payload = decode_token(token)
+        return payload
+    except Exception:
+        return None
 
 
 @router.get("/board/tasks", response_model=ApiResponse)
@@ -307,4 +310,3 @@ def submit_qa_inspection(
         data={"inspection_id": str(inspection_id)},
         message="Nghiệm thu ảnh chụp bánh và đóng hộp thành công! Bánh đã sẵn sàng giao."
     )
-    

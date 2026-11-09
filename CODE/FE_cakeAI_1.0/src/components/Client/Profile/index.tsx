@@ -16,7 +16,12 @@ const DA_NANG_DISTRICTS = [
 ];
 
 export default function ProfileView() {
-  const { user, updateProfile } = useAuthStore();
+  const { user, updateProfile, hasHydrated } = useAuthStore();
+  const [hasMounted, setHasMounted] = useState(false);
+
+  useEffect(() => {
+    setHasMounted(true);
+  }, []);
 
   const [activeTab, setActiveTab] = useState<"profile" | "address">("profile");
 
@@ -125,6 +130,19 @@ export default function ProfileView() {
       setErrorMsg("");
     }
   };
+
+  if (!hasMounted || !hasHydrated) {
+    return (
+      <div className="min-h-[calc(100vh-160px)] flex items-center justify-center py-16 px-4 bg-[#FFF8F4]">
+        <div className="flex flex-col items-center gap-3 text-[#4C0816]">
+          <div className="w-8 h-8 border-2 border-[#4C0816] border-t-transparent rounded-full animate-spin" />
+          <span className="text-xs font-bold font-headline uppercase tracking-widest text-[#71594D]">
+            Loading Member Profile...
+          </span>
+        </div>
+      </div>
+    );
+  }
 
   // If user is currently in Guest Mode (No Login)
   if (!user) {

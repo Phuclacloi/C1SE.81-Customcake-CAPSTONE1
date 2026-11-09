@@ -124,7 +124,7 @@ export default function AdminSettlementView() {
   const [denominations, setDenominations] = useState<CashDenomination[]>(initialDenominations);
   const [openingFloat] = useState<number>(500000); // 500k opening change float
   const [cashierSignoffNote, setCashierSignoffNote] = useState(
-    "Ca sáng + chiều đã chốt đủ hóa đơn bán lẻ tại quầy. Két tiền mặt khớp 100% với doanh số POS."
+    "Morning and evening retail cash drawer balanced. Cash registers match 100% with POS turnover."
   );
 
   // 3. Modals & Filters
@@ -174,7 +174,7 @@ export default function AdminSettlementView() {
   // Save drawer sign-off
   const handleSaveDrawerSignoff = () => {
     setShowDrawerModal(false);
-    showToast(`✓ Chốt két thành công! Thực đếm: ${actualCountedCash.toLocaleString("vi-VN")} ₫ (Chênh lệch: ${drawerVariance.toLocaleString("vi-VN")} ₫)`);
+    showToast(`✓ Cash drawer settlement complete! Counted cash: ${actualCountedCash.toLocaleString("vi-VN")} VND (Variance: ${drawerVariance.toLocaleString("vi-VN")} ₫)`);
   };
 
   // Export action
@@ -669,7 +669,7 @@ export default function AdminSettlementView() {
                     >
                       <span className="font-bold font-mono text-[#4C0816] w-24">{denom.label}</span>
                       <div className="flex items-center gap-2">
-                        <span className="text-[11px] text-gray-500">Số tờ:</span>
+                        <span className="text-[11px] text-gray-500">Count:</span>
                         <input
                           type="number"
                           min={0}
@@ -697,17 +697,17 @@ export default function AdminSettlementView() {
                     {drawerVariance === 0 ? "check_circle" : "error"}
                   </span>
                   <span>
-                    Thực đếm: <strong>{actualCountedCash.toLocaleString("vi-VN")} ₫</strong>
+                    Counted: <strong>{actualCountedCash.toLocaleString("vi-VN")} ₫</strong>
                   </span>
                 </div>
                 <span className="font-bold font-mono">
-                  Chênh lệch: {drawerVariance === 0 ? "0 ₫ (Khớp 100%)" : `${drawerVariance.toLocaleString("vi-VN")} ₫`}
+                  Variance: {drawerVariance === 0 ? "0 VND (100% Balanced)" : `${drawerVariance.toLocaleString("vi-VN")} ₫`}
                 </span>
               </div>
 
               {/* Cashier Sign-off Note */}
               <div className="flex flex-col gap-1 text-xs">
-                <label className="font-bold text-[#4C0816]">Ghi chú bàn giao ca:</label>
+                <label className="font-bold text-[#4C0816]">Shift Handover Notes:</label>
                 <textarea
                   rows={2}
                   value={cashierSignoffNote}
@@ -731,7 +731,7 @@ export default function AdminSettlementView() {
                   className="px-6 py-2.5 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-xs font-bold shadow-md cursor-pointer flex items-center gap-1.5"
                 >
                   <span className="material-symbols-outlined text-[16px]">save</span>
-                  <span>Lưu &amp; Chốt Két Tiền Mặt</span>
+                  <span>Save & Settle Cash Drawer</span>
                 </button>
               </div>
             </div>

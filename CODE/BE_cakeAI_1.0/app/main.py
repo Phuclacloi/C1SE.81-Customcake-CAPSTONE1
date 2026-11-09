@@ -38,6 +38,10 @@ tags_metadata = [
         "description": "Storewide management: RBAC user roles, financial ledger, and promotional vouchers."
     },
     {
+        "name": "Voice & Audio Pipeline",
+        "description": "Studio Speech-to-Text preprocessing: Audio ingestion, 16kHz Mono WAV transcoding, volume normalization & async buffering."
+    },
+    {
         "name": "Payments & Webhook",
         "description": "Real-time VietQR payment notifications via SePay webhook with HMAC & Apikey verification."
     },
@@ -104,8 +108,6 @@ def root_healthcheck():
         },
         message="CustomCakeAI Backend API Core is operational"
     )
-
-
 @app.post("/", tags=["Payments & Webhook"], response_model=ApiResponse)
 async def root_post_webhook(
     request: Request,

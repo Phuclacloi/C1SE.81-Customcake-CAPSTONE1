@@ -33,7 +33,7 @@ interface DaNangLocation {
 }
 
 const BAKERY_ORIGIN = {
-  address: "439 Phan Châu Trinh, Bình Thuận, Hải Châu, Đà Nẵng",
+  address: "439 Phan Chau Trinh, Binh Thuan, Hai Chau, Da Nang",
   name: "CustomCakeAI Central Atelier",
   lat: 16.0544,
   lng: 108.2195,
@@ -42,7 +42,7 @@ const BAKERY_ORIGIN = {
 const DA_NANG_LOCATIONS: DaNangLocation[] = [
   {
     name: "Cham Sculpture Museum",
-    address: "02 Đường 2 Tháng 9, Bình Hiên, Hải Châu, Đà Nẵng",
+    address: "02 2 Thang 9 Street, Binh Hien, Hai Chau, Da Nang",
     district: "Hai Chau District, Da Nang City",
     distanceKm: 1.3,
     lat: 16.0601,
@@ -50,7 +50,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   },
   {
     name: "Dragon Bridge (West Gate)",
-    address: "Đầu Cầu Rồng, Nguyễn Văn Linh, Hải Châu, Đà Nẵng",
+    address: "Dragon Bridge Entrance, Nguyen Van Linh, Hai Chau, Da Nang",
     district: "Hai Chau District, Da Nang City",
     distanceKm: 1.4,
     lat: 16.0611,
@@ -58,7 +58,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   },
   {
     name: "Tran Phu High Street Center",
-    address: "123 Trần Phú, Hải Châu 1, Hải Châu, Đà Nẵng",
+    address: "123 Tran Phu, Hai Chau 1, Hai Chau, Da Nang",
     district: "Hai Chau District, Da Nang City",
     distanceKm: 2.1,
     lat: 16.0682,
@@ -66,7 +66,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   },
   {
     name: "Bach Dang Riverside Walk",
-    address: "45 Bạch Đằng, Thạch Thang, Hải Châu, Đà Nẵng",
+    address: "45 Bach Dang, Thach Thang, Hai Chau, Da Nang",
     district: "Hai Chau District, Da Nang City",
     distanceKm: 2.4,
     lat: 16.0715,
@@ -74,7 +74,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   },
   {
     name: "Han River Bridge (East Side)",
-    address: "Đầu Cầu Sông Hàn, An Hải Bắc, Sơn Trà, Đà Nẵng",
+    address: "Han River Bridge Entrance, An Hai Bac, Son Tra, Da Nang",
     district: "Son Tra District, Da Nang City",
     distanceKm: 3.3,
     lat: 16.0722,
@@ -82,7 +82,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   },
   {
     name: "Con Market Trading Center",
-    address: "290 Hùng Vương, Vĩnh Trung, Hải Châu, Đà Nẵng",
+    address: "290 Hung Vuong, Vinh Trung, Hai Chau, Da Nang",
     district: "Hai Chau District, Da Nang City",
     distanceKm: 2.2,
     lat: 16.0689,
@@ -90,7 +90,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   },
   {
     name: "Dien Bien Phu Avenue",
-    address: "234 Điện Biên Phủ, Chính Gián, Thanh Khê, Đà Nẵng",
+    address: "234 Dien Bien Phu, Chinh Gian, Thanh Khe, Da Nang",
     district: "Thanh Khe District, Da Nang City",
     distanceKm: 3.8,
     lat: 16.0645,
@@ -98,7 +98,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   },
   {
     name: "My Khe Beachfront Promenade",
-    address: "Võ Nguyên Giáp, Phước Mỹ, Sơn Trà, Đà Nẵng",
+    address: "Vo Nguyen Giap, Phuoc My, Son Tra, Da Nang",
     district: "Son Tra District, Da Nang City",
     distanceKm: 4.2,
     lat: 16.0605,
@@ -106,7 +106,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   },
   {
     name: "Hoa Xuan Urban Residence",
-    address: "Đường 29 Tháng 3, Hòa Xuân, Cẩm Lệ, Đà Nẵng",
+    address: "29 Thang 3 Street, Hoa Xuan, Cam Le, Da Nang",
     district: "Cam Le District, Da Nang City",
     distanceKm: 5.9,
     lat: 16.0089,
@@ -114,7 +114,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   },
   {
     name: "Marble Mountains (Ngu Hanh Son)",
-    address: "81 Huyền Trân Công Chúa, Hòa Hải, Ngũ Hành Sơn, Đà Nẵng",
+    address: "81 Huyen Tran Cong Chua, Hoa Hai, Ngu Hanh Son, Da Nang",
     district: "Ngu Hanh Son District, Da Nang City",
     distanceKm: 9.7,
     lat: 16.0025,
@@ -122,7 +122,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   },
   {
     name: "Da Nang University of Technology",
-    address: "54 Nguyễn Lương Bằng, Hòa Khánh Bắc, Liên Chiểu, Đà Nẵng",
+    address: "54 Nguyen Luong Bang, Hoa Khanh Bac, Lien Chieu, Da Nang",
     district: "Lien Chieu District, Da Nang City",
     distanceKm: 10.6,
     lat: 16.0748,
@@ -131,7 +131,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   // Over 10km Boundary Locations (Delivery Rejection Rule)
   {
     name: "Linh Ung Pagoda - Son Tra Peak",
-    address: "Bãi Bụt, Bán đảo Sơn Trà, Thọ Quang, Sơn Trà, Đà Nẵng",
+    address: "Bai But, Son Tra Peninsula, Tho Quang, Son Tra, Da Nang",
     district: "Son Tra District, Da Nang City",
     distanceKm: 13.3,
     lat: 16.1012,
@@ -139,7 +139,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   },
   {
     name: "Hai Van Pass Summit Lookout",
-    address: "Đèo Hải Vân, Hòa Hiệp Bắc, Liên Chiểu, Đà Nẵng",
+    address: "Hai Van Pass, Hoa Hiep Bac, Lien Chieu, Da Nang",
     district: "Lien Chieu District, Da Nang City",
     distanceKm: 29.4,
     lat: 16.1914,
@@ -147,7 +147,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   },
   {
     name: "Ba Na Hills Resort Gateway",
-    address: "Xã Hòa Ninh, Huyện Hòa Vang, Đà Nẵng",
+    address: "Hoa Ninh, Hoa Vang, Da Nang",
     district: "Hoa Vang District, Da Nang City",
     distanceKm: 30.0,
     lat: 15.9989,
@@ -155,7 +155,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   },
   {
     name: "Hoi An Ancient Heritage Town",
-    address: "Trần Phú, Phường Minh An, TP. Hội An, Quảng Nam",
+    address: "Tran Phu, Minh An, Hoi An, Quang Nam",
     district: "Quang Nam Province",
     distanceKm: 30.3,
     lat: 15.8801,
@@ -192,7 +192,7 @@ export default function CheckoutView() {
   };
 
   // 2. Customer Contact details (synced with Member profile or Guest inputs)
-  const [customerName, setCustomerName] = useState(user?.name || "Thạch Hoài Trang");
+  const [customerName, setCustomerName] = useState(user?.name || "Trang Thach");
   const [customerPhone, setCustomerPhone] = useState(user?.phone || "0905 123 456");
   const [customerEmail, setCustomerEmail] = useState(user?.email || "trang@gmail.com");
 
@@ -242,7 +242,7 @@ export default function CheckoutView() {
       deliveryInfo?.trafficStatusText || "Moderate traffic in this sector",
     trafficSubtext:
       deliveryInfo?.trafficSubtext ||
-      "Estimated 18-22 mins transit from 439 Phan Châu Trinh",
+      "Estimated 18-22 mins transit from 439 Phan Chau Trinh",
   });
   const autocompleteRef = useRef<HTMLDivElement>(null);
 
@@ -320,7 +320,7 @@ export default function CheckoutView() {
             deliveryInfo.trafficStatusText || "Moderate traffic in this sector",
           trafficSubtext:
             deliveryInfo.trafficSubtext ||
-            "Estimated transit from 439 Phan Châu Trinh",
+            "Estimated transit from 439 Phan Chau Trinh",
         });
       }
     }
@@ -362,8 +362,9 @@ export default function CheckoutView() {
     amount: number;
   } | null>(null);
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
-  const [isTest1dMode, setIsTest1dMode] = useState(false); // Default false: 100% Real Confectionery Money
-  const [testAmountChoice, setTestAmountChoice] = useState<number>(2000);
+  const [orderSubmitError, setOrderSubmitError] = useState<string>("");
+  const [isTest1dMode, setIsTest1dMode] = useState(true); // Default true for testing
+  const [testAmountChoice, setTestAmountChoice] = useState<number>(2000); // 2,000 VND (recommended) or 1 VND
 
   // 15-minute countdown timer for VietQR Screen
   useEffect(() => {
@@ -566,7 +567,7 @@ export default function CheckoutView() {
 
   // Financial ledger totals
   const rawCakeSubtotal = getCakeSubtotal();
-  const cakeSubtotal = isTest1dMode ? testAmountChoice : (rawCakeSubtotal > 0 ? rawCakeSubtotal : 160000);
+  const cakeSubtotal = isTest1dMode ? testAmountChoice : (rawCakeSubtotal > 0 ? rawCakeSubtotal : 320000);
   const discountAmount = isTest1dMode ? 0 : getDiscountAmount();
   const taxableBase = Math.max(0, cakeSubtotal - discountAmount);
   const taxAmount = isTest1dMode ? 0 : Math.round(taxableBase * 0.1); // 10% VAT
@@ -609,33 +610,61 @@ export default function CheckoutView() {
 
   const totalAmount = isTest1dMode ? testAmountChoice : (taxableBase + taxAmount + calculatedShippingFee);
 
-  const displayOrderCode = createdOrderCode || "";
-  const orderCode = displayOrderCode || "PENDING";
+  const displayOrderCode = createdOrderCode || "#CC-2609-881";
+  const orderCode = displayOrderCode;
 
   const handleConfirmOrder = async () => {
-    if (!isTest1dMode && (isOver10Km || isSnackUnder100kDeliveryBlocked)) return;
+    setOrderSubmitError("");
+    const cleanPhone = (customerPhone || "").replace(/\D/g, "");
+    if (!cleanPhone || cleanPhone.length < 10) {
+      setOrderSubmitError("Please enter your 10-digit phone number (e.g. 0796314574).");
+      return;
+    }
+    if (!streetAddress || !streetAddress.trim()) {
+      setOrderSubmitError("Please enter your delivery street address in Da Nang.");
+      return;
+    }
+    if (!isTest1dMode && (isOver10Km || isSnackUnder100kDeliveryBlocked)) {
+      setOrderSubmitError("Delivery address is over 10 km from atelier or under minimum order threshold.");
+      return;
+    }
     setIsSubmittingOrder(true);
     try {
       const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
-      const token = typeof window !== "undefined" ? localStorage.getItem("accessToken") || localStorage.getItem("auth_token") || localStorage.getItem("cakeai_token") : null;
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("cakeai_token") ||
+            localStorage.getItem("access_token") ||
+            localStorage.getItem("accessToken") ||
+            localStorage.getItem("auth_token")
+          : null;
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (token) headers["Authorization"] = `Bearer ${token}`;
-
-      const resolvedAddress = streetAddress ? (streetAddress + (district ? `, ${district}` : "")) : "439 Phan Châu Trinh, Hải Châu, Đà Nẵng";
+      const bpId = items?.find((it) => it.customization?.blueprintId)?.customization?.blueprintId;
       const payload = {
+        blueprint_id: bpId || undefined,
         fulfillment_type: fulfillmentType === "delivery" ? "DELIVERY" : "PICKUP",
-        delivery_address: resolvedAddress,
+        delivery_address: streetAddress + (district ? `, ${district}` : ""),
         due_time: new Date(Date.now() + 86400000).toISOString(),
         test_amount: isTest1dMode ? testAmountChoice : null,
         voucher_code: appliedVoucher?.code || null,
-        items: items.map((it) => ({
+        recipient_name: customerName || "Trang Thach",
+        recipient_phone: cleanPhone,
+        recipient_email: customerEmail || user?.email || "trangthach2503@gmail.com",
+        items: (items && items.length > 0) ? items.map((it) => ({
           cake_id: it.cakeId || undefined,
           cake_name: it.cakeName,
           quantity: it.quantity || 1,
           selected_size_cm: it.customization?.size ? Number(it.customization.size) : 16.0,
           frosting_color: it.customization?.frostingColor || undefined,
           lettering_text: it.customization?.letteringText || undefined,
-        }))
+        })) : [
+          {
+            cake_name: "Artisanal Tasting Cake",
+            quantity: 1,
+            selected_size_cm: 16.0
+          }
+        ]
       };
 
       const res = await fetch(`${apiBase}/client/orders`, {
@@ -658,40 +687,28 @@ export default function CheckoutView() {
           setCheckoutStage("PAYMENT_SUCCESS");
           window.scrollTo({ top: 0, behavior: "smooth" });
           if (!user && createAccountWithOrder) {
-            loginAsMember({
-              name: customerName,
-              email: customerEmail,
-              phone: customerPhone,
-            });
+            loginAsMember(
+              {
+                name: customerName,
+                email: customerEmail,
+                phone: customerPhone,
+                authProvider: "LOCAL",
+              },
+              "mock-cust-token"
+            );
           }
           setTimeout(() => {
             clearCart();
           }, 2000);
         }
       } else {
-        throw new Error(json.message || "Failed to create order");
+        throw new Error(json.message || "Failed to create order on server.");
       }
-    } catch (err) {
-      console.warn("Backend API not reachable or error, fallback to demo order:", err);
-      // Fallback if offline - generate unique timestamped order code
-      const uniqueSuffix = Date.now().toString().slice(-4) + Math.random().toString(36).substring(2, 4).toUpperCase();
-      const fallbackCode = `CAKE-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${uniqueSuffix}`;
-      const finalDue = Math.round(totalAmount);
-      setCreatedOrderCode(fallbackCode);
-      setVietQrInfo({
-        bank_name: "VPBank",
-        account_number: "0909322844",
-        account_name: "NGO THI PHUONG UYEN",
-        transfer_content: fallbackCode.replace(/-/g, ""),
-        clean_memo: fallbackCode.replace(/-/g, ""),
-        vietqr_url: `https://img.vietqr.io/image/970432-0909322844-compact2.png?amount=${finalDue}&addInfo=${fallbackCode.replace(/-/g, "")}&accountName=NGO%20THI%20PHUONG%20UYEN`,
-        sepay_qr_url: `https://qr.sepay.vn/img?acc=0909322844&bank=VPBank&amount=${finalDue}&des=${fallbackCode.replace(/-/g, "")}&template=qr_only`,
-        amount: finalDue,
-      });
-      if (paymentMethod === "VIETQR") {
-        setCheckoutStage("VIETQR_PAYMENT");
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      }
+    } catch (err: any) {
+      console.warn("Order creation error:", err);
+      const msg = err?.message || "Unable to connect to backend server. Please make sure the backend is running.";
+      setOrderSubmitError(msg);
+      handleCopyToast(msg, "Order Notice");
     } finally {
       setIsSubmittingOrder(false);
     }
@@ -721,11 +738,15 @@ export default function CheckoutView() {
       setCheckoutStage("PAYMENT_SUCCESS");
       window.scrollTo({ top: 0, behavior: "smooth" });
       if (!user && createAccountWithOrder) {
-        loginAsMember({
-          name: customerName,
-          email: customerEmail,
-          phone: customerPhone,
-        });
+        loginAsMember(
+          {
+            name: customerName,
+            email: customerEmail,
+            phone: customerPhone,
+            authProvider: "LOCAL",
+          },
+          "mock-cust-token"
+        );
       }
       clearCart();
       setIsSimulatingPayment(false);
@@ -1158,7 +1179,7 @@ export default function CheckoutView() {
                   Estimated Atelier Dispatch
                 </span>
                 <span className="text-xs text-[#544243] mt-0.5">
-                  {deliveryDate} • {timeSlot} at {streetAddress} ({currentDistance.toFixed(1)} km from atelier at 439 Phan Châu Trinh).
+                  {deliveryDate} • {timeSlot} at {streetAddress} ({currentDistance.toFixed(1)} km from atelier at 439 Phan Chau Trinh).
                 </span>
               </div>
             </div>
@@ -1215,7 +1236,7 @@ export default function CheckoutView() {
                     <Icon name="cake" className="text-[#4C0816] text-[20px]" />
                     <span className="font-headline font-bold text-[#4C0816] text-base">CustomCakeAI Atelier</span>
                   </div>
-                  <p className="text-[11px] text-[#71594D] mt-0.5">Haute Confectionery • 439 Phan Châu Trinh, Hải Châu, Đà Nẵng</p>
+                  <p className="text-[11px] text-[#71594D] mt-0.5">Haute Confectionery • 439 Phan Chau Trinh, Hai Chau, Da Nang</p>
                   <p className="text-[11px] text-[#544243]">Hotline: (+84) 905 123 456 • Tax ID: 0401889211</p>
                 </div>
                 <button
@@ -1309,7 +1330,7 @@ export default function CheckoutView() {
                     <tr>
                       <td className="py-2.5 px-3">
                         <span className="font-medium text-[#1D1B19]">Temperature-Controlled Metro Delivery</span>
-                        <span className="block text-[11px] text-[#544243]">{currentDistance.toFixed(1)} km from 439 Phan Châu Trinh</span>
+                        <span className="block text-[11px] text-[#544243]">{currentDistance.toFixed(1)} km from 439 Phan Chau Trinh</span>
                       </td>
                       <td className="py-2.5 px-2 text-center text-[#544243]">1</td>
                       <td className="py-2.5 px-3 text-right text-[#4C0816] font-bold">
@@ -1470,7 +1491,7 @@ export default function CheckoutView() {
           </div>
           <p className="text-xs sm:text-sm text-[#523300] leading-snug">
             <strong className="font-bold text-[#8f4900]">Bakery Dispatch Origin:</strong> 439 Phan
-            Châu Trinh, Hải Châu, Đà Nẵng. Free delivery for addresses &le; 2.0 km. Deliveries over 2 km
+            Chau Trinh, Hai Chau, Da Nang. Free delivery for addresses &le; 2.0 km. Deliveries over 2 km
             incur +10,000 VND / km. Maximum freshness dispatch radius is strictly 10 km.
           </p>
         </div>
@@ -1602,7 +1623,7 @@ export default function CheckoutView() {
                       Self Pickup
                     </h3>
                     <p className="text-xs text-[#544243] leading-tight mb-3">
-                      Collect directly at atelier 439 Phan Châu Trinh • Free (0 VND)
+                      Collect directly at atelier 439 Phan Chau Trinh • Free (0 VND)
                     </p>
                   </div>
                   <div className="pt-2 flex items-center justify-between border-t border-[#7A3E2D]/15">
@@ -1842,7 +1863,7 @@ export default function CheckoutView() {
                         <span>Search Delivery Address (Google Maps) <span className="text-[#BA1A1A]">*</span></span>
                       </label>
                       <span className="text-xs font-bold text-[#4C0816]">
-                        Origin: 439 Phan Châu Trinh, Hải Châu
+                        Origin: 439 Phan Chau Trinh, Hai Chau
                       </span>
                     </div>
 
@@ -1859,7 +1880,7 @@ export default function CheckoutView() {
                         onKeyDown={handleAddressKeyDown}
                         onFocus={() => setIsAutocompleteOpen(true)}
                         onClick={() => setIsAutocompleteOpen(true)}
-                        placeholder="Nhập địa chỉ tại Đà Nẵng (VD: 228 Hàn Thuyên, 45 Bạch Đằng)..."
+                        placeholder="Enter Da Nang street address (e.g. 228 Han Thuyen, 45 Bach Dang)..."
                         className="flex-1 bg-transparent text-[#202124] text-xs sm:text-sm font-medium outline-none placeholder:text-[#5f6368]"
                       />
 
@@ -2003,7 +2024,7 @@ export default function CheckoutView() {
                             /* CASE 3: EMPTY QUERY & NO SAVED ADDRESSES */
                             <div className="p-4 text-center text-xs text-[#5f6368] flex items-center justify-center gap-2">
                               <Icon name="search" className="text-[16px] text-[#1A73E8]" />
-                              <span>Nhập số nhà, tên đường tại Đà Nẵng để tìm kiếm địa chỉ...</span>
+                              <span>Enter house number and street name in Da Nang to search...</span>
                             </div>
                           )
                         )}
@@ -2051,11 +2072,11 @@ export default function CheckoutView() {
                           selectedPlaceInfo?.lat && selectedPlaceInfo?.lng
                             ? `https://maps.google.com/maps?q=${selectedPlaceInfo.lat},${selectedPlaceInfo.lng}&t=&z=16&ie=UTF8&iwloc=B&output=embed`
                             : `https://maps.google.com/maps?q=${encodeURIComponent(
-                                (streetAddress || "439 Phan Châu Trinh") +
-                                  (streetAddress.toLowerCase().includes("đà nẵng") || streetAddress.toLowerCase().includes("da nang")
+                                (streetAddress || "439 Phan Chau Trinh") +
+                                  (streetAddress.toLowerCase().includes("da nang")
                                     ? ""
-                                    : ", Đà Nẵng") +
-                                  ", Việt Nam"
+                                    : ", Da Nang") +
+                                  ", Vietnam"
                               )}&t=&z=16&ie=UTF8&iwloc=B&output=embed`
                         }
                         className="w-full h-full object-cover"
@@ -2066,7 +2087,7 @@ export default function CheckoutView() {
                     <div className="p-4 sm:p-5 bg-[#FFF8F4] space-y-4 border-t border-[#7A3E2D]/15">
                       {/* Interactive Route Pins Display */}
                       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white/95 backdrop-blur-sm p-4 rounded-xl border border-[#7A3E2D]/15 shadow-sm">
-                        {/* Origin Marker (Point A - 439 Phan Châu Trinh) */}
+                        {/* Origin Marker (Point A - 439 Phan Chau Trinh) */}
                         <div className="flex items-center gap-3">
                           <div className="w-10 h-10 rounded-full bg-[#1A73E8] text-white flex items-center justify-center shadow-md shrink-0">
                             <Icon name="storefront" className="text-[20px]" />
@@ -2076,7 +2097,7 @@ export default function CheckoutView() {
                               Dispatch Origin (Point A)
                             </span>
                             <span className="font-bold text-xs text-[#280006] block">
-                              439 Phan Châu Trinh, Hải Châu
+                              439 Phan Chau Trinh, Hai Chau
                             </span>
                             <span className="text-[10px] text-[#2D6A4F] font-semibold">
                               ✓ Central Atelier Storefront
@@ -2247,7 +2268,7 @@ export default function CheckoutView() {
                             Current snack items in cart: <strong>{snackStatus.snackTotal.toLocaleString("vi-VN")} ₫</strong> (add <strong>{snackStatus.remainingToMin.toLocaleString("vi-VN")} ₫</strong> to qualify for delivery).
                           </p>
                           <p className="text-xs text-[#280006] font-semibold pt-1">
-                            Please add more treats to your cart or switch to <strong>Self Pickup</strong> to collect directly at 439 Phan Châu Trinh (100% free, no minimum order required).
+                            Please add more treats to your cart or switch to <strong>Self Pickup</strong> to collect directly at 439 Phan Chau Trinh (100% free, no minimum order required).
                           </p>
                         </div>
                       </div>
@@ -2290,7 +2311,7 @@ export default function CheckoutView() {
                             handcrafted artisanal cakes (delivery radius strictly capped at 10 km).
                           </p>
                           <p className="text-xs text-[#280006] font-semibold pt-1">
-                            Please select <strong>Self Pickup</strong> at 439 Phan Châu Trinh, or provide a delivery address within our 10 km atelier service radius.
+                            Please select <strong>Self Pickup</strong> at 439 Phan Chau Trinh, or provide a delivery address within our 10 km atelier service radius.
                           </p>
                         </div>
                       </div>
@@ -2311,15 +2332,15 @@ export default function CheckoutView() {
                             const resetPlace: PlaceSuggestion = {
                               id: "dn-tranphu",
                               iconType: "place",
-                              mainText: "123 Trần Phú",
-                              secondaryText: "Hải Châu 1, Hải Châu, Đà Nẵng",
-                              fullAddress: "123 Trần Phú, Hải Châu 1, Hải Châu, Đà Nẵng",
+                              mainText: "123 Tran Phu",
+                              secondaryText: "Hai Chau 1, Hai Chau, Da Nang",
+                              fullAddress: "123 Tran Phu, Hai Chau 1, Hai Chau, Da Nang",
                               lat: 16.0684,
                               lng: 108.2235,
                               distanceKm: 1.5,
                               trafficCondition: "NORMAL",
                               trafficStatusText: "Smooth traffic flow",
-                              trafficSubtext: "Estimated 6-8 mins transit from 439 Phan Châu Trinh",
+                              trafficSubtext: "Estimated 6-8 mins transit from 439 Phan Chau Trinh",
                             };
                             handleSelectLocation(resetPlace);
                           }}
@@ -2343,7 +2364,7 @@ export default function CheckoutView() {
                         Self Pickup at CustomCakeAI Central Atelier
                       </h4>
                       <p className="text-xs text-[#544243] leading-relaxed">
-                        Address: <strong>439 Phan Châu Trinh, Phường Bình Thuận, Quận Hải Châu, Đà Nẵng</strong>
+                        Address: <strong>439 Phan Chau Trinh, Binh Thuan, Hai Chau, Da Nang</strong>
                       </p>
                       <p className="text-xs text-[#544243]">
                         Pickup Fee: <strong className="text-[#2D6A4F]">FREE (0 VND)</strong> &bull; No distance limit applies.
@@ -2641,7 +2662,7 @@ export default function CheckoutView() {
                     <span>
                       {fulfillmentType === "delivery"
                         ? `Doorstep Courier Delivery (${currentDistance.toFixed(1)} km)`
-                        : "Self Pickup at 439 Phan Châu Trinh"}
+                        : "Self Pickup at 439 Phan Chau Trinh"}
                     </span>
                     {isDelivery && (
                       <span
@@ -2824,7 +2845,14 @@ export default function CheckoutView() {
                   <span>Snacks Under 100K Minimum — Switch to Self Pickup (Free)</span>
                 </button>
               ) : (
-                <button
+                <>
+                  {orderSubmitError && (
+                    <div className="p-3.5 mb-3 bg-[#FFEBEE] border border-[#FFCDD2] rounded-2xl text-xs text-[#B71C1C] flex items-center gap-2 animate-in fade-in">
+                      <Icon name="error_outline" className="text-[18px] shrink-0 text-[#D32F2F]" />
+                      <span className="font-medium leading-relaxed">{orderSubmitError}</span>
+                    </div>
+                  )}
+                  <button
                   type="button"
                   disabled={isSubmittingOrder}
                   onClick={handleConfirmOrder}
@@ -2841,7 +2869,8 @@ export default function CheckoutView() {
                       <Icon name="arrow_forward" className="text-[20px]" />
                     </>
                   )}
-                </button>
+                  </button>
+                </>
               )}
 
               {/* Footnote Security Guarantees */}

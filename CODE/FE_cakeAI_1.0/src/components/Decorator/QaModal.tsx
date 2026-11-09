@@ -21,7 +21,6 @@ import {
   ShieldCheck,
   Package,
   Layers,
-  Sparkles,
   Info,
 } from "lucide-react";
 
@@ -127,7 +126,7 @@ export default function QaModal({
             </span>
             <span className="inline-flex items-center gap-1.5 bg-[#FDDCCC] px-3 py-1 rounded-full text-[#28180E] font-bold border border-[#7A3E2D]/20">
               <span className="w-2 h-2 rounded-full bg-[#2D6A4F]"></span>
-              Lê Thị Lan Anh [NV-DECOR] • ID #DEC-01
+              Lan Anh Le [NV-DECOR] • ID #DEC-01
             </span>
             <button
               type="button"
@@ -346,7 +345,7 @@ export default function QaModal({
               value={handoverNote}
               onChange={(e) => setHandoverNote(e.target.value)}
               className="w-full min-h-[46px] px-4 py-2 rounded-xl bg-[#F9F2EE] text-xs text-[#1D1B19] focus:outline-none focus:ring-2 focus:ring-[#4C0816] border border-[#7A3E2D]/15"
-              placeholder="Nhập ghi chú giao nhận, nhiệt độ bảo quản lạnh hoặc hướng dẫn bưng bê..."
+              placeholder="Enter delivery notes, cold storage guidance or fragile handling care..."
             />
           </div>
 

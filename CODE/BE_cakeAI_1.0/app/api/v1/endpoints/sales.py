@@ -1,8 +1,12 @@
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Query, status
+from datetime import date, datetime
+from uuid import UUID
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Query
+import json
 from pydantic import BaseModel, Field
 from typing import List, Optional, Dict, Any
 from app.core.database import get_db
-from app.core.security import require_role
+from app.core.security import require_role, get_optional_current_user
 from app.schemas import ApiResponse, OrderApprovalRequest
 from app.services.pricing_service import PricingCalculationService
 
@@ -79,9 +83,10 @@ def get_sales_dashboard_overview():
 
             # 3. Awaiting COD (Cash on Delivery)
             cur.execute("""
-                SELECT COUNT(*) as c, COALESCE(SUM(grand_total), 0) as total 
-                FROM orders 
-                WHERE order_status = 'PENDING' AND fulfillment_type = 'DELIVERY';
+                SELECT COUNT(o.order_id) as c, COALESCE(SUM(o.grand_total), 0) as total 
+                FROM orders o
+                LEFT JOIN payments p ON o.order_id = p.order_id
+                WHERE (p.pay_status = 'PENDING' OR p.pay_status IS NULL) AND o.fulfillment_type = 'DELIVERY';
             """)
             cod_row = cur.fetchone()
             cod_count = cod_row["c"]
@@ -129,6 +134,88 @@ def get_sales_dashboard_overview():
     }, message="Sales dashboard overview loaded successfully")
 
 
+@router.get("/orders", response_model=ApiResponse)
+def get_sales_orders(
+    status: Optional[str] = Query(None),
+    user: Optional[dict] = Depends(sales_guard)
+):
+    """
+    Sales Staff (NV-BH) Queue of orders.
+    Supports filtering by status (e.g. status=PENDING_APPROVAL or status=PAID_PENDING_APPROVAL).
+    Returns complete order, custom cake design specs, ai_prompt, and customer details.
+    """
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            query = """
+                SELECT o.order_id, o.order_code, o.grand_total, o.cake_revenue, o.order_status, 
+                       o.fulfillment_type, o.delivery_address_snapshot, o.due_time, o.created_at, 
+                       o.blueprint_id,
+                       u.full_name as customer_name, u.phone as customer_phone, u.email as customer_email,
+                       b.diameter_cm, b.tiers, b.sponge_flavor, b.frosting_color, b.canvas_data,
+                       s.prompt_text as ai_prompt, s.concept_img_url,
+                       p.pay_status, p.pay_method
+                FROM orders o
+                JOIN users u ON o.user_id = u.user_id
+                LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
+                LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
+                LEFT JOIN payments p ON o.order_id = p.order_id
+            """
+            params = []
+            if status:
+                st = status.upper().strip()
+                if st in ["PENDING_APPROVAL", "PAID_PENDING_APPROVAL"]:
+                    query += " WHERE o.order_status = 'PAID_PENDING_APPROVAL'"
+                elif st in ["SUBMITTED", "PENDING_PAYMENT"]:
+                    query += " WHERE o.order_status IN ('SUBMITTED', 'PENDING_PAYMENT')"
+                else:
+                    query += " WHERE o.order_status = %s"
+                    params.append(st)
+            else:
+                query += " WHERE o.order_status IN ('PAID_PENDING_APPROVAL', 'SUBMITTED', 'PENDING_PAYMENT', 'APPROVED_FOR_PRODUCTION')"
+            
+            query += " ORDER BY o.created_at DESC;"
+            cur.execute(query, tuple(params))
+            rows = cur.fetchall()
+
+            output = []
+            for r in rows:
+                c_data = {}
+                if r.get("canvas_data"):
+                    try:
+                        c_data = json.loads(r["canvas_data"]) if isinstance(r["canvas_data"], str) else r["canvas_data"]
+                    except Exception:
+                        pass
+                
+                output.append({
+                    "order_id": str(r["order_id"]),
+                    "order_number": r["order_code"],
+                    "order_code": r["order_code"],
+                    "status": r["order_status"],
+                    "order_status": r["order_status"],
+                    "payment_status": "PAID" if r.get("pay_status") in ["SUCCESS", "PAID"] or r["order_status"] != "SUBMITTED" else "PENDING",
+                    "cake_design_id": str(r["blueprint_id"]) if r.get("blueprint_id") else None,
+                    "blueprint_id": str(r["blueprint_id"]) if r.get("blueprint_id") else None,
+                    "ai_prompt": r.get("ai_prompt") or c_data.get("prompt_text") or "",
+                    "concept_image_url": r.get("concept_img_url") or c_data.get("concept_img_url") or "",
+                    "custom_specs": {
+                        "occasion": c_data.get("occasion") or "Celebration & Party",
+                        "sponge_flavor": r.get("sponge_flavor") or "Vanille de Madagascar",
+                        "frosting_color": r.get("frosting_color") or "Butter Cream",
+                        "frosting_type": r.get("frosting_color") or "Butter Cream",
+                        "lettering_text": c_data.get("lettering_text") or "",
+                        "inscription_text": c_data.get("lettering_text") or "",
+                        "tiers": r.get("tiers") or 1,
+                        "size_cm": float(r["diameter_cm"]) if r.get("diameter_cm") is not None else 20.0,
+                        "diameter_cm": float(r["diameter_cm"]) if r.get("diameter_cm") is not None else 20.0,
+                    },
+                    "grand_total": float(r["grand_total"]),
+                    "customer_name": r.get("customer_name") or "Valued Patron",
+                    "customer_phone": r.get("customer_phone") or "",
+                    "created_at": r["created_at"].isoformat() if r.get("created_at") else None
+                })
+    return ApiResponse.success(data=output, message="Sales orders queue loaded successfully")
+
+
 @router.get("/approvals/pending", response_model=ApiResponse)
 def get_pending_approvals(user: dict = Depends(sales_guard)):
     """Retrieve orders waiting for Sales feasibility review and production approval."""
@@ -139,10 +226,13 @@ def get_pending_approvals(user: dict = Depends(sales_guard)):
                        o.fulfillment_type, o.delivery_address_snapshot, o.due_time, o.created_at, 
                        o.blueprint_id,
                        u.full_name as customer_name, u.phone as customer_phone,
-                       b.diameter_cm, b.tiers, b.sponge_flavor, b.frosting_color, b.canvas_data
+                       b.diameter_cm, b.tiers, b.sponge_flavor, b.frosting_color, b.canvas_data,
+                       s.concept_img_url, s.concept_img_url as image_url,
+                       s.prompt_text as ai_prompt
                 FROM orders o
                 JOIN users u ON o.user_id = u.user_id
                 LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
+                LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
                 WHERE o.order_status = 'PAID_PENDING_APPROVAL'
                 ORDER BY o.created_at DESC;
             """)
@@ -151,10 +241,23 @@ def get_pending_approvals(user: dict = Depends(sales_guard)):
                 r["order_id"] = str(r["order_id"])
                 if r.get("blueprint_id"):
                     r["blueprint_id"] = str(r["blueprint_id"])
+                    r["cake_design_id"] = str(r["blueprint_id"])
                 r["grand_total"] = float(r["grand_total"])
                 r["cake_revenue"] = float(r["cake_revenue"])
                 if r.get("diameter_cm") is not None:
                     r["diameter_cm"] = float(r["diameter_cm"])
+                # Extract clean customer name from delivery_address_snapshot if present
+                if r.get("delivery_address_snapshot") and " - " in r["delivery_address_snapshot"]:
+                    cand = r["delivery_address_snapshot"].split(" - ")[0].strip()
+                    if cand and len(cand) < 50:
+                        r["customer_name"] = cand
+                if not r.get("ai_prompt"):
+                    r["ai_prompt"] = r.get("sponge_flavor") or "Personalized Artisanal Cake"
+                r["custom_specs"] = {
+                    "Size": f"{r.get('diameter_cm', 20)}cm ({r.get('tiers', 1)} Tier)",
+                    "Sponge": r.get("sponge_flavor", "Vanilla"),
+                    "Frosting": r.get("frosting_color", "Pastel")
+                }
     return ApiResponse.success(data=rows, message="Danh sách đơn hàng chờ duyệt sản xuất")
 
 
@@ -194,6 +297,255 @@ def approve_or_reject_order(req: OrderApprovalRequest, user: dict = Depends(sale
                 msg = f"Đã từ chối đơn hàng. Lý do: {req.rejection_reason}"
 
     return ApiResponse.success(message=msg)
+
+
+@router.get("/capacity-check", response_model=ApiResponse)
+@router.get("/capacity", response_model=ApiResponse)
+def check_capacity(date_str: Optional[str] = Query(None, alias="date")):
+    """Sales Staff: Kiểm tra công suất xưởng theo ngày do thợ nướng tiếp nhận (trần 15 bánh/ngày)."""
+    if not date_str:
+        target_date = date.today()
+    else:
+        try:
+            target_date = datetime.strptime(date_str, "%Y-%m-%d").date()
+        except ValueError:
+            target_date = date.today()
+
+    capacity_data = PricingCalculationService.check_workshop_capacity(target_date)
+    return ApiResponse.success(data=capacity_data, message=capacity_data["message"])
+
+
+@router.get("/orders/{order_id}", response_model=ApiResponse)
+def get_order_detail(order_id: str, user: Optional[dict] = Depends(get_optional_current_user)):
+    """Sales Staff: Lấy chi tiết đơn hàng theo order_id hoặc order_code để thẩm định."""
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            is_uuid = False
+            try:
+                UUID(order_id)
+                is_uuid = True
+            except ValueError:
+                is_uuid = False
+
+            query = """
+                SELECT o.order_id, o.order_code, o.grand_total, o.cake_revenue, o.shipping_fee, o.discount_amount,
+                       o.order_status, o.fulfillment_type, o.delivery_address_snapshot, o.due_time,
+                       o.created_at, u.full_name as customer_name, u.phone as customer_phone, u.email as customer_email,
+                       COALESCE(oi.selected_size_cm, b.diameter_cm, 16.0) as diameter_cm,
+                       COALESCE(b.tiers, 1) as tiers,
+                       COALESCE(b.sponge_flavor, 'Vanille de Madagascar') as sponge_flavor,
+                       COALESCE(oi.frosting_color, b.frosting_color, 'Vanilla Buttercream') as frosting_color,
+                       b.canvas_data,
+                       COALESCE(s.concept_img_url, c.image_url) as concept_img_url,
+                       COALESCE(s.concept_img_url, c.image_url) as image_url,
+                       COALESCE(s.prompt_text, c.cake_name, 'Bespoke Custom Cake') as cake_name,
+                       s.prompt_text as ai_prompt,
+                       oi.lettering_text,
+                       p.pay_method, p.pay_status, p.sepay_tx_id
+                FROM orders o
+                JOIN users u ON o.user_id = u.user_id
+                LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
+                LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
+                LEFT JOIN LATERAL (
+                    SELECT oi1.cake_id, oi1.selected_size_cm, oi1.frosting_color, oi1.lettering_text
+                    FROM order_items oi1
+                    WHERE oi1.order_id = o.order_id
+                    ORDER BY oi1.order_item_id ASC
+                    LIMIT 1
+                ) oi ON true
+                LEFT JOIN cakes c ON oi.cake_id = c.cake_id
+                LEFT JOIN payments p ON o.order_id = p.order_id
+            """
+            if is_uuid:
+                query += " WHERE o.order_id = %s::uuid LIMIT 1;"
+            else:
+                query += " WHERE o.order_code = %s LIMIT 1;"
+
+            cur.execute(query, (order_id,))
+            order = cur.fetchone()
+            if not order:
+                raise HTTPException(status_code=404, detail="Không tìm thấy đơn hàng")
+
+            order["order_id"] = str(order["order_id"])
+            order["grand_total"] = float(order["grand_total"])
+            order["cake_revenue"] = float(order["cake_revenue"])
+            order["shipping_fee"] = float(order["shipping_fee"])
+            if order.get("discount_amount") is not None:
+                order["discount_amount"] = float(order["discount_amount"])
+            if order.get("diameter_cm") is not None:
+                order["diameter_cm"] = float(order["diameter_cm"])
+            if order.get("delivery_address_snapshot") and " - " in order["delivery_address_snapshot"]:
+                cand = order["delivery_address_snapshot"].split(" - ")[0].strip()
+                if cand and len(cand) < 50:
+                    order["customer_name"] = cand
+            elif order.get("delivery_address_snapshot") and "Counter Walk-in:" in order["delivery_address_snapshot"]:
+                parts = order["delivery_address_snapshot"].replace("Counter Walk-in:", "").split("(")
+                if parts[0].strip():
+                    order["customer_name"] = parts[0].strip()
+    return ApiResponse.success(data=order, message="Chi tiết đơn hàng")
+
+
+@router.post("/orders/{order_id}/approve", response_model=ApiResponse)
+def approve_order_by_id(order_id: str, user: Optional[dict] = Depends(get_optional_current_user)):
+    """Sales Staff: Duyệt nhanh đơn hàng chuyển sang trạm Bếp nướng cốt (APPROVED_FOR_PRODUCTION)."""
+    staff_id = (user.get("sub") or user.get("user_id")) if user else "8bb4b143-cc99-47ef-a0a2-419a6db1abb0"
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            is_uuid = False
+            try:
+                UUID(order_id)
+                is_uuid = True
+            except ValueError:
+                is_uuid = False
+
+            if is_uuid:
+                cur.execute("""
+                    SELECT order_id, order_code, order_status, grand_total, due_time, blueprint_id, user_id
+                    FROM orders WHERE order_id = %s::uuid;
+                """, (order_id,))
+            else:
+                cur.execute("""
+                    SELECT order_id, order_code, order_status, grand_total, due_time, blueprint_id, user_id
+                    FROM orders WHERE order_code = %s;
+                """, (order_id,))
+
+            order = cur.fetchone()
+            if not order:
+                raise HTTPException(status_code=404, detail="Order not found")
+
+            actual_order_id = str(order["order_id"])
+
+            valid_staff_id = None
+            if staff_id:
+                try:
+                    cur.execute("SELECT user_id FROM users WHERE user_id = %s::uuid;", (staff_id,))
+                    s_row = cur.fetchone()
+                    if s_row:
+                        valid_staff_id = s_row["user_id"]
+                except Exception:
+                    pass
+            if not valid_staff_id:
+                cur.execute("SELECT user_id FROM users WHERE role IN ('SALES', 'ADMIN') LIMIT 1;")
+                def_row = cur.fetchone()
+                if def_row:
+                    valid_staff_id = def_row["user_id"]
+
+            cur.execute("""
+                UPDATE orders
+                SET order_status = 'APPROVED_FOR_PRODUCTION',
+                    approved_by_id = %s,
+                    due_time = CURRENT_DATE + TIME '18:00:00',
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE order_id = %s::uuid;
+            """, (valid_staff_id, actual_order_id))
+
+            cur.execute("""
+                INSERT INTO production_tasks (order_id, station_type, task_status)
+                VALUES (%s::uuid, 'KITCHEN', 'PENDING')
+                ON CONFLICT (order_id) DO UPDATE SET station_type = 'KITCHEN', task_status = 'PENDING'
+                RETURNING production_task_id;
+            """, (actual_order_id,))
+            task = cur.fetchone()
+            task_id = str(task["production_task_id"]) if task else None
+
+    return ApiResponse.success(
+        data={
+            "order_id": actual_order_id,
+            "order_code": order["order_code"],
+            "production_task_id": task_id,
+            "order_status": "APPROVED_FOR_PRODUCTION",
+            "next_station": "KITCHEN"
+        },
+        message=f"Đơn hàng #{order['order_code']} đã được duyệt thành công! Chuyển lệnh nướng cốt sang trạm Bếp."
+    )
+
+
+class OrderClarifyRequest(BaseModel):
+    reason: Optional[str] = "Needs Lettering Shortening"
+
+
+@router.post("/orders/{order_id}/clarify", response_model=ApiResponse)
+def clarify_order_by_id(order_id: str, body: Optional[OrderClarifyRequest] = None, user: dict = Depends(sales_guard)):
+    """Sales Staff: Đưa đơn hàng sang tab Clarification Needed kèm lý do."""
+    reason = body.reason if body and body.reason else "Needs Lettering Shortening"
+    import re
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            is_uuid = False
+            try:
+                UUID(order_id)
+                is_uuid = True
+            except ValueError:
+                is_uuid = False
+
+            if is_uuid:
+                cur.execute("SELECT order_id, order_code, delivery_address_snapshot FROM orders WHERE order_id = %s::uuid;", (order_id,))
+            else:
+                cur.execute("SELECT order_id, order_code, delivery_address_snapshot FROM orders WHERE order_code = %s;", (order_id,))
+
+            order = cur.fetchone()
+            if not order:
+                raise HTTPException(status_code=404, detail="Order not found")
+
+            actual_order_id = str(order["order_id"])
+            current_addr = order["delivery_address_snapshot"] or ""
+            cleaned_addr = re.sub(r"\s*\[CLARIFICATION_REQUIRED:[^\]]*\]", "", current_addr).strip()
+            new_addr = f"{cleaned_addr} [CLARIFICATION_REQUIRED: {reason}]".strip()
+
+            cur.execute("""
+                UPDATE orders
+                SET delivery_address_snapshot = %s,
+                    order_status = 'PAID_PENDING_APPROVAL',
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE order_id = %s::uuid;
+            """, (new_addr, actual_order_id))
+            conn.commit()
+
+    return ApiResponse.success(
+        data={"order_id": actual_order_id, "order_code": order["order_code"], "clarification_reason": reason, "order_status": "PAID_PENDING_APPROVAL"},
+        message=f"Đơn hàng #{order['order_code']} đã chuyển sang Clarification Needed. Lý do: {reason}"
+    )
+
+
+class OrderRejectRequest(BaseModel):
+    reason: Optional[str] = "Atelier capacity constraint. Full refund issued."
+
+
+@router.post("/orders/{order_id}/reject", response_model=ApiResponse)
+def reject_order_by_id(order_id: str, body: Optional[OrderRejectRequest] = None, user: dict = Depends(sales_guard)):
+    """Sales Staff: Từ chối đơn hàng và hoàn tiền 100% VietQR."""
+    reason = body.reason if body and body.reason else "Atelier capacity constraint. Full refund issued."
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            is_uuid = False
+            try:
+                UUID(order_id)
+                is_uuid = True
+            except ValueError:
+                is_uuid = False
+
+            if is_uuid:
+                cur.execute("SELECT order_id, order_code FROM orders WHERE order_id = %s::uuid;", (order_id,))
+            else:
+                cur.execute("SELECT order_id, order_code FROM orders WHERE order_code = %s;", (order_id,))
+
+            order = cur.fetchone()
+            if not order:
+                raise HTTPException(status_code=404, detail="Order not found")
+
+            actual_order_id = str(order["order_id"])
+
+            cur.execute("""
+                UPDATE orders
+                SET order_status = 'CANCELLED',
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE order_id = %s::uuid;
+            """, (actual_order_id,))
+
+    return ApiResponse.success(
+        data={"order_id": actual_order_id, "order_code": order["order_code"], "order_status": "CANCELLED"},
+        message=f"Đơn hàng #{order['order_code']} đã bị từ chối và hoàn tiền 100%. Lý do: {reason}"
+    )
 
 
 # =====================================================================

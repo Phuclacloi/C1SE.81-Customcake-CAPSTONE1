@@ -3,13 +3,13 @@ import ClientLayout from "@/layouts/ClientLayout";
 import HomeView from "@/components/Client/Home";
 
 export const metadata: Metadata = {
-  title: "CustomCakeAI — Tiệm Bánh Cao Cấp Đà Nẵng | Đặt Bánh Sinh Nhật Handcrafted",
+  title: "CustomCakeAI — Artisanal Cake Atelier Da Nang | Handcrafted Celebration Cakes",
   description:
-    "Thiết kế bánh sinh nhật bespoke theo yêu cầu bằng 2D AI Studio. Bánh mẫu cao cấp Haute Pâtisserie tươi mỗi ngày tại Đà Nẵng. Giao nhanh nội thành, thanh toán VietQR.",
+    "Bespoke birthday cake customization powered by 2D AI Studio. Fresh artisanal Haute Pâtisserie crafted daily in Da Nang. Express local delivery, seamless VietQR payments.",
   openGraph: {
-    title: "CustomCakeAI — Tiệm Bánh Sinh Nhật Bespoke Đà Nẵng",
+    title: "CustomCakeAI — Bespoke Artisanal Celebration Cakes Da Nang",
     description:
-      "Đặt bánh sinh nhật handcrafted hoặc tự thiết kế bằng 2D AI Studio. Tươi mỗi sáng, giao nội thành Đà Nẵng.",
+      "Order handcrafted cakes or personalize bespoke designs with 2D AI Studio. Fresh daily, metro Da Nang delivery.",
     url: "https://customcakeai.vercel.app/home",
     siteName: "CustomCakeAI",
     locale: "vi_VN",

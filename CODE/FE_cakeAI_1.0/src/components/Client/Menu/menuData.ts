@@ -22,7 +22,7 @@ export const SIZE_OPTIONS: CakeSizeOption[] = [
 
 export const MENU_CAKES: MenuCakeItem[] = [
   // --- 1. BIRTHDAY CAKES ---
-  // Sub 1: Fresh Milk Cream Cake (bánh kem sữa tươi)
+  // Sub 1: Fresh Milk Cream Cake
   {
     id: "BC-001",
     name: "Classic Strawberry Fresh Milk Cream Cake",
@@ -51,7 +51,7 @@ export const MENU_CAKES: MenuCakeItem[] = [
     alt: "Pure Vanilla Bean Fresh Cream Cake with delicate cream piping",
   },
 
-  // Sub 2: Salted Egg Sponge Cake (bánh bông lan trứng muối)
+  // Sub 2: Salted Egg Sponge Cake
   {
     id: "BC-003",
     name: "Artisan Salted Egg Pork Floss Sponge Cake",
@@ -80,7 +80,7 @@ export const MENU_CAKES: MenuCakeItem[] = [
     alt: "Double Cheese Lava Salted Egg Sponge Cake",
   },
 
-  // Sub 3: Mousse Cake (bánh mouse)
+  // Sub 3: Mousse Cake
   {
     id: "BC-005",
     name: "Kyoto Uji Matcha Chiffon Mousse Cake",
@@ -110,7 +110,7 @@ export const MENU_CAKES: MenuCakeItem[] = [
     isBestseller: true,
   },
 
-  // Sub 4: Tiramisu Cake (bánh Tiramisu)
+  // Sub 4: Tiramisu Cake
   {
     id: "BC-009",
     name: "Italian Espresso Cocoa Tiramisu Cake",
@@ -126,7 +126,7 @@ export const MENU_CAKES: MenuCakeItem[] = [
     isBestseller: true,
   },
 
-  // Sub 6: Baked Cheesecake (bánh phô mai nướng)
+  // Sub 6: Baked Cheesecake
   {
     id: "BC-010",
     name: "San Sebastian Basque Burnt Cheesecake",
@@ -155,7 +155,7 @@ export const MENU_CAKES: MenuCakeItem[] = [
     alt: "New York Baked Raspberry Cheesecake with berry coulis",
   },
 
-  // Sub 7: Panna Cotta (bánh Panna Cotta)
+  // Sub 7: Panna Cotta
   {
     id: "BC-012",
     name: "Wild Berry Coulis Panna Cotta Cake",
@@ -176,7 +176,7 @@ export const MENU_CAKES: MenuCakeItem[] = [
     price: 140000,
     priceFormatted: "From 140,000 VND",
     size: "Size 16cm (4–6 servings)",
-    desc: "Velvety panna cotta crowned with sweet tropical mango purée and fragrant Da Lat passionfruit seeds.",
+    desc: "Velvety panna cotta crowned with sweet tropical mango purée and fragrant highland passionfruit seeds.",
     mainCategory: "Birthday Cakes",
     subCategory: "Panna Cotta",
     sizes: ["16cm / 4–6 pax"],
@@ -184,7 +184,7 @@ export const MENU_CAKES: MenuCakeItem[] = [
     alt: "Tropical Mango Passionfruit Panna Cotta Cake",
   },
 
-  // Sub 8: Kids Birthday Cake (bánh sinh nhật trẻ em)
+  // Sub 8: Kids Birthday Cake
   {
     id: "BC-014",
     name: "Royal Princess Crown Pastel Cake",
@@ -308,7 +308,7 @@ export const MENU_CAKES: MenuCakeItem[] = [
 
 
   // --- 3. ARTISAN SNACKS & PASTRIES (NO BEVERAGES) ---
-  // Sub 1: See More (xem thêm)
+  // Sub 1: See More
   {
     id: "SB-001",
     name: "French Butter Macaron Gift Box (12 Pcs)",

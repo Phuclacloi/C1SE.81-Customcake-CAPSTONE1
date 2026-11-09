@@ -41,6 +41,11 @@ def run_tests():
         'email': 'customer@customcake.vn',
         'password': 'CakeAI@2026'
     })
+    if code != 200:
+        code, res = api_call('/client/auth/login', method='POST', data={
+            'email': 'customer@customcake.vn',
+            'password': 'Password@123'
+        })
     print('Customer login result:', code, res.get('message'))
     assert code == 200, f'Login failed: {res}'
     cust_token = res['data']['access_token']
@@ -185,6 +190,11 @@ def run_tests():
         'email': 'sales@customcake.vn',
         'password': 'CakeAI@2026'
     })
+    if code != 200:
+        code, res = api_call('/client/auth/login', method='POST', data={
+            'email': 'sales@customcake.vn',
+            'password': 'Password@123'
+        })
     sales_token = res['data']['access_token']
 
     code, res = api_call('/sales/approvals/pending', method='GET', token=sales_token)
