@@ -235,9 +235,20 @@ if audio_path.exists():
 print("\n--- GROUP 5: STAFF & RBAC PORTAL ENDPOINTS ---")
 
 def get_role_token(email):
-    res = client.post("/api/v1/client/auth/login", json={"email": email, "password": "CakeAI@2026"})
-    d = res.json().get("data", {}) if res.status_code == 200 else {}
-    return d.get("access_token") or d.get("token")
+    for pwd in ["1234565", "CakeAI@2026", "Password@123"]:
+        res = client.post("/api/v1/admin/auth/login", json={"identifier": email, "password": pwd})
+        if res.status_code == 200:
+            d = res.json().get("data") or {}
+            tok = d.get("token") or d.get("access_token")
+            if tok:
+                return tok
+        res = client.post("/api/v1/client/auth/login", json={"email": email, "password": pwd})
+        if res.status_code == 200:
+            d = res.json().get("data") or {}
+            tok = d.get("access_token") or d.get("token")
+            if tok:
+                return tok
+    return None
 
 # 21 & 22. Sales Portal
 sales_tok = get_role_token("sales@customcake.vn")

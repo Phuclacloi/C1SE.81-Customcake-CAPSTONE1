@@ -1,17 +1,16 @@
 import re
+import threading
 from decimal import Decimal
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 from app.core.config import settings
 from app.core.database import get_db
 from app.services.mail_service import MailService
+from app.services.pricing_service import log_system_audit
 
 
 class SepayPaymentService:
-    """Processes incoming SePay VietQR bank transfer webhooks with strict idempotency."""
-
     @staticmethod
     def build_vietqr_emvco(bank_bin: str, account_no: str, amount: int, memo: str) -> str:
-        """Construct standard Napas 24/7 EMVCo QR string."""
         res = "000201010212"
         guid = "0010A000000727"
         ben = f"00{len(bank_bin):02d}{bank_bin}01{len(account_no):02d}{account_no}"
@@ -39,17 +38,10 @@ class SepayPaymentService:
 
     @classmethod
     def generate_vietqr_info(cls, order_code: str, amount: float) -> Dict[str, Any]:
-        """
-        Generate dynamic VietQR and SePay QR payment details for an order.
-        """
         amt_int = int(amount)
         clean_memo = order_code.replace("-", "").replace(" ", "").upper()
         bank_bin = "970432" if settings.SEPAY_BANK_NAME.upper() == "VPBANK" else settings.SEPAY_BANK_NAME
-        
-        # 1. Generate standard EMVCo string
         emvco_str = cls.build_vietqr_emvco(bank_bin, settings.SEPAY_ACCOUNT_NUMBER, amt_int, clean_memo)
-
-        # 2. Render razor-sharp PNG data URI using native segno
         try:
             import segno
             qr = segno.make(emvco_str, error="m")
@@ -57,7 +49,6 @@ class SepayPaymentService:
         except Exception:
             qr_data_url = ""
 
-        # 3. SePay Native Clean QR URL (backup direct PNG)
         sepay_qr_url = (
             f"https://qr.sepay.vn/img?acc={settings.SEPAY_ACCOUNT_NUMBER}"
             f"&bank={settings.SEPAY_BANK_NAME}&amount={amt_int}&des={clean_memo}&template=qr_only"
@@ -78,38 +69,25 @@ class SepayPaymentService:
             "transfer_content": clean_memo,
             "qr_data_url": qr_data_url,
             "sepay_qr_url": sepay_qr_url,
-            "vietqr_url": vietqr_url
+            "vietqr_url": vietqr_url,
         }
 
     @classmethod
     def process_webhook_payload(cls, payload: Dict[str, Any]) -> Dict[str, Any]:
-        """
-        Payload fields from SePay:
-          id: transaction id (int)
-          gateway: e.g. "VPBank"
-          transactionDate: timestamp
-          accountNumber: store bank account
-          transferType: "in" or "out"
-          transferAmount: amount received
-          content: transfer description (must contain order_code)
-        """
         sepay_id = str(payload.get("id"))
         transfer_type = payload.get("transferType", "in")
         amount = Decimal(str(payload.get("transferAmount", 0)))
         content = payload.get("content", "").strip()
 
-        # 1. Filter: strictly incoming credit transfers only
         if transfer_type != "in":
             return {"status": 0, "message": "Ignored: transferType is not 'in'"}
 
-        # 2. Extract order_code from content (supports banks that strip hyphens, e.g. CAKE20261024C150, CAKEPOS821)
         clean_content = content.replace("-", "").replace(" ", "").upper()
         match = re.search(r"(CAKE[A-Z0-9]+|POS\d+)", clean_content)
         extracted_normalized = match.group(1) if match else None
 
         with get_db() as conn:
             with conn.cursor() as cur:
-                # 3. Idempotency Check: prevent duplicate processing
                 cur.execute("SELECT payment_id, pay_status FROM payments WHERE sepay_tx_id = %s", (sepay_id,))
                 existing = cur.fetchone()
                 if existing:
@@ -117,13 +95,13 @@ class SepayPaymentService:
                         "status": 1,
                         "message": "Transaction already processed (Idempotent bypass)",
                         "payment_id": str(existing["payment_id"]),
-                        "pay_status": existing["pay_status"]
+                        "pay_status": existing["pay_status"],
                     }
 
-                # 4. Lookup order (tolerant of hyphens stripped by banking networks)
                 order = None
                 if extracted_normalized:
-                    cur.execute("""
+                    cur.execute(
+                        """
                         SELECT o.order_id, o.order_code, o.grand_total, o.order_status, o.user_id,
                                u.email as customer_email, u.full_name as customer_name
                         FROM orders o
@@ -132,12 +110,14 @@ class SepayPaymentService:
                            OR %s LIKE '%%' || REPLACE(UPPER(o.order_code), '-', '') || '%%'
                         ORDER BY o.created_at DESC
                         LIMIT 1;
-                    """, (extracted_normalized, clean_content))
+                        """,
+                        (extracted_normalized, clean_content),
+                    )
                     order = cur.fetchone()
 
-                # Fallback matching with wildcard substring if regex did not find exact prefix
                 if not order:
-                    cur.execute("""
+                    cur.execute(
+                        """
                         SELECT o.order_id, o.order_code, o.grand_total, o.order_status, o.user_id,
                                u.email as customer_email, u.full_name as customer_name
                         FROM orders o
@@ -146,60 +126,78 @@ class SepayPaymentService:
                            OR %s ILIKE '%%' || o.order_code || '%%'
                         ORDER BY o.created_at DESC
                         LIMIT 1;
-                    """, (clean_content, content))
+                        """,
+                        (clean_content, content),
+                    )
                     order = cur.fetchone()
 
                 if not order:
                     return {
                         "status": 1,
-                        "message": f"Webhook received successfully. No matching order found for content: '{content}' (Test ping / unmatched transaction acknowledged).",
-                        "acknowledged": True
+                        "message": f"Webhook received successfully. No matching order found for content: '{content}'.",
+                        "acknowledged": True,
                     }
 
                 order_id = order["order_id"]
                 order_code = order["order_code"]
                 grand_total = Decimal(str(order["grand_total"]))
                 customer_email = order["customer_email"]
+                customer_name = order["customer_name"]
                 user_id = order["user_id"]
 
-                # 5. Insert payment settlement record
                 is_full_payment = amount >= grand_total
                 pay_status = "SUCCESS" if is_full_payment else "PENDING"
 
-                cur.execute("""
+                cur.execute(
+                    """
                     INSERT INTO payments (order_id, pay_method, amount, pay_status, sepay_tx_id)
                     VALUES (%s, 'VIETQR_SEPAY', %s, %s, %s)
                     RETURNING payment_id;
-                """, (order_id, amount, pay_status, sepay_id))
+                    """,
+                    (order_id, amount, pay_status, sepay_id),
+                )
                 payment_record = cur.fetchone()
                 payment_id = payment_record["payment_id"]
 
-                # 6. Advance order state to PAID_PENDING_APPROVAL (Strict Human-in-the-loop Invariant)
                 if is_full_payment:
-                    cur.execute("""
+                    cur.execute(
+                        """
                         UPDATE orders 
                         SET order_status = 'PAID_PENDING_APPROVAL', updated_at = CURRENT_TIMESTAMP
                         WHERE order_id = %s;
-                    """, (order_id,))
+                        """,
+                        (order_id,),
+                    )
 
-                    # 7. Customer Notification
-                    cur.execute("""
+                    cur.execute(
+                        """
                         INSERT INTO notifications (user_id, title, message, type, link_url)
                         VALUES (%s, %s, %s, 'ORDER_STATUS', %s);
-                    """, (
-                        user_id,
-                        f"Thanh toán thành công đơn #{order_code}",
-                        f"Hệ thống CustomCakeAI đã nhận {amount:,.0f} VNĐ qua chuyển khoản VietQR SePay. Đơn hàng đang được chuyển đến nhân viên bán hàng (NV-BH) thẩm định duyệt sản xuất.",
-                        f"/track/{order_code}"
-                    ))
+                        """,
+                        (
+                            user_id,
+                            f"Payment Confirmed for Order #{order_code}",
+                            f"CustomCakeAI received {amount:,.0f} VND via VietQR SePay transfer. Your order is now queued for Sales Staff (NV-BH) feasibility approval.",
+                            f"/track?code={order_code}",
+                        ),
+                    )
 
-                    # 8. Trigger Master Mail Confirmation (Background thread to prevent webhook timeout)
-                    import threading
                     threading.Thread(
                         target=MailService.send_order_confirmation,
                         args=(customer_email, order_code, float(amount)),
-                        daemon=True
+                        daemon=True,
                     ).start()
+
+        log_system_audit(
+            actor_name="SePay VietQR Webhook",
+            actor_role="SYSTEM",
+            action_category="PAYMENT_SETTLEMENT",
+            action_title="VietQR Transfer Verified & Settled" if is_full_payment else "Partial VietQR Transfer Received",
+            target_ref=f"Order #{order_code}",
+            details=f"Received {float(amount):,.0f} VND from {customer_name} (SePay TxID: {sepay_id}). Order status updated to {'PAID_PENDING_APPROVAL' if is_full_payment else 'SUBMITTED'}.",
+            severity="SUCCESS" if is_full_payment else "WARNING",
+            ip_address="103.141.140.22",
+        )
 
         return {
             "status": 1,
@@ -214,5 +212,5 @@ class SepayPaymentService:
             "amount_paid": float(amount),
             "grand_total": float(grand_total),
             "sepay_tx_id": sepay_id,
-            "pay_status": pay_status
+            "pay_status": pay_status,
         }

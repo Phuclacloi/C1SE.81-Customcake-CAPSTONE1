@@ -1,33 +1,31 @@
 import uuid
-from typing import Optional, Dict, Any, List
-from fastapi import APIRouter, Depends, Header, HTTPException, status
-from pydantic import BaseModel
+from typing import Optional, Dict, Any
+from fastapi import APIRouter, Depends, Header
 from app.core.database import get_db
 from app.core.security import require_role, decode_token
 from app.schemas import ApiResponse, TaskActionRequest
+from app.services.pricing_service import log_system_audit
 
 router = APIRouter()
 kitchen_guard = require_role(["KITCHEN", "ADMIN"])
 
 
 def optional_kitchen_guard(authorization: Optional[str] = Header(None)) -> Optional[Dict[str, Any]]:
-    """Decodes JWT Bearer token if provided, verifying role if present."""
     if not authorization or not authorization.startswith("Bearer "):
         return None
     token = authorization.split("Bearer ", 1)[1].strip()
     try:
-        payload = decode_token(token)
-        return payload
+        return decode_token(token)
     except Exception:
         return None
 
 
 @router.get("/board/tasks", response_model=ApiResponse)
 def get_kitchen_tasks(user: Optional[dict] = Depends(optional_kitchen_guard)):
-    """Retrieve baking tickets assigned to Kitchen station."""
     with get_db() as conn:
         with conn.cursor() as cur:
-            cur.execute("""
+            cur.execute(
+                """
                 SELECT pt.production_task_id, pt.order_id, pt.station_type, pt.task_status, 
                        pt.created_at, pt.assigned_staff_id,
                        o.order_code, o.due_time, o.fulfillment_type, o.grand_total,
@@ -42,7 +40,8 @@ def get_kitchen_tasks(user: Optional[dict] = Depends(optional_kitchen_guard)):
                 LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
                 WHERE pt.station_type = 'KITCHEN' AND pt.task_status != 'COMPLETED'
                 ORDER BY o.due_time ASC;
-            """)
+                """
+            )
             rows = cur.fetchall()
             for r in rows:
                 r["production_task_id"] = str(r["production_task_id"])
@@ -53,52 +52,114 @@ def get_kitchen_tasks(user: Optional[dict] = Depends(optional_kitchen_guard)):
                     r["grand_total"] = float(r["grand_total"])
                 if r.get("diameter_cm"):
                     r["diameter_cm"] = float(r["diameter_cm"])
-    return ApiResponse.success(data=rows, message="Bảng nhiệm vụ trạm Bếp nướng cốt")
+    return ApiResponse.success(data=rows, message="Kitchen baking task board retrieved")
 
 
 @router.post("/board/start", response_model=ApiResponse)
 def start_baking(req: TaskActionRequest, user: Optional[dict] = Depends(optional_kitchen_guard)):
-    """Baker claims and starts baking the sponge."""
     baker_id = user["sub"] if user and "sub" in user else None
+    baker_name = "Le Van Hung"
+    order_code = req.task_id
     with get_db() as conn:
         with conn.cursor() as cur:
             if not baker_id:
-                cur.execute("SELECT user_id FROM users WHERE role IN ('KITCHEN', 'ADMIN') LIMIT 1;")
+                cur.execute("SELECT user_id, full_name FROM users WHERE role IN ('KITCHEN', 'ADMIN') ORDER BY role DESC LIMIT 1;")
                 staff_row = cur.fetchone()
                 baker_id = str(staff_row["user_id"]) if staff_row else str(uuid.uuid4())
+                if staff_row:
+                    baker_name = staff_row["full_name"]
+            else:
+                cur.execute("SELECT full_name FROM users WHERE user_id = %s;", (baker_id,))
+                s_row = cur.fetchone()
+                if s_row:
+                    baker_name = s_row["full_name"]
 
-            cur.execute("""
+            cur.execute(
+                """
                 UPDATE production_tasks
                 SET task_status = 'IN_PROGRESS', assigned_staff_id = %s
-                WHERE production_task_id = %s;
-            """, (baker_id, req.task_id))
+                WHERE production_task_id = %s
+                RETURNING order_id;
+                """,
+                (baker_id, req.task_id),
+            )
+            t_row = cur.fetchone()
+            if t_row:
+                cur.execute(
+                    """
+                    UPDATE orders
+                    SET order_status = 'BAKING', updated_at = CURRENT_TIMESTAMP
+                    WHERE order_id = %s
+                    RETURNING order_code;
+                    """,
+                    (t_row["order_id"],),
+                )
+                o_row = cur.fetchone()
+                if o_row:
+                    order_code = o_row["order_code"]
 
-            cur.execute("""
-                UPDATE orders
-                SET order_status = 'BAKING', updated_at = CURRENT_TIMESTAMP
-                WHERE order_id = (SELECT order_id FROM production_tasks WHERE production_task_id = %s);
-            """, (req.task_id,))
-
-    return ApiResponse.success(message="Đã nhận ca và bắt đầu nướng cốt bánh")
+    log_system_audit(
+        actor_name=baker_name,
+        actor_role="KITCHEN",
+        action_category="PRODUCTION_KITCHEN",
+        action_title="Sponge Baking Started",
+        target_ref=f"Order #{order_code}",
+        details=f"Kitchen staff {baker_name} claimed task {req.task_id} and started sponge baking for #{order_code}.",
+        severity="INFO",
+    )
+    return ApiResponse.success(message="Claimed task and started sponge baking")
 
 
 @router.post("/board/complete-sponge", response_model=ApiResponse)
 def complete_sponge(req: TaskActionRequest, user: Optional[dict] = Depends(optional_kitchen_guard)):
-    """Baker completes sponge and transitions task to Decorator station."""
+    baker_name = "Le Van Hung"
+    order_code = req.task_id
     with get_db() as conn:
         with conn.cursor() as cur:
-            cur.execute("""
+            cur.execute(
+                """
                 UPDATE production_tasks
                 SET station_type = 'DECOR', task_status = 'PENDING', assigned_staff_id = NULL
                 WHERE production_task_id = %s
                 RETURNING order_id;
-            """, (req.task_id,))
+                """,
+                (req.task_id,),
+            )
             row = cur.fetchone()
             if row:
-                cur.execute("""
+                cur.execute(
+                    """
                     UPDATE orders
                     SET order_status = 'DECORATING', updated_at = CURRENT_TIMESTAMP
-                    WHERE order_id = %s;
-                """, (row["order_id"],))
+                    WHERE order_id = %s
+                    RETURNING order_code, user_id;
+                    """,
+                    (row["order_id"],),
+                )
+                o_row = cur.fetchone()
+                if o_row:
+                    order_code = o_row["order_code"]
+                    if o_row.get("user_id"):
+                        cur.execute(
+                            """
+                            INSERT INTO notifications (user_id, title, message, type, link_url)
+                            VALUES (%s, %s, %s, 'ORDER_STATUS', %s);
+                            """,
+                            (
+                                o_row["user_id"],
+                                f"Sponge Baked — Order #{order_code} in Decoration",
+                                f"Your cake sponge for #{order_code} has completed baking and cooling. It is now at the Cake Decoration Bench (NV-DECOR).",
+                                f"/track?code={order_code}",
+                            ),
+                        )
 
-    return ApiResponse.success(message="Cốt bánh nướng xong! Lệnh làm bánh đã được chuyển tiếp sang trạm Decor.")
+    log_system_audit(
+        actor_name=baker_name,
+        actor_role="KITCHEN",
+        action_category="PRODUCTION_KITCHEN",
+        action_title="Sponge Completed & Handed Off to Decor",
+        target_ref=f"Order #{order_code}",
+        details=f"Completed sponge baking and structural cooling for #{order_code}. Transferred to Decorator Bench (NV-DECOR).",
+        severity="SUCCESS",
+    )
+    return ApiResponse.success(message="Sponge baking complete. Order transferred to Decorator station.")

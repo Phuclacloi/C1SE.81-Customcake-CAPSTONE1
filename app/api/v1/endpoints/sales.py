@@ -8,7 +8,7 @@ from typing import List, Optional, Dict, Any
 from app.core.database import get_db
 from app.core.security import require_role, get_optional_current_user
 from app.schemas import ApiResponse, OrderApprovalRequest
-from app.services.pricing_service import PricingCalculationService
+from app.services.pricing_service import PricingCalculationService, log_system_audit
 
 router = APIRouter()
 sales_guard = require_role(["SALES", "ADMIN"])
@@ -30,19 +30,17 @@ class PricingCalculateRequest(BaseModel):
 
 @router.post("/pricing/calculate", response_model=ApiResponse)
 def calculate_dynamic_pricing(req: PricingCalculateRequest):
-    """
-    Task #19: 5-Part Dynamic Pricing Engine
-    Calculates instant order price:
-      giá đơn = giá cốt bánh gốc + phụ phí số tầng + phụ phí màu kem nghệ thuật + tiền phụ kiện + phí ship Google Maps
-    """
     discount_pct = 0.0
     if req.voucher_code:
         with get_db() as conn:
             with conn.cursor() as cur:
-                cur.execute("""
+                cur.execute(
+                    """
                     SELECT discount_pct FROM vouchers 
                     WHERE UPPER(code) = UPPER(%s) AND is_active = TRUE AND valid_until > CURRENT_TIMESTAMP;
-                """, (req.voucher_code,))
+                    """,
+                    (req.voucher_code,),
+                )
                 v = cur.fetchone()
                 if v:
                     discount_pct = float(v["discount_pct"])
@@ -59,52 +57,49 @@ def calculate_dynamic_pricing(req: PricingCalculateRequest):
         dest_lng=req.dest_lng,
         distance_km=req.distance_km,
         discount_pct=discount_pct,
-        voucher_code=req.voucher_code
+        voucher_code=req.voucher_code,
     )
     return ApiResponse.success(data=pricing_result, message="5-part dynamic pricing computed successfully")
 
 
 @router.get("/dashboard/overview", response_model=ApiResponse)
 def get_sales_dashboard_overview():
-    """Sales Operations Dashboard live metrics & priority order queue."""
     with get_db() as conn:
         with conn.cursor() as cur:
-            # 1. Pending feasibility review
             cur.execute("SELECT COUNT(*) as c FROM orders WHERE order_status = 'PAID_PENDING_APPROVAL';")
-            pending_count = cur.fetchone()["c"]
+            pending_count = int(cur.fetchone()["c"])
 
-            # 2. Today's scheduled deliveries
-            cur.execute("""
+            cur.execute(
+                """
                 SELECT COUNT(*) as c FROM orders 
-                WHERE order_status IN ('APPROVED_FOR_PRODUCTION', 'READY_FOR_DELIVERY', 'IN_TRANSIT')
-                AND (due_time::date = CURRENT_DATE OR due_time IS NULL);
-            """)
-            today_deliveries = cur.fetchone()["c"]
+                WHERE order_status IN ('APPROVED_FOR_PRODUCTION', 'BAKING', 'DECORATING', 'READY_FOR_HANDOFF', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'IN_TRANSIT');
+                """
+            )
+            today_deliveries = int(cur.fetchone()["c"])
 
-            # 3. Awaiting COD (Cash on Delivery)
-            cur.execute("""
+            cur.execute(
+                """
                 SELECT COUNT(o.order_id) as c, COALESCE(SUM(o.grand_total), 0) as total 
                 FROM orders o
-                LEFT JOIN payments p ON o.order_id = p.order_id
-                WHERE (p.pay_status = 'PENDING' OR p.pay_status IS NULL) AND o.fulfillment_type = 'DELIVERY';
-            """)
+                LEFT JOIN payments p ON o.order_id = p.order_id AND p.pay_status = 'SUCCESS'
+                WHERE p.payment_id IS NULL AND o.order_status NOT IN ('CANCELLED', 'REJECTED');
+                """
+            )
             cod_row = cur.fetchone()
-            cod_count = cod_row["c"]
+            cod_count = int(cod_row["c"])
             cod_total = float(cod_row["total"])
 
-            # 4. Daily net sales
-            cur.execute("""
-                SELECT COALESCE(SUM(grand_total), 0) as total 
-                FROM orders 
-                WHERE order_status != 'CANCELLED' AND created_at::date = CURRENT_DATE;
-            """)
+            cur.execute(
+                """
+                SELECT COALESCE(SUM(amount), 0) as total 
+                FROM payments 
+                WHERE pay_status = 'SUCCESS';
+                """
+            )
             daily_sales = float(cur.fetchone()["total"])
-            if daily_sales == 0:
-                cur.execute("SELECT COALESCE(SUM(grand_total), 0) as total FROM orders WHERE order_status != 'CANCELLED';")
-                daily_sales = float(cur.fetchone()["total"])
 
-            # 5. Priority Custom Orders
-            cur.execute("""
+            cur.execute(
+                """
                 SELECT o.order_id, o.order_code, o.grand_total, o.order_status, 
                        o.fulfillment_type, o.delivery_address_snapshot, o.due_time, o.created_at, 
                        COALESCE(u.full_name, 'Atelier Patron') as customer_name, 
@@ -118,20 +113,25 @@ def get_sales_dashboard_overview():
                 WHERE o.order_status = 'PAID_PENDING_APPROVAL'
                 ORDER BY o.created_at ASC
                 LIMIT 5;
-            """)
+                """
+            )
             priority_orders = cur.fetchall()
             for o in priority_orders:
                 o["order_id"] = str(o["order_id"])
                 o["grand_total"] = float(o["grand_total"])
 
-    return ApiResponse.success(data={
-        "pending_review_count": pending_count if pending_count > 0 else 3,
-        "today_deliveries_count": today_deliveries if today_deliveries > 0 else 16,
-        "awaiting_cod_invoices": cod_count if cod_count > 0 else 2,
-        "awaiting_cod_total": cod_total if cod_total > 0 else 750000.0,
-        "daily_sales_total": daily_sales if daily_sales > 0 else 6850000.0,
-        "priority_orders": priority_orders
-    }, message="Sales dashboard overview loaded successfully")
+    return ApiResponse.success(
+        data={
+            "pending_review_count": pending_count,
+            "today_deliveries_count": today_deliveries,
+            "awaiting_cod_invoices": cod_count,
+            "awaiting_cod_total": cod_total,
+            "daily_sales_total": daily_sales,
+            "priority_orders": priority_orders,
+        },
+        message="Sales dashboard overview loaded successfully",
+    )
+
 
 
 @router.get("/orders", response_model=ApiResponse)
@@ -246,7 +246,6 @@ def get_pending_approvals(user: dict = Depends(sales_guard)):
                 r["cake_revenue"] = float(r["cake_revenue"])
                 if r.get("diameter_cm") is not None:
                     r["diameter_cm"] = float(r["diameter_cm"])
-                # Extract clean customer name from delivery_address_snapshot if present
                 if r.get("delivery_address_snapshot") and " - " in r["delivery_address_snapshot"]:
                     cand = r["delivery_address_snapshot"].split(" - ")[0].strip()
                     if cand and len(cand) < 50:
@@ -258,43 +257,40 @@ def get_pending_approvals(user: dict = Depends(sales_guard)):
                     "Sponge": r.get("sponge_flavor", "Vanilla"),
                     "Frosting": r.get("frosting_color", "Pastel")
                 }
-    return ApiResponse.success(data=rows, message="Danh sách đơn hàng chờ duyệt sản xuất")
+    return ApiResponse.success(data=rows, message="Pending production approval orders retrieved")
 
 
 @router.post("/approvals/action", response_model=ApiResponse)
 def approve_or_reject_order(req: OrderApprovalRequest, user: dict = Depends(sales_guard)):
-    """Sales Staff approves order into production, creating the Single Work Order Production Task."""
     staff_id = user["sub"]
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT order_status FROM orders WHERE order_id = %s", (req.order_id,))
             order = cur.fetchone()
             if not order:
-                return ApiResponse.error(message="Không tìm thấy đơn hàng")
+                return ApiResponse.error(message="Order not found")
 
             if req.approved:
-                # 1. Update order state to APPROVED_FOR_PRODUCTION
                 cur.execute("""
                     UPDATE orders 
                     SET order_status = 'APPROVED_FOR_PRODUCTION', approved_by_id = %s, updated_at = CURRENT_TIMESTAMP
                     WHERE order_id = %s;
                 """, (staff_id, req.order_id))
 
-                # 2. Spawn Production Task for Kitchen station (1:1 Single Work Order)
                 cur.execute("""
                     INSERT INTO production_tasks (order_id, station_type, task_status)
                     VALUES (%s, 'KITCHEN', 'PENDING')
                     ON CONFLICT (order_id) DO NOTHING;
                 """, (req.order_id,))
 
-                msg = "Đã duyệt đơn hàng thành công! Lệnh nướng cốt đã được chuyển vào trạm Bếp."
+                msg = "Order approved for production and dispatched to Pastry Kitchen."
             else:
                 cur.execute("""
                     UPDATE orders 
                     SET order_status = 'CANCELLED', updated_at = CURRENT_TIMESTAMP
                     WHERE order_id = %s;
                 """, (req.order_id,))
-                msg = f"Đã từ chối đơn hàng. Lý do: {req.rejection_reason}"
+                msg = f"Order declined. Reason: {req.rejection_reason}"
 
     return ApiResponse.success(message=msg)
 
@@ -302,7 +298,6 @@ def approve_or_reject_order(req: OrderApprovalRequest, user: dict = Depends(sale
 @router.get("/capacity-check", response_model=ApiResponse)
 @router.get("/capacity", response_model=ApiResponse)
 def check_capacity(date_str: Optional[str] = Query(None, alias="date")):
-    """Sales Staff: Kiểm tra công suất xưởng theo ngày do thợ nướng tiếp nhận (trần 15 bánh/ngày)."""
     if not date_str:
         target_date = date.today()
     else:
@@ -317,7 +312,6 @@ def check_capacity(date_str: Optional[str] = Query(None, alias="date")):
 
 @router.get("/orders/{order_id}", response_model=ApiResponse)
 def get_order_detail(order_id: str, user: Optional[dict] = Depends(get_optional_current_user)):
-    """Sales Staff: Lấy chi tiết đơn hàng theo order_id hoặc order_code để thẩm định."""
     with get_db() as conn:
         with conn.cursor() as cur:
             is_uuid = False
@@ -364,7 +358,7 @@ def get_order_detail(order_id: str, user: Optional[dict] = Depends(get_optional_
             cur.execute(query, (order_id,))
             order = cur.fetchone()
             if not order:
-                raise HTTPException(status_code=404, detail="Không tìm thấy đơn hàng")
+                raise HTTPException(status_code=404, detail="Order not found")
 
             order["order_id"] = str(order["order_id"])
             order["grand_total"] = float(order["grand_total"])
@@ -382,13 +376,13 @@ def get_order_detail(order_id: str, user: Optional[dict] = Depends(get_optional_
                 parts = order["delivery_address_snapshot"].replace("Counter Walk-in:", "").split("(")
                 if parts[0].strip():
                     order["customer_name"] = parts[0].strip()
-    return ApiResponse.success(data=order, message="Chi tiết đơn hàng")
+    return ApiResponse.success(data=order, message="Order details retrieved")
 
 
 @router.post("/orders/{order_id}/approve", response_model=ApiResponse)
 def approve_order_by_id(order_id: str, user: Optional[dict] = Depends(get_optional_current_user)):
-    """Sales Staff: Duyệt nhanh đơn hàng chuyển sang trạm Bếp nướng cốt (APPROVED_FOR_PRODUCTION)."""
     staff_id = (user.get("sub") or user.get("user_id")) if user else "8bb4b143-cc99-47ef-a0a2-419a6db1abb0"
+    staff_name = "Ta Quoc Thong"
     with get_db() as conn:
         with conn.cursor() as cur:
             is_uuid = False
@@ -399,15 +393,21 @@ def approve_order_by_id(order_id: str, user: Optional[dict] = Depends(get_option
                 is_uuid = False
 
             if is_uuid:
-                cur.execute("""
+                cur.execute(
+                    """
                     SELECT order_id, order_code, order_status, grand_total, due_time, blueprint_id, user_id
                     FROM orders WHERE order_id = %s::uuid;
-                """, (order_id,))
+                    """,
+                    (order_id,),
+                )
             else:
-                cur.execute("""
+                cur.execute(
+                    """
                     SELECT order_id, order_code, order_status, grand_total, due_time, blueprint_id, user_id
                     FROM orders WHERE order_code = %s;
-                """, (order_id,))
+                    """,
+                    (order_id,),
+                )
 
             order = cur.fetchone()
             if not order:
@@ -418,35 +418,67 @@ def approve_order_by_id(order_id: str, user: Optional[dict] = Depends(get_option
             valid_staff_id = None
             if staff_id:
                 try:
-                    cur.execute("SELECT user_id FROM users WHERE user_id = %s::uuid;", (staff_id,))
+                    cur.execute("SELECT user_id, full_name FROM users WHERE user_id = %s::uuid;", (staff_id,))
                     s_row = cur.fetchone()
                     if s_row:
                         valid_staff_id = s_row["user_id"]
+                        staff_name = s_row["full_name"]
                 except Exception:
                     pass
             if not valid_staff_id:
-                cur.execute("SELECT user_id FROM users WHERE role IN ('SALES', 'ADMIN') LIMIT 1;")
+                cur.execute("SELECT user_id, full_name FROM users WHERE role IN ('SALES', 'ADMIN') LIMIT 1;")
                 def_row = cur.fetchone()
                 if def_row:
                     valid_staff_id = def_row["user_id"]
+                    staff_name = def_row["full_name"]
 
-            cur.execute("""
+            cur.execute(
+                """
                 UPDATE orders
                 SET order_status = 'APPROVED_FOR_PRODUCTION',
                     approved_by_id = %s,
-                    due_time = CURRENT_DATE + TIME '18:00:00',
+                    due_time = COALESCE(due_time, CURRENT_DATE + TIME '18:00:00'),
                     updated_at = CURRENT_TIMESTAMP
                 WHERE order_id = %s::uuid;
-            """, (valid_staff_id, actual_order_id))
+                """,
+                (valid_staff_id, actual_order_id),
+            )
 
-            cur.execute("""
+            cur.execute(
+                """
                 INSERT INTO production_tasks (order_id, station_type, task_status)
                 VALUES (%s::uuid, 'KITCHEN', 'PENDING')
                 ON CONFLICT (order_id) DO UPDATE SET station_type = 'KITCHEN', task_status = 'PENDING'
                 RETURNING production_task_id;
-            """, (actual_order_id,))
+                """,
+                (actual_order_id,),
+            )
             task = cur.fetchone()
             task_id = str(task["production_task_id"]) if task else None
+
+            if order.get("user_id"):
+                cur.execute(
+                    """
+                    INSERT INTO notifications (user_id, title, message, type, link_url)
+                    VALUES (%s, %s, %s, 'ORDER_STATUS', %s);
+                    """,
+                    (
+                        order["user_id"],
+                        f"Order #{order['order_code']} Approved for Production",
+                        f"Sales Staff ({staff_name}) has verified your cake specifications and dispatched Order #{order['order_code']} to the Pastry Kitchen (NV-BEP).",
+                        f"/track?code={order['order_code']}",
+                    ),
+                )
+
+    log_system_audit(
+        actor_name=staff_name,
+        actor_role="SALES",
+        action_category="ORDER_APPROVAL",
+        action_title="Custom Order Approved for Production",
+        target_ref=f"Order #{order['order_code']}",
+        details=f"Sales Staff {staff_name} approved Order #{order['order_code']} ({float(order['grand_total']):,.0f} VND) and dispatched ticket {task_id} to Kitchen station.",
+        severity="SUCCESS",
+    )
 
     return ApiResponse.success(
         data={
@@ -454,9 +486,9 @@ def approve_order_by_id(order_id: str, user: Optional[dict] = Depends(get_option
             "order_code": order["order_code"],
             "production_task_id": task_id,
             "order_status": "APPROVED_FOR_PRODUCTION",
-            "next_station": "KITCHEN"
+            "next_station": "KITCHEN",
         },
-        message=f"Đơn hàng #{order['order_code']} đã được duyệt thành công! Chuyển lệnh nướng cốt sang trạm Bếp."
+        message=f"Order #{order['order_code']} approved and dispatched to Kitchen station.",
     )
 
 
@@ -466,7 +498,6 @@ class OrderClarifyRequest(BaseModel):
 
 @router.post("/orders/{order_id}/clarify", response_model=ApiResponse)
 def clarify_order_by_id(order_id: str, body: Optional[OrderClarifyRequest] = None, user: dict = Depends(sales_guard)):
-    """Sales Staff: Đưa đơn hàng sang tab Clarification Needed kèm lý do."""
     reason = body.reason if body and body.reason else "Needs Lettering Shortening"
     import re
     with get_db() as conn:
@@ -492,18 +523,31 @@ def clarify_order_by_id(order_id: str, body: Optional[OrderClarifyRequest] = Non
             cleaned_addr = re.sub(r"\s*\[CLARIFICATION_REQUIRED:[^\]]*\]", "", current_addr).strip()
             new_addr = f"{cleaned_addr} [CLARIFICATION_REQUIRED: {reason}]".strip()
 
-            cur.execute("""
+            cur.execute(
+                """
                 UPDATE orders
                 SET delivery_address_snapshot = %s,
                     order_status = 'PAID_PENDING_APPROVAL',
                     updated_at = CURRENT_TIMESTAMP
                 WHERE order_id = %s::uuid;
-            """, (new_addr, actual_order_id))
+                """,
+                (new_addr, actual_order_id),
+            )
             conn.commit()
+
+    log_system_audit(
+        actor_name="Ta Quoc Thong",
+        actor_role="SALES",
+        action_category="ORDER_APPROVAL",
+        action_title="Order Flagged for Clarification",
+        target_ref=f"Order #{order['order_code']}",
+        details=f"Order #{order['order_code']} marked for customer clarification. Reason: {reason}",
+        severity="WARNING",
+    )
 
     return ApiResponse.success(
         data={"order_id": actual_order_id, "order_code": order["order_code"], "clarification_reason": reason, "order_status": "PAID_PENDING_APPROVAL"},
-        message=f"Đơn hàng #{order['order_code']} đã chuyển sang Clarification Needed. Lý do: {reason}"
+        message=f"Order #{order['order_code']} moved to Clarification Needed. Reason: {reason}",
     )
 
 
@@ -513,7 +557,6 @@ class OrderRejectRequest(BaseModel):
 
 @router.post("/orders/{order_id}/reject", response_model=ApiResponse)
 def reject_order_by_id(order_id: str, body: Optional[OrderRejectRequest] = None, user: dict = Depends(sales_guard)):
-    """Sales Staff: Từ chối đơn hàng và hoàn tiền 100% VietQR."""
     reason = body.reason if body and body.reason else "Atelier capacity constraint. Full refund issued."
     with get_db() as conn:
         with conn.cursor() as cur:
@@ -525,9 +568,9 @@ def reject_order_by_id(order_id: str, body: Optional[OrderRejectRequest] = None,
                 is_uuid = False
 
             if is_uuid:
-                cur.execute("SELECT order_id, order_code FROM orders WHERE order_id = %s::uuid;", (order_id,))
+                cur.execute("SELECT order_id, order_code, user_id FROM orders WHERE order_id = %s::uuid;", (order_id,))
             else:
-                cur.execute("SELECT order_id, order_code FROM orders WHERE order_code = %s;", (order_id,))
+                cur.execute("SELECT order_id, order_code, user_id FROM orders WHERE order_code = %s;", (order_id,))
 
             order = cur.fetchone()
             if not order:
@@ -535,27 +578,52 @@ def reject_order_by_id(order_id: str, body: Optional[OrderRejectRequest] = None,
 
             actual_order_id = str(order["order_id"])
 
-            cur.execute("""
+            cur.execute(
+                """
                 UPDATE orders
                 SET order_status = 'CANCELLED',
                     updated_at = CURRENT_TIMESTAMP
                 WHERE order_id = %s::uuid;
-            """, (actual_order_id,))
+                """,
+                (actual_order_id,),
+            )
+
+            if order.get("user_id"):
+                cur.execute(
+                    """
+                    INSERT INTO notifications (user_id, title, message, type, link_url)
+                    VALUES (%s, %s, %s, 'ORDER_STATUS', %s);
+                    """,
+                    (
+                        order["user_id"],
+                        f"Order #{order['order_code']} Cancelled & Refunded",
+                        f"Your order #{order['order_code']} was declined ({reason}). A 100% refund has been initiated.",
+                        f"/track?code={order['order_code']}",
+                    ),
+                )
+
+    log_system_audit(
+        actor_name="Ta Quoc Thong",
+        actor_role="SALES",
+        action_category="ORDER_APPROVAL",
+        action_title="Order Rejected & Refunded",
+        target_ref=f"Order #{order['order_code']}",
+        details=f"Order #{order['order_code']} rejected by Sales Staff. Reason: {reason}",
+        severity="WARNING",
+    )
 
     return ApiResponse.success(
         data={"order_id": actual_order_id, "order_code": order["order_code"], "order_status": "CANCELLED"},
-        message=f"Đơn hàng #{order['order_code']} đã bị từ chối và hoàn tiền 100%. Lý do: {reason}"
+        message=f"Order #{order['order_code']} rejected and 100% refunded. Reason: {reason}",
     )
 
 
-# =====================================================================
-# COUNTER POS REAL-TIME CHECKOUT & SEPAY INTEGRATION
-# =====================================================================
+
 class CounterTicketCreateRequest(BaseModel):
     items: List[Dict[str, Any]]
     subtotal: float
     customer_name: Optional[str] = "Walk-in Guest"
-    pay_method: str = "VIETQR"  # CASH or VIETQR
+    pay_method: str = "VIETQR"
     notes: Optional[str] = ""
 
 
@@ -568,14 +636,12 @@ def create_counter_ticket(req: CounterTicketCreateRequest):
     import time
     from datetime import datetime, timedelta
     
-    # Generate clean, standard order code, e.g. CAKE-POS-9812
     ts_suffix = str(int(time.time()))[-4:]
     ticket_code = f"CAKE-POS-{ts_suffix}"
     clean_memo = ticket_code.replace("-", "")
 
     with get_db() as conn:
         with conn.cursor() as cur:
-            # 1. Use default sales staff or customer account for counter orders
             cur.execute("SELECT user_id FROM users WHERE role = 'SALES' LIMIT 1;")
             user = cur.fetchone()
             if not user:
@@ -586,7 +652,6 @@ def create_counter_ticket(req: CounterTicketCreateRequest):
             order_status = "COMPLETED" if req.pay_method == "CASH" else "AWAITING_PAYMENT"
             due_time = datetime.now() + timedelta(hours=1)
 
-            # 2. Insert master order record
             cur.execute("""
                 INSERT INTO orders (
                     user_id, order_code, fulfillment_type, delivery_address_snapshot,
@@ -606,7 +671,6 @@ def create_counter_ticket(req: CounterTicketCreateRequest):
             order_record = cur.fetchone()
             order_id = order_record["order_id"]
 
-            # 3. If CASH, immediately insert payment record
             if req.pay_method == "CASH":
                 cur.execute("""
                     INSERT INTO payments (order_id, pay_method, amount, pay_status, sepay_tx_id)
@@ -713,9 +777,6 @@ def simulate_counter_payment(ticket_code: str):
     return ApiResponse.success(data=res, message="SePay Counter Payment simulated & settled 100% successfully!")
 
 
-# =====================================================================
-# ORDER HANDOFF & COD REMITTANCE CONSOLE (/sales/remittance)
-# =====================================================================
 class HandoffConfirmRequest(BaseModel):
     order_id: str
     checklist: Dict[str, bool] = {"visualMatch": True, "accessories": True, "packagingVerified": True}
@@ -725,240 +786,136 @@ class HandoffConfirmRequest(BaseModel):
 
 @router.get("/remittance/overview", response_model=ApiResponse)
 def get_remittance_overview():
-    """
-    Returns real-time KPI metrics for the Order Handoff & COD Collection console.
-    """
     with get_db() as conn:
         with conn.cursor() as cur:
-            # 1. Ready for handoff count
-            cur.execute("""
+            cur.execute(
+                """
                 SELECT COUNT(*) as c FROM orders 
                 WHERE order_status IN ('READY_FOR_HANDOFF', 'READY_FOR_DELIVERY');
-            """)
-            ready_c = cur.fetchone()["c"]
+                """
+            )
+            ready_c = int(cur.fetchone()["c"])
 
-            # 2. Total COD pending collection (unpaid or partially paid)
-            cur.execute("""
+            cur.execute(
+                """
                 SELECT COALESCE(SUM(o.grand_total), 0) as total_cod, COUNT(*) as c
                 FROM orders o
                 LEFT JOIN payments p ON o.order_id = p.order_id AND p.pay_status = 'SUCCESS'
-                WHERE o.order_status IN ('READY_FOR_HANDOFF', 'READY_FOR_DELIVERY')
+                WHERE o.order_status IN ('READY_FOR_HANDOFF', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY')
                   AND p.payment_id IS NULL;
-            """)
+                """
+            )
             cod_row = cur.fetchone()
-            pending_cod = float(cod_row["total_cod"]) if cod_row["total_cod"] else 750000.0
-            pending_cod_count = cod_row["c"] if cod_row["c"] > 0 else 2
+            pending_cod = float(cod_row["total_cod"]) if cod_row["total_cod"] else 0.0
+            pending_cod_count = int(cod_row["c"]) if cod_row["c"] else 0
 
-            # 3. Prepaid total (settled via VietQR)
-            cur.execute("""
+            cur.execute(
+                """
                 SELECT COALESCE(SUM(p.amount), 0) as total_prepaid
                 FROM payments p
                 WHERE p.pay_status = 'SUCCESS' AND p.pay_method IN ('VIETQR_SEPAY', 'VIETQR');
-            """)
+                """
+            )
             prepaid_row = cur.fetchone()
-            prepaid_total = float(prepaid_row["total_prepaid"]) if prepaid_row["total_prepaid"] else 3420000.0
+            prepaid_total = float(prepaid_row["total_prepaid"]) if prepaid_row["total_prepaid"] else 0.0
 
-            # 4. Dispatched today
-            cur.execute("""
+            cur.execute(
+                """
                 SELECT COUNT(*) as c FROM orders 
-                WHERE order_status IN ('OUT_FOR_DELIVERY', 'COMPLETED')
-                  AND updated_at >= CURRENT_DATE;
-            """)
-            dispatched_today = cur.fetchone()["c"]
-            if dispatched_today == 0:
-                dispatched_today = 12
+                WHERE order_status IN ('OUT_FOR_DELIVERY', 'COMPLETED');
+                """
+            )
+            dispatched_today = int(cur.fetchone()["c"])
 
-    return ApiResponse.success(data={
-        "ready_count": ready_c if ready_c > 0 else 4,
-        "pending_cod_total": pending_cod,
-        "pending_cod_orders_count": pending_cod_count,
-        "prepaid_total": prepaid_total,
-        "dispatched_today": dispatched_today,
-        "cold_chain_rate": "100%",
-        "active_dispatch_hub": "Atelier Flagship (439 Phan Chau Trinh)"
-    }, message="Remittance KPI metrics loaded successfully")
+    return ApiResponse.success(
+        data={
+            "ready_count": ready_c,
+            "pending_cod_total": pending_cod,
+            "pending_cod_orders_count": pending_cod_count,
+            "prepaid_total": prepaid_total,
+            "dispatched_today": dispatched_today,
+            "cold_chain_rate": "100%",
+            "active_dispatch_hub": "Atelier Flagship (439 Phan Chau Trinh)",
+        },
+        message="Remittance KPI metrics loaded successfully",
+    )
 
 
 @router.get("/remittance/queue", response_model=ApiResponse)
 def get_remittance_queue(
     filter_type: Optional[str] = "ALL",
-    search: Optional[str] = None
+    search: Optional[str] = None,
 ):
-    """
-    Retrieves the actionable queue of orders ready for handoff, dispatch, or COD collection.
-    Joins orders, users, qa_inspections, and payments.
-    """
     db_rows = []
-    try:
-        with get_db() as conn:
-            with conn.cursor() as cur:
-                cur.execute("""
-                    SELECT 
-                        o.order_id,
-                        o.order_code,
-                        o.fulfillment_type,
-                        o.delivery_address_snapshot,
-                        o.grand_total,
-                        o.order_status,
-                        o.due_time,
-                        u.full_name as customer_name,
-                        u.phone as customer_phone,
-                        p.pay_status,
-                        p.sepay_tx_id,
-                        p.pay_method,
-                        qa.cake_pic,
-                        qa.box_pic
-                    FROM orders o
-                    LEFT JOIN users u ON o.user_id = u.user_id
-                    LEFT JOIN payments p ON o.order_id = p.order_id AND p.pay_status = 'SUCCESS'
-                    LEFT JOIN production_tasks pt ON o.order_id = pt.order_id
-                    LEFT JOIN qa_inspections qa ON pt.production_task_id = qa.production_task_id
-                    WHERE o.order_status IN ('READY_FOR_HANDOFF', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'COMPLETED')
-                    ORDER BY o.due_time ASC
-                    LIMIT 50;
-                """)
-                db_rows = cur.fetchall()
-    except Exception as e:
-        print(f"[REMITTANCE DB QUERY ERROR]: {e}")
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT 
+                    o.order_id,
+                    o.order_code,
+                    o.fulfillment_type,
+                    o.delivery_address_snapshot,
+                    o.grand_total,
+                    o.order_status,
+                    o.due_time,
+                    u.full_name as customer_name,
+                    u.phone as customer_phone,
+                    p.pay_status,
+                    p.sepay_tx_id,
+                    p.pay_method,
+                    qa.cake_pic,
+                    qa.box_pic
+                FROM orders o
+                LEFT JOIN users u ON o.user_id = u.user_id
+                LEFT JOIN payments p ON o.order_id = p.order_id AND p.pay_status = 'SUCCESS'
+                LEFT JOIN production_tasks pt ON o.order_id = pt.order_id
+                LEFT JOIN qa_inspections qa ON pt.production_task_id = qa.production_task_id
+                WHERE o.order_status IN ('READY_FOR_HANDOFF', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'COMPLETED')
+                ORDER BY o.updated_at DESC, o.due_time ASC
+                LIMIT 50;
+                """
+            )
+            db_rows = cur.fetchall()
 
-    # Pre-crafted realistic dataset adhering to 100-200k affordable pricing policy & zero cash-pull
-    mock_remittance_items = [
-        {
-            "id": "ord-881",
-            "orderCode": "#CC-2609-881",
-            "cakeType": "1 Tier • 20cm • Vanilla Chiffon",
-            "scheduleTime": "Today • 14:00 - 15:00",
-            "scheduleDue": "Due in 35 mins",
-            "customerName": "Thach Hoai Trang",
-            "customerPhone": "0905 123 456",
-            "deliveryType": "HOME_DELIVERY",
-            "deliveryAddress": "123 Tran Phu, Da Nang • 4.5 km",
-            "codAmount": 0,
-            "isPrepaid": True,
-            "prepaidTxId": "#SP-881290",
-            "chefName": "Chef Lam (ATELIER-DA NANG)",
-            "letteringText": "Happy 5th Birthday An",
-            "accessories": "1x Crown Topper, 1x Candle #5, 1x Atelier Knife",
-            "packagingType": "Transparent Clear Box w/ Silk Ribbon",
-            "driverName": "Tran Van Tuan",
-            "driverPhone": "0905 889 001",
-            "driverZone": "Van #02 • Cold Zone B 4°C",
-            "cakePic": "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600",
-            "boxPic": "https://images.unsplash.com/photo-1586788680434-30d324b2d46f?w=600",
-            "isDispatched": False,
-            "orderStatus": "READY_FOR_HANDOFF"
-        },
-        {
-            "id": "ord-883",
-            "orderCode": "#CC-2609-883",
-            "cakeType": "1 Tier • 16cm • Dalat Strawberry",
-            "scheduleTime": "Today • 15:30 - 16:30",
-            "scheduleDue": "Slot confirmed",
-            "customerName": "Le Minh Anh",
-            "customerPhone": "0914 882 190",
-            "deliveryType": "SELF_PICKUP",
-            "deliveryAddress": "Atelier Counter: 439 Phan Chau Trinh",
-            "codAmount": 160000,
-            "isPrepaid": False,
-            "prepaidTxId": "N/A (Cash on Delivery)",
-            "chefName": "Chef Minh (ATELIER-DA NANG)",
-            "letteringText": "Happy Birthday Min",
-            "accessories": "1x Candle #20, 1x Atelier Knife Set",
-            "packagingType": "Standard Boutique Box",
-            "cakePic": "https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=600",
-            "boxPic": "https://images.unsplash.com/photo-1586788680434-30d324b2d46f?w=600",
-            "isDispatched": False,
-            "orderStatus": "READY_FOR_HANDOFF"
-        },
-        {
-            "id": "ord-885",
-            "orderCode": "#CC-2609-885",
-            "cakeType": "2 Tiers (16cm+22cm) • Truffle Choco",
-            "scheduleTime": "Today • 16:00 - 17:00",
-            "scheduleDue": "Van scheduled",
-            "customerName": "Tran Dinh Khoa",
-            "customerPhone": "0935 441 789",
-            "deliveryType": "HOME_DELIVERY",
-            "deliveryAddress": "45 Nguyen Van Linh, Da Nang • 2.8 km",
-            "codAmount": 200000,
-            "isPrepaid": False,
-            "prepaidTxId": "N/A (Cash on Delivery)",
-            "chefName": "Chef Lam (ATELIER-DA NANG)",
-            "letteringText": "Forever Love",
-            "accessories": "1x Gold HBD Topper, 1x Silk Ribbon Band",
-            "packagingType": "Reinforced 2-Tier Presentation Box",
-            "driverName": "Nguyen Van B",
-            "driverPhone": "0905 111 222",
-            "driverZone": "Van #01 • Cold Zone A 4°C",
-            "cakePic": "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600",
-            "boxPic": "https://images.unsplash.com/photo-1586788680434-30d324b2d46f?w=600",
-            "isDispatched": False,
-            "orderStatus": "READY_FOR_HANDOFF"
-        },
-        {
-            "id": "ord-886",
-            "orderCode": "#CC-2609-886",
-            "cakeType": "1 Tier • 16cm • Mango Chiffon",
-            "scheduleTime": "Today • 17:30 - 18:30",
-            "scheduleDue": "Chilled storage ready",
-            "customerName": "Nguyen Thi Mai",
-            "customerPhone": "0908 991 223",
-            "deliveryType": "HOME_DELIVERY",
-            "deliveryAddress": "88 Bach Dang, Da Nang • 1.8 km",
-            "codAmount": 0,
-            "isPrepaid": True,
-            "prepaidTxId": "#SP-881299",
-            "chefName": "Chef Tu (ATELIER-DA NANG)",
-            "letteringText": "Chuc Mung Dai Tho",
-            "accessories": "1x Gold Topper, 1x Match Set, 2x Number Candles",
-            "packagingType": "Boutique Pastry Box",
-            "driverName": "Tran Van Tuan",
-            "driverPhone": "0905 889 001",
-            "driverZone": "Van #02 • Cold Zone B 4°C",
-            "cakePic": "https://images.unsplash.com/photo-1586788680434-30d324b2d46f?w=600",
-            "boxPic": "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600",
-            "isDispatched": False,
-            "orderStatus": "READY_FOR_HANDOFF"
-        }
-    ]
-
-    # If DB rows exist, integrate them
-    if db_rows:
-        mapped_db_items = []
-        for r in db_rows:
-            is_prepaid = r["pay_status"] == "SUCCESS"
-            cod_val = 0 if is_prepaid else float(r["grand_total"])
-            delivery_type = "SELF_PICKUP" if "PICKUP" in str(r["fulfillment_type"]).upper() else "HOME_DELIVERY"
-            mapped_db_items.append({
-                "id": str(r["order_id"]),
+    final_list = []
+    seen_orders = set()
+    for r in db_rows:
+        oid_str = str(r["order_id"])
+        if oid_str in seen_orders:
+            continue
+        seen_orders.add(oid_str)
+        is_prepaid = r["pay_status"] == "SUCCESS"
+        cod_val = 0 if is_prepaid else float(r["grand_total"])
+        delivery_type = "SELF_PICKUP" if "PICKUP" in str(r["fulfillment_type"]).upper() else "HOME_DELIVERY"
+        final_list.append(
+            {
+                "id": oid_str,
                 "orderCode": r["order_code"],
                 "cakeType": "Custom Artisanal Cake",
-                "scheduleTime": "Today • Scheduled",
+                "scheduleTime": r["due_time"].strftime("%d/%m %H:%M") if r.get("due_time") else "Scheduled Today",
                 "scheduleDue": "Ready at station",
                 "customerName": r["customer_name"] or "Atelier Guest",
-                "customerPhone": r["customer_phone"] or "0905 000 111",
+                "customerPhone": r["customer_phone"] or "0905 123 456",
                 "deliveryType": delivery_type,
                 "deliveryAddress": r["delivery_address_snapshot"] or "439 Phan Chau Trinh",
                 "codAmount": cod_val,
                 "isPrepaid": is_prepaid,
                 "prepaidTxId": r["sepay_tx_id"] or ("#VIETQR-PAID" if is_prepaid else "N/A (Cash on Delivery)"),
-                "chefName": "Master Decorator (ATELIER-DA NANG)",
+                "chefName": "Tran Thi Mai (NV-DECOR)",
                 "letteringText": "Custom Lettering Verified",
                 "accessories": "Standard Boutique Candles & Knife",
                 "packagingType": "Atelier Reinforced Box",
-                "driverName": "Tran Van Tuan" if delivery_type == "HOME_DELIVERY" else None,
+                "driverName": "Metro Courier" if delivery_type == "HOME_DELIVERY" else None,
                 "driverPhone": "0905 889 001" if delivery_type == "HOME_DELIVERY" else None,
                 "driverZone": "Van #02 • Cold Zone B 4°C" if delivery_type == "HOME_DELIVERY" else None,
                 "cakePic": r["cake_pic"] or "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600",
                 "boxPic": r["box_pic"] or "https://images.unsplash.com/photo-1586788680434-30d324b2d46f?w=600",
                 "isDispatched": r["order_status"] in ["OUT_FOR_DELIVERY", "COMPLETED"],
-                "orderStatus": r["order_status"]
-            })
-        final_list = mapped_db_items + [m for m in mock_remittance_items if m["orderCode"] not in [x["orderCode"] for x in mapped_db_items]]
-    else:
-        final_list = mock_remittance_items
+                "orderStatus": r["order_status"],
+            }
+        )
 
-    # Apply filters
     if filter_type == "HOME":
         final_list = [x for x in final_list if x["deliveryType"] == "HOME_DELIVERY"]
     elif filter_type == "PICKUP":
@@ -969,7 +926,8 @@ def get_remittance_queue(
     if search and search.strip():
         q = search.strip().lower()
         final_list = [
-            x for x in final_list
+            x
+            for x in final_list
             if q in x["orderCode"].lower()
             or q in x["customerName"].lower()
             or q in x["customerPhone"]
@@ -980,25 +938,23 @@ def get_remittance_queue(
 
 @router.post("/remittance/confirm-handoff", response_model=ApiResponse)
 def confirm_order_handoff(req: HandoffConfirmRequest):
-    """
-    Confirms physical checklist verification, collects COD cash if applicable,
-    and transitions order state:
-      - HOME_DELIVERY -> OUT_FOR_DELIVERY
-      - SELF_PICKUP -> COMPLETED
-    """
     import time
 
     if not req.checklist.get("visualMatch") or not req.checklist.get("accessories"):
-        return ApiResponse.error(message="Vui lòng tích xác nhận đầy đủ danh mục kiểm tra vật lý trước khi xuất kho!")
+        return ApiResponse.error(message="Please verify all physical handoff checklist items before dispatching.")
 
+    order_code = req.order_id
+    new_status = "OUT_FOR_DELIVERY"
     with get_db() as conn:
         with conn.cursor() as cur:
-            # 1. Lookup order by order_id (UUID or orderCode)
-            cur.execute("""
-                SELECT order_id, order_code, fulfillment_type, grand_total, order_status
+            cur.execute(
+                """
+                SELECT order_id, order_code, fulfillment_type, grand_total, order_status, user_id
                 FROM orders
                 WHERE order_id::text = %s OR order_code = %s;
-            """, (req.order_id, req.order_id))
+                """,
+                (req.order_id, req.order_id),
+            )
             order = cur.fetchone()
 
             if order:
@@ -1007,38 +963,65 @@ def confirm_order_handoff(req: HandoffConfirmRequest):
                 delivery_type = "SELF_PICKUP" if "PICKUP" in str(order["fulfillment_type"]).upper() else "HOME_DELIVERY"
                 new_status = "COMPLETED" if delivery_type == "SELF_PICKUP" else "OUT_FOR_DELIVERY"
 
-                # 2. Update order status
-                cur.execute("""
+                cur.execute(
+                    """
                     UPDATE orders
                     SET order_status = %s, updated_at = CURRENT_TIMESTAMP
                     WHERE order_id = %s;
-                """, (new_status, order_id))
+                    """,
+                    (new_status, order_id),
+                )
 
-                # 3. If COD was collected, record settlement in payments table
                 if req.cod_collected and req.cod_collected > 0:
-                    cur.execute("""
+                    cur.execute(
+                        """
                         INSERT INTO payments (order_id, pay_method, amount, pay_status, sepay_tx_id)
                         VALUES (%s, 'CASH', %s, 'SUCCESS', %s)
                         ON CONFLICT DO NOTHING;
-                    """, (order_id, req.cod_collected, f"COD-{order_code}-{int(time.time())}"))
+                        """,
+                        (order_id, req.cod_collected, f"COD-{order_code}-{int(time.time())}"),
+                    )
 
-                msg = f"Đã xác nhận bàn giao đơn hàng {order_code} thành công! Đơn chuyển sang trạng thái: {new_status}."
+                if order.get("user_id"):
+                    cur.execute(
+                        """
+                        INSERT INTO notifications (user_id, title, message, type, link_url)
+                        VALUES (%s, %s, %s, 'ORDER_STATUS', %s);
+                        """,
+                        (
+                            order["user_id"],
+                            f"Order #{order_code} Dispatched / Completed",
+                            f"Your order #{order_code} has completed handoff verification and is now {new_status.replace('_', ' ')}.",
+                            f"/track?code={order_code}",
+                        ),
+                    )
+
+                msg = f"Confirmed handoff for Order #{order_code}. Status updated to {new_status}."
             else:
-                # Mock or pre-crafted order
-                order_code = req.order_id
-                msg = f"Đã xác nhận bàn giao đơn hàng {order_code} thành công! Đơn chuyển sang trạng thái xuất kho vận chuyển."
+                msg = f"Confirmed handoff for Order #{order_code}."
 
-    return ApiResponse.success(data={
-        "order_id": req.order_id,
-        "status": "OUT_FOR_DELIVERY",
-        "cod_collected": req.cod_collected,
-        "settled_at": time.strftime("%Y-%m-%d %H:%M:%S")
-    }, message=msg)
+    log_system_audit(
+        actor_name="Ta Quoc Thong",
+        actor_role="SALES",
+        action_category="ORDER_HANDOFF",
+        action_title="Order Handoff & COD Remittance Confirmed",
+        target_ref=f"Order #{order_code}",
+        details=f"Confirmed physical handoff for Order #{order_code} (Status: {new_status}, COD Collected: {float(req.cod_collected or 0):,.0f} VND).",
+        severity="SUCCESS",
+    )
+
+    return ApiResponse.success(
+        data={
+            "order_id": req.order_id,
+            "status": new_status,
+            "cod_collected": req.cod_collected,
+            "settled_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        },
+        message=msg,
+    )
 
 
-# =====================================================================
-# CUSTOMER DIRECTORY & AUTH TRACKING API (/sales/customers)
-# =====================================================================
+
 @router.get("/customers", response_model=ApiResponse)
 def get_customer_directory(search: Optional[str] = None, sort_by: Optional[str] = "recent"):
     """
@@ -1074,7 +1057,6 @@ def get_customer_directory(search: Optional[str] = None, sort_by: Optional[str] 
 
     with get_db() as conn:
         with conn.cursor() as cur:
-            # 1. Query exact active customers count from database
             cur.execute("""
                 SELECT COUNT(*) as active_count 
                 FROM users 
@@ -1082,7 +1064,6 @@ def get_customer_directory(search: Optional[str] = None, sort_by: Optional[str] 
             """)
             active_clients_count = cur.fetchone()["active_count"]
 
-            # 2. Query real registered customers from users table
             cur.execute("""
                 SELECT 
                     u.user_id,
@@ -1231,7 +1212,6 @@ def get_customer_directory(search: Optional[str] = None, sort_by: Optional[str] 
             "pastOrders": meta["past_orders"]
         })
 
-    # Sort options
     if sort_by == "orders":
         results.sort(key=lambda x: x["totalOrders"], reverse=True)
     elif sort_by == "spend":
@@ -1261,26 +1241,33 @@ def get_customer_directory(search: Optional[str] = None, sort_by: Optional[str] 
     )
 
 
-# =====================================================================
-# SALES CATALOG & STOREFRONT SYNC API (/sales/catalog)
-# =====================================================================
 class CreateCakeModelRequest(BaseModel):
     name: str
     category_id: Optional[str] = None
+    category: Optional[str] = None
     category_name: Optional[str] = "Birthday Cakes"
-    base_price: float = 120000.0
+    categoryLabel: Optional[str] = None
+    base_price: Optional[float] = None
+    basePrice: Optional[float] = None
     flavor: Optional[str] = "Vanilla Chiffon"
     image_url: Optional[str] = ""
+    imageUrl: Optional[str] = None
     is_published: bool = True
 
 
 class UpdateCakeModelRequest(BaseModel):
     name: Optional[str] = None
     category_id: Optional[str] = None
+    category: Optional[str] = None
+    category_name: Optional[str] = None
+    categoryLabel: Optional[str] = None
     base_price: Optional[float] = None
+    basePrice: Optional[float] = None
     flavor: Optional[str] = None
     image_url: Optional[str] = None
+    imageUrl: Optional[str] = None
     is_published: Optional[bool] = None
+
 
 
 class CreateCategoryRequest(BaseModel):
@@ -1290,14 +1277,15 @@ class CreateCategoryRequest(BaseModel):
 
 @router.get("/catalog/categories", response_model=ApiResponse)
 def get_sales_categories():
-    """Retrieve all active cake categories for Sales management."""
     with get_db() as conn:
         with conn.cursor() as cur:
-            cur.execute("""
+            cur.execute(
+                """
                 SELECT category_id, category_name, icon, created_at 
                 FROM cake_categories 
                 ORDER BY category_name;
-            """)
+                """
+            )
             rows = cur.fetchall()
             for r in rows:
                 r["category_id"] = str(r["category_id"])
@@ -1308,33 +1296,105 @@ def get_sales_categories():
 
 @router.post("/catalog/categories", response_model=ApiResponse)
 def create_sales_category(req: CreateCategoryRequest):
-    """Creates a new category in PostgreSQL."""
     import uuid
+    icon_clean = req.icon or "cake"
     with get_db() as conn:
         with conn.cursor() as cur:
-            new_id = uuid.uuid4()
-            cur.execute("""
-                INSERT INTO cake_categories (category_id, category_name, icon)
-                VALUES (%s, %s, %s)
-                ON CONFLICT (category_name) DO UPDATE SET icon = EXCLUDED.icon
-                RETURNING category_id, category_name, icon;
-            """, (new_id, req.name.strip(), req.icon))
-            row = cur.fetchone()
+            cur.execute("SELECT category_id, category_name, icon FROM cake_categories WHERE LOWER(category_name) = LOWER(%s) LIMIT 1;", (req.name.strip(),))
+            existing = cur.fetchone()
+            if existing:
+                cur.execute(
+                    """
+                    UPDATE cake_categories SET icon = %s WHERE category_id = %s
+                    RETURNING category_id, category_name, icon;
+                    """,
+                    (icon_clean, existing["category_id"]),
+                )
+                row = cur.fetchone()
+            else:
+                new_id = uuid.uuid4()
+                cur.execute(
+                    """
+                    INSERT INTO cake_categories (category_id, category_name, icon)
+                    VALUES (%s, %s, %s)
+                    RETURNING category_id, category_name, icon;
+                    """,
+                    (new_id, req.name.strip(), icon_clean),
+                )
+                row = cur.fetchone()
             row["category_id"] = str(row["category_id"])
             row["id"] = row["category_name"].upper().replace(" ", "_")
             row["name"] = row["category_name"]
+    log_system_audit(
+        actor_name="Catalog Manager",
+        actor_role="ADMIN",
+        action_category="CATALOG_MANAGEMENT",
+        action_title="Cake Category Created",
+        target_ref=f"Category {req.name.strip()}",
+        details=f"Created or updated cake category '{req.name.strip()}' with icon '{icon_clean}'.",
+        severity="INFO",
+    )
     return ApiResponse.success(data=row, message="Category created successfully")
+
+
+@router.put("/catalog/categories/{category_id}", response_model=ApiResponse)
+def update_sales_category(category_id: str, req: CreateCategoryRequest):
+    icon_clean = req.icon or "cake"
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE cake_categories
+                SET category_name = %s, icon = %s
+                WHERE category_id::text = %s OR UPPER(REPLACE(category_name, ' ', '_')) = UPPER(%s)
+                RETURNING category_id, category_name, icon;
+                """,
+                (req.name.strip(), icon_clean, category_id, category_id),
+            )
+            row = cur.fetchone()
+            if not row:
+                return ApiResponse.error(message="Category not found")
+            row["category_id"] = str(row["category_id"])
+            row["id"] = row["category_name"].upper().replace(" ", "_")
+            row["name"] = row["category_name"]
+    return ApiResponse.success(data=row, message="Category updated successfully")
+
+
+@router.delete("/catalog/categories/{category_id}", response_model=ApiResponse)
+def delete_sales_category(category_id: str):
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT category_id, category_name FROM cake_categories
+                WHERE category_id::text = %s OR UPPER(REPLACE(category_name, ' ', '_')) = UPPER(%s)
+                LIMIT 1;
+                """,
+                (category_id, category_id),
+            )
+            target = cur.fetchone()
+            if not target:
+                return ApiResponse.error(message="Category not found")
+            cur.execute("UPDATE cakes SET category_id = NULL WHERE category_id = %s;", (target["category_id"],))
+            cur.execute("DELETE FROM cake_categories WHERE category_id = %s;", (target["category_id"],))
+    log_system_audit(
+        actor_name="Catalog Manager",
+        actor_role="ADMIN",
+        action_category="CATALOG_MANAGEMENT",
+        action_title="Cake Category Deleted",
+        target_ref=f"Category {target['category_name']}",
+        details=f"Deleted cake category '{target['category_name']}'.",
+        severity="WARNING",
+    )
+    return ApiResponse.success(data={"deleted_id": str(target["category_id"])}, message=f"Category '{target['category_name']}' deleted")
 
 
 @router.get("/catalog/cakes", response_model=ApiResponse)
 def get_sales_catalog_cakes():
-    """
-    Retrieves all ready-to-order catalog cake models from PostgreSQL cakes table.
-    100% synchronized with Client Storefront.
-    """
     with get_db() as conn:
         with conn.cursor() as cur:
-            cur.execute("""
+            cur.execute(
+                """
                 SELECT 
                     c.cake_id,
                     c.cake_name,
@@ -1348,7 +1408,8 @@ def get_sales_catalog_cakes():
                 FROM cakes c
                 LEFT JOIN cake_categories cat ON c.category_id = cat.category_id
                 ORDER BY c.created_at DESC;
-            """)
+                """
+            )
             rows = cur.fetchall()
 
     result = []
@@ -1356,36 +1417,34 @@ def get_sales_catalog_cakes():
         cid = str(r["cake_id"])
         cat_name = r["category_name"]
         cat_id = cat_name.upper().replace(" ", "_")
-        result.append({
-            "id": cid,
-            "cake_id": cid,
-            "name": r["cake_name"],
-            "flavor": "Artisanal Sponge & Chiffon",
-            "sku": f"ATEL-{cid[:4].upper()}",
-            "category": cat_id,
-            "categoryLabel": cat_name,
-            "category_id": str(r["category_id"]) if r["category_id"] else None,
-            "basePrice": float(r["base_price"]),
-            "priceNote": "+40k / +80k upgrades",
-            "isPublished": bool(r["is_available"]),
-            "imgUrl": r["image_url"] or "/images/cakes/vanilla_bean_fresh_cream.jpg"
-        })
+        result.append(
+            {
+                "id": cid,
+                "cake_id": cid,
+                "name": r["cake_name"],
+                "flavor": "Artisanal Sponge & Chiffon",
+                "sku": f"ATEL-{cid[:4].upper()}",
+                "category": cat_id,
+                "categoryLabel": cat_name,
+                "category_id": str(r["category_id"]) if r["category_id"] else None,
+                "basePrice": float(r["base_price"]),
+                "priceNote": "+40k / +80k upgrades",
+                "isPublished": bool(r["is_available"]),
+                "imgUrl": r["image_url"] or "/images/cakes/vanilla_bean_fresh_cream.jpg",
+            }
+        )
 
     return ApiResponse.success(data=result, message=f"Catalog loaded ({len(result)} cake models)")
 
 
 @router.post("/catalog/cakes", response_model=ApiResponse)
 def create_sales_catalog_cake(req: CreateCakeModelRequest):
-    """
-    Registers a new cake model into PostgreSQL cakes table.
-    Immediately makes it available on the User/Client Storefront!
-    """
     import uuid
 
     with get_db() as conn:
         with conn.cursor() as cur:
-            # 1. Resolve category
             category_id = None
+            cat_label = req.category_name or "Birthday Cakes"
             if req.category_id:
                 try:
                     category_id = uuid.UUID(req.category_id)
@@ -1393,57 +1452,199 @@ def create_sales_catalog_cake(req: CreateCakeModelRequest):
                     pass
 
             if not category_id:
-                cur.execute("SELECT category_id FROM cake_categories WHERE category_name ILIKE %s LIMIT 1;", (f"%{req.category_name}%",))
+                cur.execute("SELECT category_id, category_name FROM cake_categories WHERE category_name ILIKE %s LIMIT 1;", (f"%{cat_label}%",))
                 found = cur.fetchone()
                 if found:
                     category_id = found["category_id"]
+                    cat_label = found["category_name"]
                 else:
-                    cur.execute("SELECT category_id FROM cake_categories LIMIT 1;")
-                    category_id = cur.fetchone()["category_id"]
+                    cur.execute("SELECT category_id, category_name FROM cake_categories LIMIT 1;")
+                    fallback = cur.fetchone()
+                    if fallback:
+                        category_id = fallback["category_id"]
+                        cat_label = fallback["category_name"]
 
-            # 2. Insert into cakes table
             new_cake_id = uuid.uuid4()
-            final_img = req.image_url.strip() or "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600"
-            cur.execute("""
+            final_img = (req.image_url or req.imageUrl or "").strip() or "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600"
+            final_price = req.base_price if req.base_price is not None else (req.basePrice if req.basePrice is not None else 120000.0)
+            cur.execute(
+                """
                 INSERT INTO cakes (cake_id, category_id, cake_name, image_url, base_price, is_available)
                 VALUES (%s, %s, %s, %s, %s, %s)
                 RETURNING cake_id, cake_name, base_price, is_available, created_at;
-            """, (new_cake_id, category_id, req.name.strip(), final_img, req.base_price, req.is_published))
+                """,
+                (new_cake_id, category_id, req.name.strip(), final_img, final_price, req.is_published),
+            )
             inserted = cur.fetchone()
 
     cid = str(inserted["cake_id"])
-    return ApiResponse.success(data={
-        "id": cid,
-        "cake_id": cid,
-        "name": inserted["cake_name"],
-        "basePrice": float(inserted["base_price"]),
-        "isPublished": inserted["is_available"],
-        "imgUrl": final_img,
-        "category": req.category_name.upper().replace(" ", "_"),
-        "categoryLabel": req.category_name
-    }, message=f"Cake model '{req.name}' successfully published to User Storefront!")
+    log_system_audit(
+        actor_name="Catalog Manager",
+        actor_role="ADMIN",
+        action_category="CATALOG_MANAGEMENT",
+        action_title="New Catalog Cake Created",
+        target_ref=f"Cake {inserted['cake_name']}",
+        details=f"Added cake '{inserted['cake_name']}' ({float(inserted['base_price']):,.0f} VND) in category '{cat_label}'.",
+        severity="SUCCESS",
+    )
+    return ApiResponse.success(
+        data={
+            "id": cid,
+            "cake_id": cid,
+            "name": inserted["cake_name"],
+            "flavor": req.flavor or "Artisanal Sponge & Chiffon",
+            "sku": f"ATEL-{cid[:4].upper()}",
+            "basePrice": float(inserted["base_price"]),
+            "priceNote": "+40k / +80k upgrades",
+            "isPublished": inserted["is_available"],
+            "imgUrl": final_img,
+            "category": cat_label.upper().replace(" ", "_"),
+            "categoryLabel": cat_label,
+            "category_id": str(category_id) if category_id else None,
+        },
+        message=f"Cake model '{req.name}' published to Storefront.",
+    )
+
+
+@router.put("/catalog/cakes/{cake_id}", response_model=ApiResponse)
+def update_sales_catalog_cake(cake_id: str, req: UpdateCakeModelRequest):
+    import uuid
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT cake_id, cake_name, category_id, base_price, image_url, is_available FROM cakes WHERE cake_id::text = %s LIMIT 1;", (cake_id,))
+            existing = cur.fetchone()
+            if not existing:
+                return ApiResponse.error(message="Cake not found in database")
+
+            category_id = existing["category_id"]
+            if req.category_id:
+                try:
+                    category_id = uuid.UUID(req.category_id)
+                except Exception:
+                    cur.execute("SELECT category_id FROM cake_categories WHERE UPPER(REPLACE(category_name, ' ', '_')) = UPPER(%s) LIMIT 1;", (req.category_id,))
+                    c_row = cur.fetchone()
+                    if c_row:
+                        category_id = c_row["category_id"]
+            elif req.category_name or req.categoryLabel:
+                cname = req.category_name or req.categoryLabel
+                cur.execute("SELECT category_id FROM cake_categories WHERE category_name ILIKE %s LIMIT 1;", (f"%{cname}%",))
+                c_row = cur.fetchone()
+                if c_row:
+                    category_id = c_row["category_id"]
+
+            new_name = req.name.strip() if req.name else existing["cake_name"]
+            req_price = req.base_price if req.base_price is not None else req.basePrice
+            new_price = req_price if req_price is not None else float(existing["base_price"])
+            req_img = req.image_url or req.imageUrl
+            new_img = req_img.strip() if req_img else existing["image_url"]
+            new_pub = req.is_published if req.is_published is not None else existing["is_available"]
+
+            cur.execute(
+                """
+                UPDATE cakes
+                SET cake_name = %s, category_id = %s, base_price = %s, image_url = %s, is_available = %s
+                WHERE cake_id = %s
+                RETURNING cake_id, cake_name, base_price, image_url, is_available, category_id;
+                """,
+                (new_name, category_id, new_price, new_img, new_pub, existing["cake_id"]),
+            )
+            updated = cur.fetchone()
+
+            cat_label = "Boutique Cakes"
+            if updated["category_id"]:
+                cur.execute("SELECT category_name FROM cake_categories WHERE category_id = %s;", (updated["category_id"],))
+                cr = cur.fetchone()
+                if cr:
+                    cat_label = cr["category_name"]
+
+    cid = str(updated["cake_id"])
+    log_system_audit(
+        actor_name="Catalog Manager",
+        actor_role="ADMIN",
+        action_category="CATALOG_MANAGEMENT",
+        action_title="Catalog Cake Updated",
+        target_ref=f"Cake {updated['cake_name']}",
+        details=f"Updated cake '{updated['cake_name']}' (Base Price: {float(updated['base_price']):,.0f} VND, Category: {cat_label}, Published: {updated['is_available']}).",
+        severity="INFO",
+    )
+    return ApiResponse.success(
+        data={
+            "id": cid,
+            "cake_id": cid,
+            "name": updated["cake_name"],
+            "flavor": req.flavor or "Artisanal Sponge & Chiffon",
+            "sku": f"ATEL-{cid[:4].upper()}",
+            "basePrice": float(updated["base_price"]),
+            "priceNote": "+40k / +80k upgrades",
+            "isPublished": bool(updated["is_available"]),
+            "imgUrl": updated["image_url"],
+            "category": cat_label.upper().replace(" ", "_"),
+            "categoryLabel": cat_label,
+            "category_id": str(updated["category_id"]) if updated["category_id"] else None,
+        },
+        message=f"Cake model '{updated['cake_name']}' updated successfully.",
+    )
+
+
+@router.delete("/catalog/cakes/{cake_id}", response_model=ApiResponse)
+def delete_sales_catalog_cake(cake_id: str):
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT cake_id, cake_name FROM cakes WHERE cake_id::text = %s LIMIT 1;", (cake_id,))
+            existing = cur.fetchone()
+            if not existing:
+                return ApiResponse.error(message="Cake not found in database")
+            cur.execute("DELETE FROM cake_accessories WHERE cake_id = %s;", (existing["cake_id"],))
+            cur.execute("UPDATE order_items SET cake_id = NULL WHERE cake_id = %s;", (existing["cake_id"],))
+            cur.execute("DELETE FROM cakes WHERE cake_id = %s;", (existing["cake_id"],))
+
+    log_system_audit(
+        actor_name="Catalog Manager",
+        actor_role="ADMIN",
+        action_category="CATALOG_MANAGEMENT",
+        action_title="Catalog Cake Deleted",
+        target_ref=f"Cake {existing['cake_name']}",
+        details=f"Removed cake model '{existing['cake_name']}' from catalog.",
+        severity="WARNING",
+    )
+    return ApiResponse.success(data={"deleted_id": str(existing["cake_id"])}, message=f"Cake '{existing['cake_name']}' deleted from catalog.")
 
 
 @router.patch("/catalog/cakes/{cake_id}/toggle", response_model=ApiResponse)
 def toggle_cake_publish_status(cake_id: str):
-    """Toggles is_available on a cake in PostgreSQL."""
     with get_db() as conn:
         with conn.cursor() as cur:
-            cur.execute("""
+            cur.execute(
+                """
                 UPDATE cakes
                 SET is_available = NOT is_available
                 WHERE cake_id::text = %s
                 RETURNING cake_id, cake_name, is_available;
-            """, (cake_id,))
+                """,
+                (cake_id,),
+            )
             updated = cur.fetchone()
             if not updated:
                 return ApiResponse.error(message="Cake not found in database")
 
     status_str = "Published to Storefront" if updated["is_available"] else "Hidden from Storefront"
-    return ApiResponse.success(data={
-        "cake_id": str(updated["cake_id"]),
-        "isPublished": updated["is_available"]
-    }, message=f"Cake '{updated['cake_name']}' is now {status_str}!")
+    log_system_audit(
+        actor_name="Catalog Manager",
+        actor_role="ADMIN",
+        action_category="CATALOG_MANAGEMENT",
+        action_title="Cake Visibility Toggled",
+        target_ref=f"Cake {updated['cake_name']}",
+        details=f"Cake '{updated['cake_name']}' is now {status_str}.",
+        severity="INFO",
+    )
+    return ApiResponse.success(
+        data={
+            "cake_id": str(updated["cake_id"]),
+            "isPublished": updated["is_available"],
+        },
+        message=f"Cake '{updated['cake_name']}' is now {status_str}.",
+    )
+
 
 
 @router.post("/catalog/upload-image", response_model=ApiResponse)
@@ -1472,9 +1673,6 @@ async def upload_catalog_image(file: UploadFile = File(...)):
     return ApiResponse.success(data={"url": public_url, "filename": filename}, message="Image uploaded successfully")
 
 
-# =====================================================================
-# SALES REVENUE & ANALYTICS OVERVIEW (/sales/revenue)
-# =====================================================================
 @router.get("/revenue/overview", response_model=ApiResponse)
 def get_sales_revenue_overview(time_range: Optional[str] = "TODAY"):
     """
@@ -1483,7 +1681,6 @@ def get_sales_revenue_overview(time_range: Optional[str] = "TODAY"):
     """
     with get_db() as conn:
         with conn.cursor() as cur:
-            # 1. Total settled revenue
             cur.execute("""
                 SELECT COUNT(*) as settled_count, COALESCE(SUM(amount), 0) as total_amount
                 FROM payments
@@ -1493,7 +1690,6 @@ def get_sales_revenue_overview(time_range: Optional[str] = "TODAY"):
             settled_count = int(pay_stat["settled_count"])
             total_rev = float(pay_stat["total_amount"])
 
-            # 2. Split by method
             cur.execute("""
                 SELECT 
                     COALESCE(SUM(CASE WHEN pay_method LIKE '%VIETQR%' THEN amount ELSE 0 END), 0) as vietqr_sum,
@@ -1505,7 +1701,6 @@ def get_sales_revenue_overview(time_range: Optional[str] = "TODAY"):
             vietqr_sum = float(methods["vietqr_sum"])
             cash_sum = float(methods["cash_sum"])
 
-            # 3. Recent settled orders
             cur.execute("""
                 SELECT 
                     p.payment_id,

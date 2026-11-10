@@ -34,8 +34,8 @@ class OrderCreateRequest(BaseModel):
     blueprint_id: Optional[UUID] = None
     voucher_code: Optional[str] = None
     fulfillment_type: str = "HOME_DELIVERY"
-    delivery_address: str
-    due_time: datetime
+    delivery_address: str = "439 Phan Chau Trinh, Hai Chau, Da Nang"
+    due_time: Optional[datetime] = None
     test_amount: Optional[float] = None
     recipient_name: Optional[str] = None
     recipient_phone: Optional[str] = None
