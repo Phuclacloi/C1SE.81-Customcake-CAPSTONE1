@@ -26,7 +26,6 @@ import {
   ChevronUp,
   User,
   Phone,
-  Calendar,
   ShieldAlert,
 } from "lucide-react";
 import { KitchenTask, KitchenTaskStatus } from "../types";
@@ -109,11 +108,11 @@ export default function KitchenBoardView() {
     const updateTime = () => {
       const now = new Date();
       setCurrentTimeStr(
-        now.toLocaleTimeString("en-US", {
+        now.toLocaleTimeString("vi-VN", {
           hour: "2-digit",
           minute: "2-digit",
           second: "2-digit",
-          hour12: true,
+          hour12: false,
         })
       );
     };
@@ -133,22 +132,22 @@ export default function KitchenBoardView() {
     switch (status) {
       case "WAITING":
         return {
-          title: "To Bake (Waiting)",
-          shortName: "To Bake",
+          title: "Chờ nướng (To Bake)",
+          shortName: "Chờ nướng",
           colorClass: "bg-[#4C0816] text-[#FFDEA4]",
           borderClass: "border-[#4C0816]",
         };
       case "IN_OVEN":
         return {
-          title: "In The Oven (Baking)",
-          shortName: "In Oven",
+          title: "Đang trong lò (In The Oven)",
+          shortName: "Trong lò",
           colorClass: "bg-[#B45309] text-white",
           borderClass: "border-[#B45309]",
         };
       case "READY_FOR_DECOR":
         return {
-          title: "Sponge Ready (Decor)",
-          shortName: "Ready",
+          title: "Cốt bánh sẵn sàng (Sponge Ready)",
+          shortName: "Sẵn sàng",
           colorClass: "bg-[#2D6A4F] text-white",
           borderClass: "border-[#2D6A4F]",
         };
@@ -312,57 +311,35 @@ export default function KitchenBoardView() {
     if (!confirmTransferTask) return;
     const { task, targetStatus } = confirmTransferTask;
 
-    const nowStr = new Date().toLocaleTimeString("en-US", {
+    const nowStr = new Date().toLocaleTimeString("vi-VN", {
       hour: "2-digit",
       minute: "2-digit",
-      hour12: true,
+      hour12: false,
     });
+
+    setTasks((prev) =>
+      prev.map((t) => {
+        if (t.id === task.id) {
+          const updated: KitchenTask = {
+            ...t,
+            status: targetStatus,
+            ovenChamber: targetStatus === "IN_OVEN" ? "Deck Oven 01" : t.ovenChamber,
+            cooledTime: targetStatus === "READY_FOR_DECOR" ? `Nướng xong lúc ${nowStr}` : t.cooledTime,
+          };
+          return updated;
+        }
+        return t;
+      })
+    );
 
     if (targetStatus === "IN_OVEN") {
       kitchenService.startBaking(task.id).catch(console.warn);
-      setTasks((prev) =>
-        prev.map((t) => {
-          if (t.id === task.id) {
-            return {
-              ...t,
-              status: "IN_OVEN",
-              ovenStartTime: `${nowStr} Today`,
-              ovenChamber: t.ovenChamber || "Deck 1 — Chamber 165°C Active",
-              ovenRemainingSeconds: t.ovenTotalSeconds,
-            };
-          }
-          return t;
-        })
-      );
-      showToast(`✓ Order ${task.orderCode} (${task.cakeTitle}) loaded into Oven Deck 1. Baking timer active!`);
+      showToast(`✓ Đã đưa đơn ${task.orderCode} vào Lò nướng Deck 1!`);
     } else if (targetStatus === "READY_FOR_DECOR") {
       kitchenService.completeSponge(task.id).catch(console.warn);
-      setTasks((prev) =>
-        prev.map((t) => {
-          if (t.id === task.id) {
-            return {
-              ...t,
-              status: "READY_FOR_DECOR",
-              cooledTime: `${nowStr} Today`,
-            };
-          }
-          return t;
-        })
-      );
-      showToast(`✓ Order ${task.orderCode} baked & handed off to Decorator Station!`);
+      showToast(`✓ Cốt bánh ${task.orderCode} đã nướng xong! Sẵn sàng cho Trạm Decor.`);
     } else if (targetStatus === "WAITING") {
-      setTasks((prev) =>
-        prev.map((t) => {
-          if (t.id === task.id) {
-            return {
-              ...t,
-              status: "WAITING",
-            };
-          }
-          return t;
-        })
-      );
-      showToast(`Order ${task.orderCode} returned to Waiting Queue.`);
+      showToast(`✓ Đã đưa đơn ${task.orderCode} trở lại hàng đợi Chờ nướng.`);
     }
 
     setConfirmTransferTask(null);
@@ -372,11 +349,14 @@ export default function KitchenBoardView() {
     setConfirmTransferTask(null);
   };
 
-  // Issue reporting
+  // Incident reporting
   const handleSubmitIssue = () => {
-    if (!issueDescription.trim()) return;
+    if (!issueDescription.trim()) {
+      showToast("Vui lòng nhập mô tả sự cố trước khi gửi!");
+      return;
+    }
+    showToast(`✓ Đã phát cảnh báo khẩn đến Quầy Thu Ngân Sales: "${issueDescription}"`);
     setIsReportModalOpen(false);
-    showToast(`✓ Alert dispatched to Sales Desk: "${issueDescription}"`);
     setIssueDescription("");
   };
 
@@ -388,11 +368,11 @@ export default function KitchenBoardView() {
 
   // Helper formatting specs compactly
   const formatCompactSpecs = (tiers: KitchenTask["tiers"]) => {
-    if (!tiers || tiers.length === 0) return "Standard Sponge";
+    if (!tiers || tiers.length === 0) return "Cốt bánh chuẩn";
     if (tiers.length === 1) {
       const t = tiers[0];
       const shortFlavor = t.flavor.split(" ")[0];
-      return `T1 ${t.panDiameterCm}cm · ${shortFlavor} · ${t.layersCount}L`;
+      return `T1 ${t.panDiameterCm}cm · ${shortFlavor} · ${t.layersCount} lớp`;
     }
     const shortFlavor = tiers[0].flavor.split(" ")[0];
     const tiersStr = tiers.map((t) => `T${t.tierNumber} ${t.panDiameterCm}cm`).join("+");
@@ -402,7 +382,7 @@ export default function KitchenBoardView() {
   const formatOvenCountdown = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
-    return `${mins}m ${secs < 10 ? "0" : ""}${secs}s`;
+    return `${mins}p ${secs < 10 ? "0" : ""}${secs}s`;
   };
 
   // Filtered Task Groups
@@ -414,7 +394,10 @@ export default function KitchenBoardView() {
     if (!filterCol1.trim()) return waitingTasks;
     const q = filterCol1.toLowerCase().trim();
     return waitingTasks.filter(
-      (t) => t.orderCode.toLowerCase().includes(q) || t.cakeTitle.toLowerCase().includes(q) || t.customerName.toLowerCase().includes(q)
+      (t) =>
+        t.orderCode.toLowerCase().includes(q) ||
+        t.cakeTitle.toLowerCase().includes(q) ||
+        t.customerName.toLowerCase().includes(q)
     );
   }, [waitingTasks, filterCol1]);
 
@@ -422,7 +405,10 @@ export default function KitchenBoardView() {
     if (!filterCol2.trim()) return inOvenTasks;
     const q = filterCol2.toLowerCase().trim();
     return inOvenTasks.filter(
-      (t) => t.orderCode.toLowerCase().includes(q) || t.cakeTitle.toLowerCase().includes(q) || t.customerName.toLowerCase().includes(q)
+      (t) =>
+        t.orderCode.toLowerCase().includes(q) ||
+        t.cakeTitle.toLowerCase().includes(q) ||
+        t.customerName.toLowerCase().includes(q)
     );
   }, [inOvenTasks, filterCol2]);
 
@@ -430,7 +416,10 @@ export default function KitchenBoardView() {
     if (!filterCol3.trim()) return readyTasks;
     const q = filterCol3.toLowerCase().trim();
     return readyTasks.filter(
-      (t) => t.orderCode.toLowerCase().includes(q) || t.cakeTitle.toLowerCase().includes(q) || t.customerName.toLowerCase().includes(q)
+      (t) =>
+        t.orderCode.toLowerCase().includes(q) ||
+        t.cakeTitle.toLowerCase().includes(q) ||
+        t.customerName.toLowerCase().includes(q)
     );
   }, [readyTasks, filterCol3]);
 
@@ -439,16 +428,52 @@ export default function KitchenBoardView() {
   const displayedInOven = expandedCol2 ? filteredInOven : filteredInOven.slice(0, 8);
   const displayedReady = expandedCol3 ? filteredReady : filteredReady.slice(0, 8);
 
-  // Dynamic Column Width Fractions (Requirement A)
-  // Empty columns shrink to 0.6fr; active columns take 1.2fr
-  const col1Fr = waitingTasks.length === 0 ? 0.6 : 1.2;
-  const col2Fr = inOvenTasks.length === 0 ? 0.6 : 1.2;
-  const col3Fr = readyTasks.length === 0 ? 0.6 : 1.2;
+  // Dynamic Column Width Fractions (Requirement 2):
+  // Cột rỗng thu hẹp (0.7fr), cột có đơn rộng hơn (1.2fr - 1.6fr), vẫn là vùng thả hợp lệ
+  const isCol1Empty = filteredWaiting.length === 0;
+  const isCol2Empty = filteredInOven.length === 0;
+  const isCol3Empty = filteredReady.length === 0;
 
-  // Render Card Component (Compact <= 110px)
+  let col1Fr = 1.2;
+  let col2Fr = 1.2;
+  let col3Fr = 1.2;
+
+  if (isCol3Empty && !isCol1Empty && !isCol2Empty) {
+    col1Fr = 1.2;
+    col2Fr = 1.2;
+    col3Fr = 0.7;
+  } else if (isCol2Empty && !isCol1Empty && !isCol3Empty) {
+    col1Fr = 1.2;
+    col2Fr = 0.7;
+    col3Fr = 1.2;
+  } else if (isCol1Empty && !isCol2Empty && !isCol3Empty) {
+    col1Fr = 0.7;
+    col2Fr = 1.2;
+    col3Fr = 1.2;
+  } else if (isCol1Empty && isCol2Empty && !isCol3Empty) {
+    col1Fr = 0.7;
+    col2Fr = 0.7;
+    col3Fr = 1.6;
+  } else if (!isCol1Empty && isCol2Empty && isCol3Empty) {
+    col1Fr = 1.6;
+    col2Fr = 0.7;
+    col3Fr = 0.7;
+  } else if (isCol1Empty && !isCol2Empty && isCol3Empty) {
+    col1Fr = 0.7;
+    col2Fr = 1.6;
+    col3Fr = 0.7;
+  } else {
+    col1Fr = isCol1Empty ? 0.7 : 1.2;
+    col2Fr = isCol2Empty ? 0.7 : 1.2;
+    col3Fr = isCol3Empty ? 0.7 : 1.2;
+  }
+
+  // Render Card Component: Sửa lỗi đè thẻ bằng flex-shrink: 0, chiều cao theo nội dung h-auto
   const renderCompactCard = (task: KitchenTask) => {
     const compactSpecs = formatCompactSpecs(task.tiers);
-    const fullSpecs = task.tiers.map((t) => `Tier ${t.tierNumber}: ${t.panDiameterCm}cm (${t.flavor})`).join(" + ");
+    const fullSpecs = task.tiers
+      .map((t) => `Tầng ${t.tierNumber}: ${t.panDiameterCm}cm (${t.flavor})`)
+      .join(" + ");
 
     return (
       <div
@@ -457,15 +482,14 @@ export default function KitchenBoardView() {
         onDragStart={(e) => handleDragStart(e, task)}
         onDragEnd={handleDragEnd}
         onClick={() => setSelectedDrawerTask(task)}
-        className={`w-full bg-[#FFFFFF] rounded-xl p-2.5 shadow-2xs border transition-all cursor-pointer relative select-none flex flex-col justify-between group ${
+        className={`shrink-0 w-full bg-[#FFFFFF] rounded-xl p-2.5 sm:p-3 shadow-2xs border transition-all cursor-pointer relative select-none flex flex-col justify-between gap-1.5 group min-h-[96px] h-auto ${
           draggedTaskId === task.id
             ? "opacity-40 scale-95 border-2 border-dashed border-[#C9A45C] bg-[#FFF8F4]"
             : "border-[#7A3E2D]/20 hover:border-[#7A3E2D] hover:shadow-md hover:-translate-y-0.5"
         }`}
-        style={{ minHeight: "92px", maxHeight: "115px" }}
       >
-        {/* Line 1: Order Code Badge + Target Handover Badge + Drag Handle */}
-        <div className="flex items-center justify-between gap-1.5 leading-none">
+        {/* Dòng 1: Badge mã đơn + Giờ hẹn giao + Nút kéo thả */}
+        <div className="flex items-center justify-between gap-1.5 leading-none shrink-0">
           <div className="flex items-center gap-1.5 min-w-0">
             <span className="bg-[#4C0816] text-[#FFDEA4] text-[11px] font-mono font-bold px-2 py-0.5 rounded shadow-2xs shrink-0">
               {task.orderCode}
@@ -476,14 +500,14 @@ export default function KitchenBoardView() {
           </div>
           <div
             className="p-1 text-[#C9A45C] group-hover:text-[#4C0816] cursor-grab active:cursor-grabbing shrink-0"
-            title="Drag card to transfer across Kanban stages"
+            title="Kéo thả thẻ bánh qua các công đoạn"
           >
             <GripVertical className="w-3.5 h-3.5" />
           </div>
         </div>
 
-        {/* Line 2: Cake Title (1 line truncate) + Customer Name */}
-        <div className="mt-1">
+        {/* Dòng 2: Tên bánh (1 dòng truncate) + Tên khách hàng */}
+        <div className="min-w-0 py-0.5">
           <h3
             className="font-serif text-[13px] font-bold text-[#280006] leading-tight truncate"
             title={task.cakeTitle}
@@ -496,8 +520,8 @@ export default function KitchenBoardView() {
           </p>
         </div>
 
-        {/* Line 3: Compact Specs Chip + Note Icon + Inline Action Button */}
-        <div className="flex items-center justify-between gap-1.5 mt-1 pt-1 border-t border-[#7A3E2D]/10">
+        {/* Dòng 3: Chip specs vắn tắt + Icon ghi chú + Nút hành động inline bên phải */}
+        <div className="flex items-center justify-between gap-1.5 pt-1.5 border-t border-[#7A3E2D]/10 shrink-0">
           <div className="flex items-center gap-1 min-w-0 flex-1">
             <span
               className="text-[10px] bg-[#FFF8F4] border border-[#7A3E2D]/20 text-[#71594D] px-1.5 py-0.5 rounded font-mono font-semibold truncate max-w-[170px]"
@@ -508,7 +532,7 @@ export default function KitchenBoardView() {
             {task.customerNote && (
               <span
                 className="text-[#B45309] bg-amber-50 border border-amber-200 p-0.5 rounded cursor-help shrink-0"
-                title={`Customer Note: ${task.customerNote}`}
+                title={`Ghi chú khách hàng: ${task.customerNote}`}
                 onClick={(e) => {
                   e.stopPropagation();
                   setSelectedDrawerTask(task);
@@ -519,7 +543,7 @@ export default function KitchenBoardView() {
             )}
           </div>
 
-          {/* Inline Action Button */}
+          {/* Nút hành động nhỏ gọn bên phải */}
           <div className="shrink-0 flex items-center gap-1">
             {task.status === "WAITING" && (
               <button
@@ -532,11 +556,11 @@ export default function KitchenBoardView() {
                     targetStatus: "IN_OVEN",
                   });
                 }}
-                className="px-2 py-0.5 text-[11px] font-bold bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] rounded-md transition-all active:scale-95 shadow-2xs flex items-center gap-0.5"
-                title="Load into Oven Deck 1"
+                className="px-2 py-1 text-[11px] font-bold bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] rounded-md transition-all active:scale-95 shadow-2xs flex items-center gap-1"
+                title="Đưa bánh vào Lò nướng Deck 1"
               >
                 <Flame className="w-3 h-3 text-[#FFDEA4]" />
-                <span>Load</span>
+                <span>Vào lò</span>
               </button>
             )}
 
@@ -555,11 +579,11 @@ export default function KitchenBoardView() {
                       targetStatus: "READY_FOR_DECOR",
                     });
                   }}
-                  className="px-2 py-0.5 text-[11px] font-bold bg-amber-600 hover:bg-amber-700 text-white rounded-md transition-all active:scale-95 shadow-2xs flex items-center gap-0.5"
-                  title="Mark sponge baked"
+                  className="px-2 py-1 text-[11px] font-bold bg-amber-600 hover:bg-amber-700 text-white rounded-md transition-all active:scale-95 shadow-2xs flex items-center gap-1"
+                  title="Đánh dấu nướng xong"
                 >
                   <Check className="w-3 h-3" />
-                  <span>Done</span>
+                  <span>Xong</span>
                 </button>
               </div>
             )}
@@ -571,11 +595,11 @@ export default function KitchenBoardView() {
                   e.stopPropagation();
                   handleViewSlip(task);
                 }}
-                className="px-2 py-0.5 text-[11px] font-bold bg-[#2D6A4F] hover:bg-[#1B4332] text-white rounded-md transition-all active:scale-95 shadow-2xs flex items-center gap-0.5"
-                title="View handoff slip"
+                className="px-2 py-1 text-[11px] font-bold bg-[#2D6A4F] hover:bg-[#1B4332] text-white rounded-md transition-all active:scale-95 shadow-2xs flex items-center gap-1"
+                title="Xem phiếu chuyển giao Decor"
               >
                 <FileText className="w-3 h-3" />
-                <span>Slip</span>
+                <span>Phiếu</span>
               </button>
             )}
           </div>
@@ -587,42 +611,42 @@ export default function KitchenBoardView() {
   return (
     <div className="w-full h-full flex flex-col min-h-0 overflow-hidden font-sans text-[#1D1B19] select-none">
       {/* ========================================================= */}
-      {/* 1. ULTRA-COMPACT UNIFIED TOOLBAR (1 single row <= 40px)   */}
+      {/* 1. TOOLBAR THANH MẢNH 1 HÀNG DUY NHẤT (<= 40px)          */}
       {/* ========================================================= */}
       <div className="w-full shrink-0 h-10 px-3 bg-white rounded-xl border border-[#7A3E2D]/20 shadow-2xs flex items-center justify-between gap-3 mb-2">
-        {/* Left: Shift Info & Live Clock */}
+        {/* Bên trái: Thông tin ca làm & Đồng hồ thời gian thực */}
         <div className="flex items-center gap-2 text-xs text-[#71594D] shrink-0 font-medium">
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-          <span className="font-bold text-[#4C0816]">Shift 1</span>
+          <span className="font-bold text-[#4C0816]">Ca 1 (Sáng)</span>
           <span className="hidden sm:inline text-gray-300">•</span>
-          <span className="hidden sm:inline">Deck 1–4</span>
+          <span className="hidden sm:inline">Lò Deck 1–4</span>
           <span className="hidden md:inline text-gray-300">•</span>
           <span className="font-mono text-[11px] text-[#71594D] bg-[#F9F2EE] px-1.5 py-0.5 rounded border border-[#7A3E2D]/15">
             {currentTimeStr}
           </span>
         </div>
 
-        {/* Center: Real-Time Live Stat Pills */}
+        {/* Ở giữa: Các viên thông số thời gian thực (Stat Pills) */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 text-xs font-bold">
           <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-[#FFF8F4] border border-[#4C0816]/30 text-[#4C0816]">
             <span className="w-2 h-2 rounded-full bg-[#4C0816]"></span>
-            <span>{waitingTasks.length} Waiting</span>
+            <span>{waitingTasks.length} Chờ nướng</span>
           </div>
           <span className="text-gray-300">•</span>
           <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-[#FFF8F4] border border-[#B45309]/30 text-[#B45309]">
             <span className="w-2 h-2 rounded-full bg-[#B45309]"></span>
-            <span>{inOvenTasks.length} In Oven</span>
+            <span>{inOvenTasks.length} Đang nướng</span>
           </div>
           <span className="text-gray-300">•</span>
           <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-[#FFF8F4] border border-[#2D6A4F]/30 text-[#2D6A4F]">
             <span className="w-2 h-2 rounded-full bg-[#2D6A4F]"></span>
-            <span>{readyTasks.length} Ready</span>
+            <span>{readyTasks.length} Sẵn sàng</span>
           </div>
         </div>
 
-        {/* Right: Help Tooltip & Report Action */}
+        {/* Bên phải: Trợ giúp & Báo sự cố */}
         <div className="flex items-center gap-2 shrink-0 relative">
-          {/* Help Icon with Tooltip */}
+          {/* Nút trợ giúp kèm Tooltip */}
           <div className="relative">
             <button
               type="button"
@@ -630,7 +654,7 @@ export default function KitchenBoardView() {
               onMouseEnter={() => setHelpTooltipOpen(true)}
               onMouseLeave={() => setHelpTooltipOpen(false)}
               className="w-7 h-7 rounded-lg bg-[#F9F2EE] hover:bg-[#F3EDE9] text-[#71594D] hover:text-[#4C0816] border border-[#7A3E2D]/20 flex items-center justify-center text-xs font-bold transition-colors cursor-pointer"
-              title="Kanban Guidance"
+              title="Hướng dẫn thao tác Bảng nướng"
             >
               <HelpCircle className="w-4 h-4" />
             </button>
@@ -638,31 +662,31 @@ export default function KitchenBoardView() {
               <div className="absolute right-0 top-9 w-72 bg-[#280006] text-[#FFF8F4] p-3 rounded-xl shadow-2xl border border-[#C9A45C] text-xs z-50 animate-in fade-in duration-150">
                 <p className="font-bold text-[#FFDEA4] mb-1 flex items-center gap-1.5">
                   <Info className="w-3.5 h-3.5" />
-                  Hướng dẫn Kéo Thả Kanban:
+                  Hướng dẫn thao tác Bảng nướng:
                 </p>
                 <p className="text-[11px] leading-relaxed text-[#F3EDE9]">
                   • Kéo thẻ bánh sang cột tiếp theo để nướng cốt hoặc chuyển sang Trạm Decor.<br/>
                   • Hộp thoại xác nhận <strong>Yes / No</strong> sẽ xuất hiện trước khi cập nhật.<br/>
-                  • Bấm trực tiếp vào thẻ để mở <strong>Side Drawer chi tiết</strong>.
+                  • Bấm trực tiếp vào thẻ để mở <strong>Side Drawer chi tiết</strong> xem đủ công thức &amp; specs.
                 </p>
               </div>
             )}
           </div>
 
-          {/* Report Issue Button */}
+          {/* Nút Báo sự cố đến Thu ngân */}
           <button
             type="button"
             onClick={() => setIsReportModalOpen(true)}
             className="h-7 px-2.5 rounded-lg bg-red-50 hover:bg-red-100 text-[#BA1A1A] font-bold text-xs flex items-center gap-1 border border-red-200 transition-all active:scale-95 shadow-2xs cursor-pointer"
           >
             <AlertTriangle className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Report to Sales</span>
-            <span className="sm:hidden">Report</span>
+            <span className="hidden sm:inline">Báo sự cố Thu ngân</span>
+            <span className="sm:hidden">Báo sự cố</span>
           </button>
         </div>
       </div>
 
-      {/* Toast Notification Alert */}
+      {/* Thông báo Toast */}
       {toastMessage && (
         <div className="w-full shrink-0 mb-2 bg-[#2D6A4F] text-white px-3 py-1.5 rounded-xl shadow-md flex items-center justify-between text-xs animate-in fade-in slide-in-from-top-1 duration-200">
           <div className="flex items-center gap-2">
@@ -680,20 +704,16 @@ export default function KitchenBoardView() {
       )}
 
       {/* ========================================================= */}
-      {/* 2. DYNAMIC 3-COLUMN WORKSTATION (Adaptive Width Fractions)  */}
+      {/* 2. KHU VỰC KANBAN 3 CỘT (Tỉ lệ thích ứng: 1.2fr/0.7fr)     */}
       {/* ========================================================= */}
       <div
-        className="w-full flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-3 gap-2.5 sm:gap-3 overflow-hidden"
+        className="w-full flex-1 min-h-0 grid gap-2.5 sm:gap-3 overflow-hidden"
         style={{
-          // Dynamic adaptive column fractions on desktop
-          gridTemplateColumns:
-            typeof window !== "undefined" && window.innerWidth >= 1024
-              ? `${col1Fr}fr ${col2Fr}fr ${col3Fr}fr`
-              : undefined,
+          gridTemplateColumns: `${col1Fr}fr ${col2Fr}fr ${col3Fr}fr`,
         }}
       >
         {/* ========================================================= */}
-        {/* COLUMN 1: TO BAKE (WAITING)                               */}
+        {/* CỘT 1: CHỜ NƯỚNG (TO BAKE)                               */}
         {/* ========================================================= */}
         <section
           onDragEnter={handleDragEnterWaiting}
@@ -706,28 +726,28 @@ export default function KitchenBoardView() {
               : "border border-[#7A3E2D]/20"
           }`}
         >
-          {/* Sticky Column Header with Quick Search Filter */}
+          {/* Header cột cố định kèm thanh lọc nhanh */}
           <div className="shrink-0 pb-2 mb-2 border-b border-[#7A3E2D]/15 flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5">
-                <Layers className="w-4 h-4 text-[#4C0816]" />
-                <h2 className="font-serif font-bold text-sm text-[#4C0816]">
-                  1. To Bake (Waiting)
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Layers className="w-4 h-4 text-[#4C0816] shrink-0" />
+                <h2 className="font-serif font-bold text-sm text-[#4C0816] truncate">
+                  1. Chờ nướng (To Bake)
                 </h2>
               </div>
-              <span className="px-2 py-0.5 rounded-full bg-[#4C0816] text-[#FFDEA4] font-bold text-[11px] shadow-2xs tabular-nums">
+              <span className="px-2 py-0.5 rounded-full bg-[#4C0816] text-[#FFDEA4] font-bold text-[11px] shadow-2xs tabular-nums shrink-0">
                 {filteredWaiting.length} đơn
               </span>
             </div>
 
-            {/* Quick Search Input */}
+            {/* Ô tìm kiếm nhanh */}
             <div className="relative w-full">
               <Search className="w-3.5 h-3.5 absolute left-2 top-2 text-[#71594D]/60" />
               <input
                 type="text"
                 value={filterCol1}
                 onChange={(e) => setFilterCol1(e.target.value)}
-                placeholder="Lọc mã đơn..."
+                placeholder="Lọc mã đơn / tên bánh..."
                 className="w-full pl-7 pr-6 py-1 text-[11px] rounded-lg bg-white border border-[#7A3E2D]/20 focus:outline-none focus:ring-1 focus:ring-[#4C0816]"
               />
               {filterCol1 && (
@@ -742,35 +762,35 @@ export default function KitchenBoardView() {
             </div>
           </div>
 
-          {/* Kanban Drop Placeholder */}
+          {/* Vùng thả khi kéo thẻ */}
           {isDraggingOverCol1 && (
             <div className="shrink-0 mb-2 p-3 rounded-xl border-2 border-dashed border-[#C9A45C] bg-[#FFF8F4] flex items-center justify-center gap-2 animate-pulse text-xs text-[#4C0816] font-bold">
-              <span>Drop card here to return to To Bake</span>
+              <span>Thả thẻ vào đây để đưa về Chờ nướng</span>
             </div>
           )}
 
-          {/* Scrollable Tasks List with Custom Thin Scrollbar */}
-          <div className="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col gap-2 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-[#7A3E2D]/20 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-[#7A3E2D]/40">
+          {/* Danh sách thẻ cuộn dọc với khoảng cách cố định gap-2.5 */}
+          <div className="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col gap-2.5 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-[#7A3E2D]/20 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-[#7A3E2D]/40">
             {displayedWaiting.map(renderCompactCard)}
 
-            {/* Empty State Mini */}
+            {/* Trạng thái rỗng */}
             {filteredWaiting.length === 0 && (
               <div className="p-4 text-center text-xs text-[#71594D] bg-white/70 rounded-xl border border-dashed border-[#7A3E2D]/20 flex flex-col items-center justify-center gap-1">
                 <Layers className="w-5 h-5 text-gray-300" />
-                <span className="font-medium">No cakes waiting to bake</span>
+                <span className="font-medium">Chưa có bánh nào đang chờ nướng</span>
               </div>
             )}
 
-            {/* Load More Button when > 8 tasks (Requirement D) */}
+            {/* Nút Xem thêm khi có > 8 đơn */}
             {filteredWaiting.length > 8 && (
               <button
                 type="button"
                 onClick={() => setExpandedCol1(!expandedCol1)}
-                className="w-full py-1 px-2 mt-1 rounded-lg bg-white border border-[#7A3E2D]/20 text-[11px] font-bold text-[#4C0816] hover:bg-[#F3EDE9] flex items-center justify-center gap-1 transition-colors"
+                className="w-full py-1.5 px-2 mt-1 rounded-lg bg-white border border-[#7A3E2D]/20 text-[11px] font-bold text-[#4C0816] hover:bg-[#F3EDE9] flex items-center justify-center gap-1 transition-colors"
               >
                 {expandedCol1 ? (
                   <>
-                    <span>Thu gọn (Hiện 8 đơn)</span>
+                    <span>Thu gọn danh sách</span>
                     <ChevronUp className="w-3.5 h-3.5" />
                   </>
                 ) : (
@@ -785,7 +805,7 @@ export default function KitchenBoardView() {
         </section>
 
         {/* ========================================================= */}
-        {/* COLUMN 2: IN THE OVEN (BAKING)                            */}
+        {/* CỘT 2: ĐANG TRONG LÒ (IN THE OVEN)                        */}
         {/* ========================================================= */}
         <section
           onDragEnter={handleDragEnterOven}
@@ -798,28 +818,28 @@ export default function KitchenBoardView() {
               : "border border-[#7A3E2D]/20"
           }`}
         >
-          {/* Sticky Column Header with Quick Search Filter */}
+          {/* Header cột cố định */}
           <div className="shrink-0 pb-2 mb-2 border-b border-[#7A3E2D]/15 flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5">
-                <Flame className="w-4 h-4 text-[#B45309]" />
-                <h2 className="font-serif font-bold text-sm text-[#B45309]">
-                  2. In The Oven (Baking)
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Flame className="w-4 h-4 text-[#B45309] shrink-0" />
+                <h2 className="font-serif font-bold text-sm text-[#B45309] truncate">
+                  2. Đang trong lò (In The Oven)
                 </h2>
               </div>
-              <span className="px-2 py-0.5 rounded-full bg-[#B45309] text-white font-bold text-[11px] shadow-2xs tabular-nums">
+              <span className="px-2 py-0.5 rounded-full bg-[#B45309] text-white font-bold text-[11px] shadow-2xs tabular-nums shrink-0">
                 {filteredInOven.length} đơn
               </span>
             </div>
 
-            {/* Quick Search Input */}
+            {/* Ô tìm kiếm nhanh */}
             <div className="relative w-full">
               <Search className="w-3.5 h-3.5 absolute left-2 top-2 text-[#71594D]/60" />
               <input
                 type="text"
                 value={filterCol2}
                 onChange={(e) => setFilterCol2(e.target.value)}
-                placeholder="Lọc mã đơn..."
+                placeholder="Lọc mã đơn / tên bánh..."
                 className="w-full pl-7 pr-6 py-1 text-[11px] rounded-lg bg-white border border-[#7A3E2D]/20 focus:outline-none focus:ring-1 focus:ring-[#B45309]"
               />
               {filterCol2 && (
@@ -834,35 +854,35 @@ export default function KitchenBoardView() {
             </div>
           </div>
 
-          {/* Kanban Drop Placeholder */}
+          {/* Vùng thả khi kéo thẻ */}
           {isDraggingOverCol2 && (
             <div className="shrink-0 mb-2 p-3 rounded-xl border-2 border-dashed border-[#B45309] bg-[#FFF8F4] flex items-center justify-center gap-2 animate-pulse text-xs text-[#B45309] font-bold">
-              <span>Drop card here to Load into Oven Deck 1</span>
+              <span>Thả thẻ vào đây để đưa bánh vào Lò nướng Deck 1</span>
             </div>
           )}
 
-          {/* Scrollable Tasks List with Custom Thin Scrollbar */}
-          <div className="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col gap-2 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-[#7A3E2D]/20 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-[#7A3E2D]/40">
+          {/* Danh sách thẻ cuộn dọc với khoảng cách cố định gap-2.5 */}
+          <div className="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col gap-2.5 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-[#7A3E2D]/20 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-[#7A3E2D]/40">
             {displayedInOven.map(renderCompactCard)}
 
-            {/* Empty State Mini */}
+            {/* Trạng thái rỗng */}
             {filteredInOven.length === 0 && (
               <div className="p-4 text-center text-xs text-[#71594D] bg-white/70 rounded-xl border border-dashed border-[#7A3E2D]/20 flex flex-col items-center justify-center gap-1">
                 <Flame className="w-5 h-5 text-gray-300" />
-                <span className="font-medium">Oven decks currently idle</span>
+                <span className="font-medium">Hiện không có bánh nào đang nướng</span>
               </div>
             )}
 
-            {/* Load More Button when > 8 tasks (Requirement D) */}
+            {/* Nút Xem thêm khi có > 8 đơn */}
             {filteredInOven.length > 8 && (
               <button
                 type="button"
                 onClick={() => setExpandedCol2(!expandedCol2)}
-                className="w-full py-1 px-2 mt-1 rounded-lg bg-white border border-[#7A3E2D]/20 text-[11px] font-bold text-[#B45309] hover:bg-[#F3EDE9] flex items-center justify-center gap-1 transition-colors"
+                className="w-full py-1.5 px-2 mt-1 rounded-lg bg-white border border-[#7A3E2D]/20 text-[11px] font-bold text-[#B45309] hover:bg-[#F3EDE9] flex items-center justify-center gap-1 transition-colors"
               >
                 {expandedCol2 ? (
                   <>
-                    <span>Thu gọn (Hiện 8 đơn)</span>
+                    <span>Thu gọn danh sách</span>
                     <ChevronUp className="w-3.5 h-3.5" />
                   </>
                 ) : (
@@ -877,7 +897,7 @@ export default function KitchenBoardView() {
         </section>
 
         {/* ========================================================= */}
-        {/* COLUMN 3: SPONGE READY (DECOR)                            */}
+        {/* CỘT 3: CỐT BÁNH SẴN SÀNG (SPONGE READY)                  */}
         {/* ========================================================= */}
         <section
           onDragEnter={handleDragEnterDecor}
@@ -890,28 +910,28 @@ export default function KitchenBoardView() {
               : "border border-[#7A3E2D]/20"
           }`}
         >
-          {/* Sticky Column Header with Quick Search Filter */}
+          {/* Header cột cố định */}
           <div className="shrink-0 pb-2 mb-2 border-b border-[#7A3E2D]/15 flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-[#2D6A4F]" />
-                <h2 className="font-serif font-bold text-sm text-[#2D6A4F]">
-                  3. Sponge Ready (Decor)
+              <div className="flex items-center gap-1.5 min-w-0">
+                <CheckCircle2 className="w-4 h-4 text-[#2D6A4F] shrink-0" />
+                <h2 className="font-serif font-bold text-sm text-[#2D6A4F] truncate">
+                  3. Cốt bánh sẵn sàng (Sponge Ready)
                 </h2>
               </div>
-              <span className="px-2 py-0.5 rounded-full bg-[#2D6A4F] text-white font-bold text-[11px] shadow-2xs tabular-nums">
+              <span className="px-2 py-0.5 rounded-full bg-[#2D6A4F] text-white font-bold text-[11px] shadow-2xs tabular-nums shrink-0">
                 {filteredReady.length} đơn
               </span>
             </div>
 
-            {/* Quick Search Input */}
+            {/* Ô tìm kiếm nhanh */}
             <div className="relative w-full">
               <Search className="w-3.5 h-3.5 absolute left-2 top-2 text-[#71594D]/60" />
               <input
                 type="text"
                 value={filterCol3}
                 onChange={(e) => setFilterCol3(e.target.value)}
-                placeholder="Lọc mã đơn..."
+                placeholder="Lọc mã đơn / tên bánh..."
                 className="w-full pl-7 pr-6 py-1 text-[11px] rounded-lg bg-white border border-[#7A3E2D]/20 focus:outline-none focus:ring-1 focus:ring-[#2D6A4F]"
               />
               {filterCol3 && (
@@ -926,35 +946,35 @@ export default function KitchenBoardView() {
             </div>
           </div>
 
-          {/* Kanban Drop Placeholder */}
+          {/* Vùng thả khi kéo thẻ */}
           {isDraggingOverCol3 && (
             <div className="shrink-0 mb-2 p-3 rounded-xl border-2 border-dashed border-[#2D6A4F] bg-[#FFF8F4] flex items-center justify-center gap-2 animate-pulse text-xs text-[#2D6A4F] font-bold">
-              <span>Drop card here to Complete Sponge</span>
+              <span>Thả thẻ vào đây để hoàn tất nướng &amp; chuyển sang Decor</span>
             </div>
           )}
 
-          {/* Scrollable Tasks List with Custom Thin Scrollbar */}
-          <div className="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col gap-2 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-[#7A3E2D]/20 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-[#7A3E2D]/40">
+          {/* Danh sách thẻ cuộn dọc với khoảng cách cố định gap-2.5 */}
+          <div className="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col gap-2.5 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-[#7A3E2D]/20 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-[#7A3E2D]/40">
             {displayedReady.map(renderCompactCard)}
 
-            {/* Empty State Mini */}
+            {/* Trạng thái rỗng */}
             {filteredReady.length === 0 && (
               <div className="p-4 text-center text-xs text-[#71594D] bg-white/70 rounded-xl border border-dashed border-[#7A3E2D]/20 flex flex-col items-center justify-center gap-1">
                 <CheckCircle2 className="w-5 h-5 text-gray-300" />
-                <span className="font-medium">No baked sponges completed yet</span>
+                <span className="font-medium">Chưa có cốt bánh nào nướng xong</span>
               </div>
             )}
 
-            {/* Load More Button when > 8 tasks (Requirement D) */}
+            {/* Nút Xem thêm khi có > 8 đơn */}
             {filteredReady.length > 8 && (
               <button
                 type="button"
                 onClick={() => setExpandedCol3(!expandedCol3)}
-                className="w-full py-1 px-2 mt-1 rounded-lg bg-white border border-[#7A3E2D]/20 text-[11px] font-bold text-[#2D6A4F] hover:bg-[#F3EDE9] flex items-center justify-center gap-1 transition-colors"
+                className="w-full py-1.5 px-2 mt-1 rounded-lg bg-white border border-[#7A3E2D]/20 text-[11px] font-bold text-[#2D6A4F] hover:bg-[#F3EDE9] flex items-center justify-center gap-1 transition-colors"
               >
                 {expandedCol3 ? (
                   <>
-                    <span>Thu gọn (Hiện 8 đơn)</span>
+                    <span>Thu gọn danh sách</span>
                     <ChevronUp className="w-3.5 h-3.5" />
                   </>
                 ) : (
@@ -1004,7 +1024,7 @@ export default function KitchenBoardView() {
 
             {/* Drawer Scrollable Body */}
             <div className="flex-1 overflow-y-auto p-4 space-y-3.5 text-xs text-[#1D1B19] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-[#7A3E2D]/20 [&::-webkit-scrollbar-thumb]:rounded-full">
-              {/* Customer & Time Info */}
+              {/* Thông tin khách hàng & giờ hẹn */}
               <div className="bg-white p-3 rounded-xl border border-[#7A3E2D]/15 space-y-1.5 shadow-2xs">
                 <div className="flex items-center justify-between text-[#71594D] text-[11px]">
                   <span className="flex items-center gap-1 font-bold">
@@ -1029,7 +1049,7 @@ export default function KitchenBoardView() {
                 </div>
               </div>
 
-              {/* Cake Title */}
+              {/* Tên bánh */}
               <div className="bg-white p-3 rounded-xl border border-[#7A3E2D]/15 shadow-2xs">
                 <span className="text-[10px] uppercase font-bold text-[#71594D] tracking-wider block">
                   Tên mẫu bánh nghệ nhân:
@@ -1039,11 +1059,11 @@ export default function KitchenBoardView() {
                 </h4>
               </div>
 
-              {/* Pan & Sponge Specifications */}
+              {/* Quy cách khuôn & cốt bánh */}
               <div className="bg-white p-3 rounded-xl border border-[#7A3E2D]/15 shadow-2xs space-y-2">
                 <span className="text-[10px] uppercase font-bold text-[#4C0816] tracking-wider flex items-center gap-1">
                   <Layers className="w-3.5 h-3.5" />
-                  Thông số khuôn & cốt bánh theo tầng:
+                  Thông số khuôn &amp; cốt bánh theo tầng:
                 </span>
                 <div className="space-y-2">
                   {selectedDrawerTask.tiers.map((t) => (
@@ -1068,7 +1088,7 @@ export default function KitchenBoardView() {
                 </div>
               </div>
 
-              {/* Customer Note */}
+              {/* Ghi chú khách hàng */}
               {selectedDrawerTask.customerNote && (
                 <div className="bg-amber-50 p-3 rounded-xl border border-amber-200 text-xs space-y-1">
                   <span className="font-bold text-[#B45309] flex items-center gap-1">
@@ -1079,7 +1099,7 @@ export default function KitchenBoardView() {
                 </div>
               )}
 
-              {/* Front Desk Instruction */}
+              {/* Lưu ý từ lễ tân / quầy sales */}
               {selectedDrawerTask.frontDeskNote && (
                 <div className="bg-red-50 p-3 rounded-xl border border-red-200 text-xs space-y-1">
                   <span className="font-bold text-[#BA1A1A] flex items-center gap-1">
@@ -1090,7 +1110,7 @@ export default function KitchenBoardView() {
                 </div>
               )}
 
-              {/* Link to Full Specs View */}
+              {/* Link mở trang chi tiết đầy đủ */}
               <div className="pt-1">
                 <Link
                   href={`/kitchen/sponge/${selectedDrawerTask.orderCode.replace("#", "")}`}
@@ -1103,7 +1123,7 @@ export default function KitchenBoardView() {
               </div>
             </div>
 
-            {/* Drawer Footer with Primary Action */}
+            {/* Drawer Footer với nút hành động chính */}
             <div className="p-3.5 bg-white border-t border-[#7A3E2D]/20 flex flex-col gap-2 shrink-0">
               {selectedDrawerTask.status === "WAITING" && (
                 <button
@@ -1120,7 +1140,7 @@ export default function KitchenBoardView() {
                   className="w-full py-2.5 rounded-xl bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] font-bold text-xs shadow-md flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer"
                 >
                   <Flame className="w-4 h-4 text-[#FFDEA4]" />
-                  <span>Chuyển vào Lò nướng (Load Oven Deck 1)</span>
+                  <span>Chuyển vào Lò nướng (Vào lò Deck 1)</span>
                 </button>
               )}
 
@@ -1139,7 +1159,7 @@ export default function KitchenBoardView() {
                   className="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-md flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer"
                 >
                   <Check className="w-4 h-4" />
-                  <span>Xác nhận Nướng Xong (Ready for Decor)</span>
+                  <span>Xác nhận Nướng Xong (Chuyển Trạm Decor)</span>
                 </button>
               )}
 
@@ -1154,7 +1174,7 @@ export default function KitchenBoardView() {
                   className="w-full py-2.5 rounded-xl bg-[#2D6A4F] hover:bg-[#1B4332] text-white font-bold text-xs shadow-md flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer"
                 >
                   <FileText className="w-4 h-4" />
-                  <span>Xem Phiếu Bàn Giao Decor (Handoff Slip)</span>
+                  <span>Xem Phiếu Bàn Giao Decor</span>
                 </button>
               )}
 
@@ -1171,7 +1191,7 @@ export default function KitchenBoardView() {
       )}
 
       {/* ========================================================= */}
-      {/* 4. MODAL CONFIRM TRANSFER POP-UP (YES / NO)               */}
+      {/* 4. MODAL XÁC NHẬN CHUYỂN TRẠNG THÁI (YES / NO)            */}
       {/* ========================================================= */}
       {confirmTransferTask && (
         <div className="fixed inset-0 z-50 bg-[#280006]/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -1200,7 +1220,7 @@ export default function KitchenBoardView() {
               </button>
             </div>
 
-            {/* Order Summary Box */}
+            {/* Thông tin tóm tắt đơn */}
             <div className="bg-[#FFF8F4] p-3.5 rounded-xl border border-[#7A3E2D]/20 flex flex-col gap-2">
               <div className="flex items-center justify-between">
                 <span className="bg-[#4C0816] text-[#FFFFFF] font-mono text-xs font-bold px-2 py-0.5 rounded">
@@ -1220,7 +1240,7 @@ export default function KitchenBoardView() {
               </div>
             </div>
 
-            {/* Movement path & Station assignment */}
+            {/* Lộ trình di chuyển & Phân bổ trạm */}
             <div className="bg-[#F9F2EE] p-3 rounded-xl border border-[#7A3E2D]/15 flex items-start gap-2.5">
               <ArrowRightLeft className="w-4 h-4 text-[#7A3E2D] shrink-0 mt-0.5" />
               <div className="text-xs space-y-1 w-full">
@@ -1242,7 +1262,7 @@ export default function KitchenBoardView() {
               </div>
             </div>
 
-            {/* Actions: Yes and No buttons */}
+            {/* Hành động: Nút Yes và No */}
             <div className="flex items-center justify-end gap-2.5 pt-1">
               <button
                 type="button"
@@ -1265,7 +1285,7 @@ export default function KitchenBoardView() {
       )}
 
       {/* ========================================================= */}
-      {/* 5. MODAL REPORT ISSUE TO SALES DESK                       */}
+      {/* 5. MODAL BÁO CÁO SỰ CỐ ĐẾN QUẦY SALES                     */}
       {/* ========================================================= */}
       {isReportModalOpen && (
         <div className="fixed inset-0 z-50 bg-[#280006]/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -1273,7 +1293,7 @@ export default function KitchenBoardView() {
             <div className="flex items-center gap-2 text-[#BA1A1A]">
               <MessageSquareWarning className="w-5 h-5 shrink-0" />
               <h3 className="font-serif text-base font-bold text-[#BA1A1A]">
-                Báo cáo Sự cố cho Quầy Sales (NV-BH)
+                Báo cáo Sự cố cho Quầy Thu ngân (NV-BH)
               </h3>
             </div>
             <p className="text-xs text-[#71594D]">
@@ -1327,7 +1347,7 @@ export default function KitchenBoardView() {
       )}
 
       {/* ========================================================= */}
-      {/* 6. MODAL DECOR HANDOFF SLIP                               */}
+      {/* 6. MODAL PHIẾU BÀN GIAO DECOR                             */}
       {/* ========================================================= */}
       {isSlipModalOpen && slipTask && (
         <div className="fixed inset-0 z-50 bg-[#280006]/75 backdrop-blur-sm flex items-center justify-center p-4">
@@ -1364,7 +1384,7 @@ export default function KitchenBoardView() {
                 ))}
               </div>
               <div className="bg-emerald-50 text-emerald-800 p-1.5 rounded border border-emerald-200 font-semibold text-[11px] mt-1">
-                Trạng thái: Trạm Decor Bay 2 đã tiếp nhận. Sẵn sàng phết kem & trang trí.
+                Trạng thái: Trạm Decor Bay 2 đã tiếp nhận. Sẵn sàng phết kem &amp; trang trí.
               </div>
             </div>
 
