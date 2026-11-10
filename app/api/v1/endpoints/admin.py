@@ -31,7 +31,6 @@ class StaffCreateRequest(BaseModel):
     role: str = "SALES"
     staff_code: Optional[str] = None
     workstation: Optional[str] = None
-    shift_hours: Optional[str] = "08:00 - 17:00"
     specialty: Optional[str] = "Atelier Operations"
 
 
@@ -43,7 +42,6 @@ class StaffUpdateRequest(BaseModel):
     role: Optional[str] = None
     staff_code: Optional[str] = None
     workstation: Optional[str] = None
-    shift_hours: Optional[str] = None
     specialty: Optional[str] = None
     is_active: Optional[bool] = None
 
@@ -187,7 +185,6 @@ def _format_staff_row(u: Dict[str, Any]) -> Dict[str, Any]:
         "redirectPath": meta["redirectPath"],
         "station": u.get("workstation") or meta["defaultStation"],
         "workstation": u.get("workstation") or meta["defaultStation"],
-        "shift": u.get("shift_hours") or "08:00 - 17:00",
         "specialty": u.get("specialty") or "Artisanal Operations",
         "status": "ACTIVE" if u.get("is_active", True) else "LOCKED",
         "isActive": bool(u.get("is_active", True)),
@@ -207,10 +204,10 @@ def staff_or_admin_login(req: StaffLoginRequest):
             cur.execute(
                 """
                 SELECT user_id, full_name, email, password_hash, phone, role, is_active,
-                       staff_code, workstation, shift_hours, specialty, created_at
+                       staff_code, workstation, specialty, created_at
                 FROM users
                 WHERE role IN ('ADMIN', 'SALES', 'KITCHEN', 'DECORATOR')
-                  AND (
+                AND (
                       LOWER(email) = LOWER(%s)
                       OR LOWER(COALESCE(staff_code, '')) = LOWER(%s)
                       OR LOWER(SPLIT_PART(email, '@', 1)) = LOWER(%s)
@@ -474,7 +471,7 @@ def list_users(user: Optional[dict] = Depends(get_optional_current_user)):
             cur.execute(
                 """
                 SELECT user_id, full_name, email, phone, role, auth_provider, is_active,
-                       staff_code, workstation, shift_hours, specialty, created_at
+                       staff_code, workstation, specialty, created_at
                 FROM users
                 ORDER BY created_at DESC;
                 """
@@ -492,7 +489,7 @@ def list_staff():
             cur.execute(
                 """
                 SELECT user_id, full_name, email, phone, role, auth_provider, is_active,
-                       staff_code, workstation, shift_hours, specialty, created_at
+                       staff_code, workstation, specialty, created_at
                 FROM users
                 WHERE role IN ('ADMIN', 'SALES', 'KITCHEN', 'DECORATOR')
                 ORDER BY 
@@ -536,10 +533,10 @@ def create_staff_member(req: StaffCreateRequest):
                 """
                 INSERT INTO users (
                     user_id, full_name, email, password_hash, phone, role, auth_provider,
-                    is_active, staff_code, workstation, shift_hours, specialty
+                    is_active, staff_code, workstation, specialty
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, 'LOCAL', TRUE, %s, %s, %s, %s)
-                RETURNING user_id, full_name, email, phone, role, is_active, staff_code, workstation, shift_hours, specialty, created_at;
+                VALUES (%s, %s, %s, %s, %s, %s, 'LOCAL', TRUE, %s, %s, %s)
+                RETURNING user_id, full_name, email, phone, role, is_active, staff_code, workstation, specialty, created_at;
                 """,
                 (
                     new_uid,
@@ -550,7 +547,6 @@ def create_staff_member(req: StaffCreateRequest):
                     role_clean,
                     staff_code,
                     workstation,
-                    req.shift_hours or "08:00 - 17:00",
                     req.specialty or "Atelier Operations",
                 ),
             )
@@ -576,7 +572,7 @@ def update_staff_member(user_id: str, req: StaffUpdateRequest):
             cur.execute(
                 """
                 SELECT user_id, full_name, email, phone, role, is_active,
-                       staff_code, workstation, shift_hours, specialty, password_hash, created_at
+                       staff_code, workstation, specialty, password_hash, created_at
                 FROM users
                 WHERE user_id::text = %s OR LOWER(email) = LOWER(%s)
                 LIMIT 1;
@@ -601,7 +597,6 @@ def update_staff_member(user_id: str, req: StaffUpdateRequest):
                 if req.workstation
                 else (meta["defaultStation"] if new_role != existing["role"] else existing["workstation"])
             )
-            new_shift = req.shift_hours.strip() if req.shift_hours else existing["shift_hours"]
             new_spec = req.specialty.strip() if req.specialty else existing["specialty"]
             new_active = req.is_active if req.is_active is not None else existing["is_active"]
             new_pw_hash = hash_password(req.password.strip()) if (req.password and req.password.strip()) else existing["password_hash"]
@@ -610,10 +605,10 @@ def update_staff_member(user_id: str, req: StaffUpdateRequest):
                 """
                 UPDATE users
                 SET full_name = %s, email = %s, phone = %s, role = %s,
-                    staff_code = %s, workstation = %s, shift_hours = %s, specialty = %s,
+                    staff_code = %s, workstation = %s, specialty = %s,
                     is_active = %s, password_hash = %s, updated_at = CURRENT_TIMESTAMP
                 WHERE user_id = %s
-                RETURNING user_id, full_name, email, phone, role, is_active, staff_code, workstation, shift_hours, specialty, created_at;
+                RETURNING user_id, full_name, email, phone, role, is_active, staff_code, workstation, specialty, created_at;
                 """,
                 (
                     new_name,
@@ -622,7 +617,6 @@ def update_staff_member(user_id: str, req: StaffUpdateRequest):
                     new_role,
                     new_code,
                     new_station,
-                    new_shift,
                     new_spec,
                     new_active,
                     new_pw_hash,
@@ -653,7 +647,7 @@ def toggle_staff_status(user_id: str, req: StaffStatusPatchRequest):
                 UPDATE users
                 SET is_active = %s, updated_at = CURRENT_TIMESTAMP
                 WHERE user_id::text = %s
-                RETURNING user_id, full_name, email, phone, role, is_active, staff_code, workstation, shift_hours, specialty, created_at;
+                RETURNING user_id, full_name, email, phone, role, is_active, staff_code, workstation, specialty, created_at;
                 """,
                 (req.is_active, user_id),
             )
