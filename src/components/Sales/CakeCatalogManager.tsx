@@ -336,9 +336,7 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
           <h1 className="font-headline text-lg sm:text-xl font-bold text-[#4C0816] tracking-tight">
             Cake Menu &amp; Category CRUD ({portalRole === "ADMIN" ? "Admin" : "Sales"})
           </h1>
-          <p className="text-xs text-[#71594D]">
-            Create, edit, publish/hide, or delete catalog cakes and categories synchronized with Customer Storefront.
-          </p>
+
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-center flex-wrap">

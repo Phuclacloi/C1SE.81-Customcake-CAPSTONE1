@@ -215,9 +215,6 @@ export default function AdminSettlementView() {
             <h1 className="font-headline text-xl sm:text-2xl text-[#4C0816] font-bold tracking-tight">
               Payment Settlement &amp; Cash Drawer Reconciliation
             </h1>
-            <p className="text-xs text-[#71594D] mt-0.5">
-              Real-time VietQR SePay webhook inflows, counter cash drawer balance, and customer payment trace.
-            </p>
           </div>
 
           <div className="flex items-center gap-2.5 self-start sm:self-center shrink-0">

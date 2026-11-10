@@ -4,54 +4,55 @@ import React, { useState, useEffect, useCallback } from "react";
 
 const API_BASE = "http://localhost:8000/api/v1";
 
-export interface CalendarDayItem {
-  day: number;
-  dateStr: string;
+interface CapacityDay {
   dateKey: string;
-  isWeekend: boolean;
+  day: number;
+  weekday: string;
   isToday: boolean;
-  bookedOrders: number;
-  maxCapacity: number;
+  isPast: boolean;
   isClosed: boolean;
-  customCakeCount: number;
-  catalogCakeCount: number;
+  maxCapacity: number;
+  bookedOrders: number;
+  remainingSlots: number;
+  status: "OPEN" | "BUSY" | "FULL" | "CLOSED";
 }
 
-export interface CapacityPayload {
-  timezone: string;
+interface CapacityOverviewResponse {
   current_vn_time: string;
-  today_key: string;
-  year: number;
-  month: number;
   month_label: string;
-  first_weekday_offset: number;
-  default_weekday_max: number;
-  default_weekend_max: number;
   emergency_pause: boolean;
+  default_rules: {
+    weekday_max: number;
+    weekend_max: number;
+    auto_pause_threshold_pct: number;
+  };
   today_capacity: {
     target_date: string;
-    timezone: string;
-    max_capacity: number;
     current_active_orders: number;
+    max_capacity: number;
     remaining_slots: number;
     is_available: boolean;
-    is_closed: boolean;
-    emergency_pause: boolean;
-    message: string;
+    status: string;
   };
-  days: CalendarDayItem[];
+  days: CapacityDay[];
+  first_weekday_offset: number;
 }
 
-export default function AdminCapacityView() {
-  const [data, setData] = useState<CapacityPayload | null>(null);
-  const [selectedDateKey, setSelectedDateKey] = useState<string>("");
-  const [inspectorMax, setInspectorMax] = useState<number>(15);
-  const [inspectorClosed, setInspectorClosed] = useState<boolean>(false);
-  const [weekdayDefault, setWeekdayDefault] = useState<number>(15);
-  const [weekendDefault, setWeekendDefault] = useState<number>(20);
-  const [vnClock, setVnClock] = useState<string>("");
-  const [saving, setSaving] = useState<boolean>(false);
+export default function AdminCapacityManagementView() {
+  const [data, setData] = useState<CapacityOverviewResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
+
+  const [selectedDay, setSelectedDay] = useState<CapacityDay | null>(null);
+  const [isDayModalOpen, setIsDayModalOpen] = useState(false);
+  const [isRulesModalOpen, setIsRulesModalOpen] = useState(false);
+
+  const [inspectorMax, setInspectorMax] = useState<number>(20);
+  const [inspectorClosed, setInspectorClosed] = useState<boolean>(false);
+
+  const [defWeekday, setDefWeekday] = useState<number>(20);
+  const [defWeekend, setDefWeekend] = useState<number>(25);
 
   const [selfTestResult, setSelfTestResult] = useState<{
     allowed: boolean;
@@ -62,47 +63,28 @@ export default function AdminCapacityView() {
     vnTimestamp: string;
   } | null>(null);
 
-  useEffect(() => {
-    const updateClock = () => {
-      const now = new Date();
-      const formatted = new Intl.DateTimeFormat("en-GB", {
-        timeZone: "Asia/Ho_Chi_Minh",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: false,
-      }).format(now);
-      setVnClock(`${formatted} (UTC+7)`);
-    };
-    updateClock();
-    const t = setInterval(updateClock, 1000);
-    return () => clearInterval(t);
-  }, []);
+  const [vnClock, setVnClock] = useState<string>("");
 
   const fetchCapacity = useCallback(async () => {
+    setLoading(true);
     try {
       const res = await fetch(`${API_BASE}/admin/capacity`, { cache: "no-store" });
       const json = await res.json();
       if (json.status === 1 && json.data) {
-        const d: CapacityPayload = json.data;
-        setData(d);
-        setWeekdayDefault(d.default_weekday_max);
-        setWeekendDefault(d.default_weekend_max);
-        setSelectedDateKey((prev) => {
-          const targetKey = prev || d.today_key || d.days[0]?.dateKey || "";
-          const found = d.days.find((x) => x.dateKey === targetKey) || d.days[0];
-          if (found) {
-            setInspectorMax(found.maxCapacity);
-            setInspectorClosed(found.isClosed);
-          }
-          return found ? found.dateKey : targetKey;
-        });
+        const payload: CapacityOverviewResponse = json.data;
+        setData(payload);
+        setDefWeekday(payload.default_rules.weekday_max);
+        setDefWeekend(payload.default_rules.weekend_max);
+        if (!selectedDay && payload.days.length > 0) {
+          const today = payload.days.find((d) => d.isToday) || payload.days[0];
+          setSelectedDay(today);
+          setInspectorMax(today.maxCapacity);
+          setInspectorClosed(today.isClosed);
+        }
       }
     } catch {}
-  }, []);
+    setLoading(false);
+  }, [selectedDay]);
 
   useEffect(() => {
     fetchCapacity();
@@ -111,22 +93,48 @@ export default function AdminCapacityView() {
     return () => window.removeEventListener("admin-refresh", onRefresh);
   }, [fetchCapacity]);
 
-  const selectedDay =
-    data?.days?.find((d) => d.dateKey === selectedDateKey) || data?.days?.[0] || null;
+  useEffect(() => {
+    const updateVnClock = () => {
+      try {
+        const now = new Date();
+        const str = now.toLocaleTimeString("en-GB", {
+          timeZone: "Asia/Ho_Chi_Minh",
+          hour12: false,
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        });
+        const dateStr = now.toLocaleDateString("en-GB", {
+          timeZone: "Asia/Ho_Chi_Minh",
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+        });
+        setVnClock(`${str} (UTC+7) • ${dateStr}`);
+      } catch {
+        setVnClock(new Date().toTimeString().slice(0, 8) + " UTC+7");
+      }
+    };
+    updateVnClock();
+    const interval = setInterval(updateVnClock, 1000);
+    return () => clearInterval(interval);
+  }, []);
 
-  const handleSelectDay = (day: CalendarDayItem) => {
-    setSelectedDateKey(day.dateKey);
+  const handleSelectDay = (day: CapacityDay) => {
+    setSelectedDay(day);
     setInspectorMax(day.maxCapacity);
     setInspectorClosed(day.isClosed);
     setSelfTestResult(null);
+    setIsDayModalOpen(true);
   };
 
   const handleSaveDayOverride = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedDay) return;
     setSaving(true);
+    setBannerMsg(null);
     try {
-      const res = await fetch(`${API_BASE}/admin/capacity/day`, {
+      const res = await fetch(`${API_BASE}/admin/capacity/override`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -138,10 +146,11 @@ export default function AdminCapacityView() {
       const json = await res.json();
       if (res.ok && json.status === 1) {
         setBannerMsg(
-          `Saved ${selectedDay.dateKey} capacity: max ${inspectorMax} cakes (${
-            inspectorClosed ? "CLOSED" : "OPEN"
-          }).`
+          `Updated capacity for ${selectedDay.dateKey}: max ${inspectorMax} cakes${
+            inspectorClosed ? " (CLOSED)" : ""
+          }.`
         );
+        setIsDayModalOpen(false);
         await fetchCapacity();
       }
     } catch {}
@@ -151,19 +160,20 @@ export default function AdminCapacityView() {
   const handleSaveDefaults = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    setBannerMsg(null);
     try {
       const res = await fetch(`${API_BASE}/admin/capacity/defaults`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          default_weekday_max: Number(weekdayDefault),
-          default_weekend_max: Number(weekendDefault),
+          weekday_max: Number(defWeekday),
+          weekend_max: Number(defWeekend),
         }),
       });
-      if (res.ok) {
-        setBannerMsg(
-          `Updated default capacity to ${weekdayDefault} (Mon–Fri) / ${weekendDefault} (Sat–Sun).`
-        );
+      const json = await res.json();
+      if (res.ok && json.status === 1) {
+        setBannerMsg("Updated default weekly capacity rules in PostgreSQL.");
+        setIsRulesModalOpen(false);
         await fetchCapacity();
       }
     } catch {}
@@ -175,15 +185,10 @@ export default function AdminCapacityView() {
     const nextPause = !data.emergency_pause;
     setSaving(true);
     try {
-      const res = await fetch(`${API_BASE}/admin/capacity/emergency-pause`, {
-        method: "PUT",
+      const res = await fetch(`${API_BASE}/admin/capacity/pause`, {
+        method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          paused: nextPause,
-          reason: nextPause
-            ? "Emergency Store Pause activated by Admin"
-            : "Storefront intake resumed by Admin",
-        }),
+        body: JSON.stringify({ paused: nextPause }),
       });
       if (res.ok) {
         setBannerMsg(
@@ -198,7 +203,7 @@ export default function AdminCapacityView() {
   };
 
   const handleRunOverloadSelfTest = async () => {
-    const targetKey = selectedDay?.dateKey || data?.today_key || "";
+    const targetKey = selectedDay?.dateKey || data?.today_capacity?.target_date || "";
     if (!targetKey) return;
     try {
       const res = await fetch(
@@ -224,331 +229,415 @@ export default function AdminCapacityView() {
   const todayCap = data?.today_capacity;
 
   return (
-    <div className="w-full flex flex-col gap-3.5 font-sans">
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
-        <div className="lg:col-span-7 bg-white rounded-xl p-3.5 shadow-xs border border-[#7A3E2D]/20 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[#4C0816] text-[#FFDEA4] flex items-center justify-center shrink-0">
-              <span className="material-symbols-outlined text-[18px]">schedule</span>
+    <div className="w-full flex flex-col gap-4 font-sans">
+      {/* Clean Top Status & Action Bar */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
+        <div className="lg:col-span-7 bg-white rounded-xl p-4 shadow-xs border border-[#7A3E2D]/20 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-[#4C0816] text-[#FFDEA4] flex items-center justify-center shrink-0 shadow-xs">
+              <span className="material-symbols-outlined text-[20px]">schedule</span>
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-[#280006]">
-                  Vietnam Real-Time Clock (Indochina Time)
-                </span>
-                <span className="px-2 py-0.5 rounded bg-[#F3EDE9] text-[#4C0816] font-mono text-[11px] font-bold">
-                  {vnClock || data?.current_vn_time || "UTC+7"}
-                </span>
-              </div>
-              <div className="text-[11px] text-[#71594D] mt-0.5">
-                Today ({data?.today_key}):{" "}
-                <strong className="text-[#280006]">
-                  {todayCap?.current_active_orders ?? 0} / {todayCap?.max_capacity ?? 15} cakes booked
-                </strong>{" "}
-                ({todayCap?.remaining_slots ?? 15} slots open)
-              </div>
+              <span className="text-xs font-bold text-[#280006] block">
+                Vietnam Real-Time Clock (Indochina Time)
+              </span>
+              <span className="text-xs text-[#4C0816] font-mono font-bold mt-0.5 block">
+                {vnClock || data?.current_vn_time || "UTC+7"}
+              </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 text-xs font-mono border-l border-[#7A3E2D]/15 pl-3">
-            <div>
-              <span className="text-[10px] text-[#71594D] block uppercase">Weekday</span>
-              <strong className="text-[#280006]">{weekdayDefault} / day</strong>
-            </div>
-            <div>
-              <span className="text-[10px] text-[#71594D] block uppercase">Weekend</span>
-              <strong className="text-[#4C0816]">{weekendDefault} / day</strong>
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={() => setIsRulesModalOpen(true)}
+            className="px-3.5 py-2 rounded-lg bg-[#F3EDE9] hover:bg-[#EDCDBE] text-[#4C0816] text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-[16px]">tune</span>
+            <span>Default Shift Rules</span>
+          </button>
         </div>
 
         <div
-          className={`lg:col-span-5 rounded-xl p-3.5 flex items-center justify-between gap-3 shadow-xs border ${
+          className={`lg:col-span-5 rounded-xl p-4 shadow-xs flex items-center justify-between gap-3 transition-colors ${
             isPaused
-              ? "bg-[#FFDAD6] border-[#BA1A1A]/40"
-              : "bg-white border-[#7A3E2D]/20"
+              ? "bg-[#FFDAD6] border border-[#BA1A1A]/40"
+              : "bg-white border border-[#7A3E2D]/20"
           }`}
         >
-          <div className="min-w-0">
-            <span className="text-xs font-bold text-[#280006] block">
-              Emergency Store Pause Control
-            </span>
-            <span className="text-[11px] text-[#71594D] block truncate">
+          <div>
+            <span className="text-xs font-bold text-[#410002] block">Emergency Store Pause</span>
+            <span className="text-[11px] text-[#93000A] block mt-0.5">
               {isPaused
-                ? "Online orders are HALTED across Customer Checkout."
-                : "Instant switch to halt online intake during oven overload."}
+                ? "PAUSED — New checkout orders blocked"
+                : "Active — Normal kitchen intake load"}
             </span>
           </div>
           <button
             type="button"
             onClick={handleToggleEmergencyPause}
             disabled={saving}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold shrink-0 cursor-pointer transition-colors ${
+            className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer ${
               isPaused
-                ? "bg-[#2D6A4F] text-white hover:bg-[#1f4a37]"
-                : "bg-[#4C0816] text-[#FFDEA4] hover:bg-[#280006]"
+                ? "bg-[#2D6A4F] hover:bg-[#1B4332] text-white"
+                : "bg-[#BA1A1A] hover:bg-[#93000A] text-white"
             }`}
           >
-            {isPaused ? "Resume Intake" : "Pause Store"}
+            <span className="material-symbols-outlined text-[16px]">
+              {isPaused ? "play_arrow" : "pause"}
+            </span>
+            <span>{isPaused ? "Resume Store Intake" : "Halt Online Orders"}</span>
           </button>
         </div>
       </section>
 
+      {/* KPI Today Quick Metrics */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-white rounded-xl p-3.5 border border-[#7A3E2D]/20 shadow-xs">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-[#71594D] block">
+            Today Intake ({todayCap?.target_date || "Today"})
+          </span>
+          <span className="text-xl font-bold font-mono text-[#280006] mt-0.5 block">
+            {todayCap?.current_active_orders ?? 0} / {todayCap?.max_capacity ?? 20} Cakes
+          </span>
+        </div>
+        <div className="bg-white rounded-xl p-3.5 border border-[#7A3E2D]/20 shadow-xs">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-[#71594D] block">
+            Remaining Slots Today
+          </span>
+          <span className="text-xl font-bold font-mono text-[#4C0816] mt-0.5 block">
+            {todayCap?.remaining_slots ?? 0} Available
+          </span>
+        </div>
+        <div className="bg-white rounded-xl p-3.5 border border-[#7A3E2D]/20 shadow-xs">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-[#71594D] block">
+            Default Weekday Quota
+          </span>
+          <span className="text-xl font-bold font-mono text-stone-800 mt-0.5 block">
+            {defWeekday} Cakes / Day
+          </span>
+        </div>
+        <div className="bg-white rounded-xl p-3.5 border border-[#7A3E2D]/20 shadow-xs">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-[#71594D] block">
+            Weekend Quota (Sat–Sun)
+          </span>
+          <span className="text-xl font-bold font-mono text-stone-800 mt-0.5 block">
+            {defWeekend} Cakes / Day
+          </span>
+        </div>
+      </section>
+
+      {/* Status Alerts */}
       {bannerMsg && (
-        <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center justify-between">
-          <span>{bannerMsg}</span>
+        <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-[16px] text-emerald-700">check_circle</span>
+            <span>{bannerMsg}</span>
+          </div>
           <button
             type="button"
             onClick={() => setBannerMsg(null)}
-            className="text-emerald-700 font-bold"
+            className="text-emerald-700 font-bold cursor-pointer"
           >
             ✕
           </button>
         </div>
       )}
 
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div className="lg:col-span-8 bg-white rounded-xl p-4 shadow-xs border border-[#7A3E2D]/20 flex flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#7A3E2D]/10">
-            <div>
-              <h2 className="font-headline text-base font-bold text-[#280006]">
-                Monthly Baking Capacity Calendar — {data?.month_label || "November 2026"}
-              </h2>
-              <p className="text-[11px] text-[#71594D]">
-                Click any date cell to adjust its slot cap or test UTC+7 overload blocking.
-              </p>
-            </div>
-            <div className="flex items-center gap-2 text-[10px] font-bold">
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#D8F3DC] text-[#2D6A4F]">
-                Open
-              </span>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FEF3C7] text-[#92400E]">
-                ≥75% Busy
-              </span>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FFDAD6] text-[#BA1A1A]">
-                100% Full / Blocked
-              </span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-7 gap-1.5 text-center text-[10px] font-bold uppercase text-[#71594D] pb-1">
-            <div>Sun</div>
-            <div>Mon</div>
-            <div>Tue</div>
-            <div>Wed</div>
-            <div>Thu</div>
-            <div>Fri</div>
-            <div>Sat</div>
-          </div>
-
-          <div className="grid grid-cols-7 gap-1.5">
-            {Array.from({ length: data?.first_weekday_offset || 0 }).map((_, idx) => (
-              <div key={`empty-${idx}`} className="h-20 rounded-lg bg-stone-50/60"></div>
-            ))}
-
-            {(data?.days || []).map((d) => {
-              const isSelected = d.dateKey === selectedDay?.dateKey;
-              const isFull = d.isClosed || d.bookedOrders >= d.maxCapacity;
-              const isBusy = !isFull && d.maxCapacity > 0 && d.bookedOrders / d.maxCapacity >= 0.75;
-
-              let cardStyle = "bg-[#FFF8F4] border-[#7A3E2D]/20 text-[#280006]";
-              if (isFull) {
-                cardStyle = "bg-[#FFDAD6]/70 border-[#BA1A1A]/40 text-[#410002]";
-              } else if (isBusy) {
-                cardStyle = "bg-[#FEF3C7]/80 border-[#B45309]/40 text-[#92400E]";
-              }
-
-              return (
-                <button
-                  key={d.dateKey}
-                  type="button"
-                  onClick={() => handleSelectDay(d)}
-                  className={`h-20 p-2 rounded-lg border text-left flex flex-col justify-between transition-all cursor-pointer ${cardStyle} ${
-                    isSelected ? "ring-2 ring-[#4C0816] shadow-sm" : "hover:border-[#4C0816]/60"
-                  }`}
-                >
-                  <div className="flex items-center justify-between w-full">
-                    <span className="font-mono text-xs font-bold">{d.day}</span>
-                    {d.isToday && (
-                      <span className="px-1.5 py-0.2 rounded bg-[#4C0816] text-[#FFDEA4] text-[8px] font-bold uppercase">
-                        Today
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="w-full">
-                    <div className="font-mono text-[11px] font-bold">
-                      {d.bookedOrders} / {d.maxCapacity}
-                    </div>
-                    <div className="text-[9px] truncate opacity-80">
-                      {d.isClosed
-                        ? "CLOSED"
-                        : isFull
-                        ? "FULL • BLOCKED"
-                        : `${Math.max(0, d.maxCapacity - d.bookedOrders)} left`}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
+      {/* Full-Width Expansive Calendar Section */}
+      <section className="w-full bg-white rounded-xl p-4 sm:p-5 shadow-xs border border-[#7A3E2D]/20 flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#7A3E2D]/10">
+          <h2 className="font-headline text-base font-bold text-[#280006]">
+            Monthly Baking Capacity Calendar — {data?.month_label || "November 2026"}
+          </h2>
+          <div className="flex items-center gap-2 text-[10px] font-bold">
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#D8F3DC] text-[#2D6A4F]">
+              Open
+            </span>
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E]">
+              ≥75% Busy
+            </span>
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FFDAD6] text-[#BA1A1A]">
+              100% Full / Blocked
+            </span>
           </div>
         </div>
 
-        <div className="lg:col-span-4 flex flex-col gap-3.5">
-          {selectedDay && (
-            <div className="bg-white rounded-xl p-4 shadow-xs border border-[#7A3E2D]/20 flex flex-col gap-3">
-              <div className="flex items-center justify-between pb-2 border-b border-[#7A3E2D]/10">
-                <div>
-                  <span className="text-[10px] font-bold uppercase text-[#71594D] block">
-                    Selected Date Inspector (UTC+7)
-                  </span>
-                  <h3 className="font-headline text-base font-bold text-[#280006]">
-                    {selectedDay.dateStr} ({selectedDay.dateKey})
-                  </h3>
-                </div>
-                <span className="px-2 py-0.5 rounded bg-[#F3EDE9] text-[#4C0816] font-mono text-xs font-bold">
-                  {selectedDay.bookedOrders} Booked
-                </span>
-              </div>
+        {/* Calendar Weekday Headers */}
+        <div className="grid grid-cols-7 gap-2 text-center text-[11px] font-bold uppercase text-[#71594D] pb-1">
+          <div>Sun</div>
+          <div>Mon</div>
+          <div>Tue</div>
+          <div>Wed</div>
+          <div>Thu</div>
+          <div>Fri</div>
+          <div>Sat</div>
+        </div>
 
-              <div className="grid grid-cols-2 gap-2 text-xs bg-[#FFF8F4] p-2.5 rounded-lg border border-[#7A3E2D]/15">
-                <div>
-                  <span className="text-[10px] text-[#71594D] block">Custom 2D Cakes</span>
-                  <strong className="font-mono text-[#280006]">{selectedDay.customCakeCount}</strong>
-                </div>
-                <div>
-                  <span className="text-[10px] text-[#71594D] block">Catalog Cakes</span>
-                  <strong className="font-mono text-[#280006]">{selectedDay.catalogCakeCount}</strong>
-                </div>
-              </div>
+        {/* 7-Column Full Width Date Grid */}
+        <div className="grid grid-cols-7 gap-2">
+          {Array.from({ length: data?.first_weekday_offset || 0 }).map((_, idx) => (
+            <div key={`empty-${idx}`} className="h-24 rounded-xl bg-stone-50/60 border border-stone-100"></div>
+          ))}
 
-              <form onSubmit={handleSaveDayOverride} className="space-y-2.5 text-xs">
-                <div>
-                  <label className="block text-[10px] font-bold uppercase text-[#71594D] mb-1">
-                    Max Daily Cake Capacity
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="number"
-                      min={0}
-                      max={100}
-                      value={inspectorMax}
-                      onChange={(e) => setInspectorMax(Number(e.target.value))}
-                      className="w-full px-2.5 py-1.5 font-mono font-bold bg-[#FFF8F4] border border-[#7A3E2D]/30 rounded-lg"
+          {(data?.days || []).map((d) => {
+            const isFull = d.isClosed || d.bookedOrders >= d.maxCapacity;
+            const isBusy = !isFull && d.maxCapacity > 0 && d.bookedOrders / d.maxCapacity >= 0.75;
+
+            let cardStyle = "bg-[#FFF8F4] border-[#7A3E2D]/20 text-[#280006]";
+            if (isFull) {
+              cardStyle = "bg-[#FFDAD6]/70 border-[#BA1A1A]/40 text-[#410002]";
+            } else if (isBusy) {
+              cardStyle = "bg-[#FEF3C7]/80 border-[#B45309]/40 text-[#92400E]";
+            }
+
+            return (
+              <button
+                key={d.dateKey}
+                type="button"
+                onClick={() => handleSelectDay(d)}
+                className={`h-24 p-2.5 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${cardStyle} hover:border-[#4C0816] hover:shadow-xs`}
+              >
+                <div className="flex items-center justify-between w-full">
+                  <span className="font-mono text-sm font-bold">{d.day}</span>
+                  {d.isToday && (
+                    <span className="px-2 py-0.5 rounded-full bg-[#4C0816] text-[#FFDEA4] text-[9px] font-bold uppercase">
+                      Today
+                    </span>
+                  )}
+                  {d.isClosed && (
+                    <span className="px-1.5 py-0.5 rounded bg-stone-700 text-white text-[8px] font-bold">
+                      OFF
+                    </span>
+                  )}
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] font-mono">
+                    <span className="font-bold">{d.bookedOrders}/{d.maxCapacity}</span>
+                    <span className="opacity-75">{d.remainingSlots} left</span>
+                  </div>
+                  <div className="w-full h-1.5 rounded-full bg-stone-200/80 overflow-hidden">
+                    <div
+                      className={`h-full transition-all ${
+                        isFull
+                          ? "bg-[#BA1A1A]"
+                          : isBusy
+                          ? "bg-amber-600"
+                          : "bg-[#2D6A4F]"
+                      }`}
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          d.maxCapacity > 0 ? (d.bookedOrders / d.maxCapacity) * 100 : 0
+                        )}%`,
+                      }}
                     />
-                    <button
-                      type="button"
-                      onClick={() => setInspectorMax(selectedDay.bookedOrders)}
-                      title="Set cap equal to booked orders to test 100% full blocking"
-                      className="px-2.5 py-1.5 rounded-lg bg-amber-100 text-amber-900 font-bold text-[10px] whitespace-nowrap cursor-pointer"
-                    >
-                      Set Full ({selectedDay.bookedOrders})
-                    </button>
                   </div>
                 </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
-                <label className="flex items-center justify-between p-2 rounded-lg bg-[#FFF8F4] border border-[#7A3E2D]/20 cursor-pointer">
-                  <span className="font-bold text-[#280006]">Close Workshop on This Date</span>
-                  <input
-                    type="checkbox"
-                    checked={inspectorClosed}
-                    onChange={(e) => setInspectorClosed(e.target.checked)}
-                    className="w-4 h-4 accent-[#4C0816]"
-                  />
+      {/* Pop-up Modal: Day Capacity & Overload Test */}
+      {isDayModalOpen && selectedDay && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl w-full max-w-md p-6 sm:p-7 shadow-2xl border-2 border-[#7A3E2D]/20 relative max-h-[92vh] overflow-y-auto space-y-4 animate-fade-in">
+            <div className="flex items-center justify-between pb-3 border-b border-[#7A3E2D]/15">
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-widest text-[#C9A45C] block">
+                  Date Capacity Override
+                </span>
+                <h3 className="font-headline text-lg sm:text-xl font-bold text-[#4C0816]">
+                  {selectedDay.dateKey} ({selectedDay.weekday})
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsDayModalOpen(false);
+                  setSelfTestResult(null);
+                }}
+                className="w-8 h-8 rounded-full bg-[#F3EDE9] hover:bg-[#EDCDBE] text-[#4C0816] flex items-center justify-center font-bold text-sm cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-3 rounded-2xl bg-[#FFF8F4] border border-[#7A3E2D]/15 flex items-center justify-between text-xs font-mono">
+              <div>
+                <span className="text-[#71594D] block text-[10px] uppercase">Booked Active Orders</span>
+                <strong className="text-base text-[#280006]">{selectedDay.bookedOrders} Cakes</strong>
+              </div>
+              <div className="text-right">
+                <span className="text-[#71594D] block text-[10px] uppercase">Current Status</span>
+                <strong className="text-xs text-[#4C0816]">{selectedDay.status}</strong>
+              </div>
+            </div>
+
+            <form onSubmit={handleSaveDayOverride} className="space-y-3.5 text-xs">
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-[#71594D] mb-1">
+                  Adjust Daily Ceiling (Max Orders)
                 </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={inspectorMax}
+                    onChange={(e) => setInspectorMax(Number(e.target.value))}
+                    className="w-full px-3 py-2 font-mono font-bold text-sm bg-[#FFF8F4] border border-[#7A3E2D]/30 rounded-xl"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setInspectorMax(selectedDay.bookedOrders)}
+                    title="Set cap equal to booked orders to test 100% full blocking"
+                    className="px-3 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-xs whitespace-nowrap cursor-pointer"
+                  >
+                    Set Full ({selectedDay.bookedOrders})
+                  </button>
+                </div>
+              </div>
 
+              <label className="flex items-center justify-between p-3 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/20 cursor-pointer">
+                <span className="font-bold text-[#280006] text-xs">Close Atelier on This Date</span>
+                <input
+                  type="checkbox"
+                  checked={inspectorClosed}
+                  onChange={(e) => setInspectorClosed(e.target.checked)}
+                  className="w-4 h-4 accent-[#4C0816]"
+                />
+              </label>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsDayModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-[#7A3E2D]/30 text-xs font-bold text-[#71594D] hover:bg-[#F3EDE9] cursor-pointer"
+                >
+                  Cancel
+                </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="w-full py-2 px-4 rounded-lg bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] font-bold text-xs uppercase tracking-wider cursor-pointer"
+                  className="px-5 py-2 rounded-xl bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] font-bold text-xs shadow-xs cursor-pointer disabled:opacity-60"
                 >
-                  Save Date Capacity Override
+                  Save Date Override
                 </button>
-              </form>
+              </div>
+            </form>
 
-              <div className="pt-2.5 border-t border-[#7A3E2D]/15 space-y-2">
+            {/* Test Order Gate */}
+            <div className="pt-3 border-t border-[#7A3E2D]/15 space-y-2">
+              <button
+                type="button"
+                onClick={handleRunOverloadSelfTest}
+                className="w-full py-2.5 px-3 rounded-xl bg-[#280006] hover:bg-[#4C0816] text-[#FFDEA4] font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[16px]">verified</span>
+                <span>Test Real-Time UTC+7 Order Gate</span>
+              </button>
+
+              {selfTestResult && (
+                <div
+                  className={`p-3 rounded-2xl text-xs border ${
+                    selfTestResult.allowed
+                      ? "bg-emerald-50 border-emerald-300 text-emerald-950"
+                      : "bg-red-50 border-red-300 text-red-950"
+                  }`}
+                >
+                  <div className="font-bold flex items-center justify-between">
+                    <span>
+                      {selfTestResult.allowed
+                        ? "✓ WEB CHECKOUT: OPEN"
+                        : "✕ WEB CHECKOUT: BLOCKED (HTTP 429)"}
+                    </span>
+                    <span className="font-mono text-xs">
+                      {selfTestResult.booked}/{selfTestResult.maxCap}
+                    </span>
+                  </div>
+                  <p className="text-xs mt-1">{selfTestResult.message}</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Pop-up Modal: Default Shift Rules */}
+      {isRulesModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl w-full max-w-md p-6 sm:p-7 shadow-2xl border-2 border-[#7A3E2D]/20 relative space-y-4 animate-fade-in">
+            <div className="flex items-center justify-between pb-3 border-b border-[#7A3E2D]/15">
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-widest text-[#C9A45C] block">
+                  Storewide Shift Governance
+                </span>
+                <h3 className="font-headline text-lg sm:text-xl font-bold text-[#4C0816]">
+                  Default Shift Capacity Rules
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsRulesModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-[#F3EDE9] hover:bg-[#EDCDBE] text-[#4C0816] flex items-center justify-center font-bold text-sm cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveDefaults} className="space-y-3.5 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-[#71594D] mb-1">
+                    Weekday (Mon–Fri)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={defWeekday}
+                    onChange={(e) => setDefWeekday(Number(e.target.value))}
+                    className="w-full px-3 py-2 font-mono font-bold text-sm bg-[#FFF8F4] border border-[#7A3E2D]/30 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-[#71594D] mb-1">
+                    Weekend (Sat–Sun)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={defWeekend}
+                    onChange={(e) => setDefWeekend(Number(e.target.value))}
+                    className="w-full px-3 py-2 font-mono font-bold text-sm bg-[#FFF8F4] border border-[#7A3E2D]/30 rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-[#7A3E2D]/15 flex items-center justify-end gap-2.5">
                 <button
                   type="button"
-                  onClick={handleRunOverloadSelfTest}
-                  className="w-full py-2 px-3 rounded-lg bg-[#280006] hover:bg-[#4C0816] text-[#FFDEA4] font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                  onClick={() => setIsRulesModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-[#7A3E2D]/30 text-xs font-bold text-[#71594D] hover:bg-[#F3EDE9] cursor-pointer"
                 >
-                  <span className="material-symbols-outlined text-[15px]">verified</span>
-                  <span>Test Real-Time UTC+7 Order Gate</span>
+                  Cancel
                 </button>
-
-                {selfTestResult && (
-                  <div
-                    className={`p-2.5 rounded-lg text-xs border ${
-                      selfTestResult.allowed
-                        ? "bg-emerald-50 border-emerald-300 text-emerald-950"
-                        : "bg-red-50 border-red-300 text-red-950"
-                    }`}
-                  >
-                    <div className="font-bold flex items-center justify-between">
-                      <span>
-                        {selfTestResult.allowed
-                          ? "✓ WEB CHECKOUT: OPEN"
-                          : "✕ WEB CHECKOUT: BLOCKED (HTTP 429)"}
-                      </span>
-                      <span className="font-mono text-[10px]">
-                        {selfTestResult.booked}/{selfTestResult.maxCap}
-                      </span>
-                    </div>
-                    <p className="text-[11px] mt-1">{selfTestResult.message}</p>
-                    <div className="text-[10px] font-mono opacity-75 mt-1">
-                      Verified at {selfTestResult.vnTimestamp}
-                    </div>
-                  </div>
-                )}
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-5 py-2 rounded-xl bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] text-xs font-bold shadow-xs cursor-pointer disabled:opacity-60"
+                >
+                  Save Weekly Rules
+                </button>
               </div>
-            </div>
-          )}
-
-          <form
-            onSubmit={handleSaveDefaults}
-            className="bg-white rounded-xl p-4 shadow-xs border border-[#7A3E2D]/20 space-y-2.5 text-xs"
-          >
-            <h3 className="font-headline text-sm font-bold text-[#280006]">
-              Default Shift Capacity Rules
-            </h3>
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[10px] font-bold uppercase text-[#71594D] mb-0.5">
-                  Weekday (Mon–Fri)
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={weekdayDefault}
-                  onChange={(e) => setWeekdayDefault(Number(e.target.value))}
-                  className="w-full px-2.5 py-1.5 font-mono font-bold bg-[#FFF8F4] border border-[#7A3E2D]/30 rounded"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold uppercase text-[#71594D] mb-0.5">
-                  Weekend (Sat–Sun)
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={weekendDefault}
-                  onChange={(e) => setWeekendDefault(Number(e.target.value))}
-                  className="w-full px-2.5 py-1.5 font-mono font-bold bg-[#FFF8F4] border border-[#7A3E2D]/30 rounded"
-                />
-              </div>
-            </div>
-            <button
-              type="submit"
-              disabled={saving}
-              className="w-full py-1.5 px-3 rounded bg-[#F3EDE9] hover:bg-[#EDCDBE] text-[#4C0816] font-bold text-xs cursor-pointer"
-            >
-              Apply Default Limits
-            </button>
-          </form>
+            </form>
+          </div>
         </div>
-      </section>
+      )}
     </div>
   );
 }

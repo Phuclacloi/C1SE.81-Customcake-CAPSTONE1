@@ -242,9 +242,6 @@ export default function AdminRevenueView() {
             <h1 className="font-headline text-xl sm:text-2xl text-[#4C0816] font-bold tracking-tight">
               Revenue Analytics &amp; Customer Order Ledger
             </h1>
-            <p className="text-xs text-[#71594D] mt-0.5">
-              Live PostgreSQL revenue aggregation from verified customer orders and SePay settlements.
-            </p>
           </div>
 
           <div className="flex items-center gap-2.5 self-start sm:self-center shrink-0">

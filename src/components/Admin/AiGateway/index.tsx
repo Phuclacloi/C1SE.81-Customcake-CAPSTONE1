@@ -138,9 +138,6 @@ export default function AdminAiGatewayView() {
             <h1 className="font-headline text-xl sm:text-2xl text-[#4C0816] font-bold tracking-tight">
               9Router AI Gateway &amp; Key Management
             </h1>
-            <p className="text-xs text-[#71594D] mt-0.5">
-              Configure the 9Router OpenAI-compatible proxy address, API key, and multimodal model routing for the Dual-Path Cake Studio.
-            </p>
           </div>
 
           <div className="flex items-center gap-2.5 self-start sm:self-center shrink-0">
