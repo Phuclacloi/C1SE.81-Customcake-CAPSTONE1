@@ -15,7 +15,6 @@ export interface StaffAccount {
   phone: string;
   stationName: string;
   specialty?: string;
-  shiftHours?: string;
   isActive: boolean;
   redirectPath?: string;
   token?: string;

@@ -19,7 +19,6 @@ export interface StaffRecord {
   role: "SALES" | "KITCHEN" | "DECORATOR";
   roleBadge: OperationalRoleBadge;
   workstation: string;
-  shiftHours: string;
   specialty: string;
   status: "ACTIVE" | "LOCKED";
   createdAt: string;
@@ -60,7 +59,6 @@ export default function AdminStaffManagementView() {
   const [formPassword, setFormPassword] = useState("1234565");
   const [formRole, setFormRole] = useState<"SALES" | "KITCHEN" | "DECORATOR">("SALES");
   const [formWorkstation, setFormWorkstation] = useState(ROLE_WORKSTATION_DEFAULTS.SALES.workstation);
-  const [formShiftHours, setFormShiftHours] = useState("08:00 – 17:00");
   const [formSpecialty, setFormSpecialty] = useState(ROLE_WORKSTATION_DEFAULTS.SALES.specialty);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -123,7 +121,6 @@ export default function AdminStaffManagementView() {
     setFormPassword("");
     setFormRole(staff.role);
     setFormWorkstation(staff.workstation);
-    setFormShiftHours(staff.shiftHours);
     setFormSpecialty(staff.specialty);
   };
 
@@ -135,7 +132,6 @@ export default function AdminStaffManagementView() {
     setFormPassword("1234565");
     setFormRole("SALES");
     setFormWorkstation(ROLE_WORKSTATION_DEFAULTS.SALES.workstation);
-    setFormShiftHours("08:00 – 17:00");
     setFormSpecialty(ROLE_WORKSTATION_DEFAULTS.SALES.specialty);
   };
 
@@ -156,7 +152,6 @@ export default function AdminStaffManagementView() {
           phone: formPhone.trim(),
           role: formRole,
           workstation: formWorkstation.trim(),
-          shiftHours: formShiftHours.trim(),
           specialty: formSpecialty.trim(),
         };
         if (formPassword.trim()) {
@@ -186,7 +181,6 @@ export default function AdminStaffManagementView() {
             phone: formPhone.trim(),
             role: formRole,
             workstation: formWorkstation.trim(),
-            shiftHours: formShiftHours.trim(),
             specialty: formSpecialty.trim(),
             password: formPassword.trim() || "1234565",
           }),
@@ -222,7 +216,6 @@ export default function AdminStaffManagementView() {
           phone: staff.phone,
           role: newRole,
           workstation: defaults.workstation,
-          shiftHours: staff.shiftHours,
           specialty: defaults.specialty,
         }),
       });
@@ -291,7 +284,6 @@ export default function AdminStaffManagementView() {
       phone: staff.phone,
       stationName: staff.workstation,
       specialty: staff.specialty,
-      shiftHours: staff.shiftHours,
       isActive: true,
       redirectPath: targetPath,
     });
@@ -442,7 +434,7 @@ export default function AdminStaffManagementView() {
               <tr className="bg-[#F3EDE9] text-[#7A3E2D] text-[10px] font-bold uppercase tracking-wider h-10 border-b border-[#7A3E2D]/20">
                 <th className="py-2.5 px-3.5">Staff Member</th>
                 <th className="py-2.5 px-3.5">Assigned Role</th>
-                <th className="py-2.5 px-3.5">Workstation &amp; Shift</th>
+                <th className="py-2.5 px-3.5">Workstation &amp; Specialty</th>
                 <th className="py-2.5 px-3.5 text-center">Status</th>
                 <th className="py-2.5 px-3.5 text-right">Actions &amp; Role GUI</th>
               </tr>
@@ -492,7 +484,7 @@ export default function AdminStaffManagementView() {
                   <td className="py-3 px-3.5">
                     <div className="font-semibold text-[#280006] text-xs">{staff.workstation}</div>
                     <div className="text-[11px] text-[#71594D]">
-                      Shift: {staff.shiftHours} • {staff.specialty}
+                      {staff.specialty}
                     </div>
                   </td>
                   <td className="py-3 px-3.5 text-center">
@@ -667,29 +659,16 @@ export default function AdminStaffManagementView() {
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#71594D] mb-1">
-                    Shift Hours
-                  </label>
-                  <input
-                    type="text"
-                    value={formShiftHours}
-                    onChange={(e) => setFormShiftHours(e.target.value)}
-                    className="w-full px-3.5 py-2 text-xs bg-[#FFF8F4] border border-[#7A3E2D]/30 rounded-xl focus:outline-none focus:border-[#4C0816]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#71594D] mb-1">
-                    Specialty
-                  </label>
-                  <input
-                    type="text"
-                    value={formSpecialty}
-                    onChange={(e) => setFormSpecialty(e.target.value)}
-                    className="w-full px-3.5 py-2 text-xs bg-[#FFF8F4] border border-[#7A3E2D]/30 rounded-xl focus:outline-none focus:border-[#4C0816]"
-                  />
-                </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-[#71594D] mb-1">
+                  Specialty
+                </label>
+                <input
+                  type="text"
+                  value={formSpecialty}
+                  onChange={(e) => setFormSpecialty(e.target.value)}
+                  className="w-full px-3.5 py-2 text-xs bg-[#FFF8F4] border border-[#7A3E2D]/30 rounded-xl focus:outline-none focus:border-[#4C0816]"
+                />
               </div>
 
               {/* Modal Action Buttons */}

@@ -105,7 +105,6 @@ export const useStaffAuthStore = create<StaffAuthState>()(
             phone: s.phone || "",
             stationName: s.workstation || "Atelier Workstation",
             specialty: s.specialty || "",
-            shiftHours: s.shiftHours || "08:00 – 17:00",
             isActive: s.status === "ACTIVE",
             redirectPath: s.redirectPath || "/admin/dashboard",
             token: body.data.token,
