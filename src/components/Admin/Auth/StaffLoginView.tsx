@@ -21,6 +21,8 @@ export default function StaffLoginView() {
   const router = useRouter();
   const loginWithCredentials = useStaffAuthStore((s) => s.loginWithCredentials);
   const currentStaff = useStaffAuthStore((s) => s.currentStaff);
+  const isAuthenticated = useStaffAuthStore((s) => s.isAuthenticated);
+  const logoutStaff = useStaffAuthStore((s) => s.logoutStaff);
 
   const [identifier, setIdentifier] = useState("nguyenhuuphuc@123");
   const [password, setPassword] = useState("1234565");
@@ -231,27 +233,44 @@ export default function StaffLoginView() {
 
             {/* Active Session Status Footer */}
             <div className="pt-4 border-t border-[#7A3E2D]/15 flex items-center justify-between text-xs text-[#71594D]">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                <span className="truncate">
-                  Active Session: <strong className="text-[#280006]">{currentStaff.fullName}</strong> ({currentStaff.roleCode})
-                </span>
-              </div>
-              <Link
-                href={
-                  currentStaff.role === "ADMIN"
-                    ? "/admin/dashboard"
-                    : currentStaff.role === "SALES_STAFF"
-                    ? "/sales/dashboard"
-                    : currentStaff.role === "KITCHEN_STAFF"
-                    ? "/kitchen/board"
-                    : "/decorator/board"
-                }
-                className="text-xs text-[#4C0816] font-bold hover:underline shrink-0 ml-2 inline-flex items-center gap-0.5"
-              >
-                <span>Resume Portal</span>
-                <Icon name="north_east" className="text-[12px]" />
-              </Link>
+              {isAuthenticated && currentStaff?.fullName ? (
+                <>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                    <span className="truncate">
+                      Active Session: <strong className="text-[#280006]">{currentStaff.fullName}</strong> ({currentStaff.roleCode})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => logoutStaff()}
+                      className="text-[11px] text-[#BA1A1A] hover:underline font-medium ml-1 cursor-pointer"
+                      title="Clear session and sign in with another account"
+                    >
+                      (Sign Out)
+                    </button>
+                  </div>
+                  <Link
+                    href={
+                      currentStaff.role === "ADMIN"
+                        ? "/admin/dashboard"
+                        : currentStaff.role === "SALES_STAFF"
+                        ? "/sales/dashboard"
+                        : currentStaff.role === "KITCHEN_STAFF"
+                        ? "/kitchen/board"
+                        : "/decorator/board"
+                    }
+                    className="text-xs text-[#4C0816] font-bold hover:underline shrink-0 ml-2 inline-flex items-center gap-0.5"
+                  >
+                    <span>Resume Portal</span>
+                    <Icon name="north_east" className="text-[12px]" />
+                  </Link>
+                </>
+              ) : (
+                <div className="flex items-center gap-1.5 text-xs text-[#71594D]">
+                  <span className="w-2 h-2 rounded-full bg-slate-300 shrink-0" />
+                  <span>Ready for Staff Authentication</span>
+                </div>
+              )}
             </div>
           </div>
 
