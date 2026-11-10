@@ -1,222 +1,30 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
+import apiClient from "@/utils/apiClient";
 
-// ----------------------------------------------------------------------------
-// INTERFACES & AUDIT RECORD TYPES
-// ----------------------------------------------------------------------------
-export interface AuditEvent {
+export interface SystemAuditLogItem {
   id: string;
   timestamp: string;
-  operatorName: string;
-  operatorRole: string;
-  operatorAvatar: string;
-  operatorBadgeBg: string;
-  operatorBadgeText: string;
-  action: string;
-  targetItem: string;
-  targetCategory: "Order" | "Payment" | "QA" | "Pricing" | "Kitchen" | "Voucher" | "System";
-  status: "SUCCESS" | "WARNING" | "INFO";
-  payload: Record<string, any>;
+  actorName: string;
+  actorRole: string;
+  category: string;
+  actionTitle: string;
+  targetRef: string;
+  details: string;
+  severity: "INFO" | "SUCCESS" | "WARNING" | "CRITICAL" | string;
+  ipAddress: string;
 }
 
 export default function AdminAuditView() {
-  // 1. Initial chronological operational log (append-only ledger)
-  const [auditLogs] = useState<AuditEvent[]>([
-    {
-      id: "LOG-0881",
-      timestamp: "08/10/2026 14:22:05",
-      operatorName: "Nguyen Huu Phuc",
-      operatorRole: "Sales Staff [NV-BH]",
-      operatorAvatar: "NP",
-      operatorBadgeBg: "bg-[#4C0816]/10",
-      operatorBadgeText: "text-[#4C0816]",
-      action: "Approved Custom 2-Tier Order for Baking",
-      targetItem: "Order #CC-2609-881",
-      targetCategory: "Order",
-      status: "SUCCESS",
-      payload: {
-        eventId: "EVT-881-APPR",
-        orderCode: "#CC-2609-881",
-        customer: "Trang Thach",
-        feasibilityScore: 0.96,
-        operator: "Nguyen Huu Phuc (NV-BH)",
-        workstation: "Front Desk S-01",
-        approvedAt: "2026-10-08T14:22:05+07:00",
-        assignedStation: "Kitchen Deck Oven Bay 1 (K-01)",
-        specification: "2-Tier Valrhona Chocolate (16cm+20cm)",
-      },
-    },
-    {
-      id: "LOG-0880",
-      timestamp: "08/10/2026 14:15:32",
-      operatorName: "System Gateway",
-      operatorRole: "VietQR SePay Webhook",
-      operatorAvatar: "💳",
-      operatorBadgeBg: "bg-emerald-100",
-      operatorBadgeText: "text-emerald-800",
-      action: "Payment Reconciled & Order Auto-Verified",
-      targetItem: "Invoice #INV-CC-881",
-      targetCategory: "Payment",
-      status: "SUCCESS",
-      payload: {
-        eventId: "EVT-880-PAY",
-        provider: "SePay Webhook Engine",
-        bank: "VPBank",
-        traceId: "TXID-8891440212-VN",
-        amountReceived: 858000,
-        currency: "VND",
-        orderMatch: "#CC-2609-881",
-        settlementStatus: "AUTO_MATCHED_100_PERCENT",
-      },
-    },
-    {
-      id: "LOG-0879",
-      timestamp: "08/10/2026 13:48:10",
-      operatorName: "Le Thi Lan Anh",
-      operatorRole: "Cake Decorator [NV-DECOR]",
-      operatorAvatar: "LA",
-      operatorBadgeBg: "bg-[#71594D]/10",
-      operatorBadgeText: "text-[#71594D]",
-      action: "Uploaded 2 Mandatory QA Verification Photos",
-      targetItem: "Order #CC-2609-872",
-      targetCategory: "QA",
-      status: "SUCCESS",
-      payload: {
-        eventId: "EVT-879-QA",
-        decorator: "Le Thi Lan Anh (NV-DECOR)",
-        orderCode: "#CC-2609-872",
-        station: "Decor Studio Bay 2 (D-02)",
-        photos: [
-          "/images/cakes/cake_001_15789855.jpg",
-          "/images/cakes/cake_002_15659580.jpg",
-        ],
-        qaPassed: true,
-        inspectionCriteria: {
-          pipingIntegrity: "Passed",
-          colorMatch: "Passed (100% Pastel Pink)",
-          refrigerationTemp: "4.2°C",
-        },
-      },
-    },
-    {
-      id: "LOG-0878",
-      timestamp: "08/10/2026 12:30:15",
-      operatorName: "Admin Owner",
-      operatorRole: "Bakery Executive",
-      operatorAvatar: "AD",
-      operatorBadgeBg: "bg-[#B45309]/10",
-      operatorBadgeText: "text-[#B45309]",
-      action: "Modified Cake Base Price Matrix (Size 20cm)",
-      targetItem: "Pricing Matrix v2.8",
-      targetCategory: "Pricing",
-      status: "SUCCESS",
-      payload: {
-        eventId: "EVT-878-PRICING",
-        operator: "Admin Owner",
-        category: "Cake Size Dimension",
-        item: "Single 20cm Celebration (Grand Party)",
-        oldBasePrice: 330000,
-        newBasePrice: 350000,
-        marginFloor: "72.4%",
-        broadcastChannel: "Storefront Realtime Sync",
-      },
-    },
-    {
-      id: "LOG-0877",
-      timestamp: "08/10/2026 11:05:40",
-      operatorName: "Tran Dinh Minh",
-      operatorRole: "Master Baker [NV-BEP]",
-      operatorAvatar: "TM",
-      operatorBadgeBg: "bg-[#B45309]/10",
-      operatorBadgeText: "text-[#B45309]",
-      action: "Transitioned Sponge to Baking Kanban Deck",
-      targetItem: "Task #BEP-042",
-      targetCategory: "Kitchen",
-      status: "SUCCESS",
-      payload: {
-        eventId: "EVT-877-BAKE",
-        baker: "Tran Dinh Minh (NV-BEP)",
-        task: "Task #BEP-042",
-        orderCode: "#CC-2609-879",
-        spongeFlavor: "Kyoto Uji Matcha Organic",
-        deckOvenAssigned: "Deck #2 (165°C)",
-        estimatedBakeTime: "45 mins",
-      },
-    },
-    {
-      id: "LOG-0876",
-      timestamp: "08/10/2026 10:12:00",
-      operatorName: "Admin Owner",
-      operatorRole: "Bakery Executive",
-      operatorAvatar: "AD",
-      operatorBadgeBg: "bg-[#B45309]/10",
-      operatorBadgeText: "text-[#B45309]",
-      action: "Created Promotional Voucher Code: BIRTHDAY15",
-      targetItem: "Voucher BIRTHDAY15",
-      targetCategory: "Voucher",
-      status: "SUCCESS",
-      payload: {
-        eventId: "EVT-876-VOUCHER",
-        code: "BIRTHDAY15",
-        discountRate: "15% OFF Cake Only",
-        maxRedemptions: 100,
-        expiryDate: "2026-10-15",
-        marginProtectionFloor: "72.0%",
-      },
-    },
-    {
-      id: "LOG-0875",
-      timestamp: "08/10/2026 09:15:22",
-      operatorName: "Nguyen Huu Phuc",
-      operatorRole: "Sales Staff [NV-BH]",
-      operatorAvatar: "NP",
-      operatorBadgeBg: "bg-[#4C0816]/10",
-      operatorBadgeText: "text-[#4C0816]",
-      action: "Requested Delivery Time Adjustment (Rush Slot)",
-      targetItem: "Order #CC-2609-879",
-      targetCategory: "Order",
-      status: "WARNING",
-      payload: {
-        eventId: "EVT-875-ADJUST",
-        operator: "Nguyen Huu Phuc (NV-BH)",
-        orderCode: "#CC-2609-879",
-        clientPhone: "0905112233",
-        requestedDueTime: "15:45 (Brought forward 30m)",
-        bakerApproval: "Pending Deck Oven Slot verification",
-      },
-    },
-    {
-      id: "LOG-0874",
-      timestamp: "08/10/2026 07:30:00",
-      operatorName: "System Scheduler",
-      operatorRole: "Atelier Cron Engine",
-      operatorAvatar: "⚙️",
-      operatorBadgeBg: "bg-blue-100",
-      operatorBadgeText: "text-blue-800",
-      action: "Automated Kitchen Workstation Day Opening",
-      targetItem: "Central Bay K-01",
-      targetCategory: "System",
-      status: "SUCCESS",
-      payload: {
-        eventId: "EVT-874-INIT",
-        job: "EOD_RESET_AND_DAY_START",
-        location: "439 Phan Chau Trinh, Da Nang",
-        dailyCapacityCeiling: 20,
-        activeStaffAccounts: 6,
-        posDrawerOpeningFloat: 500000,
-      },
-    },
-  ]);
-
-  // 2. Filter & search states
-  const [operatorFilter, setOperatorFilter] = useState("ALL");
-  const [categoryFilter, setCategoryFilter] = useState("ALL");
-  const [searchQuery, setSearchQuery] = useState("");
-
-  // 3. Modal States
-  const [selectedPayloadLog, setSelectedPayloadLog] = useState<AuditEvent | null>(null);
-  const [showExportModal, setShowExportModal] = useState(false);
+  const [logs, setLogs] = useState<SystemAuditLogItem[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [roleFilter, setRoleFilter] = useState<string>("ALL");
+  const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
+  const [severityFilter, setSeverityFilter] = useState<string>("ALL");
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [selectedLog, setSelectedLog] = useState<SystemAuditLogItem | null>(null);
+  const [showExportModal, setShowExportModal] = useState<boolean>(false);
   const [exportFormat, setExportFormat] = useState<"json" | "csv">("json");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -225,465 +33,519 @@ export default function AdminAuditView() {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  // 4. Filtering logic
-  const filteredLogs = auditLogs.filter((log) => {
-    const matchesSearch =
-      log.action.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      log.operatorName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      log.targetItem.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      log.timestamp.includes(searchQuery);
-
-    if (!matchesSearch) return false;
-
-    if (operatorFilter !== "ALL") {
-      if (operatorFilter === "ADMIN" && !log.operatorRole.includes("Bakery Executive")) return false;
-      if (operatorFilter === "SALES" && !log.operatorRole.includes("NV-BH")) return false;
-      if (operatorFilter === "BAKER" && !log.operatorRole.includes("NV-BEP")) return false;
-      if (operatorFilter === "DECOR" && !log.operatorRole.includes("NV-DECOR")) return false;
-      if (operatorFilter === "SYSTEM" && !log.operatorName.includes("System")) return false;
+  const fetchAuditLogs = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res: any = await apiClient.get("/admin/audit");
+      const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+      setLogs(list);
+    } catch (err: any) {
+      showToast(err?.message || "Failed to load system audit logs from PostgreSQL.");
+    } finally {
+      setLoading(false);
     }
+  }, []);
 
-    if (categoryFilter !== "ALL") {
-      if (log.targetCategory !== categoryFilter) return false;
-    }
+  useEffect(() => {
+    fetchAuditLogs();
+  }, [fetchAuditLogs]);
 
-    return true;
+  const filteredLogs = logs.filter((log) => {
+    if (roleFilter !== "ALL" && log.actorRole !== roleFilter) return false;
+    if (categoryFilter !== "ALL" && log.category !== categoryFilter) return false;
+    if (severityFilter !== "ALL" && log.severity !== severityFilter) return false;
+
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      log.actionTitle.toLowerCase().includes(q) ||
+      log.actorName.toLowerCase().includes(q) ||
+      log.actorRole.toLowerCase().includes(q) ||
+      log.targetRef.toLowerCase().includes(q) ||
+      log.details.toLowerCase().includes(q) ||
+      log.category.toLowerCase().includes(q)
+    );
   });
 
-  // Copy payload JSON
-  const handleCopyPayload = (payload: any) => {
+  const orderFlowCount = logs.filter((l) => l.category === "ORDER_FLOW").length;
+  const paymentCount = logs.filter((l) => l.category === "PAYMENT_SETTLEMENT").length;
+  const adminActionCount = logs.filter((l) => l.actorRole === "ADMIN").length;
+
+  const roleBadgeMeta = (role: string) => {
+    const r = (role || "").toUpperCase();
+    if (r === "ADMIN") {
+      return {
+        label: "ADMIN",
+        bg: "bg-[#4C0816]/10",
+        text: "text-[#4C0816]",
+      };
+    }
+    if (r === "SALES") {
+      return {
+        label: "NV-BH (Sales)",
+        bg: "bg-[#92400E]/15",
+        text: "text-[#92400E]",
+      };
+    }
+    if (r === "KITCHEN") {
+      return {
+        label: "NV-BEP (Kitchen)",
+        bg: "bg-[#B45309]/15",
+        text: "text-[#B45309]",
+      };
+    }
+    if (r === "DECORATOR") {
+      return {
+        label: "NV-DECOR (Decor)",
+        bg: "bg-[#71594D]/15",
+        text: "text-[#71594D]",
+      };
+    }
+    if (r === "SEPAY_WEBHOOK") {
+      return {
+        label: "SePay Webhook",
+        bg: "bg-[#D8F3DC]",
+        text: "text-[#2D6A4F]",
+      };
+    }
+    if (r === "CUSTOMER") {
+      return {
+        label: "Customer",
+        bg: "bg-blue-50",
+        text: "text-blue-700",
+      };
+    }
+    return {
+      label: r || "SYSTEM",
+      bg: "bg-gray-100",
+      text: "text-gray-700",
+    };
+  };
+
+  const handleCopyPayload = (log: SystemAuditLogItem) => {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(JSON.stringify(payload, null, 2));
-      showToast("✓ Copied event payload JSON to clipboard!");
-    } else {
-      showToast("Payload JSON ready.");
+      navigator.clipboard.writeText(JSON.stringify(log, null, 2));
+      showToast("Copied audit record JSON to clipboard.");
     }
   };
 
-  // Export audit trail
-  const handleDownloadAuditTrail = () => {
-    const dataStr =
-      "data:text/json;charset=utf-8," +
-      encodeURIComponent(
-        JSON.stringify(
-          {
-            auditLogTitle: "CustomCakeAI - Atelier Operations Audit Log",
-            exportDate: "08/10/2026",
-            totalRecords: filteredLogs.length,
-            records: filteredLogs,
-          },
-          null,
-          2
-        )
+  const handleDownloadAudit = () => {
+    if (exportFormat === "json") {
+      const content =
+        "data:text/json;charset=utf-8," +
+        encodeURIComponent(
+          JSON.stringify(
+            {
+              auditTitle: "CustomCakeAI - System Operations Audit Trail",
+              exportedAt: new Date().toISOString(),
+              recordsCount: filteredLogs.length,
+              records: filteredLogs,
+            },
+            null,
+            2
+          )
+        );
+      const a = document.createElement("a");
+      a.setAttribute("href", content);
+      a.setAttribute("download", "customcakeai_audit_logs.json");
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } else {
+      const headers = [
+        "Timestamp",
+        "ActorName",
+        "ActorRole",
+        "Category",
+        "ActionTitle",
+        "TargetRef",
+        "Severity",
+        "Details",
+      ];
+      const rows = filteredLogs.map((l) =>
+        [
+          l.timestamp,
+          `"${l.actorName.replace(/"/g, '""')}"`,
+          l.actorRole,
+          l.category,
+          `"${l.actionTitle.replace(/"/g, '""')}"`,
+          `"${l.targetRef.replace(/"/g, '""')}"`,
+          l.severity,
+          `"${l.details.replace(/"/g, '""')}"`,
+        ].join(",")
       );
-    const downloadAnchor = document.createElement("a");
-    downloadAnchor.setAttribute("href", dataStr);
-    downloadAnchor.setAttribute("download", `atelier_audit_trail_oct_2026.${exportFormat}`);
-    document.body.appendChild(downloadAnchor);
-    downloadAnchor.click();
-    downloadAnchor.remove();
+      const csvContent =
+        "data:text/csv;charset=utf-8," + encodeURIComponent([headers.join(","), ...rows].join("\n"));
+      const a = document.createElement("a");
+      a.setAttribute("href", csvContent);
+      a.setAttribute("download", "customcakeai_audit_logs.csv");
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
     setShowExportModal(false);
-    showToast(`✓ Exported Audit Trail (${exportFormat.toUpperCase()}).`);
+    showToast(`Exported ${filteredLogs.length} audit logs (${exportFormat.toUpperCase()}).`);
+  };
+
+  const initials = (name: string) => {
+    const parts = (name || "System").trim().split(/\s+/);
+    if (parts.length >= 2) {
+      return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+    }
+    return (parts[0]?.slice(0, 2) || "SY").toUpperCase();
   };
 
   return (
     <>
-      <div className="w-full flex flex-col gap-6 text-[#1D1B19] animate-fade-in">
-        {/* =========================================================================
-            1. TOP OPERATIONAL UTILITY & PAGE HEADER BAR
-           ========================================================================= */}
-        <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 border-b border-[#7A3E2D]/20">
-          <div className="flex flex-col gap-1.5 max-w-3xl">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs uppercase tracking-wider text-[#71594D] font-bold">
-                Admin Workbench
-              </span>
-              <span className="text-gray-300">/</span>
-              <span className="text-xs uppercase tracking-wider text-[#71594D] font-bold">
-                System Security &amp; Traceability
-              </span>
-              <span className="text-gray-300">/</span>
-              <span className="text-xs uppercase tracking-wider text-[#4C0816] font-bold px-2 py-0.5 rounded bg-[#EDCDBE]">
-                Operations Audit Log
-              </span>
-            </div>
-
-            <h1 className="font-headline text-2xl sm:text-3xl lg:text-[32px] text-[#4C0816] font-bold tracking-tight">
-              Bakery Operations Audit Log
+      <div className="w-full flex flex-col gap-5 text-[#1D1B19] animate-fade-in">
+        <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#7A3E2D]/20">
+          <div>
+            <h1 className="font-headline text-xl sm:text-2xl text-[#4C0816] font-bold tracking-tight">
+              System Operations Audit Log
             </h1>
-
-            <p className="text-xs sm:text-sm text-[#71594D] leading-relaxed">
-              Immutable chronological activity trail of staff approvals, recipe pricing adjustments, kitchen task state transitions, and automated payment reconciliations.
+            <p className="text-xs text-[#71594D] mt-0.5">
+              Chronological activity stream across Customer, Sales (NV-BH), Kitchen (NV-BEP), Decorator (NV-DECOR), Admin, and SePay Webhooks.
             </p>
           </div>
 
-          <div className="flex items-center gap-3 self-start lg:self-center shrink-0">
-            {/* Live append-only badge */}
-            <div className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#D8F3DC] border border-[#B7E4C7] text-[#2D6A4F] text-xs font-bold whitespace-nowrap shadow-2xs">
-              <span className="w-2 h-2 rounded-full bg-[#2D6A4F] animate-pulse"></span>
-              <span>Real-Time Append Stream Active</span>
-            </div>
+          <div className="flex items-center gap-2.5 self-start sm:self-center shrink-0">
+            <button
+              type="button"
+              onClick={fetchAuditLogs}
+              className="h-9 px-3.5 rounded-xl bg-white border border-[#7A3E2D]/30 hover:bg-[#FFF8F4] text-[#4C0816] text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[16px]">refresh</span>
+              <span>Refresh Stream</span>
+            </button>
 
-            {/* Export CTA */}
             <button
               type="button"
               onClick={() => setShowExportModal(true)}
-              className="h-11 px-5 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-xs sm:text-sm font-bold flex items-center gap-2 shadow-md hover:shadow-lg transition-all active:scale-95 cursor-pointer"
+              className="h-9 px-4 rounded-xl bg-[#4C0816] hover:bg-[#280006] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer"
             >
-              <span className="material-symbols-outlined text-[18px] text-[#FFDEA4]">download</span>
-              <span>Export Audit Trail</span>
+              <span className="material-symbols-outlined text-[16px] text-[#FFDEA4]">download</span>
+              <span>Export Audit</span>
             </button>
           </div>
         </header>
 
-        {/* =========================================================================
-            2. TOP KPI SUMMARY METRIC CARDS (4 OPERATIONAL INTEGRITY CARDS)
-           ========================================================================= */}
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {/* Card 1: Total Logged Events */}
-          <div className="bg-white rounded-2xl border-[1.5px] border-[#7A3E2D] p-5 shadow-xs flex flex-col justify-between gap-3 hover:shadow-md transition-shadow">
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className="bg-white rounded-xl border border-[#7A3E2D]/40 p-4 shadow-2xs flex flex-col justify-between">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#71594D]">
-                Total Logged Events (Today)
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#71594D]">
+                Total Recorded Events
               </span>
-              <div className="w-8 h-8 rounded-lg bg-[#FFF8F4] flex items-center justify-center text-[#4C0816]">
-                <span className="material-symbols-outlined text-[20px]">history</span>
-              </div>
+              <span className="material-symbols-outlined text-[18px] text-[#4C0816]">history</span>
             </div>
-            <div>
-              <div className="font-headline text-2xl font-bold text-[#4C0816]">184 Events</div>
-              <div className="flex items-center gap-1.5 mt-1 text-xs text-[#71594D]">
-                <span className="text-[#2D6A4F] font-bold">+24 vs yday</span>
-                <span>•</span>
-                <span>Zero Anomalies</span>
-              </div>
+            <div className="mt-2 font-headline text-2xl font-bold text-[#4C0816]">
+              {logs.length} Events
             </div>
+            <span className="text-[11px] text-[#71594D] mt-1">PostgreSQL audit_logs table</span>
           </div>
 
-          {/* Card 2: Security & Price Actions */}
-          <div className="bg-white rounded-2xl border-[1.5px] border-[#7A3E2D] p-5 shadow-xs flex flex-col justify-between gap-3 hover:shadow-md transition-shadow">
+          <div className="bg-white rounded-xl border border-[#7A3E2D]/40 p-4 shadow-2xs flex flex-col justify-between">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#71594D]">
-                Security Critical Actions
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#71594D]">
+                Order &amp; Station Flow
               </span>
-              <div className="w-8 h-8 rounded-lg bg-[#FFF8F4] flex items-center justify-center text-[#4C0816]">
-                <span className="material-symbols-outlined text-[20px]">shield</span>
-              </div>
+              <span className="material-symbols-outlined text-[18px] text-[#B45309]">bakery_dining</span>
             </div>
-            <div>
-              <div className="font-headline text-2xl font-bold text-[#4C0816]">6 Events</div>
-              <div className="text-xs text-[#71594D] mt-1 truncate">
-                Price matrix updates &amp; role credentials
-              </div>
+            <div className="mt-2 font-headline text-2xl font-bold text-[#B45309]">
+              {orderFlowCount} Transitions
             </div>
+            <span className="text-[11px] text-[#71594D] mt-1">Customer, Sales, Kitchen, Decor</span>
           </div>
 
-          {/* Card 3: Gateway Webhook Sync */}
-          <div className="bg-white rounded-2xl border-[1.5px] border-[#7A3E2D] p-5 shadow-xs flex flex-col justify-between gap-3 hover:shadow-md transition-shadow">
+          <div className="bg-white rounded-xl border border-[#7A3E2D]/40 p-4 shadow-2xs flex flex-col justify-between">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#71594D]">
-                Gateway Webhook Sync
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#71594D]">
+                Payment &amp; SePay Sync
               </span>
-              <div className="w-8 h-8 rounded-lg bg-[#FFF8F4] flex items-center justify-center text-[#2D6A4F]">
-                <span className="material-symbols-outlined text-[20px]">sync</span>
-              </div>
+              <span className="material-symbols-outlined text-[18px] text-[#2D6A4F]">payments</span>
             </div>
-            <div>
-              <div className="font-headline text-2xl font-bold text-[#2D6A4F]">99.98%</div>
-              <div className="text-xs text-[#71594D] mt-1 truncate">
-                SePay &amp; VietQR instant callbacks
-              </div>
+            <div className="mt-2 font-headline text-2xl font-bold text-[#2D6A4F]">
+              {paymentCount} Settlements
             </div>
+            <span className="text-[11px] text-[#71594D] mt-1">VietQR SePay &amp; Cash Drawer</span>
           </div>
 
-          {/* Card 4: Storefront Node Status */}
-          <div className="bg-white rounded-2xl border-[1.5px] border-[#7A3E2D] p-5 shadow-xs flex flex-col justify-between gap-3 hover:shadow-md transition-shadow">
+          <div className="bg-white rounded-xl border border-[#7A3E2D]/40 p-4 shadow-2xs flex flex-col justify-between">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#71594D]">
-                Workstation Integrity
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#71594D]">
+                Admin Governance
               </span>
-              <div className="w-8 h-8 rounded-lg bg-[#D8F3DC] flex items-center justify-center text-[#2D6A4F]">
-                <span className="material-symbols-outlined text-[20px]">verified_user</span>
-              </div>
+              <span className="material-symbols-outlined text-[18px] text-[#4C0816]">shield_person</span>
             </div>
-            <div>
-              <div className="font-headline text-2xl font-bold text-[#2D6A4F]">100% Active</div>
-              <div className="text-xs text-[#71594D] mt-1 truncate">
-                All 5 Actor operational roles synced
-              </div>
+            <div className="mt-2 font-headline text-2xl font-bold text-[#4C0816]">
+              {adminActionCount} Actions
             </div>
+            <span className="text-[11px] text-[#71594D] mt-1">Pricing, RBAC, Capacity, AI Key</span>
           </div>
         </section>
 
-        {/* =========================================================================
-            3. AUDIT FILTER CONTROLS BAR
-           ========================================================================= */}
-        <section className="bg-white rounded-2xl border-[1.5px] border-[#7A3E2D] p-4 sm:p-5 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 flex-1">
-            {/* Filter 1: Staff Operator */}
+        <section className="bg-white rounded-xl border border-[#7A3E2D]/40 p-3.5 shadow-2xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 flex-1">
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] uppercase font-bold text-[#71594D]">Staff Operator:</label>
+              <label className="text-[10px] uppercase font-bold text-[#71594D]">Actor Role:</label>
               <select
-                value={operatorFilter}
-                onChange={(e) => setOperatorFilter(e.target.value)}
-                className="bg-[#FFF8F4] border border-[#7A3E2D]/30 rounded-xl px-3 py-2 text-xs font-semibold text-[#1D1B19] focus:outline-none focus:border-[#4C0816] cursor-pointer"
+                value={roleFilter}
+                onChange={(e) => setRoleFilter(e.target.value)}
+                className="bg-[#FFF8F4] border border-[#7A3E2D]/30 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
               >
-                <option value="ALL">All Staff Members</option>
-                <option value="ADMIN">Admin Owner (Executive)</option>
-                <option value="SALES">Nguyen Huu Phuc (NV-BH)</option>
-                <option value="BAKER">Tran Dinh Minh (NV-BEP)</option>
-                <option value="DECOR">Le Thi Lan Anh (NV-DECOR)</option>
-                <option value="SYSTEM">System &amp; Webhooks</option>
+                <option value="ALL">All 5 Actors &amp; Webhooks</option>
+                <option value="ADMIN">ADMIN (Atelier Executive)</option>
+                <option value="SALES">SALES (NV-BH)</option>
+                <option value="KITCHEN">KITCHEN (NV-BEP)</option>
+                <option value="DECORATOR">DECORATOR (NV-DECOR)</option>
+                <option value="CUSTOMER">CUSTOMER (Storefront)</option>
+                <option value="SEPAY_WEBHOOK">SEPAY_WEBHOOK</option>
               </select>
             </div>
 
-            {/* Filter 2: Event Type */}
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] uppercase font-bold text-[#71594D]">Event Category:</label>
+              <label className="text-[10px] uppercase font-bold text-[#71594D]">Category:</label>
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="bg-[#FFF8F4] border border-[#7A3E2D]/30 rounded-xl px-3 py-2 text-xs font-semibold text-[#1D1B19] focus:outline-none focus:border-[#4C0816] cursor-pointer"
+                className="bg-[#FFF8F4] border border-[#7A3E2D]/30 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
               >
-                <option value="ALL">All Event Categories</option>
-                <option value="Order">Order Approvals &amp; State</option>
-                <option value="Payment">Payment Webhook Matches</option>
-                <option value="QA">QA Verification Photos</option>
-                <option value="Pricing">Price Matrix Adjustments</option>
-                <option value="Kitchen">Kitchen Baking Tasks</option>
-                <option value="Voucher">Promotional Vouchers</option>
-                <option value="System">System Schedulers</option>
+                <option value="ALL">All Categories</option>
+                <option value="ORDER_FLOW">ORDER_FLOW</option>
+                <option value="PAYMENT_SETTLEMENT">PAYMENT_SETTLEMENT</option>
+                <option value="PRICING_MATRIX">PRICING_MATRIX</option>
+                <option value="VOUCHER_CAMPAIGN">VOUCHER_CAMPAIGN</option>
+                <option value="CAPACITY_OVERRIDE">CAPACITY_OVERRIDE</option>
+                <option value="STAFF_RBAC">STAFF_RBAC</option>
+                <option value="NOTIFICATION_BROADCAST">NOTIFICATION_BROADCAST</option>
+                <option value="AI_GATEWAY">AI_GATEWAY</option>
+                <option value="CATALOG_CRUD">CATALOG_CRUD</option>
               </select>
             </div>
 
-            {/* Filter 3: Search Box */}
-            <div className="flex flex-col gap-1 sm:col-span-2 md:col-span-1">
-              <label className="text-[11px] uppercase font-bold text-[#71594D]">Search Keyword:</label>
+            <div className="flex flex-col gap-1">
+              <label className="text-[10px] uppercase font-bold text-[#71594D]">Severity:</label>
+              <select
+                value={severityFilter}
+                onChange={(e) => setSeverityFilter(e.target.value)}
+                className="bg-[#FFF8F4] border border-[#7A3E2D]/30 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
+              >
+                <option value="ALL">All Severities</option>
+                <option value="SUCCESS">SUCCESS</option>
+                <option value="INFO">INFO</option>
+                <option value="WARNING">WARNING</option>
+                <option value="CRITICAL">CRITICAL</option>
+              </select>
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label className="text-[10px] uppercase font-bold text-[#71594D]">Search:</label>
               <div className="relative">
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Order code, staff, or payload..."
-                  className="w-full bg-[#FFF8F4] border border-[#7A3E2D]/30 rounded-xl pl-8 pr-3 py-2 text-xs font-medium text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
+                  placeholder="Order, staff, details..."
+                  className="w-full bg-[#FFF8F4] border border-[#7A3E2D]/30 rounded-xl pl-8 pr-3 py-1.5 text-xs font-medium text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
                 />
-                <span className="material-symbols-outlined text-[16px] text-gray-400 absolute left-2.5 top-2.5 pointer-events-none">
+                <span className="material-symbols-outlined text-[15px] text-gray-400 absolute left-2.5 top-2 pointer-events-none">
                   search
                 </span>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 self-end md:self-center shrink-0 pt-2 md:pt-0">
-            <span className="text-xs text-[#71594D] font-mono font-bold bg-[#F3EDE9] px-3 py-2 rounded-xl border border-[#7A3E2D]/20">
-              Showing {filteredLogs.length} Events
+          <div className="flex items-center self-end md:self-center shrink-0">
+            <span className="text-xs text-[#71594D] font-mono font-bold bg-[#F3EDE9] px-3 py-1.5 rounded-xl border border-[#7A3E2D]/20">
+              {filteredLogs.length} / {logs.length}
             </span>
           </div>
         </section>
 
-        {/* =========================================================================
-            4. AUDIT ACTIVITY TABLE
-           ========================================================================= */}
-        <section className="w-full overflow-x-auto min-w-0 rounded-2xl border-[1.5px] border-[#7A3E2D] bg-white shadow-xs">
-          <table className="w-full min-w-[950px] table-fixed border-collapse text-left">
+        <section className="w-full overflow-x-auto rounded-xl border border-[#7A3E2D]/50 bg-white shadow-2xs">
+          <table className="w-full min-w-[920px] table-fixed border-collapse text-left">
             <colgroup>
-              <col style={{ width: "17%" }} />
+              <col style={{ width: "16%" }} />
               <col style={{ width: "20%" }} />
-              <col style={{ width: "28%" }} />
+              <col style={{ width: "30%" }} />
               <col style={{ width: "16%" }} />
               <col style={{ width: "10%" }} />
-              <col style={{ width: "9%" }} />
+              <col style={{ width: "8%" }} />
             </colgroup>
             <thead>
-              <tr className="bg-[#F3EDE9] text-[#7A3E2D] font-bold text-xs uppercase tracking-wider h-12 border-b border-[#7A3E2D]/40">
-                <th className="px-4 py-3.5 align-middle whitespace-nowrap" scope="col">
-                  TIMESTAMP
-                </th>
-                <th className="px-4 py-3.5 align-middle whitespace-nowrap" scope="col">
-                  OPERATOR
-                </th>
-                <th className="px-4 py-3.5 align-middle whitespace-nowrap" scope="col">
-                  ACTION PERFORMED
-                </th>
-                <th className="px-4 py-3.5 align-middle whitespace-nowrap" scope="col">
-                  TARGET ITEM
-                </th>
-                <th className="px-4 py-3.5 align-middle whitespace-nowrap" scope="col">
-                  STATUS
-                </th>
-                <th className="px-4 py-3.5 align-middle text-right whitespace-nowrap" scope="col">
-                  DETAILS
-                </th>
+              <tr className="bg-[#F3EDE9] text-[#7A3E2D] font-bold text-[11px] uppercase tracking-wider h-10 border-b border-[#7A3E2D]/30">
+                <th className="px-3.5 py-2.5 align-middle">Timestamp (UTC+7)</th>
+                <th className="px-3.5 py-2.5 align-middle">Operator &amp; Role</th>
+                <th className="px-3.5 py-2.5 align-middle">Action &amp; Summary</th>
+                <th className="px-3.5 py-2.5 align-middle">Target Reference</th>
+                <th className="px-3.5 py-2.5 align-middle">Severity</th>
+                <th className="px-3.5 py-2.5 align-middle text-right">Inspect</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#7A3E2D]/20 text-xs">
-              {filteredLogs.length === 0 ? (
+            <tbody className="divide-y divide-[#7A3E2D]/15 text-xs">
+              {loading ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-12 text-center text-[#71594D] italic">
-                    No activity logs match the selected filter criteria.
+                  <td colSpan={6} className="px-4 py-8 text-center text-[#71594D]">
+                    Loading system audit logs from PostgreSQL...
+                  </td>
+                </tr>
+              ) : filteredLogs.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-8 text-center text-[#71594D] italic">
+                    No activity logs match the selected filters.
                   </td>
                 </tr>
               ) : (
-                filteredLogs.map((log) => (
-                  <tr key={log.id} className="hover:bg-[#FFF8F4]/80 transition-colors">
-                    {/* Timestamp */}
-                    <td className="px-4 py-3.5 align-middle whitespace-nowrap">
-                      <span className="font-mono text-xs font-semibold text-[#544243]">
-                        {log.timestamp}
-                      </span>
-                    </td>
-
-                    {/* Operator */}
-                    <td className="px-4 py-3.5 align-middle whitespace-nowrap">
-                      <div className="flex items-center gap-2.5">
-                        <div
-                          className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 ${log.operatorBadgeBg} ${log.operatorBadgeText}`}
+                filteredLogs.map((log) => {
+                  const badge = roleBadgeMeta(log.actorRole);
+                  return (
+                    <tr key={log.id} className="hover:bg-[#FFF8F4]/80 transition-colors">
+                      <td className="px-3.5 py-2.5 align-middle whitespace-nowrap">
+                        <span className="font-mono text-[11px] font-semibold text-[#544243]">
+                          {log.timestamp}
+                        </span>
+                      </td>
+                      <td className="px-3.5 py-2.5 align-middle">
+                        <div className="flex items-center gap-2">
+                          <div
+                            className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold text-[11px] shrink-0 ${badge.bg} ${badge.text}`}
+                          >
+                            {initials(log.actorName)}
+                          </div>
+                          <div className="flex flex-col min-w-0">
+                            <span className="font-bold text-[#1D1B19] truncate">{log.actorName}</span>
+                            <span className="text-[10px] text-[#71594D] font-semibold truncate">
+                              {badge.label}
+                            </span>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-3.5 py-2.5 align-middle">
+                        <div className="flex flex-col">
+                          <span className="font-bold text-[#1D1B19] truncate" title={log.actionTitle}>
+                            {log.actionTitle}
+                          </span>
+                          <span className="text-[11px] text-[#71594D] truncate" title={log.details}>
+                            {log.details}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-3.5 py-2.5 align-middle whitespace-nowrap">
+                        <span className="font-mono font-bold text-[11px] text-[#4C0816] bg-[#FFF8F4] px-2 py-0.5 rounded border border-[#7A3E2D]/20">
+                          {log.targetRef}
+                        </span>
+                      </td>
+                      <td className="px-3.5 py-2.5 align-middle whitespace-nowrap">
+                        {log.severity === "SUCCESS" && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#D8F3DC] text-[#2D6A4F]">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#2D6A4F]" />
+                            SUCCESS
+                          </span>
+                        )}
+                        {log.severity === "WARNING" && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FEF3C7] text-[#B45309]">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#B45309]" />
+                            WARNING
+                          </span>
+                        )}
+                        {log.severity === "CRITICAL" && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-700">
+                            <span className="w-1.5 h-1.5 rounded-full bg-red-600" />
+                            CRITICAL
+                          </span>
+                        )}
+                        {log.severity !== "SUCCESS" &&
+                          log.severity !== "WARNING" &&
+                          log.severity !== "CRITICAL" && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700">
+                              <span className="w-1.5 h-1.5 rounded-full bg-blue-600" />
+                              {log.severity || "INFO"}
+                            </span>
+                          )}
+                      </td>
+                      <td className="px-3.5 py-2.5 align-middle text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedLog(log)}
+                          className="px-2.5 py-1 rounded-lg bg-[#F3EDE9] hover:bg-[#EDCDBE] text-[#4C0816] font-bold text-xs transition-colors cursor-pointer"
                         >
-                          {log.operatorAvatar}
-                        </div>
-                        <div className="flex flex-col min-w-0">
-                          <span className="font-bold text-[#1D1B19] truncate">{log.operatorName}</span>
-                          <span className="text-[10px] text-[#71594D] truncate">{log.operatorRole}</span>
-                        </div>
-                      </div>
-                    </td>
-
-                    {/* Action Performed */}
-                    <td className="px-4 py-3.5 align-middle">
-                      <p className="text-xs font-medium text-[#1D1B19] leading-relaxed truncate" title={log.action}>
-                        {log.action}
-                      </p>
-                    </td>
-
-                    {/* Target Item */}
-                    <td className="px-4 py-3.5 align-middle whitespace-nowrap">
-                      <span className="font-mono font-bold text-[#4C0816] bg-[#FFF8F4] px-2 py-0.5 rounded border border-[#7A3E2D]/20">
-                        {log.targetItem}
-                      </span>
-                    </td>
-
-                    {/* Status */}
-                    <td className="px-4 py-3.5 align-middle whitespace-nowrap">
-                      {log.status === "SUCCESS" && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#D8F3DC] text-[#2D6A4F]">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#2D6A4F]"></span>
-                          Success
-                        </span>
-                      )}
-                      {log.status === "WARNING" && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#FEF3C7] text-[#B45309]">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#B45309]"></span>
-                          Warning
-                        </span>
-                      )}
-                      {log.status === "INFO" && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700">
-                          <span className="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
-                          Info
-                        </span>
-                      )}
-                    </td>
-
-                    {/* Details Action Button */}
-                    <td className="px-4 py-3.5 align-middle text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedPayloadLog(log)}
-                        className="px-2.5 py-1 rounded-lg bg-[#F3EDE9] hover:bg-[#EDCDBE] text-[#4C0816] font-bold text-xs transition-colors cursor-pointer"
-                      >
-                        [Payload]
-                      </button>
-                    </td>
-                  </tr>
-                ))
+                          View
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </section>
       </div>
 
-      {/* =========================================================================
-          POP-UP MODAL 1: EVENT JSON PAYLOAD INSPECTOR MODAL
-         ========================================================================= */}
-      {selectedPayloadLog && (
+      {selectedLog && (
         <div className="fixed inset-0 z-[10000] overflow-y-auto">
-          {/* Backdrop */}
           <div
-            onClick={() => setSelectedPayloadLog(null)}
-            className="fixed inset-0 bg-black/75 backdrop-blur-xs transition-opacity cursor-pointer"
+            onClick={() => setSelectedLog(null)}
+            className="fixed inset-0 bg-black/70 backdrop-blur-xs transition-opacity cursor-pointer"
           />
-
-          {/* Centered Modal Card */}
           <div className="fixed inset-0 flex items-center justify-center p-4 pointer-events-none">
-            <div className="bg-white rounded-2xl border border-[#7A3E2D]/40 shadow-2xl w-full max-w-lg overflow-hidden flex flex-col p-6 gap-4 pointer-events-auto max-h-[92vh]">
-              {/* Header */}
+            <div className="bg-white rounded-2xl border border-[#7A3E2D]/40 shadow-2xl w-full max-w-lg overflow-hidden flex flex-col p-5 gap-4 pointer-events-auto">
               <div className="flex items-center justify-between border-b border-[#7A3E2D]/15 pb-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-xl bg-[#4C0816] text-[#FFDEA4] flex items-center justify-center shrink-0">
-                    <span className="material-symbols-outlined text-[22px]">data_object</span>
-                  </div>
-                  <div>
-                    <h3 className="font-headline text-lg font-bold text-[#4C0816]">
-                      Audit Event Payload Inspector
-                    </h3>
-                    <span className="text-xs text-gray-500 font-mono font-bold">
-                      {selectedPayloadLog.id} • {selectedPayloadLog.timestamp}
-                    </span>
-                  </div>
+                <div>
+                  <h3 className="font-headline text-base font-bold text-[#4C0816]">
+                    Audit Event Inspector
+                  </h3>
+                  <span className="text-xs text-[#71594D] font-mono font-bold">
+                    {selectedLog.timestamp} • {selectedLog.category}
+                  </span>
                 </div>
-
                 <button
                   type="button"
-                  onClick={() => setSelectedPayloadLog(null)}
-                  className="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-500 hover:text-black cursor-pointer"
+                  onClick={() => setSelectedLog(null)}
+                  className="w-7 h-7 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-500 cursor-pointer"
                 >
-                  <span className="material-symbols-outlined text-[20px]">close</span>
+                  <span className="material-symbols-outlined text-[18px]">close</span>
                 </button>
               </div>
 
-              {/* Event Metadata Banner */}
-              <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/20 text-xs flex flex-col gap-1">
+              <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/20 text-xs space-y-1.5">
                 <div className="flex justify-between">
-                  <span className="text-gray-500 font-medium">Action:</span>
-                  <span className="font-bold text-[#4C0816]">{selectedPayloadLog.action}</span>
+                  <span className="text-gray-500">Action:</span>
+                  <span className="font-bold text-[#4C0816]">{selectedLog.actionTitle}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-gray-500 font-medium">Operator:</span>
-                  <span className="font-medium text-[#1D1B19]">{selectedPayloadLog.operatorName} ({selectedPayloadLog.operatorRole})</span>
+                  <span className="text-gray-500">Operator:</span>
+                  <span className="font-bold text-[#1D1B19]">
+                    {selectedLog.actorName} ({selectedLog.actorRole})
+                  </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-gray-500 font-medium">Target:</span>
-                  <span className="font-mono font-bold text-[#1D1B19]">{selectedPayloadLog.targetItem}</span>
+                  <span className="text-gray-500">Target Ref:</span>
+                  <span className="font-mono font-bold text-[#1D1B19]">{selectedLog.targetRef}</span>
+                </div>
+                <div className="pt-1.5 border-t border-[#7A3E2D]/10">
+                  <span className="text-gray-500 block mb-0.5">Full Event Description:</span>
+                  <p className="text-[#1D1B19] font-medium leading-relaxed">{selectedLog.details}</p>
                 </div>
               </div>
 
-              {/* Monospaced JSON Block */}
-              <div className="flex flex-col gap-1.5 flex-1 min-h-0">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#71594D]">
-                  Event JSON Payload (Append-Only Snapshot):
-                </span>
-                <pre className="p-4 rounded-xl bg-[#1D1B19] text-[#E8C176] font-mono text-[11px] overflow-x-auto overflow-y-auto max-h-64 rounded-xl border border-gray-700 leading-relaxed">
-                  {JSON.stringify(selectedPayloadLog.payload, null, 2)}
-                </pre>
-              </div>
+              <pre className="p-3.5 rounded-xl bg-[#1D1B19] text-[#E8C176] font-mono text-[11px] overflow-x-auto max-h-52 border border-gray-700 leading-relaxed">
+                {JSON.stringify(selectedLog, null, 2)}
+              </pre>
 
-              {/* Action Buttons */}
-              <div className="flex items-center justify-between pt-2 border-t border-gray-100">
+              <div className="flex items-center justify-between pt-2">
                 <button
                   type="button"
-                  onClick={() => handleCopyPayload(selectedPayloadLog.payload)}
-                  className="px-4 py-2 rounded-full bg-[#F3EDE9] hover:bg-[#EDCDBE] text-[#4C0816] text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
+                  onClick={() => handleCopyPayload(selectedLog)}
+                  className="px-4 py-2 rounded-xl bg-[#F3EDE9] hover:bg-[#EDCDBE] text-[#4C0816] text-xs font-bold cursor-pointer flex items-center gap-1.5"
                 >
                   <span className="material-symbols-outlined text-[16px]">content_copy</span>
-                  <span>Copy Payload JSON</span>
+                  <span>Copy JSON</span>
                 </button>
-
                 <button
                   type="button"
-                  onClick={() => setSelectedPayloadLog(null)}
-                  className="px-6 py-2 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-xs font-bold cursor-pointer"
+                  onClick={() => setSelectedLog(null)}
+                  className="px-5 py-2 rounded-xl bg-[#4C0816] text-white text-xs font-bold cursor-pointer"
                 >
-                  Close Inspector
+                  Close
                 </button>
               </div>
             </div>
@@ -691,93 +553,68 @@ export default function AdminAuditView() {
         </div>
       )}
 
-      {/* =========================================================================
-          POP-UP MODAL 2: EXPORT AUDIT TRAIL MODAL DIALOG
-         ========================================================================= */}
       {showExportModal && (
         <div className="fixed inset-0 z-[10000] overflow-y-auto">
-          {/* Backdrop */}
           <div
             onClick={() => setShowExportModal(false)}
-            className="fixed inset-0 bg-black/75 backdrop-blur-xs transition-opacity cursor-pointer"
+            className="fixed inset-0 bg-black/70 backdrop-blur-xs transition-opacity cursor-pointer"
           />
-
-          {/* Centered Modal Card */}
           <div className="fixed inset-0 flex items-center justify-center p-4 pointer-events-none">
-            <div className="bg-white rounded-2xl border border-[#7A3E2D]/40 shadow-2xl w-full max-w-md overflow-hidden flex flex-col p-6 gap-4 pointer-events-auto">
+            <div className="bg-white rounded-2xl border border-[#7A3E2D]/40 shadow-2xl w-full max-w-md overflow-hidden flex flex-col p-5 gap-4 pointer-events-auto">
               <div className="flex items-center justify-between border-b border-[#7A3E2D]/15 pb-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-xl bg-[#4C0816] text-[#FFDEA4] flex items-center justify-center shrink-0">
-                    <span className="material-symbols-outlined text-[22px]">download</span>
-                  </div>
-                  <div>
-                    <h3 className="font-headline text-lg font-bold text-[#4C0816]">
-                      Export Audit Trail
-                    </h3>
-                    <span className="text-xs text-[#71594D]">Security Ledger Archive</span>
-                  </div>
-                </div>
-
+                <h3 className="font-headline text-base font-bold text-[#4C0816]">
+                  Export Audit Trail
+                </h3>
                 <button
                   type="button"
                   onClick={() => setShowExportModal(false)}
-                  className="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-500 hover:text-black cursor-pointer"
+                  className="w-7 h-7 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-500 cursor-pointer"
                 >
-                  <span className="material-symbols-outlined text-[20px]">close</span>
+                  <span className="material-symbols-outlined text-[18px]">close</span>
                 </button>
               </div>
 
-              <p className="text-xs text-[#544243] leading-relaxed">
-                Download the complete chronological audit stream for external compliance reviews, security audits, or accounting verification.
-              </p>
-
-              {/* Format Select */}
-              <div className="flex flex-col gap-2 text-xs">
-                <label className="font-bold text-[#4C0816]">Choose Export Format:</label>
-                <div className="grid grid-cols-2 gap-3">
-                  <label
-                    onClick={() => setExportFormat("json")}
-                    className={`p-3 rounded-xl border flex items-center gap-2.5 cursor-pointer transition-all ${
-                      exportFormat === "json"
-                        ? "border-[#4C0816] bg-[#FFF8F4] ring-2 ring-[#4C0816]/20 font-bold text-[#4C0816]"
-                        : "border-gray-200 text-[#71594D]"
-                    }`}
-                  >
-                    <span className="material-symbols-outlined text-[20px]">data_object</span>
-                    <span>JSON Raw Stream</span>
-                  </label>
-
-                  <label
-                    onClick={() => setExportFormat("csv")}
-                    className={`p-3 rounded-xl border flex items-center gap-2.5 cursor-pointer transition-all ${
-                      exportFormat === "csv"
-                        ? "border-[#4C0816] bg-[#FFF8F4] ring-2 ring-[#4C0816]/20 font-bold text-[#4C0816]"
-                        : "border-gray-200 text-[#71594D]"
-                    }`}
-                  >
-                    <span className="material-symbols-outlined text-[20px]">table_chart</span>
-                    <span>CSV Spreadsheet</span>
-                  </label>
-                </div>
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setExportFormat("json")}
+                  className={`p-3 rounded-xl border flex items-center gap-2 cursor-pointer ${
+                    exportFormat === "json"
+                      ? "border-[#4C0816] bg-[#FFF8F4] font-bold text-[#4C0816]"
+                      : "border-gray-200 text-[#71594D]"
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-[18px]">data_object</span>
+                  <span>JSON Stream</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExportFormat("csv")}
+                  className={`p-3 rounded-xl border flex items-center gap-2 cursor-pointer ${
+                    exportFormat === "csv"
+                      ? "border-[#4C0816] bg-[#FFF8F4] font-bold text-[#4C0816]"
+                      : "border-gray-200 text-[#71594D]"
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-[18px]">table_chart</span>
+                  <span>CSV Spreadsheet</span>
+                </button>
               </div>
 
-              {/* Actions */}
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-100">
+              <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowExportModal(false)}
-                  className="px-4 py-2 rounded-full bg-[#F3EDE9] text-[#4C0816] text-xs font-bold hover:bg-[#EDCDBE] cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-[#F3EDE9] text-[#4C0816] text-xs font-bold cursor-pointer"
                 >
                   Cancel
                 </button>
-
                 <button
                   type="button"
-                  onClick={handleDownloadAuditTrail}
-                  className="px-6 py-2 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-xs font-bold cursor-pointer flex items-center gap-1.5"
+                  onClick={handleDownloadAudit}
+                  className="px-5 py-2 rounded-xl bg-[#4C0816] text-white text-xs font-bold cursor-pointer"
                 >
-                  <span className="material-symbols-outlined text-[16px]">file_download</span>
-                  <span>Export File</span>
+                  Download
                 </button>
               </div>
             </div>
@@ -785,20 +622,10 @@ export default function AdminAuditView() {
         </div>
       )}
 
-      {/* =========================================================================
-          TOAST NOTIFICATION POPUP
-         ========================================================================= */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-[10001] bg-[#280006] text-white px-5 py-3 rounded-2xl shadow-2xl border border-[#C9A45C]/50 flex items-center gap-3 animate-fade-in text-xs sm:text-sm">
-          <span className="material-symbols-outlined text-[18px] text-[#FFDEA4]">info</span>
+        <div className="fixed bottom-6 right-6 z-[10001] bg-[#280006] text-white px-4 py-2.5 rounded-xl shadow-xl border border-[#C9A45C]/50 flex items-center gap-2.5 text-xs">
+          <span className="material-symbols-outlined text-[16px] text-[#FFDEA4]">check_circle</span>
           <span>{toastMessage}</span>
-          <button
-            onClick={() => setToastMessage(null)}
-            type="button"
-            className="ml-2 text-gray-300 hover:text-white"
-          >
-            ✕
-          </button>
         </div>
       )}
     </>

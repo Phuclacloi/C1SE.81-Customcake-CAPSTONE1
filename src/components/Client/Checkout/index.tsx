@@ -128,7 +128,6 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
     lat: 16.0748,
     lng: 108.1528,
   },
-  // Over 10km Boundary Locations (Delivery Rejection Rule)
   {
     name: "Linh Ung Pagoda - Son Tra Peak",
     address: "Bai But, Son Tra Peninsula, Tho Quang, Son Tra, Da Nang",
@@ -180,7 +179,6 @@ export default function CheckoutView() {
 
   const { user, continueAsGuest, loginAsMember } = useAuthStore();
 
-  // 1. Fulfillment states (Synchronized with cartStore.deliveryInfo)
   const [fulfillmentType, setFulfillmentType] = useState<"delivery" | "pickup">(
     deliveryInfo?.fulfillmentType || "delivery"
   );
@@ -191,22 +189,17 @@ export default function CheckoutView() {
     setDeliveryInfo({ fulfillmentType: type });
   };
 
-  // 2. Customer Contact details (synced with Member profile or Guest inputs)
   const [customerName, setCustomerName] = useState(user?.name || "Trang Thach");
   const [customerPhone, setCustomerPhone] = useState(user?.phone || "0905 123 456");
   const [customerEmail, setCustomerEmail] = useState(user?.email || "trang@gmail.com");
 
-  // Saved address picker for Member Customer
   const [selectedSavedAddressId, setSelectedSavedAddressId] = useState<string | null>(
     user?.savedAddresses?.find((a) => a.isDefault)?.id || user?.savedAddresses?.[0]?.id || null
   );
 
-  // Guest conversion checkbox & password
   const [createAccountWithOrder, setCreateAccountWithOrder] = useState(false);
   const [accountPassword, setAccountPassword] = useState("");
 
-  // 3. Address & Google Maps Target States
-  // Source-of-truth priority: cartStore.deliveryInfo > user default saved address > DEFAULT_DELIVERY_INFO (Duy Tan University - 8.2 km)
   const initialAddress =
     deliveryInfo?.streetAddress ||
     user?.savedAddresses?.find((a) => a.isDefault)?.streetAddress ||
@@ -246,7 +239,6 @@ export default function CheckoutView() {
   });
   const autocompleteRef = useRef<HTMLDivElement>(null);
 
-  // Sync state whenever auth user changes
   useEffect(() => {
     if (user) {
       setCustomerName(user.name);
@@ -287,7 +279,6 @@ export default function CheckoutView() {
     }
   }, [user]);
 
-  // Synchronize with cartStore.deliveryInfo if it updates from cart or external actions
   useEffect(() => {
     if (deliveryInfo) {
       if (deliveryInfo.fulfillmentType && deliveryInfo.fulfillmentType !== fulfillmentType) {
@@ -326,7 +317,6 @@ export default function CheckoutView() {
     }
   }, [deliveryInfo]);
 
-  // 4. Scheduling & options
   const [deliveryDate, setDeliveryDate] = useState("Tomorrow (Saturday, Oct 10, 2026)");
   const [timeSlot, setTimeSlot] = useState("14:00 – 15:00 (Afternoon)");
   const [specialNotes, setSpecialNotes] = useState(
@@ -335,10 +325,6 @@ export default function CheckoutView() {
   const [packagingIncluded, setPackagingIncluded] = useState(true);
   const [emailReceiptIncluded, setEmailReceiptIncluded] = useState(true);
 
-  // 5. Checkout multi-screen stage progression:
-  // - "DETAILS_CONFIRMATION": [GD-18] Delivery Details & Order Confirmation
-  // - "VIETQR_PAYMENT": [GD-19] Dynamic VietQR Payment (SePay Webhook Verification) [f218bd48f44e43bba0f1a06cbab806ef]
-  // - "PAYMENT_SUCCESS":  Order Payment Success & Electronic Invoice [fe0a4bd569bb4fe39de9ede0e54beef1]
   type CheckoutStage = "DETAILS_CONFIRMATION" | "VIETQR_PAYMENT" | "PAYMENT_SUCCESS";
   const [checkoutStage, setCheckoutStage] = useState<CheckoutStage>("DETAILS_CONFIRMATION");
   const [isPaymentConfirmed, setIsPaymentConfirmed] = useState(false);
@@ -347,7 +333,6 @@ export default function CheckoutView() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isWebhookVerified, setIsWebhookVerified] = useState(false);
 
-  // Live Backend API Order & VietQR State
   const [createdOrderCode, setCreatedOrderCode] = useState<string>("");
   const [createdOrderId, setCreatedOrderId] = useState<string>("");
   const [vietQrInfo, setVietQrInfo] = useState<{
@@ -366,7 +351,6 @@ export default function CheckoutView() {
   const [isTest1dMode, setIsTest1dMode] = useState(true); // Default true for testing
   const [testAmountChoice, setTestAmountChoice] = useState<number>(2000); // 2,000 VND (recommended) or 1 VND
 
-  // 15-minute countdown timer for VietQR Screen
   useEffect(() => {
     if (checkoutStage !== "VIETQR_PAYMENT") return;
     const timer = setInterval(() => {
@@ -387,7 +371,6 @@ export default function CheckoutView() {
     setTimeout(() => setToastMessage(null), 2500);
   };
 
-  // Click outside listener for Google Maps autocomplete dropdown
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       if (
@@ -401,7 +384,6 @@ export default function CheckoutView() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Fetch places from Next.js Places API route /api/places?q=...
   useEffect(() => {
     let active = true;
     const fetchPlaces = async () => {
@@ -414,7 +396,6 @@ export default function CheckoutView() {
           const data: PlaceSuggestion[] = await res.json();
           if (active) {
             setPlacesList(data);
-            // Automatically update distance from top match so user gets real km even before clicking
             if (data.length > 0 && streetAddress.trim().length >= 3) {
               const top = data[0];
               setCurrentDistance(top.distanceKm);
@@ -437,7 +418,6 @@ export default function CheckoutView() {
     };
   }, [streetAddress]);
 
-  // Handle selecting an address suggestion from Google Maps API
   const handleSelectLocation = (loc: PlaceSuggestion) => {
     setStreetAddress(loc.fullAddress);
     setDistrict(loc.secondaryText);
@@ -445,7 +425,6 @@ export default function CheckoutView() {
     setSelectedPlaceInfo(loc);
     setIsAutocompleteOpen(false);
 
-    // Sync to cartStore
     setDeliveryInfo({
       streetAddress: loc.fullAddress,
       district: loc.secondaryText,
@@ -459,7 +438,6 @@ export default function CheckoutView() {
     });
   };
 
-  // Handle selecting a saved address from member profile
   const handleSelectSavedAddress = (addr: SavedAddress) => {
     setSelectedSavedAddressId(addr.id);
     setStreetAddress(addr.streetAddress);
@@ -492,7 +470,6 @@ export default function CheckoutView() {
     setIsAutocompleteOpen(false);
   };
 
-  // Handle manual address input
   const handleAddressChange = (val: string) => {
     setStreetAddress(val);
     setIsAutocompleteOpen(true);
@@ -501,7 +478,6 @@ export default function CheckoutView() {
     });
   };
 
-  // Trigger locate and pin target on Google Maps
   const handleTriggerLocate = async (targetAddr?: string) => {
     const q = (targetAddr || streetAddress).trim();
     if (!q) return;
@@ -520,7 +496,6 @@ export default function CheckoutView() {
     }
   };
 
-  // Handle pressing ENTER on address input: immediately targets location and drops Google Maps pin
   const handleAddressKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
       e.preventDefault();
@@ -533,7 +508,6 @@ export default function CheckoutView() {
     }
   };
 
-  // Helper to render matched bold text in suggestions (Google Maps styling)
   const renderHighlightedText = (text: string, query: string) => {
     if (!query.trim()) return text;
     const cleanQ = query.trim().toLowerCase();
@@ -565,27 +539,22 @@ export default function CheckoutView() {
     );
   };
 
-  // Financial ledger totals
   const rawCakeSubtotal = getCakeSubtotal();
   const cakeSubtotal = isTest1dMode ? testAmountChoice : (rawCakeSubtotal > 0 ? rawCakeSubtotal : 320000);
   const discountAmount = isTest1dMode ? 0 : getDiscountAmount();
   const taxableBase = Math.max(0, cakeSubtotal - discountAmount);
   const taxAmount = isTest1dMode ? 0 : Math.round(taxableBase * 0.1); // 10% VAT
 
-  // Fulfillment & Boundary States
   const isDelivery = fulfillmentType === "delivery";
   const isOver10Km = isDelivery && currentDistance > 10.0;
 
-  // Rule 1: Free Shipping on Orders >= 500K (within <= 10km)
   const isFreeShip500K = isDelivery && !isOver10Km && cakeSubtotal >= 500000;
   const freeShipRemaining = Math.max(0, 500000 - cakeSubtotal);
 
-  // Rule 2: Snacks & Beverages delivery minimum 100K
   const snackStatus = getSnackBeverageDeliveryStatus();
   const isSnackUnder100kDeliveryBlocked =
     !isTest1dMode && isDelivery && items.length > 0 && snackStatus.isUnderMinimum;
 
-  // Standard distance fee calculation
   let standardDistanceFee = 0;
   let calculatedShippingFee = 0;
 
@@ -601,7 +570,6 @@ export default function CheckoutView() {
     if (isOver10Km) {
       calculatedShippingFee = 0;
     } else if (isFreeShip500K) {
-      // 500K+ threshold privilege: FREE SHIP
       calculatedShippingFee = 0;
     } else {
       calculatedShippingFee = standardDistanceFee;
@@ -702,7 +670,13 @@ export default function CheckoutView() {
           }, 2000);
         }
       } else {
-        throw new Error(json.message || "Failed to create order on server.");
+        const errDetail =
+          typeof json.detail === "object" && json.detail?.message
+            ? json.detail.message
+            : typeof json.detail === "string"
+            ? json.detail
+            : json.message;
+        throw new Error(errDetail || "Failed to create order on server.");
       }
     } catch (err: any) {
       console.warn("Order creation error:", err);
@@ -776,7 +750,6 @@ export default function CheckoutView() {
     }
   };
 
-  // Real-time Polling: Check Backend Order Status every 1.5s when on VietQR Payment screen
   useEffect(() => {
     const targetCode = (createdOrderCode || displayOrderCode).replace("#", "");
     if (checkoutStage !== "VIETQR_PAYMENT" || !targetCode || isPaymentConfirmed) return;
@@ -788,7 +761,6 @@ export default function CheckoutView() {
         const json = await resp.json();
         if (json.status === 1 && json.data) {
           const status = json.data.order_status;
-          // When SePay webhook processes the bank transfer, status becomes PAID_PENDING_APPROVAL
           if (status === "PAID_PENDING_APPROVAL" || status === "APPROVED_FOR_PRODUCTION") {
             setIsWebhookVerified(true);
             setIsPaymentConfirmed(true);
@@ -798,21 +770,16 @@ export default function CheckoutView() {
           }
         }
       } catch (e) {
-        // Silent retry
       }
     }, 1500);
 
     return () => clearInterval(pollTimer);
   }, [checkoutStage, createdOrderCode, displayOrderCode, isPaymentConfirmed]);
 
-  // =========================================================================
-  // VIEW 1: [GD-19] Dynamic VietQR Payment (Screen ID: f218bd48f44e43bba0f1a06cbab806ef)
-  // Triggered when customer clicks "Confirm Order & Pay" with Bank Transfer
-  // =========================================================================
   if (checkoutStage === "VIETQR_PAYMENT") {
     return (
       <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
-        {/* Floating Toast Notification */}
+        
         {toastMessage && (
           <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 bg-[#4C0816] text-[#FFF8F4] px-4 py-2.5 rounded-xl shadow-2xl animate-in fade-in slide-in-from-bottom-2 duration-200">
             <Icon name="check_circle" className="text-[18px] text-[#C9A45C]" />
@@ -820,7 +787,7 @@ export default function CheckoutView() {
           </div>
         )}
 
-        {/* Breadcrumb & Security Verification Bar */}
+        
         <section className="w-full bg-[#F9F2EE] py-3.5 border-b border-[#7A3E2D]/10 px-4 sm:px-6 lg:px-12">
           <div className="max-w-5xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="flex items-center flex-wrap gap-2 text-xs font-medium text-[#71594D]">
@@ -847,9 +814,9 @@ export default function CheckoutView() {
           </div>
         </section>
 
-        {/* Central Payment Workspace */}
+        
         <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-8 pb-12 flex flex-col items-center">
-          {/* Top Order Digest Header */}
+          
           <div className="w-full text-center mb-6">
             <div className="inline-flex items-center gap-2 bg-[#F3EDE9] px-4 py-1.5 rounded-full mb-3 border border-[#7A3E2D]/20">
               <span className="text-xs font-bold text-[#71594D] tracking-wider uppercase">
@@ -876,9 +843,9 @@ export default function CheckoutView() {
             </p>
           </div>
 
-          {/* Main Payment Card */}
+          
           <div className="w-full bg-white rounded-2xl p-6 sm:p-8 shadow-[0_12px_32px_-4px_rgba(76,8,22,0.08)] relative overflow-hidden border-[1.5px] border-[#7A3E2D] space-y-6">
-            {/* Supported Bank Network Logos Ribbon */}
+            
             <div className="w-full bg-[#F9F2EE] rounded-xl px-4 py-2.5 flex items-center justify-between overflow-x-auto gap-4 border border-[#7A3E2D]/15">
               <div className="flex items-center gap-2 shrink-0">
                 <span className="text-xs font-bold text-[#4C0816] tracking-wider">VietQR</span>
@@ -894,7 +861,7 @@ export default function CheckoutView() {
               </div>
             </div>
 
-            {/* Dynamic VietQR Centerpiece */}
+            
             <div className="flex flex-col items-center justify-center">
               <div className="relative p-5 bg-white rounded-2xl shadow-md border-[2px] border-[#7A3E2D]/30 group">
                 <div className="w-64 h-64 sm:w-72 sm:h-72 bg-white rounded-xl flex items-center justify-center relative p-2">
@@ -909,7 +876,7 @@ export default function CheckoutView() {
                   />
                 </div>
 
-                {/* Quick Action Buttons Below QR */}
+                
                 <div className="flex items-center justify-center gap-3 mt-3 pt-2 border-t border-[#7A3E2D]/10">
                   <a
                     href={
@@ -946,7 +913,7 @@ export default function CheckoutView() {
                 </div>
               </div>
 
-              {/* Live Dynamic Countdown Pill */}
+              
               <div className="mt-4 flex flex-col items-center text-center space-y-1.5">
                 <div className="inline-flex items-center gap-2 bg-[#FEF3C7] text-[#B45309] px-4 py-1.5 rounded-full text-xs font-bold shadow-xs border border-[#B45309]/20">
                   <span className="w-2 h-2 rounded-full bg-[#B45309] animate-ping"></span>
@@ -959,7 +926,7 @@ export default function CheckoutView() {
               </div>
             </div>
 
-            {/* Manual Bank Transfer Details Table */}
+            
             <div className="bg-[#F9F2EE] rounded-xl p-4 border-[1.5px] border-[#7A3E2D] space-y-3">
               <div className="flex items-center justify-between pb-2 border-b border-[#7A3E2D]/15">
                 <span className="font-headline font-bold text-sm text-[#4C0816]">Manual Transfer Details</span>
@@ -1010,7 +977,7 @@ export default function CheckoutView() {
                 </div>
               </div>
 
-              {/* Red note banner */}
+              
               <div className="p-3 bg-[#FFDAD6]/40 rounded-lg flex items-start gap-2 border border-[#BA1A1A]/20">
                 <Icon name="error" className="text-[18px] text-[#BA1A1A] shrink-0 mt-0.5" />
                 <p className="text-xs text-[#544243] leading-relaxed">
@@ -1019,7 +986,7 @@ export default function CheckoutView() {
               </div>
             </div>
 
-            {/* Automated Payment Verification status card */}
+            
             <div className="w-full bg-[#F4FBF7] border-[1.5px] border-[#2D6A4F] rounded-2xl p-5 flex flex-col items-center justify-center text-center shadow-xs relative overflow-hidden space-y-3">
               {isWebhookVerified ? (
                 <div className="p-4 bg-[#D8F3DC] border border-[#2D6A4F] rounded-xl text-center text-[#2D6A4F] w-full animate-in fade-in">
@@ -1041,7 +1008,7 @@ export default function CheckoutView() {
                     Transfers are automatically detected within a few seconds.
                   </p>
                   
-                  {/* SIMULATE PAYMENT (INSTANT PASS ORDER) */}
+                  
                   <div className="pt-1">
                     <button
                       type="button"
@@ -1058,7 +1025,7 @@ export default function CheckoutView() {
               )}
             </div>
 
-            {/* Support Hotline */}
+            
             <div className="pt-3 border-t border-[#7A3E2D]/10 flex flex-col items-center gap-1.5 text-xs text-[#71594D]">
               <a
                 href="tel:+84905123456"
@@ -1081,14 +1048,10 @@ export default function CheckoutView() {
     );
   }
 
-  // =========================================================================
-  // VIEW 2:  Order Payment Success & Electronic Invoice (Screen ID: fe0a4bd569bb4fe39de9ede0e54beef1)
-  // Triggered after successful bank transfer / webhook detection
-  // =========================================================================
   if (checkoutStage === "PAYMENT_SUCCESS") {
     return (
       <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
-        {/* Breadcrumbs & SSL Pill */}
+        
         <section className="w-full px-4 sm:px-6 lg:px-12 max-w-7xl mx-auto mb-6">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
             <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs font-semibold text-[#71594D]">
@@ -1111,13 +1074,13 @@ export default function CheckoutView() {
           </div>
         </section>
 
-        {/* Central Payment Success Hero Stage */}
+        
         <section className="w-full px-4 sm:px-6 flex items-center justify-center">
           <div className="max-w-lg w-full bg-white rounded-3xl p-7 sm:p-9 text-center relative overflow-hidden shadow-[0_16px_40px_-6px_rgba(76,8,22,0.08)] border border-[#7A3E2D]/20 space-y-5">
-            {/* Top Decorative Accent Shimmer */}
+            
             <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#FDDCCC] via-[#C9A45C] to-[#FDDCCC]"></div>
 
-            {/* Charming Vector Celebratory Cake Mascot */}
+            
             <div className="relative w-36 h-36 mx-auto flex items-center justify-center">
               <span className="absolute top-2 left-3 text-[#C9A45C] text-lg animate-bounce select-none">✦</span>
               <span className="absolute top-4 right-4 text-[#71594D] text-sm animate-pulse select-none">✧</span>
@@ -1125,7 +1088,7 @@ export default function CheckoutView() {
               <span className="absolute top-8 left-1/4 text-[#FDDCCC] text-sm select-none">●</span>
               <span className="absolute top-10 right-2 text-[#C9A45C] text-xs select-none">▲</span>
 
-              {/* SVG Mascot Cake */}
+              
               <svg className="w-full h-full drop-shadow-md" fill="none" viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg">
                 <ellipse cx="80" cy="142" fill="#4C0816" fillOpacity="0.08" rx="55" ry="8"></ellipse>
                 <ellipse cx="80" cy="136" fill="#F3EDE9" rx="56" ry="6" stroke="#71594D" strokeWidth="2"></ellipse>
@@ -1153,23 +1116,23 @@ export default function CheckoutView() {
               </svg>
             </div>
 
-            {/* Headline */}
+            
             <h1 className="font-headline text-2xl sm:text-3xl font-bold text-[#4C0816] tracking-tight">
               Payment Received Successfully!
             </h1>
 
-            {/* Instant Verification Status Pill */}
+            
             <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#D8F3DC] text-[#2D6A4F] text-xs font-bold rounded-full shadow-xs">
               <Icon name="check_circle" className="text-[16px]" />
               <span>Order #{orderCode.replace("#", "")} • {totalAmount.toLocaleString("vi-VN")} VND • Confirmed via SePay Webhook</span>
             </div>
 
-            {/* Reassuring Atelier Message */}
+            
             <p className="text-xs sm:text-sm text-[#544243] leading-relaxed px-2">
               Thank you, <strong className="text-[#1D1B19] font-semibold">{customerName}</strong>! Your payment has been securely confirmed. Your custom design has been dispatched to our sales team (NV-BH) for technical review before baking.
             </p>
 
-            {/* Fulfillment Logistics Quick Note */}
+            
             <div className="w-full bg-[#F9F2EE] rounded-xl p-3.5 flex items-start gap-3 text-left border border-[#7A3E2D]/15">
               <div className="w-8 h-8 rounded-lg bg-[#F3EDE9] text-[#71594D] flex items-center justify-center shrink-0">
                 <Icon name="local_shipping" className="text-[18px]" />
@@ -1184,7 +1147,7 @@ export default function CheckoutView() {
               </div>
             </div>
 
-            {/* Email Notification Assurance Box */}
+            
             <div className="w-full bg-[#FFF8F4] rounded-xl p-3 flex items-center justify-center gap-2 text-xs font-medium text-[#71594D] border border-[#7A3E2D]/15">
               <Icon name="mark_email_read" className="text-[18px] text-[#4C0816]" />
               <span>
@@ -1192,7 +1155,7 @@ export default function CheckoutView() {
               </span>
             </div>
 
-            {/* Action Button Cluster */}
+            
             <div className="flex flex-col gap-2.5 pt-2">
               <Link
                 href={`/track?code=${encodeURIComponent(orderCode.replace("#", ""))}&phone=${encodeURIComponent(customerPhone)}`}
@@ -1221,7 +1184,7 @@ export default function CheckoutView() {
           </div>
         </section>
 
-        {/* Interactive Electronic Invoice Modal Popup per Stitch GD-19-1 */}
+        
         {isInvoiceModalOpen && (
           <div
             role="dialog"
@@ -1229,7 +1192,7 @@ export default function CheckoutView() {
             className="fixed inset-0 bg-[#280006]/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 transition-all duration-300"
           >
             <div className="bg-white rounded-2xl p-6 sm:p-7 max-w-xl w-full shadow-2xl relative text-left max-h-[90vh] overflow-y-auto border-[1.5px] border-[#7A3E2D] space-y-4">
-              {/* Header */}
+              
               <div className="flex items-start justify-between pb-3 bg-[#F9F2EE] -mx-6 -mt-6 p-6 rounded-t-2xl border-b border-[#7A3E2D]/15">
                 <div className="flex flex-col">
                   <div className="flex items-center gap-2">
@@ -1249,7 +1212,7 @@ export default function CheckoutView() {
                 </button>
               </div>
 
-              {/* Title & Metadata */}
+              
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 pb-1">
                 <div>
                   <span className="text-[10px] uppercase font-bold tracking-wider text-[#71594D] block">Official Receipt</span>
@@ -1261,7 +1224,7 @@ export default function CheckoutView() {
                 </div>
               </div>
 
-              {/* Recipient & Destination Grid */}
+              
               <div className="bg-[#F9F2EE] rounded-xl p-3 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs border border-[#7A3E2D]/15">
                 <div>
                   <span className="text-[10px] font-bold text-[#71594D] uppercase block mb-0.5">Recipient Details</span>
@@ -1277,7 +1240,7 @@ export default function CheckoutView() {
                 </div>
               </div>
 
-              {/* Specifications Table */}
+              
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left">
                   <thead>
@@ -1341,7 +1304,7 @@ export default function CheckoutView() {
                 </table>
               </div>
 
-              {/* Financial Ledger */}
+              
               <div className="bg-[#F9F2EE] rounded-xl p-3 space-y-1.5 text-xs">
                 <div className="flex justify-between items-center text-[#544243]">
                   <span>Subtotal Items &amp; Delivery</span>
@@ -1357,13 +1320,13 @@ export default function CheckoutView() {
                 </div>
               </div>
 
-              {/* Settlement Pill */}
+              
               <div className="flex items-center gap-2 text-[#2D6A4F] bg-[#D8F3DC] px-3 py-1.5 rounded-lg text-xs font-semibold">
                 <Icon name="check_circle" className="text-[16px]" />
                 <span>Paid in Full via VietQR VPBank (Instant SePay Webhook Confirmed)</span>
               </div>
 
-              {/* Modal Actions */}
+              
               <div className="flex items-center justify-between pt-2 border-t border-[#7A3E2D]/15">
                 <div className="flex items-center gap-2">
                   <button
@@ -1401,7 +1364,7 @@ export default function CheckoutView() {
   return (
     <div className="w-full bg-[#FFF8F4] min-h-screen py-6 sm:py-10 px-4 sm:px-6 lg:px-12">
       <div className="max-w-[1440px] mx-auto space-y-8">
-        {/* 1. Breadcrumbs & Security Badge */}
+        
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <nav
             aria-label="Breadcrumb"
@@ -1428,7 +1391,7 @@ export default function CheckoutView() {
           </div>
         </div>
 
-        {/* 2. 5-Stage Stepper Ribbon */}
+        
         <div className="w-full bg-[#f8f2ee] border border-[#ecd8ce] rounded-2xl shadow-sm px-4 sm:px-10 py-5">
           <div className="relative w-full max-w-[1200px] mx-auto">
             <div className="absolute top-5 left-[5%] right-[5%] h-[2.5px] -translate-y-1/2 z-0 pointer-events-none">
@@ -1484,7 +1447,7 @@ export default function CheckoutView() {
           </div>
         </div>
 
-        {/* 3. Fresh Daily Bake Kitchen Note */}
+        
         <div className="w-full bg-[#ffeed9] border border-[#f5c79e] rounded-2xl p-4 flex items-center gap-3.5 shadow-sm">
           <div className="w-9 h-9 rounded-full bg-[#8f4900]/10 flex items-center justify-center shrink-0 text-[#8f4900]">
             <Icon name="oven_gen" className="text-[20px]" />
@@ -1496,7 +1459,7 @@ export default function CheckoutView() {
           </p>
         </div>
 
-        {/* Empty Cart Demonstration Info Banner */}
+        
         {items.length === 0 && (
           <div className="w-full bg-[#FFF8F4] border-2 border-dashed border-[#C9A45C]/60 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs animate-in fade-in">
             <div className="flex items-center gap-3">
@@ -1522,12 +1485,12 @@ export default function CheckoutView() {
           </div>
         )}
 
-        {/* 4. Dual-Column Checkout Workbench (Left 58% / Right 42%) */}
+        
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
-          {/* LEFT COLUMN: Fulfillment Method & Google Maps Target */}
+          
           <div className="lg:col-span-7 space-y-6">
             <div className="bg-white rounded-3xl p-6 sm:p-8 border-[1.5px] border-[#7A3E2D]/20 shadow-sm space-y-6">
-              {/* Section Header */}
+              
               <div className="flex items-center justify-between pb-4 border-b border-[#7A3E2D]/15">
                 <div>
                   <span className="text-xs uppercase tracking-wider text-[#71594D] font-bold">
@@ -1542,9 +1505,9 @@ export default function CheckoutView() {
                 </div>
               </div>
 
-              {/* Fulfillment Option Cards */}
+              
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Home Delivery Card */}
+                
                 <button
                   type="button"
                   onClick={() => handleFulfillmentChange("delivery")}
@@ -1591,7 +1554,7 @@ export default function CheckoutView() {
                   </div>
                 </button>
 
-                {/* Self Pickup Card */}
+                
                 <button
                   type="button"
                   onClick={() => handleFulfillmentChange("pickup")}
@@ -1635,7 +1598,7 @@ export default function CheckoutView() {
                 </button>
               </div>
 
-              {/* Customer Type Banner: Guest vs Member */}
+              
               {user ? (
                 <div className="p-4 rounded-2xl bg-gradient-to-r from-[#FFF8F4] to-[#FBF4EE] border border-[#C9A45C]/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
@@ -1704,7 +1667,7 @@ export default function CheckoutView() {
                     </div>
                   </div>
 
-                  {/* Explicit Guest Policy Disclaimer */}
+                  
                   <div className="p-2.5 rounded-xl bg-white/80 border border-[#7A3E2D]/15 flex items-start gap-2 text-[11px] text-[#544243] leading-relaxed">
                     <Icon name="info" className="text-[16px] text-[#7A3E2D] shrink-0 mt-0.5" />
                     <p>
@@ -1714,7 +1677,7 @@ export default function CheckoutView() {
                 </div>
               )}
 
-              {/* Saved Address Quick Selector for Members */}
+              
               {user && user.savedAddresses?.length > 0 && fulfillmentType === "delivery" && (
                 <div className="space-y-2 pt-1">
                   <div className="flex items-center justify-between">
@@ -1765,7 +1728,7 @@ export default function CheckoutView() {
                 </div>
               )}
 
-              {/* Recipient Details Inputs */}
+              
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
@@ -1793,7 +1756,7 @@ export default function CheckoutView() {
                 </div>
               </div>
 
-              {/* Email Input */}
+              
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
                   Email Address <span className="text-[#BA1A1A]">*</span>
@@ -1815,7 +1778,7 @@ export default function CheckoutView() {
                 </span>
               </div>
 
-              {/* Guest to Member Conversion Option */}
+              
               {!user && (
                 <div className="p-3.5 rounded-2xl bg-[#FFF8F4]/80 border border-[#7A3E2D]/20 space-y-2">
                   <label className="flex items-start gap-2.5 cursor-pointer">
@@ -1852,10 +1815,10 @@ export default function CheckoutView() {
                 </div>
               )}
 
-              {/* GOOGLE MAPS DELIVERY ADDRESS & TARGET SYSTEM */}
+              
               {fulfillmentType === "delivery" ? (
                 <div className="space-y-5 pt-3 border-t border-[#7A3E2D]/15">
-                  {/* 1. GOOGLE MAPS SEARCH INPUT (Exact UI from sample screenshot) */}
+                  
                   <div className="space-y-1.5 relative" ref={autocompleteRef}>
                     <div className="flex items-center justify-between pb-1">
                       <label className="text-xs font-bold text-[#202124] uppercase tracking-wider flex items-center gap-1.5">
@@ -1867,7 +1830,7 @@ export default function CheckoutView() {
                       </span>
                     </div>
 
-                    {/* Google Maps Search Pill Bar */}
+                    
                     <div className="relative flex items-center bg-white rounded-2xl sm:rounded-full border border-[#dadce0] shadow-md hover:shadow-lg transition-all px-4 py-2.5 gap-2.5 group focus-within:ring-2 focus-within:ring-[#1A73E8]/30 focus-within:border-[#1A73E8]">
                       <span className="text-[#5f6368] shrink-0">
                         <Icon name="search" className="text-[20px]" />
@@ -1898,7 +1861,7 @@ export default function CheckoutView() {
                         </button>
                       )}
 
-                      {/* Blue Circular Directions Action Button */}
+                      
                       <button
                         type="button"
                         onClick={() => handleTriggerLocate()}
@@ -1910,10 +1873,10 @@ export default function CheckoutView() {
                       </button>
                     </div>
 
-                    {/* 2. GOOGLE MAPS AUTOCOMPLETE DROPDOWN */}
+                    
                     {isAutocompleteOpen && (
                       <div className="absolute top-full left-0 right-0 mt-1.5 bg-white rounded-2xl border border-[#dadce0] shadow-2xl z-40 overflow-hidden divide-y divide-[#f1f3f4] max-h-80 overflow-y-auto animate-in fade-in zoom-in-95">
-                        {/* CASE 1: USER IS TYPING A QUERY */}
+                        
                         {streetAddress.trim().length > 0 ? (
                           <>
                             <div className="p-2.5 bg-[#f8f9fa] flex items-center justify-between text-[11px] font-bold text-[#5f6368]">
@@ -1984,7 +1947,7 @@ export default function CheckoutView() {
                             )}
                           </>
                         ) : (
-                          /* CASE 2: EMPTY QUERY - SHOW USER'S SAVED PROFILE ADDRESSES (IF LOGGED IN) */
+                          
                           user?.savedAddresses && user.savedAddresses.length > 0 ? (
                             <>
                               <div className="p-2.5 bg-[#f8f9fa] flex items-center justify-between text-[11px] font-bold text-[#5f6368]">
@@ -2021,7 +1984,7 @@ export default function CheckoutView() {
                               ))}
                             </>
                           ) : (
-                            /* CASE 3: EMPTY QUERY & NO SAVED ADDRESSES */
+                            
                             <div className="p-4 text-center text-xs text-[#5f6368] flex items-center justify-center gap-2">
                               <Icon name="search" className="text-[16px] text-[#1A73E8]" />
                               <span>Enter house number and street name in Da Nang to search...</span>
@@ -2031,7 +1994,7 @@ export default function CheckoutView() {
                       </div>
                     )}
 
-                    {/* Clean Address Helper Hint */}
+                    
                     <div className="flex items-center justify-between text-[11px] text-[#5f6368] pt-1 px-1">
                       <span className="flex items-center gap-1.5">
                         <Icon name="place" className="text-[#EA4335] text-[16px]" />
@@ -2045,9 +2008,9 @@ export default function CheckoutView() {
                     </div>
                   </div>
 
-                  {/* AUTHENTIC GOOGLE MAPS LOCATION TARGET WIDGET */}
+                  
                   <div className="rounded-2xl border-[1.5px] border-[#7A3E2D]/20 overflow-hidden bg-[#F3EDE9] shadow-inner">
-                    {/* Google Maps Header Bar */}
+                    
                     <div className="bg-[#1A73E8] text-white px-4 py-2.5 flex items-center justify-between text-xs">
                       <div className="flex items-center gap-2">
                         <Icon name="explore" className="text-white text-[18px]" />
@@ -2058,7 +2021,7 @@ export default function CheckoutView() {
                       </span>
                     </div>
 
-                    {/* Native Google Maps Live Iframe (Pings exact address with Google's authentic red pin) */}
+                    
                     <div className="w-full h-64 sm:h-72 relative bg-stone-100">
                       <iframe
                         title="Google Maps Location"
@@ -2083,11 +2046,11 @@ export default function CheckoutView() {
                       />
                     </div>
 
-                    {/* Stylized Google Map Route & Calculation Breakdown */}
+                    
                     <div className="p-4 sm:p-5 bg-[#FFF8F4] space-y-4 border-t border-[#7A3E2D]/15">
-                      {/* Interactive Route Pins Display */}
+                      
                       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white/95 backdrop-blur-sm p-4 rounded-xl border border-[#7A3E2D]/15 shadow-sm">
-                        {/* Origin Marker (Point A - 439 Phan Chau Trinh) */}
+                        
                         <div className="flex items-center gap-3">
                           <div className="w-10 h-10 rounded-full bg-[#1A73E8] text-white flex items-center justify-center shadow-md shrink-0">
                             <Icon name="storefront" className="text-[20px]" />
@@ -2105,7 +2068,7 @@ export default function CheckoutView() {
                           </div>
                         </div>
 
-                        {/* Animated Route Line with distance */}
+                        
                         <div className="flex flex-col items-center justify-center px-4 py-1.5 bg-[#FFF8F4] rounded-xl border border-[#7A3E2D]/15 self-stretch sm:self-auto">
                           <div className="flex items-center gap-2 text-[#1A73E8]">
                             <Icon name="local_shipping" className="text-[18px] animate-pulse" />
@@ -2118,7 +2081,7 @@ export default function CheckoutView() {
                           </span>
                         </div>
 
-                        {/* Destination Target Marker (Point B - Exact Customer House) */}
+                        
                         <div className="flex items-center gap-3">
                           <div
                             className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md shrink-0 ${
@@ -2162,7 +2125,7 @@ export default function CheckoutView() {
                         </div>
                       </div>
 
-                      {/* Distance breakdown calculation cards */}
+                      
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                         <div className="p-3 rounded-xl bg-white/90 border border-[#7A3E2D]/15 space-y-0.5">
                           <span className="text-[10px] font-bold text-[#71594D] uppercase block">
@@ -2229,7 +2192,7 @@ export default function CheckoutView() {
                     </div>
                   </div>
 
-                  {/* BANNER 1: FREE SHIPPING >= 500K CONGRATULATION */}
+                  
                   {isFreeShip500K && !isOver10Km && (
                     <div className="p-4 rounded-2xl bg-[#D8F3DC]/80 border-2 border-[#2D6A4F]/40 shadow-sm flex items-center justify-between gap-3 animate-in fade-in">
                       <div className="flex items-center gap-3">
@@ -2252,7 +2215,7 @@ export default function CheckoutView() {
                     </div>
                   )}
 
-                  {/* BANNER 2: ARTISAN SNACKS UNDER 100K DELIVERY BLOCK */}
+                  
                   {isSnackUnder100kDeliveryBlocked && (
                     <div className="p-5 rounded-2xl bg-[#FFF3E0] border-2 border-[#E65100] shadow-md space-y-3 animate-in fade-in zoom-in-95">
                       <div className="flex items-start gap-3">
@@ -2294,7 +2257,7 @@ export default function CheckoutView() {
                     </div>
                   )}
 
-                  {/* CRITICAL ALERT BANNER: > 10 KM REJECTION RULE */}
+                  
                   {isOver10Km && (
                     <div className="p-5 rounded-2xl bg-[#ffdad6]/80 border-2 border-[#ba1a1a] shadow-md space-y-3 animate-in fade-in zoom-in-95">
                       <div className="flex items-start gap-3">
@@ -2353,7 +2316,7 @@ export default function CheckoutView() {
                   )}
                 </div>
               ) : (
-                /* SELF PICKUP ATELIER INSTRUCTIONS */
+                
                 <div className="p-5 rounded-2xl bg-[#FFF8F4] border-2 border-[#4C0816]/30 space-y-3">
                   <div className="flex items-start gap-3">
                     <div className="w-10 h-10 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center shrink-0">
@@ -2378,7 +2341,7 @@ export default function CheckoutView() {
                 </div>
               )}
 
-              {/* Schedule Selectors: Date (Calendar Picker) & Time (07:30-12:00 & 13:00-19:00) */}
+              
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <DatePickerCalendar
                   selectedDate={deliveryDate}
@@ -2396,7 +2359,7 @@ export default function CheckoutView() {
                 />
               </div>
 
-              {/* Special Delivery Notes */}
+              
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
                   Special Instructions / Notes (Optional)
@@ -2410,7 +2373,7 @@ export default function CheckoutView() {
                 />
               </div>
 
-              {/* Privileges Checkboxes */}
+              
               <div className="space-y-2 pt-2">
                 <label className="flex items-start gap-3 p-3 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/20 cursor-pointer select-none">
                   <input
@@ -2443,7 +2406,7 @@ export default function CheckoutView() {
                 </label>
               </div>
 
-              {/* Culinary Fulfilment Guarantee */}
+              
               <div className="p-4 rounded-2xl bg-[#FFF8F4] border border-[#7A3E2D]/20 flex items-center gap-3">
                 <div className="w-8 h-8 rounded-full bg-[#4C0816]/10 flex items-center justify-center text-[#4C0816] shrink-0">
                   <Icon name="verified" className="text-[18px]" />
@@ -2459,10 +2422,10 @@ export default function CheckoutView() {
             </div>
           </div>
 
-          {/* RIGHT COLUMN: Order Review & Transparent Ledger */}
+          
           <div className="lg:col-span-5 space-y-6">
             <div className="bg-white rounded-3xl p-6 sm:p-8 border-[1.5px] border-[#7A3E2D]/20 shadow-md sticky top-24 space-y-5">
-              {/* Header */}
+              
               <div className="flex items-center justify-between pb-3 border-b border-[#7A3E2D]/15">
                 <div>
                   <span className="text-xs uppercase tracking-wider text-[#71594D] font-bold">
@@ -2484,7 +2447,7 @@ export default function CheckoutView() {
                 </div>
               </div>
 
-              {/* 🧪 SePay Live Bank Test Mode Selector */}
+              
               <div className="p-3.5 rounded-2xl bg-[#FFFBEB] border border-[#F59E0B]/40 shadow-xs space-y-2.5">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -2536,7 +2499,7 @@ export default function CheckoutView() {
                 )}
               </div>
 
-              {/* Cart Items List */}
+              
               <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
                 {items.length > 0 ? (
                   items.map((item) => (
@@ -2612,7 +2575,7 @@ export default function CheckoutView() {
                 )}
               </div>
 
-              {/* Applied Voucher */}
+              
               {appliedVoucher && (
                 <div className="p-3 rounded-2xl bg-[#D8F3DC] border border-[#2D6A4F]/30 flex items-center justify-between text-xs">
                   <div className="flex items-center gap-2">
@@ -2627,7 +2590,7 @@ export default function CheckoutView() {
                 </div>
               )}
 
-              {/* Itemized Transparent Atelier Ledger */}
+              
               <div className="space-y-2 py-3 text-xs text-[#1D1B19] border-t border-b border-[#7A3E2D]/15">
                 <div className="flex justify-between text-[#71594D]">
                   <span>Net Bakery Cake Subtotal</span>
@@ -2645,7 +2608,7 @@ export default function CheckoutView() {
                   </div>
                 )}
 
-                {/* 10% VAT */}
+                
                 <div className="flex justify-between text-[#4C0816]">
                   <span className="font-semibold flex items-center gap-1">
                     <Icon name="receipt_long" className="text-[14px]" />
@@ -2656,7 +2619,7 @@ export default function CheckoutView() {
                   </span>
                 </div>
 
-                {/* Shipping Fee */}
+                
                 <div className="flex justify-between text-[#71594D]">
                   <span className="flex items-center gap-1">
                     <span>
@@ -2688,7 +2651,7 @@ export default function CheckoutView() {
                   </span>
                 </div>
 
-                {/* Delivery Date & Time Schedule Row */}
+                
                 <div className="flex justify-between items-start text-xs pt-1.5 border-t border-[#7A3E2D]/10">
                   <span className="text-[#71594D] flex items-center gap-1">
                     <Icon name="event" className="text-[14px]" />
@@ -2701,7 +2664,7 @@ export default function CheckoutView() {
                 </div>
               </div>
 
-              {/* Highlight Total Box: Velvet Burgundy Container */}
+              
               <div
                 className={`p-4 rounded-2xl text-white shadow-md flex items-center justify-between transition-colors ${
                   isOver10Km
@@ -2741,13 +2704,13 @@ export default function CheckoutView() {
                 </div>
               </div>
 
-              {/* Payment Gateway Selection */}
+              
               <div className="space-y-3">
                 <span className="text-xs font-bold text-[#4C0816] uppercase tracking-wider block">
                   Select Payment Method
                 </span>
 
-                {/* Option 1: VietQR Bank Transfer */}
+                
                 <button
                   type="button"
                   onClick={() => setPaymentMethod("VIETQR")}
@@ -2793,7 +2756,7 @@ export default function CheckoutView() {
                   </div>
                 </button>
 
-                {/* Option 2: Cash on Delivery (COD) */}
+                
                 <button
                   type="button"
                   onClick={() => setPaymentMethod("COD")}
@@ -2825,7 +2788,7 @@ export default function CheckoutView() {
                 </button>
               </div>
 
-              {/* Primary CTA Button */}
+              
               {isOver10Km ? (
                 <button
                   type="button"
@@ -2873,7 +2836,7 @@ export default function CheckoutView() {
                 </>
               )}
 
-              {/* Footnote Security Guarantees */}
+              
               <div className="text-center pt-2">
                 <p className="text-[11px] text-[#71594D] flex items-center justify-center gap-2 flex-wrap">
                   <span className="flex items-center gap-1 text-[#2D6A4F]">
