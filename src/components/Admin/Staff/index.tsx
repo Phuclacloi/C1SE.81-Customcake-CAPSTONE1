@@ -42,6 +42,31 @@ const ROLE_WORKSTATION_DEFAULTS: Record<string, { workstation: string; specialty
   },
 };
 
+function formatApiErrorMessage(err: unknown, fallback: string): string {
+  if (!err) return fallback;
+  if (typeof err === "string") return err;
+  if (Array.isArray(err)) {
+    const msgs = err
+      .map((item) => {
+        if (typeof item === "string") return item;
+        if (item && typeof item === "object") {
+          return (item as any).msg || (item as any).message || JSON.stringify(item);
+        }
+        return String(item);
+      })
+      .filter(Boolean);
+    return msgs.join(", ") || fallback;
+  }
+  if (typeof err === "object") {
+    const obj = err as Record<string, any>;
+    if (obj.detail) return formatApiErrorMessage(obj.detail, fallback);
+    if (obj.message) return formatApiErrorMessage(obj.message, fallback);
+    if (obj.msg) return String(obj.msg);
+    return JSON.stringify(err);
+  }
+  return String(err);
+}
+
 export default function AdminStaffManagementView() {
   const router = useRouter();
   const currentStaff = useStaffAuthStore((s) => s.currentStaff);
@@ -146,7 +171,8 @@ export default function AdminStaffManagementView() {
     setIsSubmitting(true);
     try {
       if (editingStaffId) {
-        const payload: Record<string, string> = {
+        const payload: Record<string, any> = {
+          full_name: formName.trim(),
           fullName: formName.trim(),
           email: formEmail.trim(),
           phone: formPhone.trim(),
@@ -162,9 +188,9 @@ export default function AdminStaffManagementView() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
-        const json = await res.json();
+        const json = await res.json().catch(() => ({}));
         if (!res.ok || json.status !== 1) {
-          setErrorMsg(json.detail || json.message || "Failed to update staff record.");
+          setErrorMsg(formatApiErrorMessage(json.detail || json.message || json.errors, "Failed to update staff record."));
         } else {
           setBannerMsg(`Updated staff account ${json.data.fullName}.`);
           handleResetForm();
@@ -176,6 +202,7 @@ export default function AdminStaffManagementView() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            full_name: formName.trim(),
             fullName: formName.trim(),
             email: formEmail.trim(),
             phone: formPhone.trim(),
@@ -185,9 +212,9 @@ export default function AdminStaffManagementView() {
             password: formPassword.trim() || "1234565",
           }),
         });
-        const json = await res.json();
+        const json = await res.json().catch(() => ({}));
         if (!res.ok || json.status !== 1) {
-          setErrorMsg(json.detail || json.message || "Failed to create staff account.");
+          setErrorMsg(formatApiErrorMessage(json.detail || json.message || json.errors, "Failed to create staff account."));
         } else {
           setBannerMsg(`Created staff account ${json.data.fullName} [${json.data.roleBadge}].`);
           handleResetForm();
@@ -211,6 +238,7 @@ export default function AdminStaffManagementView() {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          full_name: staff.fullName,
           fullName: staff.fullName,
           email: staff.email,
           phone: staff.phone,
@@ -219,7 +247,7 @@ export default function AdminStaffManagementView() {
           specialty: defaults.specialty,
         }),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (res.ok && json.status === 1) {
         const updated: StaffRecord = json.data;
         setBannerMsg(
@@ -237,35 +265,57 @@ export default function AdminStaffManagementView() {
           });
         }
         await fetchStaff();
+      } else {
+        setErrorMsg(formatApiErrorMessage(json.detail || json.message, `Failed to reassign role for ${staff.fullName}.`));
       }
-    } catch {}
+    } catch {
+      setErrorMsg("Network error while reassigning staff role.");
+    }
   };
 
   const handleToggleLock = async (staff: StaffRecord) => {
     const nextStatus = staff.status === "ACTIVE" ? "LOCKED" : "ACTIVE";
+    setErrorMsg(null);
+    setBannerMsg(null);
     try {
       const res = await fetch(`${API_BASE}/admin/staff/${staff.id}/status`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: nextStatus }),
+        body: JSON.stringify({
+          is_active: nextStatus === "ACTIVE",
+          isActive: nextStatus === "ACTIVE",
+          status: nextStatus,
+        }),
       });
-      if (res.ok) {
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.status === 1) {
         setBannerMsg(`${staff.fullName} status changed to ${nextStatus}.`);
         await fetchStaff();
+      } else {
+        setErrorMsg(formatApiErrorMessage(json.detail || json.message, `Failed to update status for ${staff.fullName}.`));
       }
-    } catch {}
+    } catch {
+      setErrorMsg("Network error while toggling staff status.");
+    }
   };
 
   const handleDeleteStaff = async (staff: StaffRecord) => {
+    setErrorMsg(null);
+    setBannerMsg(null);
     try {
       const res = await fetch(`${API_BASE}/admin/staff/${staff.id}`, {
         method: "DELETE",
       });
-      if (res.ok) {
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.status === 1) {
         setBannerMsg(`Removed staff account ${staff.fullName}.`);
         await fetchStaff();
+      } else {
+        setErrorMsg(formatApiErrorMessage(json.detail || json.message, `Failed to remove ${staff.fullName}.`));
       }
-    } catch {}
+    } catch {
+      setErrorMsg("Network error while removing staff account.");
+    }
   };
 
   const handleOpenStaffGui = (staff: StaffRecord) => {
@@ -356,7 +406,7 @@ export default function AdminStaffManagementView() {
         <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-900 text-xs font-semibold flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-[16px] text-red-700">error</span>
-            <span>{errorMsg}</span>
+            <span>{typeof errorMsg === "string" ? errorMsg : JSON.stringify(errorMsg)}</span>
           </div>
           <button
             type="button"
@@ -573,6 +623,12 @@ export default function AdminStaffManagementView() {
 
             {/* Modal Form */}
             <form onSubmit={handleSaveStaff} className="space-y-3.5">
+              {errorMsg && (
+                <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-900 text-xs font-semibold flex items-center gap-2">
+                  <span className="material-symbols-outlined text-[15px] text-red-700">error</span>
+                  <span>{typeof errorMsg === "string" ? errorMsg : JSON.stringify(errorMsg)}</span>
+                </div>
+              )}
               <div>
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-[#71594D] mb-1">
                   Full Name

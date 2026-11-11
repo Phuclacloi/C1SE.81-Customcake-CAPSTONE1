@@ -19,6 +19,31 @@ export interface AdminVoucher {
   status: "ACTIVE" | "PAUSED" | "EXPIRED";
 }
 
+function formatApiErrorMessage(err: unknown, fallback: string): string {
+  if (!err) return fallback;
+  if (typeof err === "string") return err;
+  if (Array.isArray(err)) {
+    const msgs = err
+      .map((item) => {
+        if (typeof item === "string") return item;
+        if (item && typeof item === "object") {
+          return (item as any).msg || (item as any).message || JSON.stringify(item);
+        }
+        return String(item);
+      })
+      .filter(Boolean);
+    return msgs.join(", ") || fallback;
+  }
+  if (typeof err === "object") {
+    const obj = err as Record<string, any>;
+    if (obj.detail) return formatApiErrorMessage(obj.detail, fallback);
+    if (obj.message) return formatApiErrorMessage(obj.message, fallback);
+    if (obj.msg) return String(obj.msg);
+    return JSON.stringify(err);
+  }
+  return String(err);
+}
+
 export default function AdminVouchersManagementView() {
   const [vouchers, setVouchers] = useState<AdminVoucher[]>([]);
   const [loading, setLoading] = useState(true);
@@ -132,9 +157,9 @@ export default function AdminVouchersManagementView() {
             validUntil: formValidUntil,
           }),
         });
-        const json = await res.json();
+        const json = await res.json().catch(() => ({}));
         if (!res.ok || json.status !== 1) {
-          setErrorMsg(json.detail || json.message || "Failed to update voucher.");
+          setErrorMsg(formatApiErrorMessage(json.detail || json.message || json.errors, "Failed to update voucher."));
         } else {
           setBannerMsg(`Updated voucher ${json.data.code}.`);
           handleResetForm();
@@ -156,9 +181,9 @@ export default function AdminVouchersManagementView() {
             validUntil: formValidUntil,
           }),
         });
-        const json = await res.json();
+        const json = await res.json().catch(() => ({}));
         if (!res.ok || json.status !== 1) {
-          setErrorMsg(json.detail || json.message || "Failed to create voucher.");
+          setErrorMsg(formatApiErrorMessage(json.detail || json.message || json.errors, "Failed to create voucher."));
         } else {
           setBannerMsg(`Created voucher ${json.data.code}.`);
           handleResetForm();
@@ -291,7 +316,7 @@ export default function AdminVouchersManagementView() {
         <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-900 text-xs font-semibold flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-[16px] text-red-700">error</span>
-            <span>{errorMsg}</span>
+            <span>{typeof errorMsg === "string" ? errorMsg : JSON.stringify(errorMsg)}</span>
           </div>
           <button
             type="button"

@@ -114,7 +114,7 @@ export default function StaffLoginView() {
           {errorMsg && (
             <div className="p-3.5 rounded-2xl bg-[#BA1A1A]/10 border border-[#BA1A1A]/30 text-xs text-[#BA1A1A] font-semibold flex items-center gap-2.5">
               <Icon name="error" className="text-[18px] text-[#BA1A1A] shrink-0" />
-              <span>{errorMsg}</span>
+              <span>{typeof errorMsg === "string" ? errorMsg : JSON.stringify(errorMsg)}</span>
             </div>
           )}
 

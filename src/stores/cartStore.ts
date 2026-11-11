@@ -258,7 +258,10 @@ export const useCartStore = create<CartState>((set, get) => ({
         set({ appliedVoucher: v });
         return { success: true, message: `Voucher applied: ${v.description}` };
       }
-      const errMsg = json.detail || json.message || "Invalid or expired voucher code.";
+      const errMsg =
+        typeof json.detail === "string"
+          ? json.detail
+          : (typeof json.message === "string" ? json.message : "Invalid or expired voucher code.");
       return { success: false, message: errMsg };
     } catch {
       return { success: false, message: "Unable to validate voucher code right now." };
