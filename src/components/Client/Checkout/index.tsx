@@ -551,6 +551,39 @@ export default function CheckoutView() {
   const isFreeShip500K = isDelivery && !isOver10Km && cakeSubtotal >= 500000;
   const freeShipRemaining = Math.max(0, 500000 - cakeSubtotal);
 
+  // Consolidated Delivery Detection: cart has BOTH ready-to-eat/chilled snacks/cheesecakes AND bespoke/celebration cakes
+  const isConsolidatedCart = useMemo(() => {
+    if (!items || items.length === 0) return false;
+    let hasReadyToEat = false;
+    let hasBespokeOrCelebration = false;
+    for (const it of items) {
+      if (it.customization?.blueprintId || it.isCustomCake || it.customization) {
+        hasBespokeOrCelebration = true;
+      }
+      const name = (it.cakeName || "").toLowerCase();
+      const cat = (it.category || "").toLowerCase();
+      const fType = (it.fulfillmentType || "").toUpperCase();
+      const isReady = (
+        fType === "READY_TO_EAT" ||
+        cat.includes("cheesecake") ||
+        cat.includes("snack") ||
+        cat.includes("beverage") ||
+        name.includes("tiramisu") ||
+        name.includes("cheesecake") ||
+        name.includes("panna cotta") ||
+        name.includes("macaron") ||
+        name.includes("cookie") ||
+        name.includes("financier")
+      );
+      if (isReady) {
+        hasReadyToEat = true;
+      } else {
+        hasBespokeOrCelebration = true;
+      }
+    }
+    return hasReadyToEat && hasBespokeOrCelebration;
+  }, [items]);
+
   const snackStatus = getSnackBeverageDeliveryStatus();
   const isSnackUnder100kDeliveryBlocked =
     !isTest1dMode && isDelivery && items.length > 0 && snackStatus.isUnderMinimum;
@@ -2193,6 +2226,34 @@ export default function CheckoutView() {
                   </div>
 
                   
+                  {/* Consolidated Delivery Notice (Gom đơn giao chung 1 chuyến) */}
+                  {isConsolidatedCart && (
+                    <div className="p-4 sm:p-5 rounded-2xl bg-[#FFFDE7] border-2 border-[#FFE082] shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 animate-in fade-in">
+                      <div className="flex items-start sm:items-center gap-3.5">
+                        <div className="w-11 h-11 rounded-2xl bg-[#FFE082]/70 text-[#7A5200] flex items-center justify-center shrink-0 shadow-xs">
+                          <Icon name="local_shipping" className="text-[24px]" />
+                        </div>
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h4 className="font-headline font-bold text-sm text-[#7A5200]">
+                              Consolidated Delivery Notice • 1 Single Shared Delivery Trip
+                            </h4>
+                            <span className="px-2.5 py-0.5 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-[10px] font-bold uppercase tracking-wider">
+                              Zero Duplicate Ship Fee
+                            </span>
+                          </div>
+                          <p className="text-xs text-[#544243] leading-relaxed">
+                            Your order combines artisanal celebration cake(s) with ready-to-eat chilled delicacies. Both will be packaged and delivered together in 1 single refrigerated delivery trip on your scheduled celebration cake time. Chilled treats are reserved at 4°C in our display showcase until courier dispatch.
+                          </p>
+                        </div>
+                      </div>
+                      <span className="px-3 py-1.5 rounded-full bg-[#E0F2F1] text-[#00695C] border border-[#00695C]/25 text-xs font-bold shrink-0 flex items-center gap-1.5 shadow-xs whitespace-nowrap self-start sm:self-auto">
+                        <Icon name="ac_unit" className="text-[14px]" />
+                        <span>Chilled &amp; Fresh Consolidated</span>
+                      </span>
+                    </div>
+                  )}
+
                   {isFreeShip500K && !isOver10Km && (
                     <div className="p-4 rounded-2xl bg-[#D8F3DC]/80 border-2 border-[#2D6A4F]/40 shadow-sm flex items-center justify-between gap-3 animate-in fade-in">
                       <div className="flex items-center gap-3">
@@ -2499,7 +2560,13 @@ export default function CheckoutView() {
                 )}
               </div>
 
-              
+              {isConsolidatedCart && (
+                <div className="p-3 rounded-xl bg-[#FFFDE7] border border-[#FFE082] text-[#7A5200] text-xs font-semibold flex items-center gap-2">
+                  <Icon name="local_shipping" className="text-[16px] shrink-0 text-[#7A5200]" />
+                  <span>Consolidated fulfillment: 1 shared delivery trip for celebration cake &amp; chilled delicacies.</span>
+                </div>
+              )}
+
               <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
                 {items.length > 0 ? (
                   items.map((item) => (

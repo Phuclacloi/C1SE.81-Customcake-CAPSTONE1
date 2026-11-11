@@ -8,6 +8,7 @@ import { useAuthStore } from "@/stores/authStore";
 
 interface TrackedOrder {
   code: string;
+  orderFlowType?: "READY_TO_EAT_ONLY" | "BESPOKE_PREORDER" | "MIXED_CONSOLIDATED";
   customerName: string;
   phone: string;
   orderDate: string;
@@ -15,7 +16,8 @@ interface TrackedOrder {
   timeSlot: string;
   fulfillmentType: "delivery" | "pickup";
   address: string;
-  currentStep: number; // 1 to 5
+  currentStep: number; // 1 to 3 or 1 to 5
+  totalSteps?: number;
   statusText: string;
   statusBadge: string;
   cakeName: string;
@@ -30,6 +32,25 @@ interface TrackedOrder {
   shippingFee: number;
   total: number;
   isGuestOrder: boolean;
+  items?: Array<{
+    cakeName: string;
+    quantity: number;
+    price: number;
+    sizeCm?: number | null;
+    frostingColor?: string | null;
+    letteringText?: string | null;
+    imageUrl?: string | null;
+    fulfillmentType?: string;
+    isChilled?: boolean;
+  }>;
+  consolidatedDeliveryNotice?: {
+    isConsolidated: boolean;
+    badgeText: string;
+    noticeTitle: string;
+    noticeMessage: string;
+    chilledItemsStatus: string;
+    chilledItems?: Array<{ cake_name: string; quantity: number }>;
+  };
   timeline: Array<{
     step: number;
     title: string;
@@ -49,7 +70,34 @@ interface TrackedOrder {
 }
 
 // Contextual Stage Icon & Badge Resolver for Artisanal Pâtisserie Workflow
-const getStageIcon = (step: number, state: "done" | "current" | "upcoming") => {
+const getStageIcon = (step: number, state: "done" | "current" | "upcoming", isReadyToEat: boolean = false) => {
+  if (isReadyToEat) {
+    if (state === "done") {
+      switch (step) {
+        case 1: return "receipt_long";      // Order Placed & Payment Settled
+        case 2: return "inventory_2";       // Showcase Chilled Packaging Completed
+        case 3: return "home";              // Delivered or Handed Over Safely
+        default: return "check_circle";
+      }
+    }
+    if (state === "current") {
+      switch (step) {
+        case 1: return "qr_code_scanner";   // Awaiting VietQR Transfer
+        case 2: return "kitchen";           // Chilled Packaging & Cold Allocation
+        case 3: return "local_shipping";    // In Transit or Ready for Pickup
+        default: return "local_shipping";
+      }
+    }
+    // Upcoming stages for Ready-To-Eat (NO hearth oven, NO decorator icons!)
+    switch (step) {
+      case 1: return "receipt_long";
+      case 2: return "ac_unit";
+      case 3: return "inventory_2";
+      default: return "schedule";
+    }
+  }
+
+  // Bespoke 5-stage artisan journey
   if (state === "done") {
     switch (step) {
       case 1: return "receipt_long";      // Order Placed & Payment Settled
@@ -81,7 +129,15 @@ const getStageIcon = (step: number, state: "done" | "current" | "upcoming") => {
   }
 };
 
-const getStageBadgeIcon = (step: number) => {
+const getStageBadgeIcon = (step: number, isReadyToEat: boolean = false) => {
+  if (isReadyToEat) {
+    switch (step) {
+      case 1: return "payments";
+      case 2: return "ac_unit";
+      case 3: return "local_shipping";
+      default: return "info";
+    }
+  }
   switch (step) {
     case 1: return "payments";
     case 2: return "verified";
@@ -175,8 +231,20 @@ export default function TrackOrderView() {
 
       if (json.status === 1 && json.data) {
         const o = json.data;
+        const flowType = (o.order_flow_type || "BESPOKE_PREORDER") as "READY_TO_EAT_ONLY" | "BESPOKE_PREORDER" | "MIXED_CONSOLIDATED";
+        const notice = o.consolidated_delivery_notice ? {
+          isConsolidated: Boolean(o.consolidated_delivery_notice.is_consolidated),
+          badgeText: o.consolidated_delivery_notice.badge_text || "Consolidated Delivery • 1 Single Trip",
+          noticeTitle: o.consolidated_delivery_notice.notice_title || "Consolidated Shared Delivery Notice",
+          noticeMessage: o.consolidated_delivery_notice.notice_message,
+          chilledItemsStatus: o.consolidated_delivery_notice.chilled_items_status || "Chilled Showcase Stored at 4°C",
+          chilledItems: o.consolidated_delivery_notice.chilled_items || [],
+        } : undefined;
+
         setActiveOrder({
           code: o.code || o.order_code,
+          orderFlowType: flowType,
+          totalSteps: flowType === "READY_TO_EAT_ONLY" ? 3 : 5,
           customerName: o.customer_name || user?.name || "Valued Patron",
           phone: o.phone_masked || o.phone || cleanPhone,
           isGuestOrder: !user,
@@ -199,6 +267,18 @@ export default function TrackOrderView() {
           vat: 0,
           shippingFee: o.shipping_fee || 0,
           total: o.total || o.grand_total,
+          items: (o.items || []).map((it: any) => ({
+            cakeName: it.cake_name,
+            quantity: it.quantity,
+            price: it.price,
+            sizeCm: it.size_cm,
+            frostingColor: it.frosting_color,
+            letteringText: it.lettering_text,
+            imageUrl: it.image_url,
+            fulfillmentType: it.fulfillment_type,
+            isChilled: it.is_chilled,
+          })),
+          consolidatedDeliveryNotice: notice,
           timeline: (o.timeline || []).map((t: any) => ({
             step: t.step,
             title: t.title,
@@ -445,6 +525,9 @@ export default function TrackOrderView() {
   // VIEW 2: [GD-20] Order Progress Timeline Screen (Screen ID: af82ad4d602744ce88885693c1917251)
   // Appears after customer enters order code and phone number
   // =========================================================================
+  const isReadyToEat = activeOrder.orderFlowType === "READY_TO_EAT_ONLY";
+  const totalSteps = activeOrder.totalSteps || (isReadyToEat ? 3 : 5);
+
   return (
     <main className="w-full min-h-[calc(100vh-5rem)] bg-[#FFF8F4] py-6 sm:py-8 px-4 sm:px-6 lg:px-12 pb-16">
       <div className="max-w-7xl mx-auto flex flex-col gap-6">
@@ -481,7 +564,7 @@ export default function TrackOrderView() {
         {/* Hero Status Header per Stitch GD-20 */}
         <div className="w-full bg-white rounded-2xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-5 shadow-sm border border-[#7A3E2D]/20">
           <div className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 flex-wrap">
               <span className="text-xs font-bold uppercase tracking-widest text-[#71594D]">
                 Atelier Tracking
               </span>
@@ -498,19 +581,41 @@ export default function TrackOrderView() {
                 </button>
               </div>
               {copied && <span className="text-[11px] font-bold text-[#2D6A4F]">Copied!</span>}
+
+              {/* Order Flow Badge */}
+              {isReadyToEat && (
+                <span className="px-2.5 py-0.5 rounded-full bg-[#E0F2F1] text-[#00695C] text-xs font-bold border border-[#00695C]/30 flex items-center gap-1.5">
+                  <Icon name="bolt" className="text-[14px]" />
+                  <span>Quick Chill Showcase (3-Step Express)</span>
+                </span>
+              )}
+              {activeOrder.orderFlowType === "MIXED_CONSOLIDATED" && (
+                <span className="px-2.5 py-0.5 rounded-full bg-[#FFF8E1] text-[#B78103] text-xs font-bold border border-[#FFE082] flex items-center gap-1.5">
+                  <Icon name="local_shipping" className="text-[14px]" />
+                  <span>Consolidated Delivery (Bespoke + Chilled Treats)</span>
+                </span>
+              )}
+              {(!activeOrder.orderFlowType || activeOrder.orderFlowType === "BESPOKE_PREORDER") && (
+                <span className="px-2.5 py-0.5 rounded-full bg-[#F3EDE9] text-[#4C0816] text-xs font-bold border border-[#4C0816]/20 flex items-center gap-1.5">
+                  <Icon name="palette" className="text-[14px]" />
+                  <span>Bespoke Artisan (5-Step Craftsmanship)</span>
+                </span>
+              )}
             </div>
             <h1 className="font-headline text-2xl sm:text-3xl lg:text-4xl font-bold text-[#4C0816] tracking-tight">
               Order Progress Timeline
             </h1>
             <p className="text-xs sm:text-sm text-[#71594D]">
-              Real-time handcrafted journey orchestrated by Da Nang Master Pâtissiers.
+              {isReadyToEat
+                ? "Streamlined chilled showcase packaging and direct courier fulfillment."
+                : "Real-time handcrafted journey orchestrated by Da Nang Master Pâtissiers."}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 shrink-0">
             <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#4C0816] text-white shadow-sm ring-2 ring-[#4C0816]/20">
-              <Icon name={getStageIcon(activeOrder.currentStep, "current")} className="text-[18px] text-[#FFDEA4] animate-pulse" />
+              <Icon name={getStageIcon(activeOrder.currentStep, "current", isReadyToEat)} className="text-[18px] text-[#FFDEA4] animate-pulse" />
               <span className="text-xs font-bold whitespace-nowrap">
-                Stage {activeOrder.currentStep}: {activeOrder.statusText}
+                Stage {activeOrder.currentStep} of {totalSteps}: {activeOrder.statusText}
               </span>
             </div>
             {activeOrder.currentStep >= 2 ? (
@@ -526,6 +631,44 @@ export default function TrackOrderView() {
             )}
           </div>
         </div>
+
+        {/* Consolidated Delivery Notice Callout Banner for Mixed Orders */}
+        {activeOrder.consolidatedDeliveryNotice && (
+          <div className="w-full bg-[#FFFDE7] border-2 border-[#FFE082] rounded-2xl p-5 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 animate-in fade-in">
+            <div className="flex items-start gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-[#FFE082]/70 text-[#7A5200] flex items-center justify-center shrink-0 shadow-xs">
+                <Icon name="local_shipping" className="text-[24px]" />
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h4 className="font-headline font-bold text-sm sm:text-base text-[#7A5200]">
+                    {activeOrder.consolidatedDeliveryNotice.noticeTitle}
+                  </h4>
+                  <span className="px-2.5 py-0.5 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-[10px] font-bold uppercase tracking-wider">
+                    {activeOrder.consolidatedDeliveryNotice.badgeText}
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm text-[#544243] leading-relaxed">
+                  {activeOrder.consolidatedDeliveryNotice.noticeMessage}
+                </p>
+                {activeOrder.consolidatedDeliveryNotice.chilledItems && activeOrder.consolidatedDeliveryNotice.chilledItems.length > 0 && (
+                  <div className="flex items-center gap-2 mt-2 flex-wrap">
+                    <span className="text-[11px] font-bold text-[#71594D]">Accompaniment Items in Chilled Staging:</span>
+                    {activeOrder.consolidatedDeliveryNotice.chilledItems.map((c, i) => (
+                      <span key={i} className="px-2 py-0.5 rounded-md bg-white border border-[#FFE082] text-[#7A5200] text-[11px] font-bold">
+                        {c.cake_name} × {c.quantity}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="shrink-0 self-start sm:self-auto px-3.5 py-2 rounded-full bg-[#E0F2F1] text-[#00695C] border border-[#00695C]/25 text-xs font-bold flex items-center gap-1.5 shadow-xs whitespace-nowrap">
+              <Icon name="ac_unit" className="text-[16px]" />
+              <span>{activeOrder.consolidatedDeliveryNotice.chilledItemsStatus}</span>
+            </div>
+          </div>
+        )}
 
         {/* 2-Column Split Layout per Stitch GD-20 */}
         <div className="w-full flex flex-col lg:flex-row items-start gap-8">
@@ -569,7 +712,7 @@ export default function TrackOrderView() {
                     return (
                       <div key={stage.step} className="relative flex items-start gap-5 sm:gap-6 group">
                         <div className="relative z-10 w-11 h-11 rounded-full bg-[#D8F3DC] text-[#2D6A4F] flex items-center justify-center shadow-md ring-4 ring-white shrink-0">
-                          <Icon name={getStageIcon(stage.step, "done")} className="text-[20px] font-bold" />
+                          <Icon name={getStageIcon(stage.step, "done", isReadyToEat)} className="text-[20px] font-bold" />
                         </div>
                         <div className="flex-1 bg-[#F9F2EE] rounded-xl p-5 border border-[#7A3E2D]/15 hover:border-[#7A3E2D]/40 transition-colors">
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-2">
@@ -585,7 +728,7 @@ export default function TrackOrderView() {
                           </p>
                           {stage.detailBadge && (
                             <div className="mt-3 pt-3 border-t border-[#7A3E2D]/10 flex items-center gap-2 text-[#71594D] text-xs font-semibold">
-                              <Icon name={getStageBadgeIcon(stage.step)} className="text-[16px] text-[#2D6A4F]" />
+                              <Icon name={getStageBadgeIcon(stage.step, isReadyToEat)} className="text-[16px] text-[#2D6A4F]" />
                               <span>{stage.detailBadge}</span>
                             </div>
                           )}
@@ -598,7 +741,7 @@ export default function TrackOrderView() {
                     return (
                       <div key={stage.step} className="relative flex items-start gap-5 sm:gap-6 group">
                         <div className="relative z-10 w-11 h-11 rounded-full bg-[#4C0816] text-[#FFF8F4] flex items-center justify-center shadow-lg ring-4 ring-[#FFDEA4]/60 shrink-0 animate-pulse">
-                          <Icon name={getStageIcon(stage.step, "current")} className="text-[22px] text-[#FFDEA4]" />
+                          <Icon name={getStageIcon(stage.step, "current", isReadyToEat)} className="text-[22px] text-[#FFDEA4]" />
                         </div>
                         <div className="flex-1 bg-[#4C0816] text-[#FFF8F4] rounded-xl p-5 shadow-lg border border-[#280006] ring-2 ring-[#4C0816]/40 relative overflow-hidden">
                           {/* Warm Ambient Glow */}
@@ -622,8 +765,8 @@ export default function TrackOrderView() {
                           </p>
                           <div className="mt-4 pt-3.5 border-t border-white/15 flex flex-wrap items-center justify-between gap-3 text-xs text-[#FFB2B7] relative z-10">
                             <span className="flex items-center gap-1.5 font-semibold">
-                              <Icon name={getStageBadgeIcon(stage.step)} className="text-[16px] text-[#FFDEA4]" />
-                              <span>{stage.detailBadge || "Artisan Craftsmanship In Progress"}</span>
+                              <Icon name={getStageBadgeIcon(stage.step, isReadyToEat)} className="text-[16px] text-[#FFDEA4]" />
+                              <span>{stage.detailBadge || (isReadyToEat ? "Showcase Packaging" : "Artisan Craftsmanship In Progress")}</span>
                             </span>
                             <span className="font-bold text-white bg-white/10 px-2.5 py-1 rounded-md">
                               Next Step: {stage.time}
@@ -639,7 +782,7 @@ export default function TrackOrderView() {
                     <div key={stage.step} className="relative flex items-start gap-5 sm:gap-6 group opacity-85">
                       <div className="relative z-10 w-11 h-11 rounded-full bg-[#F3EDE9] text-[#71594D] flex items-center justify-center shadow-xs ring-4 ring-white shrink-0">
                         <Icon
-                          name={getStageIcon(stage.step, "upcoming")}
+                          name={getStageIcon(stage.step, "upcoming", isReadyToEat)}
                           className="text-[20px]"
                         />
                       </div>
@@ -649,7 +792,7 @@ export default function TrackOrderView() {
                             {stage.title}
                           </span>
                           <span className="px-2.5 py-0.5 rounded-full bg-[#F3EDE9] text-[#71594D] text-xs font-semibold self-start sm:self-auto">
-                            {stage.step === 5 ? "Final Step" : "Upcoming Step"}
+                            {stage.step === totalSteps ? "Final Step" : "Upcoming Step"}
                           </span>
                         </div>
                         <p className="text-xs sm:text-sm text-[#544243] leading-relaxed">
@@ -657,7 +800,7 @@ export default function TrackOrderView() {
                         </p>
                         {stage.detailBadge && (
                           <div className="mt-3 pt-3 border-t border-[#7A3E2D]/10 flex items-center gap-2 text-[#71594D] text-xs font-semibold">
-                            <Icon name={getStageBadgeIcon(stage.step)} className="text-[16px] text-[#71594D]" />
+                            <Icon name={getStageBadgeIcon(stage.step, isReadyToEat)} className="text-[16px] text-[#71594D]" />
                             <span>{stage.detailBadge}</span>
                           </div>
                         )}
@@ -668,8 +811,8 @@ export default function TrackOrderView() {
               </div>
             </div>
 
-            {/* QA Photographic Inspection Dual Gallery per Stitch GD-20 */}
-            {activeOrder.qaPhotos && (
+            {/* QA Photographic Inspection Dual Gallery per Stitch GD-20 (Exempt for Ready-to-Eat) */}
+            {!isReadyToEat && activeOrder.qaPhotos && (
               <div className="bg-white rounded-2xl p-6 sm:p-8 border border-[#7A3E2D]/20 shadow-sm space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#7A3E2D]/15">
                   <div>
@@ -796,6 +939,38 @@ export default function TrackOrderView() {
                   </div>
                 )}
               </div>
+
+              {/* Ordered Items Breakdown if Multiple/Showcase Items */}
+              {activeOrder.items && activeOrder.items.length > 0 && (
+                <div className="flex flex-col gap-2.5">
+                  <span className="text-xs uppercase tracking-wider text-[#71594D] font-bold">
+                    Order Selection Breakdown ({activeOrder.items.length})
+                  </span>
+                  <div className="flex flex-col gap-2">
+                    {activeOrder.items.map((it, idx) => (
+                      <div key={idx} className="flex items-center justify-between text-xs bg-[#F9F2EE] p-3 rounded-xl border border-[#7A3E2D]/12">
+                        <div className="flex flex-col">
+                          <span className="font-bold text-[#1D1B19]">{it.cakeName} × {it.quantity}</span>
+                          <div className="flex items-center gap-1.5 mt-1">
+                            {it.isChilled ? (
+                              <span className="px-2 py-0.5 rounded-full bg-[#E0F2F1] text-[#00695C] text-[10px] font-bold flex items-center gap-1">
+                                <Icon name="ac_unit" className="text-[12px]" />
+                                Chilled Showcase Reserved
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full bg-[#F3EDE9] text-[#71594D] text-[10px] font-bold flex items-center gap-1">
+                                <Icon name="cake" className="text-[12px]" />
+                                Hearth Baked Pre-Order
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <span className="font-bold text-[#4C0816]">{(it.price * it.quantity).toLocaleString("vi-VN")} VND</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Cake Bespoke Specifications */}
               <div className="flex flex-col gap-3">
