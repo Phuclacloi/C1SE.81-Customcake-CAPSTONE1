@@ -1114,15 +1114,16 @@ export default function CheckoutView() {
             <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#FDDCCC] via-[#C9A45C] to-[#FDDCCC]"></div>
 
             
-            <div className="relative w-36 h-36 mx-auto flex items-center justify-center">
-              <span className="absolute top-2 left-3 text-[#C9A45C] text-lg animate-bounce select-none">✦</span>
-              <span className="absolute top-4 right-4 text-[#71594D] text-sm animate-pulse select-none">✧</span>
-              <span className="absolute bottom-6 left-1 text-[#4C0816] text-xs select-none">✦</span>
-              <span className="absolute top-8 left-1/4 text-[#FDDCCC] text-sm select-none">●</span>
-              <span className="absolute top-10 right-2 text-[#C9A45C] text-xs select-none">▲</span>
-
-              
-              <svg className="w-full h-full drop-shadow-md" fill="none" viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg">
+            <div className="relative w-36 h-36 mx-auto flex items-center justify-center" style={{ width: "144px", height: "144px" }}>
+              <svg
+                width="144"
+                height="144"
+                className="w-full h-full drop-shadow-md"
+                style={{ width: "144px", height: "144px", display: "block" }}
+                fill="none"
+                viewBox="0 0 160 160"
+                xmlns="http://www.w3.org/2000/svg"
+              >
                 <ellipse cx="80" cy="142" fill="#4C0816" fillOpacity="0.08" rx="55" ry="8"></ellipse>
                 <ellipse cx="80" cy="136" fill="#F3EDE9" rx="56" ry="6" stroke="#71594D" strokeWidth="2"></ellipse>
                 <path d="M68 136L72 144H88L92 136" fill="#E8E1DD" stroke="#71594D" strokeWidth="1.5"></path>

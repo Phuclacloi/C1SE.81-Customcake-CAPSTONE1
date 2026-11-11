@@ -4624,7 +4624,7 @@ export default function StudioView() {
                       
                       {attachedAccessories.includes("acc-laser-plaque") && (
                         <div className="absolute right-20 bottom-6 pointer-events-auto p-1.5 rounded-lg bg-white/90 border border-[#C9A45C] text-[10px] font-bold text-[#91681E] shadow-xs select-none">
-                          ✧ Atelier Bespoke ✧
+                          • Atelier Bespoke •
                         </div>
                       )}
 
@@ -4820,9 +4820,9 @@ export default function StudioView() {
                       <p className="font-headline italic text-xs text-[#280006] font-bold">
                         &ldquo;{letteringText}&rdquo;
                       </p>
-                      <div className="flex justify-center gap-1 text-sm pt-1">
+                      <div className="flex justify-center gap-1.5 text-xs pt-1">
                         {attachedAccessories.map((id) => (
-                          <span key={id} className="text-base">✦</span>
+                          <span key={id} className="w-1.5 h-1.5 rounded-full bg-[#C9A45C] inline-block" />
                         ))}
                       </div>
                     </div>

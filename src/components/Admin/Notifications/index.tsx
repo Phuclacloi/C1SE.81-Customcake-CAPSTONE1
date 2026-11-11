@@ -98,7 +98,7 @@ export default function AdminNotificationsView() {
       case "NEW_CAKE":
         return {
           label: "New Cake",
-          icon: "auto_awesome",
+          icon: "bakery_dining",
           badgeBg: "bg-[#D8F3DC] text-[#2D6A4F]",
         };
       case "EVENT":

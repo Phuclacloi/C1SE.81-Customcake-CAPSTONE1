@@ -115,36 +115,6 @@ export default function HeroCarousel({
           <line strokeLinecap="round" strokeWidth="4" x1="10" x2="25" y1="25" y2="25" />
           <line strokeLinecap="round" strokeWidth="4" x1="75" x2="90" y1="25" y2="25" />
         </svg>
-
-        {/* Dynamic Sparkles */}
-        <span
-          className={`absolute top-1/4 right-1/3 text-[26px] transition-colors duration-700 ${
-            isLight ? "text-[#4C0816]/30" : "text-white/30"
-          }`}
-        >
-          ✦
-        </span>
-        <span
-          className={`absolute top-2/3 right-1/2 text-[20px] transition-colors duration-700 ${
-            isLight ? "text-[#4C0816]/25" : "text-white/25"
-          }`}
-        >
-          ✧
-        </span>
-        <span
-          className={`absolute bottom-1/3 right-20 text-[28px] transition-colors duration-700 ${
-            isLight ? "text-[#4C0816]/30" : "text-white/30"
-          }`}
-        >
-          ✦
-        </span>
-        <span
-          className={`absolute top-16 right-12 text-[18px] transition-colors duration-700 ${
-            isLight ? "text-[#4C0816]/20" : "text-white/20"
-          }`}
-        >
-          ✧
-        </span>
       </div>
 
       {/* 2. Central Hero Stage */}
