@@ -17,6 +17,7 @@ class Order(Base):
     blueprint_id = Column(UUID(as_uuid=True), ForeignKey("design_blueprints.blueprint_id", ondelete="RESTRICT"), unique=True, nullable=True)
     order_code = Column(String(32), unique=True, nullable=False, index=True)
     fulfillment_type = Column(String(30), nullable=False, default="DELIVERY")
+    order_flow_type = Column(String(30), nullable=False, default="BESPOKE_PREORDER")
     
     # Immutable Accounting Snapshots
     delivery_address_snapshot = Column(Text, nullable=False)

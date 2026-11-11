@@ -265,31 +265,57 @@ def approve_or_reject_order(req: OrderApprovalRequest, user: dict = Depends(sale
     staff_id = user["sub"]
     with get_db() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT order_status FROM orders WHERE order_id = %s", (req.order_id,))
+            cur.execute("""
+                SELECT order_id, order_code, order_status, order_flow_type, fulfillment_type, user_id 
+                FROM orders WHERE order_id = %s;
+            """, (req.order_id,))
             order = cur.fetchone()
             if not order:
                 return ApiResponse.error(message="Order not found")
 
             if req.approved:
-                cur.execute("""
-                    UPDATE orders 
-                    SET order_status = 'APPROVED_FOR_PRODUCTION', approved_by_id = %s, updated_at = CURRENT_TIMESTAMP
-                    WHERE order_id = %s;
-                """, (staff_id, req.order_id))
+                flow_type = order.get("order_flow_type") or "BESPOKE_PREORDER"
+                f_type = order.get("fulfillment_type") or "DELIVERY"
+                is_pickup = "PICKUP" in f_type.upper()
+                if flow_type == "READY_TO_EAT_ONLY":
+                    target_status = "READY_FOR_HANDOFF"
+                    cur.execute("""
+                        UPDATE orders 
+                        SET order_status = %s, approved_by_id = %s, updated_at = CURRENT_TIMESTAMP
+                        WHERE order_id = %s;
+                    """, (target_status, staff_id, req.order_id))
 
-                cur.execute("""
-                    INSERT INTO production_tasks (order_id, station_type, task_status)
-                    VALUES (%s, 'KITCHEN', 'PENDING')
-                    ON CONFLICT (order_id) DO NOTHING;
-                """, (req.order_id,))
+                    msg = "Ready-to-eat showcase order approved and transitioned directly to Ready for Handoff. No kitchen or decorator tasks created."
+                else:
+                    cur.execute("""
+                        UPDATE orders 
+                        SET order_status = 'APPROVED_FOR_PRODUCTION', approved_by_id = %s, updated_at = CURRENT_TIMESTAMP
+                        WHERE order_id = %s;
+                    """, (staff_id, req.order_id))
 
-                msg = "Order approved for production and dispatched to Pastry Kitchen."
+                    cur.execute("""
+                        INSERT INTO production_tasks (order_id, station_type, task_status)
+                        VALUES (%s, 'KITCHEN', 'PENDING')
+                        ON CONFLICT (order_id) DO UPDATE SET station_type = 'KITCHEN', task_status = 'PENDING';
+                    """, (req.order_id,))
+
+                    msg = "Order approved for production and dispatched to Pastry Kitchen."
             else:
                 cur.execute("""
                     UPDATE orders 
                     SET order_status = 'CANCELLED', updated_at = CURRENT_TIMESTAMP
                     WHERE order_id = %s;
                 """, (req.order_id,))
+
+                # Restore showcase item stock if order had ready-to-eat items
+                cur.execute("""
+                    UPDATE cakes c
+                    SET daily_stock = c.daily_stock + oi.quantity
+                    FROM order_items oi
+                    WHERE oi.order_id = %s::uuid AND oi.cake_id = c.cake_id
+                      AND COALESCE(oi.item_fulfillment_type, 'PRE_ORDER') = 'READY_TO_EAT';
+                """, (req.order_id,))
+
                 msg = f"Order declined. Reason: {req.rejection_reason}"
 
     return ApiResponse.success(message=msg)
@@ -381,6 +407,11 @@ def get_order_detail(order_id: str, user: Optional[dict] = Depends(get_optional_
 
 @router.post("/orders/{order_id}/approve", response_model=ApiResponse)
 def approve_order_by_id(order_id: str, user: Optional[dict] = Depends(get_optional_current_user)):
+    if user:
+        role = (user.get("role") or "").upper()
+        if role not in ("SALES", "ADMIN"):
+            raise HTTPException(status_code=403, detail="Forbidden: Only Sales staff or Admin can approve orders")
+
     staff_id = (user.get("sub") or user.get("user_id")) if user else "8bb4b143-cc99-47ef-a0a2-419a6db1abb0"
     staff_name = "Ta Quoc Thong"
     with get_db() as conn:
@@ -395,7 +426,7 @@ def approve_order_by_id(order_id: str, user: Optional[dict] = Depends(get_option
             if is_uuid:
                 cur.execute(
                     """
-                    SELECT order_id, order_code, order_status, grand_total, due_time, blueprint_id, user_id
+                    SELECT order_id, order_code, order_status, order_flow_type, fulfillment_type, grand_total, due_time, blueprint_id, user_id
                     FROM orders WHERE order_id = %s::uuid;
                     """,
                     (order_id,),
@@ -403,7 +434,7 @@ def approve_order_by_id(order_id: str, user: Optional[dict] = Depends(get_option
             else:
                 cur.execute(
                     """
-                    SELECT order_id, order_code, order_status, grand_total, due_time, blueprint_id, user_id
+                    SELECT order_id, order_code, order_status, order_flow_type, fulfillment_type, grand_total, due_time, blueprint_id, user_id
                     FROM orders WHERE order_code = %s;
                     """,
                     (order_id,),
@@ -432,51 +463,95 @@ def approve_order_by_id(order_id: str, user: Optional[dict] = Depends(get_option
                     valid_staff_id = def_row["user_id"]
                     staff_name = def_row["full_name"]
 
-            cur.execute(
-                """
-                UPDATE orders
-                SET order_status = 'APPROVED_FOR_PRODUCTION',
-                    approved_by_id = %s,
-                    due_time = COALESCE(due_time, CURRENT_DATE + TIME '18:00:00'),
-                    updated_at = CURRENT_TIMESTAMP
-                WHERE order_id = %s::uuid;
-                """,
-                (valid_staff_id, actual_order_id),
-            )
+            flow_type = order.get("order_flow_type") or "BESPOKE_PREORDER"
+            f_type = order.get("fulfillment_type") or "DELIVERY"
+            is_pickup = "PICKUP" in f_type.upper()
 
-            cur.execute(
-                """
-                INSERT INTO production_tasks (order_id, station_type, task_status)
-                VALUES (%s::uuid, 'KITCHEN', 'PENDING')
-                ON CONFLICT (order_id) DO UPDATE SET station_type = 'KITCHEN', task_status = 'PENDING'
-                RETURNING production_task_id;
-                """,
-                (actual_order_id,),
-            )
-            task = cur.fetchone()
-            task_id = str(task["production_task_id"]) if task else None
-
-            if order.get("user_id"):
+            if flow_type == "READY_TO_EAT_ONLY":
+                target_status = "READY_FOR_HANDOFF"
                 cur.execute(
                     """
-                    INSERT INTO notifications (user_id, title, message, type, link_url)
-                    VALUES (%s, %s, %s, 'ORDER_STATUS', %s);
+                    UPDATE orders
+                    SET order_status = %s,
+                        approved_by_id = %s,
+                        due_time = COALESCE(due_time, CURRENT_DATE + TIME '18:00:00'),
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE order_id = %s::uuid;
                     """,
-                    (
-                        order["user_id"],
-                        f"Order #{order['order_code']} Approved for Production",
-                        f"Sales Staff ({staff_name}) has verified your cake specifications and dispatched Order #{order['order_code']} to the Pastry Kitchen (NV-BEP).",
-                        f"/track?code={order['order_code']}",
-                    ),
+                    (target_status, valid_staff_id, actual_order_id),
                 )
+                task_id = None
+
+                if order.get("user_id"):
+                    cur.execute(
+                        """
+                        INSERT INTO notifications (user_id, title, message, type, link_url)
+                        VALUES (%s, %s, %s, 'ORDER_STATUS', %s);
+                        """,
+                        (
+                            order["user_id"],
+                            f"Order #{order['order_code']} Packaged & Ready for Handoff",
+                            f"Sales Staff ({staff_name}) has verified your showcase items. Your order is packaged and ready for {'counter pickup' if is_pickup else 'courier dispatch'}.",
+                            f"/track?code={order['order_code']}",
+                        ),
+                    )
+
+                action_title = "Showcase Order Approved & Ready for Handoff"
+                details_msg = f"Sales Staff {staff_name} approved Showcase Order #{order['order_code']} ({float(order['grand_total']):,.0f} VND) - packaged and ready for handoff without kitchen tickets."
+                ret_station = "LOGISTICS_DISPATCH"
+                user_msg = f"Order #{order['order_code']} approved and marked Ready for Handoff (showcase quick-fulfillment)."
+            else:
+                target_status = "APPROVED_FOR_PRODUCTION"
+                cur.execute(
+                    """
+                    UPDATE orders
+                    SET order_status = 'APPROVED_FOR_PRODUCTION',
+                        approved_by_id = %s,
+                        due_time = COALESCE(due_time, CURRENT_DATE + TIME '18:00:00'),
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE order_id = %s::uuid;
+                    """,
+                    (valid_staff_id, actual_order_id),
+                )
+
+                cur.execute(
+                    """
+                    INSERT INTO production_tasks (order_id, station_type, task_status)
+                    VALUES (%s::uuid, 'KITCHEN', 'PENDING')
+                    ON CONFLICT (order_id) DO UPDATE SET station_type = 'KITCHEN', task_status = 'PENDING'
+                    RETURNING production_task_id;
+                    """,
+                    (actual_order_id,),
+                )
+                task = cur.fetchone()
+                task_id = str(task["production_task_id"]) if task else None
+
+                if order.get("user_id"):
+                    cur.execute(
+                        """
+                        INSERT INTO notifications (user_id, title, message, type, link_url)
+                        VALUES (%s, %s, %s, 'ORDER_STATUS', %s);
+                        """,
+                        (
+                            order["user_id"],
+                            f"Order #{order['order_code']} Approved for Production",
+                            f"Sales Staff ({staff_name}) has verified your cake specifications and dispatched Order #{order['order_code']} to the Pastry Kitchen (NV-BEP).",
+                            f"/track?code={order['order_code']}",
+                        ),
+                    )
+
+                action_title = "Custom Order Approved for Production"
+                details_msg = f"Sales Staff {staff_name} approved Order #{order['order_code']} ({float(order['grand_total']):,.0f} VND) and dispatched ticket {task_id} to Kitchen station."
+                ret_station = "KITCHEN"
+                user_msg = f"Order #{order['order_code']} approved and dispatched to Kitchen station."
 
     log_system_audit(
         actor_name=staff_name,
         actor_role="SALES",
         action_category="ORDER_APPROVAL",
-        action_title="Custom Order Approved for Production",
+        action_title=action_title,
         target_ref=f"Order #{order['order_code']}",
-        details=f"Sales Staff {staff_name} approved Order #{order['order_code']} ({float(order['grand_total']):,.0f} VND) and dispatched ticket {task_id} to Kitchen station.",
+        details=details_msg,
         severity="SUCCESS",
     )
 
@@ -485,10 +560,11 @@ def approve_order_by_id(order_id: str, user: Optional[dict] = Depends(get_option
             "order_id": actual_order_id,
             "order_code": order["order_code"],
             "production_task_id": task_id,
-            "order_status": "APPROVED_FOR_PRODUCTION",
-            "next_station": "KITCHEN",
+            "order_status": target_status,
+            "order_flow_type": flow_type,
+            "next_station": ret_station,
         },
-        message=f"Order #{order['order_code']} approved and dispatched to Kitchen station.",
+        message=user_msg,
     )
 
 

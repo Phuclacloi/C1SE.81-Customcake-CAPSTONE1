@@ -507,6 +507,7 @@ class PricingCalculationService:
             "max_capacity": max_cap,
             "current_active_orders": active_count,
             "remaining_slots": remaining,
+            "available_slots": remaining,
             "is_available": is_available,
             "is_closed": is_closed,
             "emergency_pause": emergency_pause,
@@ -640,12 +641,31 @@ class PricingCalculationService:
         ship_fee = ship_info["shipping_fee"]
         grand_total = max(Decimal("0"), cake_subtotal - disc_amt) + ship_fee
 
+        line_items = [
+            {"name": "Base Sponge Cake", "amount": float(item_calc["base_sponge_price"])},
+            {"name": "Tier Structural Surcharge", "amount": float(item_calc["tier_structural_surcharge"])},
+            {"name": "Sponge Flavor Surcharge", "amount": float(item_calc["flavor_surcharge"])},
+            {"name": "Artisanal Frosting Surcharge", "amount": float(item_calc["frosting_surcharge"])},
+            {"name": "Refrigerated Courier Shipping", "amount": float(ship_fee)},
+        ]
+        if acc_total > Decimal("0"):
+            line_items.append({"name": "Accessories & Decor", "amount": float(acc_total)})
+
+        delivery_warning = None
+        if not ship_info["allowed"]:
+            dist_val = float(distance_km if distance_km is not None else 0.0)
+            delivery_warning = f"Khoảng cách ({dist_val:.1f}km) vượt quá bán kính giao bánh 10km bảo toàn cấu trúc bánh kem tươi. Vui lòng chọn nhận tại cửa hàng hoặc đổi địa chỉ."
+
         return {
             "part1_base_sponge": item_calc["base_sponge_price"],
             "part2_tier_surcharge": item_calc["tier_structural_surcharge"],
             "part3_sponge_flavor": item_calc["flavor_surcharge"],
             "part4_frosting_color": item_calc["frosting_surcharge"],
             "part5_accessories": float(acc_total),
+            "base_cake_price": float(item_calc["base_sponge_price"]),
+            "tier_surcharge": float(item_calc["tier_structural_surcharge"]),
+            "frosting_surcharge": float(item_calc["frosting_surcharge"]),
+            "flavor_surcharge": float(item_calc["flavor_surcharge"]),
             "cake_subtotal": float(cake_subtotal),
             "cake_revenue": float(cake_subtotal),
             "discount_pct": float(res.get("discount_pct") or discount_pct),
@@ -655,7 +675,10 @@ class PricingCalculationService:
             "shipping_fee": float(ship_fee),
             "distance_km": ship_info["distance_km"],
             "delivery_allowed": ship_info["allowed"],
+            "is_deliverable": ship_info["allowed"],
+            "delivery_warning": delivery_warning,
             "shipping_note": ship_info["shipping_note"],
+            "line_items": line_items,
             "grand_total": float(grand_total),
         }
 

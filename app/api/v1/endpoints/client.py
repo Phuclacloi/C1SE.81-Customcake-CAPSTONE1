@@ -999,29 +999,53 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
         target_date = now_vn.date()
         target_due_dt = now_vn + timedelta(hours=4)
 
-    # Determine if order requires hearth oven baking capacity
-    # By default, orders require oven baking (Bespoke Pre-Order) unless all items are confirmed READY_TO_EAT showcase items
-    requires_oven = True
-    if not req.blueprint_id and req.items and len(req.items) > 0:
+    # Determine Order Flow Type:
+    # 1. READY_TO_EAT_ONLY: purely showcase chilled cakes (e.g. Tiramisu, Cheesecake slices)
+    # 2. BESPOKE_PREORDER: purely bespoke / pre-order celebration cakes (hearth oven + decor)
+    # 3. MIXED_CONSOLIDATED: cart has both bespoke/pre-order cakes and ready-to-eat treats (single delivery trip)
+    has_blueprint = bool(req.blueprint_id)
+    ready_to_eat_count = 0
+    bespoke_preorder_count = 0
+    if has_blueprint:
+        bespoke_preorder_count += 1
+
+    if req.items and len(req.items) > 0:
         with get_db() as conn:
             with conn.cursor() as cur:
-                all_ready_to_eat = True
                 for it in req.items:
                     target_c = None
                     if it.cake_id and _is_valid_uuid(it.cake_id):
-                        cur.execute("SELECT fulfillment_type FROM cakes WHERE cake_id = %s;", (str(it.cake_id),))
+                        cur.execute("SELECT fulfillment_type, daily_stock, cake_name FROM cakes WHERE cake_id = %s;", (str(it.cake_id),))
                         target_c = cur.fetchone()
                     if not target_c and it.cake_name:
-                        cur.execute("SELECT fulfillment_type FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_name}%",))
+                        cur.execute("SELECT fulfillment_type, daily_stock, cake_name FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_name}%",))
                         target_c = cur.fetchone()
                     if not target_c and it.cake_id:
-                        cur.execute("SELECT fulfillment_type FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_id}%",))
+                        cur.execute("SELECT fulfillment_type, daily_stock, cake_name FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_id}%",))
                         target_c = cur.fetchone()
-                    if not target_c or target_c.get("fulfillment_type") != "READY_TO_EAT":
-                        all_ready_to_eat = False
-                        break
-                if all_ready_to_eat:
-                    requires_oven = False
+
+                    c_type = target_c.get("fulfillment_type") if target_c else "PRE_ORDER"
+                    c_stock = int(target_c.get("daily_stock") or 0) if target_c else 0
+                    c_name = target_c.get("cake_name") if target_c else (it.cake_name or "Showcase Cake")
+
+                    if c_type == "READY_TO_EAT":
+                        ready_to_eat_count += 1
+                        if c_stock < it.quantity:
+                            raise HTTPException(
+                                status_code=400,
+                                detail=f"Showcase cake '{c_name}' only has {c_stock} item(s) available in the chilled display today. Please adjust quantity or choose another delicacy."
+                            )
+                    else:
+                        bespoke_preorder_count += 1
+
+    if ready_to_eat_count > 0 and bespoke_preorder_count > 0:
+        order_flow_type = "MIXED_CONSOLIDATED"
+    elif ready_to_eat_count > 0 and bespoke_preorder_count == 0:
+        order_flow_type = "READY_TO_EAT_ONLY"
+    else:
+        order_flow_type = "BESPOKE_PREORDER"
+
+    requires_oven = (order_flow_type != "READY_TO_EAT_ONLY")
 
     if requires_oven:
         cap_check = PricingCalculationService.check_workshop_capacity(target_date)
@@ -1172,11 +1196,11 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
             cur.execute(
                 """
                 INSERT INTO orders (
-                    user_id, blueprint_id, voucher_id, order_code, fulfillment_type,
+                    user_id, blueprint_id, voucher_id, order_code, fulfillment_type, order_flow_type,
                     delivery_address_snapshot, cake_revenue, shipping_fee, discount_amount,
                     grand_total, due_time, order_status
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'SUBMITTED')
-                RETURNING order_id, order_code, grand_total, order_status;
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'SUBMITTED')
+                RETURNING order_id, order_code, grand_total, order_status, order_flow_type;
                 """,
                 (
                     user_id,
@@ -1184,6 +1208,7 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                     voucher_id,
                     order_code,
                     fulfillment_norm,
+                    order_flow_type,
                     (
                         f"{recipient_name_clean} - {req.delivery_address} (Phone: {recipient_phone_clean})"
                         if recipient_name_clean
@@ -1227,7 +1252,7 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                         if c_stock < it.quantity:
                             raise HTTPException(
                                 status_code=400,
-                                detail=f"Mẫu bánh '{c_name}' chỉ còn {c_stock} chiếc trong tủ hôm nay. Vui lòng chọn số lượng phù hợp hoặc chọn mẫu khác."
+                                detail=f"Showcase cake '{c_name}' only has {c_stock} item(s) available in the chilled display today. Please adjust quantity or choose another delicacy."
                             )
                         cur.execute(
                             "UPDATE cakes SET daily_stock = GREATEST(0, daily_stock - %s) WHERE cake_id = %s;",
@@ -1286,6 +1311,7 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
             "shipping_fee": shipping_fee,
             "discount_amount": discount_amount,
             "order_status": "SUBMITTED",
+            "order_flow_type": order_flow_type,
             "payment_vietqr": vietqr_info,
         },
         message="Order submitted successfully! Please scan the VietQR code to complete your payment.",
@@ -1320,6 +1346,7 @@ def _build_tracking_payload(cur, order):
     order_id = order["order_id"]
     order_code = order["order_code"]
     order_status = order["order_status"] or "SUBMITTED"
+    order_flow_type = order.get("order_flow_type") or "BESPOKE_PREORDER"
     created_at = order["created_at"]
     due_time = order["due_time"]
     fulfillment_type = order["fulfillment_type"]
@@ -1339,64 +1366,24 @@ def _build_tracking_payload(cur, order):
     is_paid = order_status in [
         "PAID_PENDING_APPROVAL", "APPROVED_FOR_PRODUCTION",
         "BAKING", "DECORATING", "COMPLETED_QA",
-        "READY_FOR_HANDOFF", "OUT_FOR_DELIVERY", "DELIVERED"
+        "READY_FOR_HANDOFF", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "DELIVERED", "COMPLETED"
     ]
     is_approved = order_status in [
         "APPROVED_FOR_PRODUCTION", "BAKING", "DECORATING",
-        "COMPLETED_QA", "READY_FOR_HANDOFF", "OUT_FOR_DELIVERY", "DELIVERED"
+        "COMPLETED_QA", "READY_FOR_HANDOFF", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "DELIVERED", "COMPLETED"
     ]
     is_baked = order_status in [
-        "DECORATING", "COMPLETED_QA", "READY_FOR_HANDOFF", "OUT_FOR_DELIVERY", "DELIVERED"
+        "DECORATING", "COMPLETED_QA", "READY_FOR_HANDOFF", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "DELIVERED", "COMPLETED"
     ]
     is_qa_done = order_status in [
-        "COMPLETED_QA", "READY_FOR_HANDOFF", "OUT_FOR_DELIVERY", "DELIVERED"
+        "COMPLETED_QA", "READY_FOR_HANDOFF", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "DELIVERED", "COMPLETED"
     ]
-    is_delivered = order_status == "DELIVERED"
-
-    step = 1
-    status_text = "Waiting for VietQR Payment"
-    status_badge = "bg-[#FFF8F4] text-[#E65100] border-[#E65100]/30"
-
-    if order_status == "PAID_PENDING_APPROVAL":
-        step = 2
-        status_text = "Paid via VietQR • Pending Sales Staff (NV-BH) Review"
-        status_badge = "bg-[#E8F5E9] text-[#2E7D32] border-[#2E7D32]/30"
-    elif order_status == "APPROVED_FOR_PRODUCTION":
-        step = 3
-        status_text = "Bakery Approved • Queued for Hearth Oven Baking"
-        status_badge = "bg-[#E3F2FD] text-[#1565C0] border-[#1565C0]/30"
-    elif order_status == "BAKING":
-        step = 3
-        status_text = "Baking in Hearth Deck Oven"
-        status_badge = "bg-[#FFF3E0] text-[#E65100] border-[#E65100]/30"
-    elif order_status == "DECORATING":
-        step = 4
-        status_text = "Artisan Frosting & Decoration in Progress"
-        status_badge = "bg-[#F3E5F5] text-[#7B1FA2] border-[#7B1FA2]/30"
-    elif order_status == "COMPLETED_QA":
-        step = 4
-        status_text = "QA Photographic Inspection Completed & Verified"
-        status_badge = "bg-[#E8F5E9] text-[#2E7D32] border-[#2E7D32]/30"
-    elif order_status == "READY_FOR_HANDOFF":
-        step = 5
-        status_text = "Ready for Atelier Counter Pickup" if fulfillment_type == "PICKUP" else "Packaged & Awaiting Courier Dispatch"
-        status_badge = "bg-[#E0F2F1] text-[#00695C] border-[#00695C]/30"
-    elif order_status == "OUT_FOR_DELIVERY":
-        step = 5
-        status_text = "Out for Courier Delivery to Doorstep"
-        status_badge = "bg-[#E8EAF6] text-[#283593] border-[#283593]/30"
-    elif order_status == "DELIVERED":
-        step = 5
-        status_text = "Delivered & Safely Handed Over to Patron"
-        status_badge = "bg-[#D8F3DC] text-[#2D6A4F] border-[#2D6A4F]/30"
-    elif order_status == "CANCELLED":
-        step = 1
-        status_text = "Order Cancelled"
-        status_badge = "bg-[#FFEBEE] text-[#C62828] border-[#C62828]/30"
+    is_delivered = order_status in ["DELIVERED", "COMPLETED"]
 
     cur.execute("""
         SELECT oi.quantity, oi.price_at_purchase, oi.selected_size_cm, oi.frosting_color, oi.lettering_text,
-               c.cake_name, c.image_url
+               oi.item_fulfillment_type,
+               c.cake_name, c.image_url, c.fulfillment_type as cake_fulfillment_type
         FROM order_items oi
         JOIN cakes c ON oi.cake_id = c.cake_id
         WHERE oi.order_id = %s;
@@ -1424,6 +1411,7 @@ def _build_tracking_payload(cur, order):
             custom_message_primary = first["lettering_text"]
 
         for it in raw_items:
+            f_type = it.get("cake_fulfillment_type") or it.get("item_fulfillment_type") or "PRE_ORDER"
             items.append({
                 "cake_name": it["cake_name"],
                 "quantity": it["quantity"],
@@ -1431,7 +1419,9 @@ def _build_tracking_payload(cur, order):
                 "size_cm": float(it["selected_size_cm"]) if it.get("selected_size_cm") else None,
                 "frosting_color": it.get("frosting_color"),
                 "lettering_text": it.get("lettering_text"),
-                "image_url": it.get("image_url")
+                "image_url": it.get("image_url"),
+                "fulfillment_type": f_type,
+                "is_chilled": (f_type == "READY_TO_EAT"),
             })
 
     if order.get("blueprint_id"):
@@ -1476,64 +1466,186 @@ def _build_tracking_payload(cur, order):
     created_str = created_at.strftime("%b %d, %I:%M %p") if created_at else "Placed"
     due_str = due_time.strftime("%A, %b %d • %I:%M %p") if due_time else "To be scheduled"
 
-    timeline = [
-        {
-            "step": 1,
-            "title": "1. Order Placed & Payment Settled",
-            "subtitle": "VietQR bank transfer verified via SePay webhook. Master order ticket recorded in atelier ledger." if is_paid else "Order ticket created. Awaiting VietQR bank transfer settlement.",
-            "actor": "System Automation",
-            "time": created_str,
-            "done": is_paid,
-            "current": order_status == "SUBMITTED",
-            "detail_badge": "VietQR Settled" if is_paid else "Pending Payment"
-        },
-        {
-            "step": 2,
-            "title": "2. Bakery Capacity & Sales Approved",
-            "subtitle": "Reviewed and approved by Sales Staff (NV-BH) for structural feasibility and ingredients balance." if is_approved else "Sales Staff (NV-BH) reviewing structural specifications and oven capacity.",
-            "actor": "Sales Staff (NV-BH)",
-            "time": "Approved" if is_approved else ("In Queue" if is_paid else "Pending"),
-            "done": is_approved,
-            "current": order_status == "PAID_PENDING_APPROVAL",
-            "detail_badge": "Approved by NV-BH" if is_approved else "Awaiting Review"
-        },
-        {
-            "step": 3,
-            "title": "3. Kitchen Hearth Oven Baking",
-            "subtitle": "Artisanal sponge layers baked in deck hearth oven and cooled naturally at calibrated temperature." if is_baked else ("Currently baking in deck hearth oven..." if order_status == "BAKING" else "Scheduled for hearth deck oven dispatch."),
-            "actor": "Kitchen Baker (NV-BEP)",
-            "time": "Completed" if is_baked else ("Baking Now" if order_status == "BAKING" else "Upcoming"),
-            "done": is_baked,
-            "current": order_status in ["APPROVED_FOR_PRODUCTION", "BAKING"],
-            "detail_badge": "Hearth Deck Oven No. 2"
-        },
-        {
-            "step": 4,
-            "title": "4. Decorating & QA Inspection",
-            "subtitle": "Handcrafted frosting, bespoke piped inscriptions, and dual photographic QA inspection verified." if is_qa_done else ("Artisan decorating and piping inscription in progress..." if order_status == "DECORATING" else "Artisan decoration and QA photo inspection scheduled."),
-            "actor": "Decorator (NV-DECOR)",
-            "time": "QA Verified" if is_qa_done else ("In Progress" if order_status == "DECORATING" else "Upcoming"),
-            "done": is_qa_done,
-            "current": order_status == "DECORATING",
-            "detail_badge": "Dual QA Photo Logged" if is_qa_done else "Artisan Finishing"
-        },
-        {
-            "step": 5,
-            "title": "5. Handover / Courier Delivery",
-            "subtitle": "Handed over safely to patron at destination." if is_delivered else ("Courier in transit to destination..." if order_status == "OUT_FOR_DELIVERY" else ("Ready for pickup at atelier counter." if fulfillment_type == "PICKUP" else "Packaged in presentation case and staged for courier handover.")),
-            "actor": "Atelier Logistics",
-            "time": "Delivered" if is_delivered else ("In Transit" if order_status == "OUT_FOR_DELIVERY" else ("Ready for Pickup" if order_status == "READY_FOR_HANDOFF" else f"Due: {due_str}")),
-            "done": is_delivered,
-            "current": order_status in ["COMPLETED_QA", "READY_FOR_HANDOFF", "OUT_FOR_DELIVERY"],
-            "detail_badge": "Final Fulfillment"
+    if order_flow_type == "READY_TO_EAT_ONLY":
+        is_step1_done = is_paid
+        is_step2_done = order_status in ["READY_FOR_HANDOFF", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "DELIVERED", "COMPLETED"]
+        is_step3_done = is_delivered
+
+        step = 1
+        status_text = "Waiting for VietQR Payment"
+        status_badge = "bg-[#FFF8F4] text-[#E65100] border-[#E65100]/30"
+
+        if order_status == "PAID_PENDING_APPROVAL":
+            step = 2
+            status_text = "Paid via VietQR • Pending Sales Staff (NV-BH) Review & Packaging"
+            status_badge = "bg-[#E8F5E9] text-[#2E7D32] border-[#2E7D32]/30"
+        elif order_status in ["READY_FOR_HANDOFF", "READY_FOR_PICKUP"]:
+            step = 3
+            status_text = "Ready for Atelier Counter Pickup" if fulfillment_type == "PICKUP" else "Packaged in Insulated Box • Awaiting Courier Dispatch"
+            status_badge = "bg-[#E0F2F1] text-[#00695C] border-[#00695C]/30"
+        elif order_status == "OUT_FOR_DELIVERY":
+            step = 3
+            status_text = "Out for Courier Delivery to Doorstep"
+            status_badge = "bg-[#E8EAF6] text-[#283593] border-[#283593]/30"
+        elif order_status in ["DELIVERED", "COMPLETED"]:
+            step = 3
+            status_text = "Delivered & Safely Handed Over to Patron"
+            status_badge = "bg-[#D8F3DC] text-[#2D6A4F] border-[#2D6A4F]/30"
+        elif order_status == "CANCELLED":
+            step = 1
+            status_text = "Order Cancelled"
+            status_badge = "bg-[#FFEBEE] text-[#C62828] border-[#C62828]/30"
+
+        timeline = [
+            {
+                "step": 1,
+                "title": "1. Order Placed & Payment Settled",
+                "subtitle": "VietQR bank transfer verified via SePay webhook. Showcase order ticket recorded in atelier ledger." if is_paid else "Showcase order placed. Awaiting VietQR bank transfer settlement.",
+                "actor": "System Automation",
+                "time": created_str,
+                "done": is_step1_done,
+                "current": order_status in ["SUBMITTED", "PENDING_PAYMENT"],
+                "detail_badge": "VietQR Settled" if is_paid else "Pending Payment"
+            },
+            {
+                "step": 2,
+                "title": "2. Showcase Chilled Packaging",
+                "subtitle": "Showcase items retrieved from chilled display and packaged in thermal insulated boxes with chill packs." if is_step2_done else ("Sales Staff (NV-BH) verifying chilled showcase stock and packaging." if is_paid else "Showcase stock allocated. Pending payment confirmation."),
+                "actor": "Sales Staff (NV-BH)",
+                "time": "Packaged" if is_step2_done else ("In Queue" if is_paid else "Pending"),
+                "done": is_step2_done,
+                "current": order_status == "PAID_PENDING_APPROVAL",
+                "detail_badge": "Chilled Packaging Ready" if is_step2_done else "Display Stock Reserved"
+            },
+            {
+                "step": 3,
+                "title": "3. Out for Delivery / Counter Pickup",
+                "subtitle": "Handed over safely to patron at destination." if is_step3_done else ("Courier in transit with refrigerated thermal carrier..." if order_status == "OUT_FOR_DELIVERY" else ("Ready for pickup at atelier counter." if fulfillment_type == "PICKUP" else "Packaged in thermal box and staged for courier handover.")),
+                "actor": "Atelier Logistics",
+                "time": "Delivered" if is_step3_done else ("In Transit" if order_status == "OUT_FOR_DELIVERY" else ("Ready for Pickup" if order_status in ["READY_FOR_HANDOFF", "READY_FOR_PICKUP"] else f"Due: {due_str}")),
+                "done": is_step3_done,
+                "current": order_status in ["READY_FOR_HANDOFF", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY"],
+                "detail_badge": "Final Fulfillment"
+            }
+        ]
+    else:
+        # BESPOKE_PREORDER or MIXED_CONSOLIDATED
+        step = 1
+        status_text = "Waiting for VietQR Payment"
+        status_badge = "bg-[#FFF8F4] text-[#E65100] border-[#E65100]/30"
+
+        if order_status == "PAID_PENDING_APPROVAL":
+            step = 2
+            status_text = "Paid via VietQR • Pending Sales Staff (NV-BH) Review"
+            status_badge = "bg-[#E8F5E9] text-[#2E7D32] border-[#2E7D32]/30"
+        elif order_status == "APPROVED_FOR_PRODUCTION":
+            step = 3
+            status_text = "Bakery Approved • Queued for Hearth Oven Baking"
+            status_badge = "bg-[#E3F2FD] text-[#1565C0] border-[#1565C0]/30"
+        elif order_status == "BAKING":
+            step = 3
+            status_text = "Baking in Hearth Deck Oven"
+            status_badge = "bg-[#FFF3E0] text-[#E65100] border-[#E65100]/30"
+        elif order_status == "DECORATING":
+            step = 4
+            status_text = "Artisan Frosting & Decoration in Progress"
+            status_badge = "bg-[#F3E5F5] text-[#7B1FA2] border-[#7B1FA2]/30"
+        elif order_status == "COMPLETED_QA":
+            step = 4
+            status_text = "QA Photographic Inspection Completed & Verified"
+            status_badge = "bg-[#E8F5E9] text-[#2E7D32] border-[#2E7D32]/30"
+        elif order_status in ["READY_FOR_HANDOFF", "READY_FOR_PICKUP"]:
+            step = 5
+            status_text = "Ready for Atelier Counter Pickup" if fulfillment_type == "PICKUP" else "Packaged & Awaiting Courier Dispatch"
+            status_badge = "bg-[#E0F2F1] text-[#00695C] border-[#00695C]/30"
+        elif order_status == "OUT_FOR_DELIVERY":
+            step = 5
+            status_text = "Out for Courier Delivery to Doorstep"
+            status_badge = "bg-[#E8EAF6] text-[#283593] border-[#283593]/30"
+        elif order_status in ["DELIVERED", "COMPLETED"]:
+            step = 5
+            status_text = "Delivered & Safely Handed Over to Patron"
+            status_badge = "bg-[#D8F3DC] text-[#2D6A4F] border-[#2D6A4F]/30"
+        elif order_status == "CANCELLED":
+            step = 1
+            status_text = "Order Cancelled"
+            status_badge = "bg-[#FFEBEE] text-[#C62828] border-[#C62828]/30"
+
+        timeline = [
+            {
+                "step": 1,
+                "title": "1. Order Placed & Payment Settled",
+                "subtitle": "VietQR bank transfer verified via SePay webhook. Master order ticket recorded in atelier ledger." if is_paid else "Order ticket created. Awaiting VietQR bank transfer settlement.",
+                "actor": "System Automation",
+                "time": created_str,
+                "done": is_paid,
+                "current": order_status in ["SUBMITTED", "PENDING_PAYMENT"],
+                "detail_badge": "VietQR Settled" if is_paid else "Pending Payment"
+            },
+            {
+                "step": 2,
+                "title": "2. Bakery Capacity & Sales Approved",
+                "subtitle": "Reviewed and approved by Sales Staff (NV-BH) for structural feasibility and ingredients balance." if is_approved else "Sales Staff (NV-BH) reviewing structural specifications and oven capacity.",
+                "actor": "Sales Staff (NV-BH)",
+                "time": "Approved" if is_approved else ("In Queue" if is_paid else "Pending"),
+                "done": is_approved,
+                "current": order_status == "PAID_PENDING_APPROVAL",
+                "detail_badge": "Approved by NV-BH" if is_approved else "Awaiting Review"
+            },
+            {
+                "step": 3,
+                "title": "3. Kitchen Hearth Oven Baking",
+                "subtitle": "Artisanal sponge layers baked in deck hearth oven and cooled naturally at calibrated temperature." if is_baked else ("Currently baking in deck hearth oven..." if order_status == "BAKING" else "Scheduled for hearth deck oven dispatch."),
+                "actor": "Kitchen Baker (NV-BEP)",
+                "time": "Completed" if is_baked else ("Baking Now" if order_status == "BAKING" else "Upcoming"),
+                "done": is_baked,
+                "current": order_status in ["APPROVED_FOR_PRODUCTION", "BAKING"],
+                "detail_badge": "Hearth Deck Oven No. 2"
+            },
+            {
+                "step": 4,
+                "title": "4. Decorating & QA Inspection",
+                "subtitle": "Handcrafted frosting, bespoke piped inscriptions, and dual photographic QA inspection verified." if is_qa_done else ("Artisan decorating and piping inscription in progress..." if order_status == "DECORATING" else "Artisan decoration and QA photo inspection scheduled."),
+                "actor": "Decorator (NV-DECOR)",
+                "time": "QA Verified" if is_qa_done else ("In Progress" if order_status == "DECORATING" else "Upcoming"),
+                "done": is_qa_done,
+                "current": order_status == "DECORATING",
+                "detail_badge": "Dual QA Photo Logged" if is_qa_done else "Artisan Finishing"
+            },
+            {
+                "step": 5,
+                "title": "5. Handover / Courier Delivery",
+                "subtitle": "Handed over safely to patron at destination." if is_delivered else ("Courier in transit to destination..." if order_status == "OUT_FOR_DELIVERY" else ("Ready for pickup at atelier counter." if fulfillment_type == "PICKUP" else "Packaged in presentation case and staged for courier handover.")),
+                "actor": "Atelier Logistics",
+                "time": "Delivered" if is_delivered else ("In Transit" if order_status == "OUT_FOR_DELIVERY" else ("Ready for Pickup" if order_status in ["READY_FOR_HANDOFF", "READY_FOR_PICKUP"] else f"Due: {due_str}")),
+                "done": is_delivered,
+                "current": order_status in ["COMPLETED_QA", "READY_FOR_HANDOFF", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY"],
+                "detail_badge": "Final Fulfillment"
+            }
+        ]
+
+    consolidated_notice = None
+    if order_flow_type == "MIXED_CONSOLIDATED":
+        chilled_items = [
+            {"cake_name": it["cake_name"], "quantity": it["quantity"]}
+            for it in items
+            if it.get("is_chilled")
+        ]
+        consolidated_notice = {
+            "is_consolidated": True,
+            "badge_text": "Consolidated Delivery • 1 Single Trip",
+            "notice_title": "Consolidated Shared Delivery Notice",
+            "notice_message": "This order combines your custom celebration cake with ready-to-eat chilled delicacies. All items will be consolidated into 1 single refrigerated delivery trip on your scheduled celebration cake time, saving you duplicate delivery fees.",
+            "chilled_items_status": "Chilled Showcase Stored at 4°C",
+            "chilled_items": chilled_items,
         }
-    ]
 
     return {
         "order_id": str(order_id),
         "code": order_code,
         "order_code": order_code,
         "order_status": order_status,
+        "order_flow_type": order_flow_type,
         "current_step": step,
         "status_text": status_text,
         "status_badge": status_badge,
@@ -1565,7 +1677,8 @@ def _build_tracking_payload(cur, order):
         "grand_total": grand_total,
         "items": items,
         "timeline": timeline,
-        "qa_photos": qa_photos
+        "qa_photos": qa_photos,
+        "consolidated_delivery_notice": consolidated_notice,
     }
 
 
@@ -1584,7 +1697,7 @@ def track_order(order_code: str, phone: Optional[str] = Query(None)):
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute("""
-                SELECT o.order_id, o.order_code, o.fulfillment_type, o.delivery_address_snapshot,
+                SELECT o.order_id, o.order_code, o.fulfillment_type, o.order_flow_type, o.delivery_address_snapshot,
                        o.cake_revenue, o.shipping_fee, o.discount_amount, o.grand_total,
                        o.due_time, o.created_at, o.order_status, o.blueprint_id,
                        u.full_name as customer_name, u.email as customer_email, u.phone as customer_phone

@@ -5,8 +5,41 @@ import httpx
 
 BE = "http://localhost:8000/api/v1"
 
-def run_dual_track_e2e():
+import pytest
+import psycopg
+
+DB_CONN_STR = "host=127.0.0.1 port=5432 user=postgres password=postgres dbname=customcakeai_db"
+
+@pytest.fixture(autouse=True)
+def cleanup_dual_track_orders():
+    yield
+    try:
+        with psycopg.connect(DB_CONN_STR) as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    SELECT order_id FROM orders 
+                    WHERE created_at >= CURRENT_TIMESTAMP - INTERVAL '15 minutes'
+                      AND (delivery_address_snapshot LIKE '%Celebration Customer%' 
+                           OR delivery_address_snapshot LIKE '%Excessive Customer%'
+                           OR delivery_address_snapshot LIKE '%123 Tran Phu%');
+                """)
+                ids = [str(r[0]) for r in cur.fetchall()]
+                if ids:
+                    cur.execute("DELETE FROM qa_inspections WHERE production_task_id IN (SELECT production_task_id FROM production_tasks WHERE order_id = ANY(%s::uuid[]));", (ids,))
+                    cur.execute("DELETE FROM production_tasks WHERE order_id = ANY(%s::uuid[]);", (ids,))
+                    cur.execute("DELETE FROM payments WHERE order_id = ANY(%s::uuid[]);", (ids,))
+                    cur.execute("DELETE FROM order_items WHERE order_id = ANY(%s::uuid[]);", (ids,))
+                    cur.execute("DELETE FROM notifications WHERE link_url LIKE '%%/track?code=%%' AND created_at >= CURRENT_DATE;")
+                    cur.execute("DELETE FROM orders WHERE order_id = ANY(%s::uuid[]);", (ids,))
+                    conn.commit()
+                    print(f"\n  [FIXTURE CLEANUP] Safely purged {len(ids)} dual-track test order(s).")
+    except Exception as e:
+        print(f"  [CLEANUP WARNING] {e}")
+
+
+def test_dual_track_e2e():
     client = httpx.Client(timeout=30.0)
+    created_order_ids = []
     print("=" * 70)
     print("🧪 DUAL-TRACK FULFILLMENT E2E VERIFICATION SUITE")
     print("=" * 70)
@@ -89,6 +122,8 @@ def run_dual_track_e2e():
     assert order_resp.status_code == 200, f"Ready-to-eat order failed: {order_resp.text}"
     order_data = order_resp.json().get("data", {})
     order_id = order_data.get("order_id")
+    if order_id:
+        created_order_ids.append(order_id)
     print(f"  [PASS] Created Ready-to-Eat Order '{order_data.get('order_code')}' (ID: {order_id}).")
 
     # Verify stock decremented by 2
@@ -128,6 +163,9 @@ def run_dual_track_e2e():
     pre_resp = client.post(f"{BE}/client/orders", json=preorder_payload)
     assert pre_resp.status_code == 200, f"Pre-order failed: {pre_resp.text}"
     pre_data = pre_resp.json().get("data", {})
+    pre_order_id = pre_data.get("order_id")
+    if pre_order_id:
+        created_order_ids.append(pre_order_id)
     print(f"  [PASS] Created Pre-Order '{pre_data.get('order_code')}'.")
 
     # Verify oven capacity increased by 1
@@ -169,6 +207,23 @@ def run_dual_track_e2e():
     print("\n" + "=" * 70)
     print("🏆 ALL DUAL-TRACK FULFILLMENT TESTS PASSED WITH 100% SUCCESS!")
     print("=" * 70)
+
+    if created_order_ids:
+        try:
+            with psycopg.connect(DB_CONN_STR) as conn:
+                with conn.cursor() as cur:
+                    cur.execute("DELETE FROM qa_inspections WHERE production_task_id IN (SELECT production_task_id FROM production_tasks WHERE order_id = ANY(%s::uuid[]));", (created_order_ids,))
+                    cur.execute("DELETE FROM production_tasks WHERE order_id = ANY(%s::uuid[]);", (created_order_ids,))
+                    cur.execute("DELETE FROM payments WHERE order_id = ANY(%s::uuid[]);", (created_order_ids,))
+                    cur.execute("DELETE FROM order_items WHERE order_id = ANY(%s::uuid[]);", (created_order_ids,))
+                    cur.execute("DELETE FROM notifications WHERE link_url LIKE '%%/track?code=%%' AND created_at >= CURRENT_DATE;")
+                    cur.execute("DELETE FROM orders WHERE order_id = ANY(%s::uuid[]);", (created_order_ids,))
+                    conn.commit()
+            print(f"  [CLEANUP] Safely purged {len(created_order_ids)} ephemeral test order(s).")
+        except Exception as e:
+            print(f"  [CLEANUP WARNING] Failed to purge test orders: {e}")
+
+run_dual_track_e2e = test_dual_track_e2e
 
 if __name__ == "__main__":
     run_dual_track_e2e()
