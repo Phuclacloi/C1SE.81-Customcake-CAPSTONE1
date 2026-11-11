@@ -593,12 +593,19 @@ def get_cakes():
     """Retrieve catalog ready-made cakes."""
     with get_db() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT cake_id, category_id, cake_name, image_url, base_price, is_available FROM cakes ORDER BY cake_name;")
+            cur.execute("""
+                SELECT cake_id, category_id, cake_name, image_url, base_price, is_available,
+                       daily_stock, fulfillment_type, prep_time_minutes
+                FROM cakes ORDER BY cake_name;
+            """)
             rows = cur.fetchall()
             for r in rows:
                 r["cake_id"] = str(r["cake_id"])
-                r["category_id"] = str(r["category_id"])
+                r["category_id"] = str(r["category_id"]) if r.get("category_id") else None
                 r["base_price"] = float(r["base_price"])
+                r["daily_stock"] = int(r.get("daily_stock") or 0)
+                r["fulfillment_type"] = str(r.get("fulfillment_type") or "PRE_ORDER")
+                r["prep_time_minutes"] = int(r.get("prep_time_minutes") or 30)
     return ApiResponse.success(data=rows)
 
 
@@ -992,18 +999,43 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
         target_date = now_vn.date()
         target_due_dt = now_vn + timedelta(hours=4)
 
-    cap_check = PricingCalculationService.check_workshop_capacity(target_date)
-    if not cap_check["is_available"]:
-        log_system_audit(
-            actor_name=req.recipient_name or "Customer",
-            actor_role="CUSTOMER",
-            action_category="CAPACITY_GATE",
-            action_title="Order Blocked by Capacity Gate (UTC+7)",
-            target_ref=f"Date {cap_check['target_date']}",
-            details=f"Order attempt blocked for {cap_check['target_date']}: {cap_check['message']}",
-            severity="WARNING",
-        )
-        raise HTTPException(status_code=400, detail=cap_check["message"])
+    # Determine if order requires hearth oven baking capacity
+    # By default, orders require oven baking (Bespoke Pre-Order) unless all items are confirmed READY_TO_EAT showcase items
+    requires_oven = True
+    if not req.blueprint_id and req.items and len(req.items) > 0:
+        with get_db() as conn:
+            with conn.cursor() as cur:
+                all_ready_to_eat = True
+                for it in req.items:
+                    target_c = None
+                    if it.cake_id and _is_valid_uuid(it.cake_id):
+                        cur.execute("SELECT fulfillment_type FROM cakes WHERE cake_id = %s;", (str(it.cake_id),))
+                        target_c = cur.fetchone()
+                    if not target_c and it.cake_name:
+                        cur.execute("SELECT fulfillment_type FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_name}%",))
+                        target_c = cur.fetchone()
+                    if not target_c and it.cake_id:
+                        cur.execute("SELECT fulfillment_type FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_id}%",))
+                        target_c = cur.fetchone()
+                    if not target_c or target_c.get("fulfillment_type") != "READY_TO_EAT":
+                        all_ready_to_eat = False
+                        break
+                if all_ready_to_eat:
+                    requires_oven = False
+
+    if requires_oven:
+        cap_check = PricingCalculationService.check_workshop_capacity(target_date)
+        if not cap_check["is_available"]:
+            log_system_audit(
+                actor_name=req.recipient_name or "Customer",
+                actor_role="CUSTOMER",
+                action_category="CAPACITY_GATE",
+                action_title="Order Blocked by Capacity Gate (UTC+7)",
+                target_ref=f"Date {cap_check['target_date']}",
+                details=f"Order attempt blocked for {cap_check['target_date']}: {cap_check['message']}",
+                severity="WARNING",
+            )
+            raise HTTPException(status_code=400, detail=cap_check["message"])
 
     order_code = f"CAKE-{now_vn.strftime('%Y%m%d')}-{uuid.uuid4().hex[:4].upper()}"
     fulfillment_norm = "PICKUP" if "PICKUP" in req.fulfillment_type.upper() else "DELIVERY"
@@ -1175,17 +1207,32 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                 for it in req.items:
                     target_cake = None
                     if it.cake_id and _is_valid_uuid(it.cake_id):
-                        cur.execute("SELECT cake_id, base_price FROM cakes WHERE cake_id = %s;", (str(it.cake_id),))
+                        cur.execute("SELECT cake_id, base_price, cake_name, daily_stock, fulfillment_type FROM cakes WHERE cake_id = %s FOR UPDATE;", (str(it.cake_id),))
                         target_cake = cur.fetchone()
                     if not target_cake and it.cake_name:
-                        cur.execute("SELECT cake_id, base_price FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_name}%",))
+                        cur.execute("SELECT cake_id, base_price, cake_name, daily_stock, fulfillment_type FROM cakes WHERE cake_name ILIKE %s LIMIT 1 FOR UPDATE;", (f"%{it.cake_name}%",))
                         target_cake = cur.fetchone()
                     if not target_cake and it.cake_id:
-                        cur.execute("SELECT cake_id, base_price FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_id}%",))
+                        cur.execute("SELECT cake_id, base_price, cake_name, daily_stock, fulfillment_type FROM cakes WHERE cake_name ILIKE %s LIMIT 1 FOR UPDATE;", (f"%{it.cake_id}%",))
                         target_cake = cur.fetchone()
                     if not target_cake:
-                        cur.execute("SELECT cake_id, base_price FROM cakes ORDER BY created_at ASC LIMIT 1;")
+                        cur.execute("SELECT cake_id, base_price, cake_name, daily_stock, fulfillment_type FROM cakes ORDER BY created_at ASC LIMIT 1 FOR UPDATE;")
                         target_cake = cur.fetchone()
+
+                    c_name = target_cake["cake_name"] if target_cake else "Artisanal Cake"
+                    c_stock = int(target_cake.get("daily_stock") or 0) if target_cake else 0
+                    c_type = target_cake.get("fulfillment_type") or "PRE_ORDER" if target_cake else "PRE_ORDER"
+
+                    if c_type == "READY_TO_EAT":
+                        if c_stock < it.quantity:
+                            raise HTTPException(
+                                status_code=400,
+                                detail=f"Mẫu bánh '{c_name}' chỉ còn {c_stock} chiếc trong tủ hôm nay. Vui lòng chọn số lượng phù hợp hoặc chọn mẫu khác."
+                            )
+                        cur.execute(
+                            "UPDATE cakes SET daily_stock = GREATEST(0, daily_stock - %s) WHERE cake_id = %s;",
+                            (it.quantity, target_cake["cake_id"]),
+                        )
 
                     base_cat_price = Decimal(str(target_cake["base_price"])) if target_cake else Decimal("150000")
                     item_calc = PricingCalculationService.calculate_item_unit_price(
@@ -1203,8 +1250,8 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                             """
                             INSERT INTO order_items (
                                 order_id, cake_id, quantity, price_at_purchase,
-                                selected_size_cm, frosting_color, lettering_text
-                            ) VALUES (%s, %s, %s, %s, %s, %s, %s);
+                                selected_size_cm, frosting_color, lettering_text, item_fulfillment_type
+                            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s);
                             """,
                             (
                                 order_id,
@@ -1214,6 +1261,7 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                                 it.selected_size_cm or 20.0,
                                 it.frosting_color,
                                 it.lettering_text,
+                                c_type,
                             ),
                         )
 

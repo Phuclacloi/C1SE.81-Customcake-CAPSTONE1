@@ -1253,6 +1253,12 @@ class CreateCakeModelRequest(BaseModel):
     image_url: Optional[str] = ""
     imageUrl: Optional[str] = None
     is_published: bool = True
+    daily_stock: Optional[int] = 0
+    dailyStock: Optional[int] = None
+    fulfillment_type: Optional[str] = "PRE_ORDER"
+    fulfillmentType: Optional[str] = None
+    prep_time_minutes: Optional[int] = 30
+    prepTimeMinutes: Optional[int] = None
 
 
 class UpdateCakeModelRequest(BaseModel):
@@ -1267,6 +1273,18 @@ class UpdateCakeModelRequest(BaseModel):
     image_url: Optional[str] = None
     imageUrl: Optional[str] = None
     is_published: Optional[bool] = None
+    daily_stock: Optional[int] = None
+    dailyStock: Optional[int] = None
+    fulfillment_type: Optional[str] = None
+    fulfillmentType: Optional[str] = None
+    prep_time_minutes: Optional[int] = None
+    prepTimeMinutes: Optional[int] = None
+
+
+class StockUpdateRequest(BaseModel):
+    daily_stock: Optional[int] = None
+    dailyStock: Optional[int] = None
+    delta: Optional[int] = None
 
 
 
@@ -1400,6 +1418,9 @@ def get_sales_catalog_cakes():
                     c.cake_name,
                     c.image_url,
                     c.base_price,
+                    c.daily_stock,
+                    c.fulfillment_type,
+                    c.prep_time_minutes,
                     c.is_available,
                     c.created_at,
                     cat.category_id,
@@ -1417,6 +1438,9 @@ def get_sales_catalog_cakes():
         cid = str(r["cake_id"])
         cat_name = r["category_name"]
         cat_id = cat_name.upper().replace(" ", "_")
+        d_stock = int(r.get("daily_stock") or 0)
+        f_type = r.get("fulfillment_type") or "PRE_ORDER"
+        p_time = int(r.get("prep_time_minutes") or 30)
         result.append(
             {
                 "id": cid,
@@ -1429,6 +1453,12 @@ def get_sales_catalog_cakes():
                 "category_id": str(r["category_id"]) if r["category_id"] else None,
                 "basePrice": float(r["base_price"]),
                 "priceNote": "+40k / +80k upgrades",
+                "dailyStock": d_stock,
+                "daily_stock": d_stock,
+                "fulfillmentType": f_type,
+                "fulfillment_type": f_type,
+                "prepTimeMinutes": p_time,
+                "prep_time_minutes": p_time,
                 "isPublished": bool(r["is_available"]),
                 "imgUrl": r["image_url"] or "/images/cakes/vanilla_bean_fresh_cream.jpg",
             }
@@ -1467,13 +1497,20 @@ def create_sales_catalog_cake(req: CreateCakeModelRequest):
             new_cake_id = uuid.uuid4()
             final_img = (req.image_url or req.imageUrl or "").strip() or "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600"
             final_price = req.base_price if req.base_price is not None else (req.basePrice if req.basePrice is not None else 120000.0)
+            f_stock = req.daily_stock if req.daily_stock is not None else (req.dailyStock if req.dailyStock is not None else 0)
+            f_type = req.fulfillment_type or req.fulfillmentType or "PRE_ORDER"
+            f_prep = req.prep_time_minutes if req.prep_time_minutes is not None else (req.prepTimeMinutes if req.prepTimeMinutes is not None else 30)
+
             cur.execute(
                 """
-                INSERT INTO cakes (cake_id, category_id, cake_name, image_url, base_price, is_available)
-                VALUES (%s, %s, %s, %s, %s, %s)
-                RETURNING cake_id, cake_name, base_price, is_available, created_at;
+                INSERT INTO cakes (
+                    cake_id, category_id, cake_name, image_url, base_price, is_available,
+                    daily_stock, fulfillment_type, prep_time_minutes
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING cake_id, cake_name, base_price, is_available, daily_stock, fulfillment_type, prep_time_minutes, created_at;
                 """,
-                (new_cake_id, category_id, req.name.strip(), final_img, final_price, req.is_published),
+                (new_cake_id, category_id, req.name.strip(), final_img, final_price, req.is_published, f_stock, f_type, f_prep),
             )
             inserted = cur.fetchone()
 
@@ -1484,7 +1521,7 @@ def create_sales_catalog_cake(req: CreateCakeModelRequest):
         action_category="CATALOG_MANAGEMENT",
         action_title="New Catalog Cake Created",
         target_ref=f"Cake {inserted['cake_name']}",
-        details=f"Added cake '{inserted['cake_name']}' ({float(inserted['base_price']):,.0f} VND) in category '{cat_label}'.",
+        details=f"Added cake '{inserted['cake_name']}' ({float(inserted['base_price']):,.0f} VND) - Type: {f_type}, Stock: {f_stock} in category '{cat_label}'.",
         severity="SUCCESS",
     )
     return ApiResponse.success(
@@ -1496,6 +1533,12 @@ def create_sales_catalog_cake(req: CreateCakeModelRequest):
             "sku": f"ATEL-{cid[:4].upper()}",
             "basePrice": float(inserted["base_price"]),
             "priceNote": "+40k / +80k upgrades",
+            "dailyStock": inserted["daily_stock"],
+            "daily_stock": inserted["daily_stock"],
+            "fulfillmentType": inserted["fulfillment_type"],
+            "fulfillment_type": inserted["fulfillment_type"],
+            "prepTimeMinutes": inserted["prep_time_minutes"],
+            "prep_time_minutes": inserted["prep_time_minutes"],
             "isPublished": inserted["is_available"],
             "imgUrl": final_img,
             "category": cat_label.upper().replace(" ", "_"),
@@ -1511,7 +1554,16 @@ def update_sales_catalog_cake(cake_id: str, req: UpdateCakeModelRequest):
     import uuid
     with get_db() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT cake_id, cake_name, category_id, base_price, image_url, is_available FROM cakes WHERE cake_id::text = %s LIMIT 1;", (cake_id,))
+            cur.execute(
+                """
+                SELECT cake_id, cake_name, category_id, base_price, image_url, is_available,
+                       daily_stock, fulfillment_type, prep_time_minutes
+                FROM cakes
+                WHERE cake_id::text = %s
+                LIMIT 1;
+                """,
+                (cake_id,),
+            )
             existing = cur.fetchone()
             if not existing:
                 return ApiResponse.error(message="Cake not found in database")
@@ -1539,14 +1591,20 @@ def update_sales_catalog_cake(cake_id: str, req: UpdateCakeModelRequest):
             new_img = req_img.strip() if req_img else existing["image_url"]
             new_pub = req.is_published if req.is_published is not None else existing["is_available"]
 
+            new_stock = req.daily_stock if req.daily_stock is not None else (req.dailyStock if req.dailyStock is not None else existing.get("daily_stock", 0))
+            new_type = req.fulfillment_type or req.fulfillmentType or existing.get("fulfillment_type", "PRE_ORDER")
+            new_prep = req.prep_time_minutes if req.prep_time_minutes is not None else (req.prepTimeMinutes if req.prepTimeMinutes is not None else existing.get("prep_time_minutes", 30))
+
             cur.execute(
                 """
                 UPDATE cakes
-                SET cake_name = %s, category_id = %s, base_price = %s, image_url = %s, is_available = %s
+                SET cake_name = %s, category_id = %s, base_price = %s, image_url = %s,
+                    is_available = %s, daily_stock = %s, fulfillment_type = %s, prep_time_minutes = %s
                 WHERE cake_id = %s
-                RETURNING cake_id, cake_name, base_price, image_url, is_available, category_id;
+                RETURNING cake_id, cake_name, base_price, image_url, is_available, category_id,
+                          daily_stock, fulfillment_type, prep_time_minutes;
                 """,
-                (new_name, category_id, new_price, new_img, new_pub, existing["cake_id"]),
+                (new_name, category_id, new_price, new_img, new_pub, new_stock, new_type, new_prep, existing["cake_id"]),
             )
             updated = cur.fetchone()
 
@@ -1564,7 +1622,7 @@ def update_sales_catalog_cake(cake_id: str, req: UpdateCakeModelRequest):
         action_category="CATALOG_MANAGEMENT",
         action_title="Catalog Cake Updated",
         target_ref=f"Cake {updated['cake_name']}",
-        details=f"Updated cake '{updated['cake_name']}' (Base Price: {float(updated['base_price']):,.0f} VND, Category: {cat_label}, Published: {updated['is_available']}).",
+        details=f"Updated cake '{updated['cake_name']}' (Base Price: {float(updated['base_price']):,.0f} VND, Type: {updated['fulfillment_type']}, Stock: {updated['daily_stock']}).",
         severity="INFO",
     )
     return ApiResponse.success(
@@ -1576,6 +1634,12 @@ def update_sales_catalog_cake(cake_id: str, req: UpdateCakeModelRequest):
             "sku": f"ATEL-{cid[:4].upper()}",
             "basePrice": float(updated["base_price"]),
             "priceNote": "+40k / +80k upgrades",
+            "dailyStock": updated["daily_stock"],
+            "daily_stock": updated["daily_stock"],
+            "fulfillmentType": updated["fulfillment_type"],
+            "fulfillment_type": updated["fulfillment_type"],
+            "prepTimeMinutes": updated["prep_time_minutes"],
+            "prep_time_minutes": updated["prep_time_minutes"],
             "isPublished": bool(updated["is_available"]),
             "imgUrl": updated["image_url"],
             "category": cat_label.upper().replace(" ", "_"),
@@ -1583,6 +1647,68 @@ def update_sales_catalog_cake(cake_id: str, req: UpdateCakeModelRequest):
             "category_id": str(updated["category_id"]) if updated["category_id"] else None,
         },
         message=f"Cake model '{updated['cake_name']}' updated successfully.",
+    )
+
+
+@router.patch("/catalog/cakes/{cake_id}/stock", response_model=ApiResponse)
+def update_cake_stock(cake_id: str, req: StockUpdateRequest):
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT cake_id, cake_name, daily_stock, fulfillment_type
+                FROM cakes
+                WHERE cake_id::text = %s
+                LIMIT 1;
+                """,
+                (cake_id,),
+            )
+            existing = cur.fetchone()
+            if not existing:
+                return ApiResponse.error(message="Cake not found in database")
+
+            if req.delta is not None:
+                new_stock = max(0, int(existing["daily_stock"] or 0) + int(req.delta))
+            elif req.daily_stock is not None:
+                new_stock = max(0, int(req.daily_stock))
+            elif req.dailyStock is not None:
+                new_stock = max(0, int(req.dailyStock))
+            else:
+                new_stock = int(existing["daily_stock"] or 0)
+
+            cur.execute(
+                """
+                UPDATE cakes
+                SET daily_stock = %s,
+                    is_available = CASE WHEN %s > 0 OR fulfillment_type = 'PRE_ORDER' THEN TRUE ELSE is_available END
+                WHERE cake_id = %s
+                RETURNING cake_id, cake_name, daily_stock, fulfillment_type, is_available;
+                """,
+                (new_stock, new_stock, existing["cake_id"]),
+            )
+            updated = cur.fetchone()
+
+    log_system_audit(
+        actor_name="Catalog Manager",
+        actor_role="SALES",
+        action_category="INVENTORY_RESTOCK",
+        action_title="Quick Restock Daily In-Stock",
+        target_ref=f"Cake {updated['cake_name']}",
+        details=f"Updated daily showcase stock for '{updated['cake_name']}' from {existing['daily_stock']} to {updated['daily_stock']} units.",
+        severity="INFO",
+    )
+    return ApiResponse.success(
+        data={
+            "id": str(updated["cake_id"]),
+            "cake_id": str(updated["cake_id"]),
+            "name": updated["cake_name"],
+            "dailyStock": updated["daily_stock"],
+            "daily_stock": updated["daily_stock"],
+            "fulfillmentType": updated["fulfillment_type"],
+            "fulfillment_type": updated["fulfillment_type"],
+            "isPublished": updated["is_available"],
+        },
+        message=f"Stock for '{updated['cake_name']}' updated to {updated['daily_stock']} units.",
     )
 
 

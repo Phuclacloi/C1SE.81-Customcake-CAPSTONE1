@@ -456,9 +456,18 @@ class PricingCalculationService:
                 cur.execute(
                     """
                     SELECT COUNT(*) as active_count
-                    FROM orders
-                    WHERE (due_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = %s
-                      AND order_status NOT IN ('CANCELLED', 'REJECTED');
+                    FROM orders o
+                    WHERE (o.due_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = %s
+                      AND o.order_status NOT IN ('CANCELLED', 'REJECTED')
+                      AND (
+                        o.blueprint_id IS NOT NULL 
+                        OR NOT EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.order_id)
+                        OR EXISTS (
+                          SELECT 1 FROM order_items oi 
+                          WHERE oi.order_id = o.order_id 
+                            AND COALESCE(oi.item_fulfillment_type, 'PRE_ORDER') = 'PRE_ORDER'
+                        )
+                      );
                     """,
                     (check_date,),
                 )
