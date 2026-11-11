@@ -63,6 +63,9 @@ export default function MenuView() {
                 alt: c.cake_name,
                 isBestseller: matchedStatic?.isBestseller || false,
                 isNew: matchedStatic?.isNew || false,
+                dailyStock: c.daily_stock !== undefined ? Number(c.daily_stock) : (c.dailyStock !== undefined ? Number(c.dailyStock) : (matchedStatic?.dailyStock ?? 0)),
+                fulfillmentType: ((c.fulfillment_type || c.fulfillmentType || matchedStatic?.fulfillmentType || "PRE_ORDER") === "READY_TO_EAT" ? "READY_TO_EAT" : "PRE_ORDER"),
+                prepTimeMinutes: Number(c.prep_time_minutes || c.prepTimeMinutes || matchedStatic?.prepTimeMinutes || 30),
               };
             });
 

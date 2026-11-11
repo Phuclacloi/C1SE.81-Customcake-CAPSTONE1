@@ -53,14 +53,29 @@ export default function CakeCard({ cake, onOrderClick }: CakeCardProps) {
           </span>
         </div>
 
-        {/* Optional Bestseller Badge (Top Right) */}
-        {cake.isBestseller && (
+        {/* Floating Stock / Bestseller Badge (Top Right) */}
+        {cake.fulfillmentType === "READY_TO_EAT" ? (
+          (cake.dailyStock ?? 0) > 0 ? (
+            <div className="absolute top-3 right-3">
+              <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-bold text-[10px] uppercase tracking-wider shadow-sm border border-emerald-300 flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
+                In Showcase: {cake.dailyStock} Left
+              </span>
+            </div>
+          ) : (
+            <div className="absolute top-3 right-3">
+              <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-800 font-bold text-[10px] uppercase tracking-wider shadow-sm border border-rose-300">
+                Sold Out Today
+              </span>
+            </div>
+          )
+        ) : cake.isBestseller ? (
           <div className="absolute top-3 right-3">
             <span className="px-2.5 py-0.5 rounded-full bg-[#fddccc] text-[#785f53] font-bold text-[10px] uppercase tracking-wider shadow-sm border border-[#7A3E2D]/20">
               Popular
             </span>
           </div>
-        )}
+        ) : null}
       </Link>
 
       {/* 2. Cake Details & Action */}
@@ -83,17 +98,32 @@ export default function CakeCard({ cake, onOrderClick }: CakeCardProps) {
 
         <div className="pt-2">
           {/* Main Action: Open Quick Order Modal */}
-          <button
-            type="button"
-            onClick={() => onOrderClick?.(cake)}
-            className="w-full h-11 px-4 rounded-full bg-[#4C0816] text-white font-bold text-xs sm:text-sm shadow-[0_2px_0_#280006] hover:bg-[#280006] active:translate-y-0.5 transition-all flex items-center justify-center gap-2 group/btn cursor-pointer"
-          >
-            <span>Choose Size &amp; Order Now</span>
-            <Icon
-              name="arrow_forward"
-              className="text-[18px] group-hover/btn:translate-x-1 transition-transform"
-            />
-          </button>
+          {cake.fulfillmentType === "READY_TO_EAT" && (cake.dailyStock ?? 0) <= 0 ? (
+            <button
+              type="button"
+              disabled
+              className="w-full h-11 px-4 rounded-full bg-[#E0E0E0] text-[#757575] font-bold text-xs sm:text-sm cursor-not-allowed flex items-center justify-center gap-2"
+            >
+              <span>Sold Out Today</span>
+              <Icon name="block" className="text-[18px]" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onOrderClick?.(cake)}
+              className="w-full h-11 px-4 rounded-full bg-[#4C0816] text-white font-bold text-xs sm:text-sm shadow-[0_2px_0_#280006] hover:bg-[#280006] active:translate-y-0.5 transition-all flex items-center justify-center gap-2 group/btn cursor-pointer"
+            >
+              <span>
+                {cake.fulfillmentType === "READY_TO_EAT"
+                  ? `Grab from Showcase (${cake.dailyStock ?? 0} left)`
+                  : "Choose Size & Order Now"}
+              </span>
+              <Icon
+                name="arrow_forward"
+                className="text-[18px] group-hover/btn:translate-x-1 transition-transform"
+              />
+            </button>
+          )}
         </div>
       </div>
     </article>

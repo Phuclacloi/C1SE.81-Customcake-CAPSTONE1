@@ -69,6 +69,10 @@ export default function QuickOrderModal({
 
   if (!isOpen || !cake) return null;
 
+  const isReadyToEat = cake.fulfillmentType === "READY_TO_EAT";
+  const availableStock = isReadyToEat ? (cake.dailyStock ?? 0) : 10;
+  const isSoldOut = isReadyToEat && availableStock <= 0;
+
   const currentSize = SIZE_CONFIGS[selectedSizeIndex];
   const unitPrice = cake.price + currentSize.extraPrice;
   const totalPrice = unitPrice * quantity;
@@ -151,15 +155,36 @@ export default function QuickOrderModal({
           <div className="space-y-4">
             {/* Header info */}
             <div>
-              <h2
-                id="modal-title"
-                className="font-headline text-xl sm:text-2xl font-bold text-[#280006] leading-snug"
-              >
-                {cake.name}
-              </h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2
+                  id="modal-title"
+                  className="font-headline text-xl sm:text-2xl font-bold text-[#280006] leading-snug"
+                >
+                  {cake.name}
+                </h2>
+              </div>
               <p className="text-xs text-[#544243] leading-relaxed mt-1 line-clamp-2">
                 {cake.desc}
               </p>
+              {isReadyToEat ? (
+                <div className="mt-2.5 p-2 rounded-xl bg-amber-50/80 border border-amber-200 text-amber-950 flex items-center justify-between">
+                  <span className="text-xs font-bold flex items-center gap-1.5 text-amber-900">
+                    <span className="w-2 h-2 rounded-full bg-emerald-600"></span>
+                    Showcase Instant Pickup
+                  </span>
+                  <span className={`text-[11px] font-mono font-bold ${availableStock > 0 ? "text-emerald-800" : "text-rose-700"}`}>
+                    {availableStock > 0 ? `${availableStock} in stock today` : "Sold Out Today"}
+                  </span>
+                </div>
+              ) : (
+                <div className="mt-2.5 p-2 rounded-xl bg-purple-50/60 border border-purple-200/80 text-purple-900 flex items-center justify-between text-xs font-semibold">
+                  <span className="flex items-center gap-1">
+                    <Icon name="skillet" className="text-[14px] text-[#C9A45C]" />
+                    Bespoke Celebration Pre-Order
+                  </span>
+                  <span className="text-[10px] text-purple-700">Baked fresh in oven slot</span>
+                </div>
+              )}
             </div>
 
             {/* Size selector (only if not Snacks) */}
@@ -232,18 +257,18 @@ export default function QuickOrderModal({
                   <button
                     type="button"
                     onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                    disabled={quantity <= 1}
+                    disabled={quantity <= 1 || isSoldOut}
                     className="w-8 h-8 rounded-full flex items-center justify-center text-[#4C0816] hover:bg-[#EDCDBE]/40 disabled:opacity-30 cursor-pointer"
                   >
                     <Icon name="remove" className="text-[16px]" />
                   </button>
                   <span className="w-8 text-center text-xs font-bold text-[#280006] tabular-nums">
-                    {quantity}
+                    {isSoldOut ? 0 : quantity}
                   </span>
                   <button
                     type="button"
-                    onClick={() => setQuantity((q) => Math.min(10, q + 1))}
-                    disabled={quantity >= 10}
+                    onClick={() => setQuantity((q) => Math.min(isReadyToEat ? Math.max(1, availableStock) : 10, q + 1))}
+                    disabled={quantity >= (isReadyToEat ? availableStock : 10) || isSoldOut}
                     className="w-8 h-8 rounded-full flex items-center justify-center text-[#4C0816] hover:bg-[#EDCDBE]/40 disabled:opacity-30 cursor-pointer"
                   >
                     <Icon name="add" className="text-[16px]" />
@@ -288,6 +313,15 @@ export default function QuickOrderModal({
                   </Link>
                 </div>
               </div>
+            ) : isSoldOut ? (
+              <button
+                type="button"
+                disabled
+                className="w-full h-12 rounded-full font-bold text-sm bg-neutral-200 text-neutral-500 cursor-not-allowed flex items-center justify-center gap-2"
+              >
+                <Icon name="block" className="text-[18px]" />
+                <span>Sold Out Today in Showcase</span>
+              </button>
             ) : (
               <button
                 type="button"
@@ -295,7 +329,7 @@ export default function QuickOrderModal({
                 className="w-full h-12 rounded-full font-bold text-sm shadow-[0_2px_0_#280006] transition-all flex items-center justify-center gap-2 cursor-pointer bg-[#4C0816] hover:bg-[#280006] text-white active:translate-y-0.5"
               >
                 <Icon name="shopping_cart" className="text-[18px]" />
-                <span>Add to Atelier Cart</span>
+                <span>{isReadyToEat ? "Grab from Showcase" : "Add to Atelier Cart"}</span>
               </button>
             )}
           </div>

@@ -69,6 +69,12 @@ export interface CatalogCake {
   priceNote: string;
   isPublished: boolean;
   imgUrl: string;
+  dailyStock?: number;
+  daily_stock?: number;
+  fulfillmentType?: "READY_TO_EAT" | "PRE_ORDER";
+  fulfillment_type?: "READY_TO_EAT" | "PRE_ORDER";
+  prepTimeMinutes?: number;
+  prep_time_minutes?: number;
 }
 
 export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = ({
@@ -99,6 +105,9 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
   const [formFlavor, setFormFlavor] = useState("Madagascar Vanilla Chiffon");
   const [formImgUrl, setFormImgUrl] = useState(SAMPLE_CAKE_PHOTOS[0].url);
   const [publishWeb, setPublishWeb] = useState(true);
+  const [formFulfillmentType, setFormFulfillmentType] = useState<"READY_TO_EAT" | "PRE_ORDER">("PRE_ORDER");
+  const [formDailyStock, setFormDailyStock] = useState<number>(0);
+  const [formPrepTime, setFormPrepTime] = useState<number>(30);
   const [uploadingImage, setUploadingImage] = useState(false);
 
   const loadCatalog = useCallback(async () => {
@@ -159,6 +168,9 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
     setFormFlavor("Madagascar Vanilla Chiffon");
     setFormImgUrl(SAMPLE_CAKE_PHOTOS[0].url);
     setPublishWeb(true);
+    setFormFulfillmentType("PRE_ORDER");
+    setFormDailyStock(0);
+    setFormPrepTime(30);
     setIsFormOpen(true);
   };
 
@@ -170,7 +182,33 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
     setFormFlavor(cake.flavor);
     setFormImgUrl(cake.imgUrl);
     setPublishWeb(cake.isPublished);
+    setFormFulfillmentType((cake.fulfillmentType || cake.fulfillment_type || "PRE_ORDER") as "READY_TO_EAT" | "PRE_ORDER");
+    setFormDailyStock(cake.dailyStock ?? cake.daily_stock ?? 0);
+    setFormPrepTime(cake.prepTimeMinutes ?? cake.prep_time_minutes ?? 30);
     setIsFormOpen(true);
+  };
+
+  const handleQuickRestock = async (cake: CatalogCake, addQty: number) => {
+    const currentStock = cake.dailyStock ?? cake.daily_stock ?? 0;
+    const newStock = Math.max(0, currentStock + addQty);
+    setCatalog((prev) =>
+      prev.map((c) =>
+        c.id === cake.id ? { ...c, dailyStock: newStock, daily_stock: newStock } : c
+      )
+    );
+    try {
+      const res = await fetch(`${apiBase}/sales/catalog/cakes/${encodeURIComponent(cake.id)}/stock`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ daily_stock: newStock, reason: `Quick restock +${addQty}` }),
+      });
+      const json = await res.json();
+      if (json.status === 1) {
+        setStatusBanner(`Showcase stock for "${cake.name}" updated to ${newStock} units.`);
+      }
+    } catch {
+      await loadCatalog();
+    }
   };
 
   const handleTogglePublish = async (id: string) => {
@@ -249,6 +287,9 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
       flavor: formFlavor.trim(),
       image_url: finalImgUrl,
       is_published: publishWeb,
+      fulfillment_type: formFulfillmentType,
+      daily_stock: formFulfillmentType === "READY_TO_EAT" ? Number(formDailyStock) : 0,
+      prep_time_minutes: Number(formPrepTime),
     };
 
     try {
@@ -391,12 +432,17 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
 
         <div className="p-3 rounded-xl bg-white shadow-xs flex flex-col justify-between border border-[#7A3E2D]/20">
           <span className="text-[10px] uppercase tracking-wider text-[#71594D] font-bold">
-            Active Categories
+            Showcase In-Stock
           </span>
           <div className="mt-1 flex items-baseline justify-between">
-            <div className="text-base font-bold text-[#4C0816]">{categories.length} Groups</div>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FEF3C7] text-[#B45309]">
-              PostgreSQL
+            <div className="text-base font-bold text-[#E65100]">
+              {catalog
+                .filter((c) => (c.fulfillmentType || c.fulfillment_type) === "READY_TO_EAT")
+                .reduce((acc, c) => acc + (c.dailyStock ?? c.daily_stock ?? 0), 0)}{" "}
+              Units
+            </div>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FFF3E0] text-[#E65100]">
+              {catalog.filter((c) => (c.fulfillmentType || c.fulfillment_type) === "READY_TO_EAT").length} Ready-to-Eat
             </span>
           </div>
         </div>
@@ -488,21 +534,21 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
         <div className="w-full overflow-x-auto min-w-0">
           <table className="table-fixed w-full min-w-[820px] border-collapse text-left">
             <colgroup>
-              <col style={{ width: "7%" }} />
-              <col style={{ width: "33%" }} />
+              <col style={{ width: "6%" }} />
+              <col style={{ width: "26%" }} />
               <col style={{ width: "18%" }} />
-              <col style={{ width: "15%" }} />
-              <col style={{ width: "12%" }} />
-              <col style={{ width: "15%" }} />
+              <col style={{ width: "20%" }} />
+              <col style={{ width: "13%" }} />
+              <col style={{ width: "17%" }} />
             </colgroup>
             <thead>
               <tr className="bg-[#F9F2EE] text-[10px] font-bold text-[#71594D] uppercase tracking-wider h-9 border-b border-[#7A3E2D]/15">
                 <th className="px-3 py-2">Photo</th>
                 <th className="px-3 py-2">Cake Model &amp; Flavor</th>
-                <th className="px-3 py-2">Category</th>
+                <th className="px-3 py-2">Category &amp; Track</th>
+                <th className="px-3 py-2">Showcase Stock / Oven</th>
                 <th className="px-3 py-2">Base Price</th>
-                <th className="px-3 py-2">Status</th>
-                <th className="px-3 py-2 text-right pr-4">CRUD Actions</th>
+                <th className="px-3 py-2 text-right pr-4">Status &amp; Actions</th>
               </tr>
             </thead>
             <tbody className="text-xs text-[#280006] divide-y divide-[#7A3E2D]/10">
@@ -510,6 +556,8 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
                 const catItem = categories.find(
                   (c) => c.id === cake.category || c.name === cake.categoryLabel
                 );
+                const isReadyToEat = (cake.fulfillmentType || cake.fulfillment_type) === "READY_TO_EAT";
+                const currentStock = cake.dailyStock ?? cake.daily_stock ?? 0;
                 return (
                   <tr
                     key={cake.id}
@@ -534,12 +582,59 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
                       </div>
                     </td>
                     <td className="px-3 py-1.5 align-middle whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#F3EDE9] text-[#4C0816] border border-[#7A3E2D]/15">
-                        <span className="material-symbols-outlined text-[13px] text-[#C9A45C]">
-                          {catItem?.icon || "cake"}
+                      <div className="flex flex-col gap-0.5 items-start">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#F3EDE9] text-[#4C0816] border border-[#7A3E2D]/15">
+                          <span className="material-symbols-outlined text-[13px] text-[#C9A45C]">
+                            {catItem?.icon || "cake"}
+                          </span>
+                          <span className="truncate max-w-[110px]">{cake.categoryLabel}</span>
                         </span>
-                        <span className="truncate max-w-[120px]">{cake.categoryLabel}</span>
-                      </span>
+                        {isReadyToEat ? (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-50 text-amber-800 border border-amber-300">
+                            Showcase (Instant)
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-bold bg-purple-50 text-purple-800 border border-purple-200">
+                            Bespoke Pre-order
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-3 py-1.5 align-middle whitespace-nowrap">
+                      {isReadyToEat ? (
+                        <div className="flex items-center gap-1.5">
+                          <div className="flex flex-col">
+                            <span className={`text-xs font-bold font-mono ${currentStock > 0 ? "text-emerald-700" : "text-rose-600"}`}>
+                              📦 {currentStock} in stock
+                            </span>
+                            <span className="text-[9px] text-[#71594D]">0 oven slots used</span>
+                          </div>
+                          <button
+                            onClick={() => handleQuickRestock(cake, 5)}
+                            className="px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-bold cursor-pointer transition-colors"
+                            title="Quick Restock +5 units to daily showcase"
+                            type="button"
+                          >
+                            +5
+                          </button>
+                          <button
+                            onClick={() => handleQuickRestock(cake, 10)}
+                            className="px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-bold cursor-pointer transition-colors"
+                            title="Quick Restock +10 units to daily showcase"
+                            type="button"
+                          >
+                            +10
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col">
+                          <span className="text-[11px] font-semibold text-[#4C0816] flex items-center gap-1">
+                            <span className="material-symbols-outlined text-[13px] text-[#C9A45C]">oven_gen</span>
+                            Workshop Slot
+                          </span>
+                          <span className="text-[9px] text-[#71594D]">Bakes fresh to order</span>
+                        </div>
+                      )}
                     </td>
                     <td className="px-3 py-1.5 align-middle whitespace-nowrap">
                       <div className="text-xs text-[#4C0816] font-bold font-mono">
@@ -547,28 +642,19 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
                       </div>
                       <div className="text-[9px] text-[#71594D]">{cake.priceNote}</div>
                     </td>
-                    <td className="px-3 py-1.5 align-middle whitespace-nowrap">
-                      {cake.isPublished ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#D8F3DC] text-[#2D6A4F]">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#2D6A4F]"></span>
-                          Published
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F3EDE9] text-[#71594D]">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#71594D]"></span>
-                          Hidden
-                        </span>
-                      )}
-                    </td>
                     <td className="px-3 py-1.5 align-middle text-right whitespace-nowrap pr-4">
                       <div className="inline-flex items-center gap-1">
                         <button
                           onClick={() => handleTogglePublish(cake.id)}
-                          className="px-2 py-1 rounded bg-[#F3EDE9] hover:bg-[#EDCDBE] text-[#4C0816] text-[10px] font-bold cursor-pointer"
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                            cake.isPublished
+                              ? "bg-emerald-50 text-emerald-800 border border-emerald-300"
+                              : "bg-[#F3EDE9] text-[#71594D] border border-[#7A3E2D]/20"
+                          }`}
                           title={cake.isPublished ? "Hide from Storefront" : "Publish to Storefront"}
                           type="button"
                         >
-                          {cake.isPublished ? "Hide" : "Publish"}
+                          {cake.isPublished ? "Live" : "Draft"}
                         </button>
                         <button
                           onClick={() => handleOpenEdit(cake)}
@@ -747,6 +833,108 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
                   placeholder="e.g. Madagascar Vanilla Sponge • French Chantilly"
                   className="w-full h-8.5 px-3 rounded-lg bg-[#FFF8F4] border border-[#7A3E2D]/25 text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
                 />
+              </div>
+
+              {/* Dual-Track Fulfillment Configuration */}
+              <div className="p-3 rounded-lg bg-[#FFF8F4] border border-[#7A3E2D]/20 flex flex-col gap-2.5">
+                <label className="text-xs font-bold text-[#1D1B19]">
+                  Fulfillment Track (Dual-Track Architecture) <span className="text-red-600">*</span>
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <label
+                    className={`flex items-start gap-2 p-2.5 rounded-lg border cursor-pointer transition-all ${
+                      formFulfillmentType === "PRE_ORDER"
+                        ? "bg-purple-50/70 border-purple-400 text-purple-950 shadow-xs"
+                        : "bg-white border-[#7A3E2D]/20 text-[#71594D] hover:bg-white/80"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="fulfillmentTypeRadio"
+                      value="PRE_ORDER"
+                      checked={formFulfillmentType === "PRE_ORDER"}
+                      onChange={() => setFormFulfillmentType("PRE_ORDER")}
+                      className="mt-0.5 accent-[#4C0816]"
+                    />
+                    <div className="flex flex-col text-xs leading-tight">
+                      <span className="font-bold text-[#4C0816]">Bespoke Pre-Order</span>
+                      <span className="text-[10px] text-[#71594D] mt-0.5">
+                        Celebration &amp; party cakes. Occupies 1 workshop oven slot. Made to order.
+                      </span>
+                    </div>
+                  </label>
+
+                  <label
+                    className={`flex items-start gap-2 p-2.5 rounded-lg border cursor-pointer transition-all ${
+                      formFulfillmentType === "READY_TO_EAT"
+                        ? "bg-amber-50/70 border-amber-400 text-amber-950 shadow-xs"
+                        : "bg-white border-[#7A3E2D]/20 text-[#71594D] hover:bg-white/80"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="fulfillmentTypeRadio"
+                      value="READY_TO_EAT"
+                      checked={formFulfillmentType === "READY_TO_EAT"}
+                      onChange={() => setFormFulfillmentType("READY_TO_EAT")}
+                      className="mt-0.5 accent-[#4C0816]"
+                    />
+                    <div className="flex flex-col text-xs leading-tight">
+                      <span className="font-bold text-[#E65100]">Ready-to-Eat Showcase</span>
+                      <span className="text-[10px] text-[#71594D] mt-0.5">
+                        Grab &amp; go in chill showcase. Deducts daily stock; zero oven slot used.
+                      </span>
+                    </div>
+                  </label>
+                </div>
+
+                {formFulfillmentType === "READY_TO_EAT" && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-[#7A3E2D]/15 mt-1">
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[11px] font-bold text-[#1D1B19]">
+                        Daily In-Stock Quantity (Chilled Display)
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          min="0"
+                          max="200"
+                          value={formDailyStock}
+                          onChange={(e) => setFormDailyStock(Math.max(0, parseInt(e.target.value) || 0))}
+                          className="w-24 h-8 px-2.5 rounded-lg bg-white border border-[#7A3E2D]/25 text-xs font-mono font-bold text-[#E65100] focus:outline-none focus:border-[#4C0816]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setFormDailyStock((s) => s + 5)}
+                          className="h-8 px-2 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-bold cursor-pointer"
+                        >
+                          +5
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFormDailyStock((s) => s + 10)}
+                          className="h-8 px-2 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-bold cursor-pointer"
+                        >
+                          +10
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[11px] font-bold text-[#1D1B19]">
+                        Prep / Packaging Time (Minutes)
+                      </label>
+                      <input
+                        type="number"
+                        min="5"
+                        max="120"
+                        value={formPrepTime}
+                        onChange={(e) => setFormPrepTime(Math.max(5, parseInt(e.target.value) || 15))}
+                        className="w-full h-8 px-2.5 rounded-lg bg-white border border-[#7A3E2D]/25 text-xs font-mono font-bold text-[#4C0816] focus:outline-none focus:border-[#4C0816]"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-col gap-1.5">

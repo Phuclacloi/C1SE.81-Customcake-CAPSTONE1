@@ -22,6 +22,9 @@ export interface CakeItem {
   description?: string;
   tags?: string[];
   isCustomizable?: boolean;
+  dailyStock?: number;
+  fulfillmentType?: "READY_TO_EAT" | "PRE_ORDER";
+  prepTimeMinutes?: number;
 }
 
 export interface CakeCustomizationSpec {
@@ -83,4 +86,7 @@ export interface CatalogCakeItem {
   defaultShape: CakeShape;
   defaultDiameterCm: number;
   isPopular?: boolean;
+  dailyStock?: number;
+  fulfillmentType?: "READY_TO_EAT" | "PRE_ORDER";
+  prepTimeMinutes?: number;
 }

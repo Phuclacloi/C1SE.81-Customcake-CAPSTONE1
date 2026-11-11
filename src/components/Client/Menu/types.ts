@@ -33,6 +33,9 @@ export interface MenuCakeItem {
   alt: string;
   isBestseller?: boolean;
   isNew?: boolean;
+  dailyStock?: number;
+  fulfillmentType?: "READY_TO_EAT" | "PRE_ORDER";
+  prepTimeMinutes?: number;
 }
 
 export interface FilterState {

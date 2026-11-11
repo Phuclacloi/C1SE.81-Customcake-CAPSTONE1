@@ -71,6 +71,38 @@ export default function CakeDetailView({ cakeId }: CakeDetailViewProps) {
     MENU_CAKES.find((c) => c.id.toLowerCase() === cakeId.toLowerCase()) ||
     MENU_CAKES[0];
 
+  const [liveCake, setLiveCake] = useState<Partial<MenuCakeItem> | null>(null);
+
+  useEffect(() => {
+    const fetchLive = async () => {
+      try {
+        const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000/api/v1";
+        const res = await fetch(`${apiBase}/client/catalog/cakes`);
+        const json = await res.json();
+        if (json.status === 1 && Array.isArray(json.data)) {
+          const found = json.data.find(
+            (c: any) =>
+              String(c.cake_id).toLowerCase() === cakeId.toLowerCase() ||
+              c.cake_name.toLowerCase() === cake.name.toLowerCase()
+          );
+          if (found) {
+            setLiveCake({
+              dailyStock: found.daily_stock !== undefined ? Number(found.daily_stock) : 0,
+              fulfillmentType: found.fulfillment_type || "PRE_ORDER",
+              prepTimeMinutes: Number(found.prep_time_minutes || 30),
+            });
+          }
+        }
+      } catch {}
+    };
+    fetchLive();
+  }, [cakeId, cake.name]);
+
+  const effectiveFulfillmentType = liveCake?.fulfillmentType || cake.fulfillmentType || "PRE_ORDER";
+  const effectiveDailyStock = liveCake?.dailyStock ?? cake.dailyStock ?? 0;
+  const isReadyToEat = effectiveFulfillmentType === "READY_TO_EAT";
+  const isSoldOut = isReadyToEat && effectiveDailyStock <= 0;
+
   // Gallery images: main cake, slice cross-section, luxury packaging
   const DEFAULT_SLICE = "/images/cakes/cake_layer_slice_cross_section.jpg";
   const DEFAULT_BOX = "/images/cakes/cake_luxury_gift_packaging_box.jpg";
@@ -471,6 +503,26 @@ export default function CakeDetailView({ cakeId }: CakeDetailViewProps) {
                     </span>
                   </div>
 
+                  {/* Fulfillment Track & Stock Badge */}
+                  <div className="pt-1">
+                    {isReadyToEat ? (
+                      <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-50 text-amber-900 border border-amber-300 text-xs font-bold">
+                        <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
+                        <span>Showcase Instant Takeaway</span>
+                        <span className="text-[#71594D] font-normal">•</span>
+                        <span className={effectiveDailyStock > 0 ? "text-emerald-800" : "text-rose-700"}>
+                          {effectiveDailyStock > 0 ? `${effectiveDailyStock} in stock today` : "Sold Out Today"}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-50 text-purple-900 border border-purple-200 text-xs font-bold">
+                        <Icon name="skillet" className="text-[14px] text-[#C9A45C]" />
+                        <span>Bespoke Celebration Pre-Order</span>
+                        <span className="text-[10px] text-purple-700 font-normal">• Baked fresh in workshop oven</span>
+                      </div>
+                    )}
+                  </div>
+
                   {/* Sensory Summary */}
                   <p className="text-xs sm:text-sm text-[#544243] leading-relaxed pt-1">
                     {cake.desc}
@@ -714,31 +766,44 @@ export default function CakeDetailView({ cakeId }: CakeDetailViewProps) {
 
             {/* Action Buttons */}
             <div className="w-full md:w-auto flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => handleAddToCart(false)}
-                disabled={isAddedSuccess}
-                className={`h-12 px-6 rounded-full font-bold text-xs sm:text-sm border border-[#4C0816] transition-all flex items-center justify-center gap-2 cursor-pointer ${
-                  isAddedSuccess
-                    ? "bg-[#2E7D32] border-[#2E7D32] text-white"
-                    : "bg-white text-[#4C0816] hover:bg-[#FFF8F4]"
-                }`}
-              >
-                <Icon
-                  name={isAddedSuccess ? "check_circle" : "shopping_cart"}
-                  className="text-[18px]"
-                />
-                <span>{isAddedSuccess ? "Added to Cart!" : "Add to Cart"}</span>
-              </button>
+              {isSoldOut ? (
+                <button
+                  type="button"
+                  disabled
+                  className="h-12 px-8 rounded-full bg-[#E0E0E0] text-[#757575] font-bold text-xs sm:text-sm cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                  <Icon name="block" className="text-[18px]" />
+                  <span>Sold Out Today in Showcase</span>
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleAddToCart(false)}
+                    disabled={isAddedSuccess}
+                    className={`h-12 px-6 rounded-full font-bold text-xs sm:text-sm border border-[#4C0816] transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                      isAddedSuccess
+                        ? "bg-[#2E7D32] border-[#2E7D32] text-white"
+                        : "bg-white text-[#4C0816] hover:bg-[#FFF8F4]"
+                    }`}
+                  >
+                    <Icon
+                      name={isAddedSuccess ? "check_circle" : "shopping_cart"}
+                      className="text-[18px]"
+                    />
+                    <span>{isAddedSuccess ? "Added to Cart!" : isReadyToEat ? "Grab from Showcase" : "Add to Cart"}</span>
+                  </button>
 
-              <button
-                type="button"
-                onClick={() => handleAddToCart(true)}
-                className="h-12 px-8 rounded-full bg-[#4C0816] text-white font-bold text-xs sm:text-sm shadow-[0_2px_0_#280006] hover:bg-[#280006] active:translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
-              >
-                <span>Proceed to Checkout</span>
-                <Icon name="arrow_forward" className="text-[18px]" />
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => handleAddToCart(true)}
+                    className="h-12 px-8 rounded-full bg-[#4C0816] text-white font-bold text-xs sm:text-sm shadow-[0_2px_0_#280006] hover:bg-[#280006] active:translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                  >
+                    <span>Proceed to Checkout</span>
+                    <Icon name="arrow_forward" className="text-[18px]" />
+                  </button>
+                </>
+              )}
             </div>
           </div>
 
