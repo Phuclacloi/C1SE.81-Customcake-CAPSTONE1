@@ -112,6 +112,17 @@ export default function IntroSplashView() {
               }
             }
 
+            @keyframes floatParticle {
+              0%, 100% {
+                transform: translateY(0px) rotate(0deg);
+                opacity: 0.35;
+              }
+              50% {
+                transform: translateY(-8px) rotate(6deg);
+                opacity: 0.7;
+              }
+            }
+
             .animate-flame {
               animation: flameFlicker 1.8s infinite ease-in-out;
               transform-origin: bottom center;
@@ -130,6 +141,14 @@ export default function IntroSplashView() {
               animation: spinClockHands 1.2s infinite linear;
               transform-origin: center;
             }
+
+            .animate-float-slow {
+              animation: floatParticle 5s infinite ease-in-out;
+            }
+
+            .animate-float-mid {
+              animation: floatParticle 4s infinite ease-in-out 1s;
+            }
           `,
         }}
       />
@@ -142,10 +161,19 @@ export default function IntroSplashView() {
             "radial-gradient(circle at 50% 45%, rgba(201, 164, 92, 0.15) 0%, rgba(237, 205, 190, 0.22) 35%, transparent 70%)",
         }}
       >
-        <div className="w-[520px] h-[520px] rounded-full bg-gradient-to-tr from-[#EDCDBE]/30 via-[#C9A45C]/15 to-transparent blur-3xl"></div>
+        <div className="w-[600px] h-[600px] rounded-full bg-gradient-to-tr from-[#EDCDBE]/30 via-[#C9A45C]/15 to-transparent blur-3xl"></div>
       </div>
 
-      {/* 2. Top Utility Bar */}
+      {/* 2. Delicate Floating Bakery Doodles (Tone-on-tone Cream & Gold) */}
+      <div className="fixed inset-0 pointer-events-none overflow-hidden z-0 select-none" aria-hidden="true">
+        <div className="absolute top-16 left-12 lg:left-24 text-[#C9A45C]/40 text-2xl animate-float-slow">✦</div>
+        <div className="absolute top-24 right-1/4 text-[#EDCDBE] text-xl animate-float-mid">♡</div>
+        <div className="absolute top-1/2 right-12 lg:right-28 text-[#C9A45C]/35 text-xl animate-float-slow">✧</div>
+        <div className="absolute bottom-28 left-16 text-[#7A3E2D]/20 text-3xl animate-float-mid">✦</div>
+        <div className="absolute bottom-20 right-20 text-[#EDCDBE] text-lg animate-float-slow">♡</div>
+      </div>
+
+      {/* 3. Top Utility Bar */}
       <header className="relative z-10 w-full px-6 sm:px-12 pt-6 flex justify-between items-center max-w-5xl mx-auto">
         {/* Subtle Atelier Location Pill */}
         <div
@@ -153,7 +181,7 @@ export default function IntroSplashView() {
           style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
         >
           <span
-            className="w-1.5 h-1.5 rounded-full bg-[#C9A45C]"
+            className="w-1.5 h-1.5 rounded-full bg-[#C9A45C] animate-ping"
             style={{ backgroundColor: "#C9A45C" }}
           ></span>
           Da Nang Atelier • Est. 2026
@@ -274,17 +302,11 @@ export default function IntroSplashView() {
         </div>
 
         {/* Brand Typography Section */}
-        <div className="space-y-2 mb-6">
-          <h1
-            className="font-headline text-3xl sm:text-4xl lg:text-[46px] font-bold text-[#4C0816] tracking-tight leading-tight"
-            style={{ fontFamily: "'Playfair Display', Georgia, serif", color: "#4C0816" }}
-          >
+        <div className="space-y-2 mb-8">
+          <h1 className="font-headline text-4xl sm:text-5xl lg:text-[52px] font-bold text-[#4C0816] tracking-tight leading-tight">
             CustomCakeAI
           </h1>
-          <p
-            className="font-sans text-xs sm:text-sm text-[#7A3E2D] font-medium tracking-wide"
-            style={{ color: "#7A3E2D", fontFamily: "'Plus Jakarta Sans', sans-serif" }}
-          >
+          <p className="font-sans text-sm sm:text-base text-[#4C0816]/80 font-medium tracking-wide">
             Bespoke Birthday Cakes Made Fresh With Love
           </p>
         </div>
@@ -356,18 +378,12 @@ export default function IntroSplashView() {
         </div>
       </main>
 
-      {/* 4. Bottom Utility & Quality Anchor (Per Stitch GD-00) */}
-      <footer className="relative z-10 w-full px-6 py-5 text-center max-w-5xl mx-auto">
-        <p
-          className="text-xs text-[#4C0816]/75 font-medium tracking-wide"
-          style={{ color: "rgba(76, 8, 22, 0.75)", fontFamily: "'Plus Jakarta Sans', sans-serif" }}
-        >
+      {/* 5. Bottom Utility & Quality Anchor (Per Stitch GD-00) */}
+      <footer className="relative z-10 w-full px-6 py-6 text-center max-w-7xl mx-auto">
+        <p className="text-xs text-[#4C0816]/60 font-medium tracking-wide">
           Baked Fresh Daily in Da Nang • Handcrafted Quality
         </p>
-        <p
-          className="text-[11px] text-[#7A3E2D]/60 mt-1"
-          style={{ color: "rgba(122, 62, 45, 0.6)", fontFamily: "'Plus Jakarta Sans', sans-serif" }}
-        >
+        <p className="text-[11px] text-[#7A3E2D]/50 mt-1">
           © 2026 CustomCakeAI Atelier. All rights reserved.
         </p>
       </footer>
