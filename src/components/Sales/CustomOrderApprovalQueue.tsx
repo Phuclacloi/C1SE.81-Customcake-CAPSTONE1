@@ -310,23 +310,23 @@ export const CustomOrderApprovalQueue: React.FC = () => {
           <div className="w-full overflow-x-auto min-w-0">
             <table className="table-fixed w-full border-collapse text-left">
               <colgroup>
-                <col style={{ width: "11%" }} />
-                <col style={{ width: "11%" }} />
-                <col style={{ width: "15%" }} />
-                <col style={{ width: "8%" }} />
-                <col style={{ width: "26%" }} />
                 <col style={{ width: "13%" }} />
-                <col style={{ width: "16%" }} />
+                <col style={{ width: "10%" }} />
+                <col style={{ width: "14%" }} />
+                <col style={{ width: "8%" }} />
+                <col style={{ width: "29%" }} />
+                <col style={{ width: "12%" }} />
+                <col style={{ width: "14%" }} />
               </colgroup>
               <thead>
                 <tr className="bg-[#F3EDE9] text-[#7A3E2D] font-bold text-[11px] uppercase tracking-wider h-11 border-b border-[#7A3E2D]/30">
-                  <th className="px-4 py-3 align-middle text-left font-bold">ORDER CODE</th>
-                  <th className="px-4 py-3 align-middle text-left font-bold">PLACED TIME</th>
-                  <th className="px-4 py-3 align-middle text-left font-bold">CUSTOMER</th>
-                  <th className="px-4 py-3 align-middle text-center font-bold">2D SKETCH</th>
-                  <th className="px-4 py-3 align-middle text-left font-bold">CAKE SPECIFICATIONS</th>
-                  <th className="px-4 py-3 align-middle text-left font-bold">PAYMENT</th>
-                  <th className="px-4 py-3 align-middle text-right font-bold pr-5">DECISION</th>
+                  <th className="px-3.5 py-3 align-middle text-left font-bold">ORDER CODE</th>
+                  <th className="px-3 py-3 align-middle text-left font-bold">PLACED TIME</th>
+                  <th className="px-3.5 py-3 align-middle text-left font-bold">CUSTOMER</th>
+                  <th className="px-2 py-3 align-middle text-center font-bold">SKETCH / ITEM</th>
+                  <th className="px-3.5 py-3 align-middle text-left font-bold">CAKE SPECIFICATIONS</th>
+                  <th className="px-3 py-3 align-middle text-left font-bold">PAYMENT</th>
+                  <th className="px-3.5 py-3 align-middle text-right font-bold pr-4">DECISION</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#7A3E2D]/15 font-body text-xs text-[#1D1B19]">
@@ -373,20 +373,21 @@ export const CustomOrderApprovalQueue: React.FC = () => {
                   !error &&
                   filteredOrders.map((order) => {
                     const isActioning = actioningId === order.order_id;
+                    const isChilledTreat = (order.custom_specs as any)?.Category === "Ready-to-Eat Chilled Pastry";
                     return (
                       <tr
                         key={order.order_id}
                         className="h-14 hover:bg-[#FFF8F4]/80 transition-colors"
                       >
                         {/* Order Code */}
-                        <td className="px-4 py-3 align-middle whitespace-nowrap">
+                        <td className="px-3.5 py-3 align-middle whitespace-nowrap">
                           <span className="font-mono font-bold text-[#4C0816] text-xs">
                             {order.order_code}
                           </span>
                         </td>
 
                         {/* Placed Time */}
-                        <td className="px-4 py-3 align-middle whitespace-nowrap">
+                        <td className="px-3 py-3 align-middle whitespace-nowrap">
                           <div className="flex flex-col leading-tight">
                             <span className="text-xs text-[#1D1B19] font-semibold">
                               {formatTime(order.created_at)}
@@ -399,7 +400,7 @@ export const CustomOrderApprovalQueue: React.FC = () => {
                         </td>
 
                         {/* Customer */}
-                        <td className="px-4 py-3 align-middle">
+                        <td className="px-3.5 py-3 align-middle">
                           <div className="flex flex-col leading-tight max-w-full">
                             <span className="font-semibold text-xs text-[#1D1B19] truncate">
                               {order.customer_name}
@@ -410,23 +411,23 @@ export const CustomOrderApprovalQueue: React.FC = () => {
                           </div>
                         </td>
 
-                        {/* 2D Sketch — placeholder thumbnail */}
-                        <td className="px-4 py-3 align-middle text-center">
+                        {/* Sketch / Item Thumbnail */}
+                        <td className="px-2 py-3 align-middle text-center">
                           <div className="inline-flex items-center justify-center">
                             {(order.image_url || order.concept_img_url || order.cake_design_id) ? (
                               <img
                                 className="w-10 h-10 rounded-lg border border-[#7A3E2D]/30 object-cover shadow-xs"
                                 src={order.image_url || order.concept_img_url || `${API_BASE}/cake-designs/${order.cake_design_id}/thumbnail`}
-                                alt="2D Sketch"
+                                alt="Item / Sketch"
                                 onError={(e) => {
                                   (e.currentTarget as HTMLImageElement).src =
-                                    "https://images.unsplash.com/photo-1586788680434-30d324b2d46f?w=600";
+                                    "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=300";
                                 }}
                               />
                             ) : (
                               <span className="w-10 h-10 rounded-lg border border-[#7A3E2D]/30 bg-[#FFF8F4] flex items-center justify-center">
                                 <span className="material-symbols-outlined text-[18px] text-[#7A3E2D]/40">
-                                  image_not_supported
+                                  bakery_dining
                                 </span>
                               </span>
                             )}
@@ -434,11 +435,18 @@ export const CustomOrderApprovalQueue: React.FC = () => {
                         </td>
 
                         {/* Cake Specifications */}
-                        <td className="px-4 py-3 align-middle">
-                          <div className="flex flex-col leading-tight pr-4">
-                            <span className="font-semibold text-xs text-[#1D1B19] truncate">
-                              {truncate(order.ai_prompt, 55)}
-                            </span>
+                        <td className="px-3.5 py-3 align-middle">
+                          <div className="flex flex-col leading-tight pr-3">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-semibold text-xs text-[#1D1B19] truncate max-w-[240px]">
+                                {truncate(order.ai_prompt, 45)}
+                              </span>
+                              {isChilledTreat && (
+                                <span className="bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-bold px-1.5 py-0.2 rounded uppercase tracking-wider shrink-0">
+                                  Chilled Treat
+                                </span>
+                              )}
+                            </div>
                             <span className="text-[11px] text-[#71594D] font-medium truncate mt-0.5">
                               {order.custom_specs
                                 ? Object.entries(order.custom_specs)
@@ -451,33 +459,33 @@ export const CustomOrderApprovalQueue: React.FC = () => {
                         </td>
 
                         {/* Payment */}
-                        <td className="px-4 py-3 align-middle whitespace-nowrap">
+                        <td className="px-3 py-3 align-middle whitespace-nowrap">
                           <div className="flex flex-col gap-0.5 leading-tight">
-                            <span className="bg-[#D8F3DC] text-[#2D6A4F] text-[10px] font-bold px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 shadow-xs whitespace-nowrap w-fit">
-                              <span className="material-symbols-outlined text-[13px]">check_circle</span>
+                            <span className="bg-[#D8F3DC] text-[#2D6A4F] text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 shadow-xs whitespace-nowrap w-fit">
+                              <span className="material-symbols-outlined text-[12px]">check_circle</span>
                               Paid
                             </span>
-                            <span className="font-mono text-[11px] text-[#71594D] font-semibold px-1">
+                            <span className="font-mono text-[11px] text-[#71594D] font-semibold px-0.5">
                               {formatVND(order.grand_total)}
                             </span>
                           </div>
                         </td>
 
                         {/* Decision */}
-                        <td className="px-4 py-3 align-middle text-right whitespace-nowrap pr-5">
+                        <td className="px-3.5 py-3 align-middle text-right whitespace-nowrap pr-4">
                           <div className="inline-flex items-center gap-1.5">
                             <Link
                               href={`/sales/feasibility/${order.order_id}`}
-                              className="h-7.5 px-3 rounded-full bg-[#4C0816] text-white text-xs font-bold shadow-xs hover:bg-[#280006] transition-all inline-flex items-center gap-1 active:scale-95 cursor-pointer whitespace-nowrap"
+                              className="h-7 px-2.5 rounded-full bg-[#4C0816] text-white text-[11px] font-bold shadow-xs hover:bg-[#280006] transition-all inline-flex items-center gap-1 active:scale-95 cursor-pointer whitespace-nowrap"
                             >
-                              <span>Inspect &amp; Approve</span>
-                              <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
+                              <span>Inspect</span>
+                              <span className="material-symbols-outlined text-[13px]">arrow_forward</span>
                             </Link>
                             <button
                               type="button"
                               disabled={isActioning}
                               onClick={() => handleApprove(order.order_id)}
-                              className="h-7.5 px-2.5 rounded-full bg-emerald-600 text-white text-xs font-bold shadow-xs hover:bg-emerald-700 transition-all inline-flex items-center gap-1 active:scale-95 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                              className="h-7 w-7 rounded-full bg-emerald-600 text-white text-xs font-bold shadow-xs hover:bg-emerald-700 transition-all inline-flex items-center justify-center active:scale-95 cursor-pointer whitespace-nowrap disabled:opacity-50"
                               title="Quick Approve"
                             >
                               <span className="material-symbols-outlined text-[14px]">check</span>
@@ -486,7 +494,7 @@ export const CustomOrderApprovalQueue: React.FC = () => {
                               type="button"
                               disabled={isActioning}
                               onClick={() => handleReject(order.order_id)}
-                              className="h-7.5 px-2.5 rounded-full bg-red-600 text-white text-xs font-bold shadow-xs hover:bg-red-700 transition-all inline-flex items-center gap-1 active:scale-95 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                              className="h-7 w-7 rounded-full bg-red-600 text-white text-xs font-bold shadow-xs hover:bg-red-700 transition-all inline-flex items-center justify-center active:scale-95 cursor-pointer whitespace-nowrap disabled:opacity-50"
                               title="Reject"
                             >
                               <span className="material-symbols-outlined text-[14px]">close</span>

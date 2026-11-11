@@ -645,7 +645,10 @@ export default function CheckoutView() {
       const payload = {
         blueprint_id: bpId || undefined,
         fulfillment_type: fulfillmentType === "delivery" ? "DELIVERY" : "PICKUP",
-        delivery_address: streetAddress + (district ? `, ${district}` : ""),
+        delivery_address:
+          district && !streetAddress.toLowerCase().includes(district.toLowerCase().trim())
+            ? `${streetAddress}, ${district}`
+            : streetAddress,
         due_time: new Date(Date.now() + 86400000).toISOString(),
         test_amount: isTest1dMode ? testAmountChoice : null,
         voucher_code: appliedVoucher?.code || null,
