@@ -224,15 +224,28 @@ def get_pending_approvals(user: dict = Depends(sales_guard)):
             cur.execute("""
                 SELECT o.order_id, o.order_code, o.grand_total, o.cake_revenue, o.order_status, 
                        o.fulfillment_type, o.delivery_address_snapshot, o.due_time, o.created_at, 
-                       o.blueprint_id,
+                       o.blueprint_id, o.order_flow_type,
                        u.full_name as customer_name, u.phone as customer_phone,
                        b.diameter_cm, b.tiers, b.sponge_flavor, b.frosting_color, b.canvas_data,
-                       s.concept_img_url, s.concept_img_url as image_url,
-                       s.prompt_text as ai_prompt
+                       COALESCE(s.concept_img_url, c.image_url) as concept_img_url,
+                       COALESCE(s.concept_img_url, c.image_url) as image_url,
+                       COALESCE(s.prompt_text, c.cake_name, 'Personalized Artisanal Cake') as ai_prompt,
+                       c.cake_name as catalog_cake_name,
+                       c.fulfillment_type as cake_fulfillment_type,
+                       oi.quantity as item_quantity,
+                       oi.selected_size_cm
                 FROM orders o
                 JOIN users u ON o.user_id = u.user_id
                 LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
                 LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
+                LEFT JOIN LATERAL (
+                    SELECT oi1.cake_id, oi1.quantity, oi1.selected_size_cm, oi1.frosting_color, oi1.lettering_text
+                    FROM order_items oi1
+                    WHERE oi1.order_id = o.order_id
+                    ORDER BY oi1.order_item_id ASC
+                    LIMIT 1
+                ) oi ON true
+                LEFT JOIN cakes c ON oi.cake_id = c.cake_id
                 WHERE o.order_status = 'PAID_PENDING_APPROVAL'
                 ORDER BY o.created_at DESC;
             """)
@@ -250,13 +263,31 @@ def get_pending_approvals(user: dict = Depends(sales_guard)):
                     cand = r["delivery_address_snapshot"].split(" - ")[0].strip()
                     if cand and len(cand) < 50:
                         r["customer_name"] = cand
-                if not r.get("ai_prompt"):
-                    r["ai_prompt"] = r.get("sponge_flavor") or "Personalized Artisanal Cake"
-                r["custom_specs"] = {
-                    "Size": f"{r.get('diameter_cm', 20)}cm ({r.get('tiers', 1)} Tier)",
-                    "Sponge": r.get("sponge_flavor", "Vanilla"),
-                    "Frosting": r.get("frosting_color", "Pastel")
-                }
+                
+                # Intelligent specs differentiation between READY_TO_EAT and MADE_TO_ORDER
+                is_ready_to_eat = (r.get("order_flow_type") == "READY_TO_EAT_ONLY") or (r.get("cake_fulfillment_type") == "READY_TO_EAT")
+                r["is_ready_to_eat"] = is_ready_to_eat
+                if is_ready_to_eat:
+                    item_name = r.get("catalog_cake_name") or r.get("ai_prompt") or "Fresh Pâtisserie Treat"
+                    r["ai_prompt"] = item_name
+                    qty = r.get("item_quantity") or 1
+                    r["custom_specs"] = {
+                        "Category": "Ready-to-Eat Chilled Pastry",
+                        "Quantity": f"{qty} pack(s)",
+                        "Fulfillment": "Fast Pack & Handoff"
+                    }
+                else:
+                    cake_title = r.get("catalog_cake_name") or r.get("ai_prompt") or "Personalized Artisanal Cake"
+                    r["ai_prompt"] = cake_title
+                    size_val = r.get("diameter_cm") or r.get("selected_size_cm") or 20
+                    tiers_val = r.get("tiers") or 1
+                    sponge_val = r.get("sponge_flavor") or "Artisanal Sponge"
+                    frosting_val = r.get("frosting_color") or "Fresh Cream"
+                    r["custom_specs"] = {
+                        "Size": f"{size_val}cm ({tiers_val} Tier)",
+                        "Sponge": sponge_val,
+                        "Frosting": frosting_val
+                    }
     return ApiResponse.success(data=rows, message="Pending production approval orders retrieved")
 
 
@@ -349,7 +380,7 @@ def get_order_detail(order_id: str, user: Optional[dict] = Depends(get_optional_
 
             query = """
                 SELECT o.order_id, o.order_code, o.grand_total, o.cake_revenue, o.shipping_fee, o.discount_amount,
-                       o.order_status, o.fulfillment_type, o.delivery_address_snapshot, o.due_time,
+                       o.order_status, o.fulfillment_type, o.delivery_address_snapshot, o.due_time, o.order_flow_type, o.blueprint_id,
                        o.created_at, u.full_name as customer_name, u.phone as customer_phone, u.email as customer_email,
                        COALESCE(oi.selected_size_cm, b.diameter_cm, 16.0) as diameter_cm,
                        COALESCE(b.tiers, 1) as tiers,
@@ -387,6 +418,8 @@ def get_order_detail(order_id: str, user: Optional[dict] = Depends(get_optional_
                 raise HTTPException(status_code=404, detail="Order not found")
 
             order["order_id"] = str(order["order_id"])
+            if order.get("blueprint_id"):
+                order["blueprint_id"] = str(order["blueprint_id"])
             order["grand_total"] = float(order["grand_total"])
             order["cake_revenue"] = float(order["cake_revenue"])
             order["shipping_fee"] = float(order["shipping_fee"])
@@ -394,14 +427,75 @@ def get_order_detail(order_id: str, user: Optional[dict] = Depends(get_optional_
                 order["discount_amount"] = float(order["discount_amount"])
             if order.get("diameter_cm") is not None:
                 order["diameter_cm"] = float(order["diameter_cm"])
-            if order.get("delivery_address_snapshot") and " - " in order["delivery_address_snapshot"]:
-                cand = order["delivery_address_snapshot"].split(" - ")[0].strip()
+            
+            # Fetch all individual order items
+            cur.execute("""
+                SELECT oi.order_item_id, oi.cake_id, oi.quantity, oi.price_at_purchase,
+                       oi.selected_size_cm, oi.frosting_color, oi.lettering_text,
+                       oi.item_fulfillment_type,
+                       COALESCE(c.cake_name, 'Artisan Pastry') as cake_name,
+                       c.image_url, c.fulfillment_type
+                FROM order_items oi
+                LEFT JOIN cakes c ON oi.cake_id = c.cake_id
+                WHERE oi.order_id = %s::uuid
+                ORDER BY oi.order_item_id ASC;
+            """, (order["order_id"],))
+            items = cur.fetchall()
+            order_items_list = []
+            for it in items:
+                it["order_item_id"] = str(it["order_item_id"])
+                if it.get("cake_id"):
+                    it["cake_id"] = str(it["cake_id"])
+                it["price_at_purchase"] = float(it["price_at_purchase"])
+                if it.get("selected_size_cm"):
+                    it["selected_size_cm"] = float(it["selected_size_cm"])
+                order_items_list.append(it)
+            order["order_items"] = order_items_list
+
+            # Clean up recipient and clean delivery address (prevent duplicates)
+            raw_addr = order.get("delivery_address_snapshot") or ""
+            if " - " in raw_addr:
+                parts = raw_addr.split(" - ", 1)
+                cand = parts[0].strip()
                 if cand and len(cand) < 50:
                     order["customer_name"] = cand
-            elif order.get("delivery_address_snapshot") and "Counter Walk-in:" in order["delivery_address_snapshot"]:
-                parts = order["delivery_address_snapshot"].replace("Counter Walk-in:", "").split("(")
-                if parts[0].strip():
-                    order["customer_name"] = parts[0].strip()
+                pure_addr = parts[1]
+            else:
+                pure_addr = raw_addr
+
+            if "(Phone:" in pure_addr:
+                pure_addr = pure_addr.split("(Phone:")[0].strip()
+
+            addr_segs = [s.strip() for s in pure_addr.split(",") if s.strip()]
+            deduped_segs = []
+            for s in addr_segs:
+                if not deduped_segs or s.lower() != deduped_segs[-1].lower():
+                    deduped_segs.append(s)
+            order["clean_delivery_address"] = ", ".join(deduped_segs) if deduped_segs else pure_addr
+
+            # Intelligent Ready-to-Eat vs Made-to-Order flag
+            is_rte = (order.get("order_flow_type") == "READY_TO_EAT_ONLY") or (
+                bool(order_items_list) and all(it.get("item_fulfillment_type") == "READY_TO_EAT" for it in order_items_list)
+            )
+            order["is_ready_to_eat"] = is_rte
+            if is_rte:
+                order["sponge_flavor"] = None
+                order["tiers"] = None
+                order["diameter_cm"] = None
+                order["frosting_color"] = None
+                order["lettering_text"] = None
+                # If there are items, use first item image as primary
+                if order_items_list and order_items_list[0].get("image_url"):
+                    order["image_url"] = order_items_list[0]["image_url"]
+                    order["concept_img_url"] = order_items_list[0]["image_url"]
+                    order["cake_name"] = ", ".join([f"{it['quantity']}x {it['cake_name']}" for it in order_items_list])
+            else:
+                # Bespoke custom or catalog pre-order cake
+                if order_items_list and order_items_list[0].get("image_url") and not order.get("image_url"):
+                    order["image_url"] = order_items_list[0]["image_url"]
+                    order["concept_img_url"] = order_items_list[0]["image_url"]
+                if order_items_list and not order.get("cake_name"):
+                    order["cake_name"] = order_items_list[0].get("cake_name") or "Artisanal Cake"
     return ApiResponse.success(data=order, message="Order details retrieved")
 
 

@@ -1193,6 +1193,15 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                 shipping_fee = 0.0 if fulfillment_norm == "PICKUP" or cake_revenue >= 500000.0 else 15000.0
                 grand_total = max(0.0, cake_revenue - discount_amount) + shipping_fee
 
+            # Deduplicate any repeated segments in delivery_address
+            clean_addr_str = req.delivery_address or ""
+            addr_segments = [seg.strip() for seg in clean_addr_str.split(",") if seg.strip()]
+            deduped_segments = []
+            for seg in addr_segments:
+                if not deduped_segments or seg.lower() != deduped_segments[-1].lower():
+                    deduped_segments.append(seg)
+            clean_addr_str = ", ".join(deduped_segments) if deduped_segments else clean_addr_str
+
             cur.execute(
                 """
                 INSERT INTO orders (
@@ -1210,12 +1219,12 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                     fulfillment_norm,
                     order_flow_type,
                     (
-                        f"{recipient_name_clean} - {req.delivery_address} (Phone: {recipient_phone_clean})"
+                        f"{recipient_name_clean} - {clean_addr_str} (Phone: {recipient_phone_clean})"
                         if recipient_name_clean
                         else (
-                            f"{req.delivery_address} (Phone: {recipient_phone_clean})"
-                            if recipient_phone_clean and recipient_phone_clean not in (req.delivery_address or "")
-                            else req.delivery_address
+                            f"{clean_addr_str} (Phone: {recipient_phone_clean})"
+                            if recipient_phone_clean and recipient_phone_clean not in (clean_addr_str or "")
+                            else clean_addr_str
                         )
                     ),
                     cake_revenue,
