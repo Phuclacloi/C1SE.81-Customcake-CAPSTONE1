@@ -24,30 +24,38 @@ class StaffLoginRequest(BaseModel):
 
 
 class StaffCreateRequest(BaseModel):
-    full_name: str
+    full_name: Optional[str] = None
+    fullName: Optional[str] = None
     email: str
     phone: str = "0905 123 456"
     password: str = "1234565"
     role: str = "SALES"
     staff_code: Optional[str] = None
+    staffCode: Optional[str] = None
     workstation: Optional[str] = None
     specialty: Optional[str] = "Atelier Operations"
 
 
 class StaffUpdateRequest(BaseModel):
     full_name: Optional[str] = None
+    fullName: Optional[str] = None
     email: Optional[str] = None
     phone: Optional[str] = None
     password: Optional[str] = None
     role: Optional[str] = None
     staff_code: Optional[str] = None
+    staffCode: Optional[str] = None
     workstation: Optional[str] = None
     specialty: Optional[str] = None
     is_active: Optional[bool] = None
+    isActive: Optional[bool] = None
+    status: Optional[str] = None
 
 
 class StaffStatusPatchRequest(BaseModel):
-    is_active: bool
+    is_active: Optional[bool] = None
+    isActive: Optional[bool] = None
+    status: Optional[str] = None
 
 
 class PricingMatrixUpdateRequest(BaseModel):
@@ -518,6 +526,10 @@ def create_staff_member(req: StaffCreateRequest):
     if not email_clean:
         raise HTTPException(status_code=400, detail="Staff email or login username is required.")
 
+    name_clean = (req.full_name or req.fullName or "").strip()
+    if not name_clean:
+        raise HTTPException(status_code=400, detail="Staff full name is required.")
+
     pw_hash = hash_password(req.password.strip() or "1234565")
     with get_db() as conn:
         with conn.cursor() as cur:
@@ -526,7 +538,7 @@ def create_staff_member(req: StaffCreateRequest):
                 raise HTTPException(status_code=400, detail=f"Account '{email_clean}' already exists.")
 
             new_uid = uuid.uuid4()
-            staff_code = req.staff_code or f"{meta['shortCode']}-{new_uid.hex[:4].upper()}"
+            staff_code = req.staff_code or req.staffCode or f"{meta['shortCode']}-{new_uid.hex[:4].upper()}"
             workstation = req.workstation or meta["defaultStation"]
 
             cur.execute(
@@ -540,7 +552,7 @@ def create_staff_member(req: StaffCreateRequest):
                 """,
                 (
                     new_uid,
-                    req.full_name.strip(),
+                    name_clean,
                     email_clean,
                     pw_hash,
                     req.phone.strip(),
@@ -588,17 +600,28 @@ def update_staff_member(user_id: str, req: StaffUpdateRequest):
                 new_role = existing["role"]
             meta = _role_portal_meta(new_role)
 
-            new_name = req.full_name.strip() if req.full_name else existing["full_name"]
+            name_input = req.full_name or req.fullName
+            new_name = name_input.strip() if name_input else existing["full_name"]
             new_email = req.email.strip().lower() if req.email else existing["email"]
             new_phone = req.phone.strip() if req.phone else existing["phone"]
-            new_code = req.staff_code.strip() if req.staff_code else existing["staff_code"]
+            code_input = req.staff_code or req.staffCode
+            new_code = code_input.strip() if code_input else existing["staff_code"]
             new_station = (
                 req.workstation.strip()
                 if req.workstation
                 else (meta["defaultStation"] if new_role != existing["role"] else existing["workstation"])
             )
             new_spec = req.specialty.strip() if req.specialty else existing["specialty"]
-            new_active = req.is_active if req.is_active is not None else existing["is_active"]
+            active_input = (
+                req.is_active
+                if req.is_active is not None
+                else (
+                    req.isActive
+                    if req.isActive is not None
+                    else (req.status.upper() == "ACTIVE" if req.status else None)
+                )
+            )
+            new_active = active_input if active_input is not None else existing["is_active"]
             new_pw_hash = hash_password(req.password.strip()) if (req.password and req.password.strip()) else existing["password_hash"]
 
             cur.execute(
@@ -640,6 +663,15 @@ def update_staff_member(user_id: str, req: StaffUpdateRequest):
 
 @router.patch("/staff/{user_id}/status", response_model=ApiResponse)
 def toggle_staff_status(user_id: str, req: StaffStatusPatchRequest):
+    active_val = (
+        req.is_active
+        if req.is_active is not None
+        else (
+            req.isActive
+            if req.isActive is not None
+            else (req.status.upper() == "ACTIVE" if req.status else True)
+        )
+    )
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -649,7 +681,7 @@ def toggle_staff_status(user_id: str, req: StaffStatusPatchRequest):
                 WHERE user_id::text = %s
                 RETURNING user_id, full_name, email, phone, role, is_active, staff_code, workstation, specialty, created_at;
                 """,
-                (req.is_active, user_id),
+                (active_val, user_id),
             )
             updated = cur.fetchone()
             if not updated:
