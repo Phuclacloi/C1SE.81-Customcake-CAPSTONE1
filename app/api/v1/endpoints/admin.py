@@ -1449,18 +1449,11 @@ def get_admin_revenue_analytics():
                        v.code as voucher_code
                 FROM orders o
                 LEFT JOIN users u ON o.user_id = u.user_id
-                LEFT JOIN LATERAL (
-                    SELECT payment_id, pay_method, pay_status, amount, sepay_tx_id, created_at
-                    FROM payments p1
-                    WHERE p1.order_id = o.order_id
-                    ORDER BY CASE WHEN p1.pay_status = 'SUCCESS' THEN 0 ELSE 1 END, p1.created_at DESC
-                    LIMIT 1
-                ) p ON true
+                JOIN payments p ON p.order_id = o.order_id AND p.pay_status = 'SUCCESS'
                 LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
                 LEFT JOIN vouchers v ON o.voucher_id = v.voucher_id
                 WHERE o.order_status NOT IN ('CANCELLED', 'REJECTED')
-                  AND (p.pay_status = 'SUCCESS' OR o.order_status IN ('PAID_PENDING_APPROVAL', 'APPROVED_FOR_PRODUCTION', 'BAKING', 'DECORATING', 'READY_FOR_HANDOFF', 'OUT_FOR_DELIVERY', 'COMPLETED'))
-                ORDER BY COALESCE(p.created_at, o.created_at) DESC;
+                ORDER BY p.created_at DESC;
                 """
             )
             order_rows = cur.fetchall()
@@ -1580,7 +1573,7 @@ def get_admin_revenue_analytics():
         pm_raw = str(r.get("pay_method") or "VIETQR_SEPAY").upper()
         if "VIETQR" in pm_raw or "SEPAY" in pm_raw:
             pm_label = "VIETQR_SEPAY"
-        elif "COUNTER" in str(r.get("fulfillment_type") or "").upper():
+        elif "COUNTER" in str(r.get("fulfillment_type") or "").upper() or "PICKUP" in str(r.get("fulfillment_type") or "").upper():
             pm_label = "COUNTER_CASH"
         else:
             pm_label = "COD"

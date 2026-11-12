@@ -961,7 +961,7 @@ def get_remittance_overview():
             cur.execute(
                 """
                 SELECT COUNT(*) as c FROM orders 
-                WHERE order_status IN ('READY_FOR_HANDOFF', 'READY_FOR_DELIVERY');
+                WHERE order_status IN ('READY_FOR_HANDOFF', 'READY_FOR_PICKUP');
                 """
             )
             ready_c = int(cur.fetchone()["c"])
@@ -971,7 +971,7 @@ def get_remittance_overview():
                 SELECT COALESCE(SUM(o.grand_total), 0) as total_cod, COUNT(*) as c
                 FROM orders o
                 LEFT JOIN payments p ON o.order_id = p.order_id AND p.pay_status = 'SUCCESS'
-                WHERE o.order_status IN ('READY_FOR_HANDOFF', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY')
+                WHERE o.order_status IN ('READY_FOR_HANDOFF', 'READY_FOR_PICKUP', 'OUT_FOR_DELIVERY')
                   AND p.payment_id IS NULL;
                 """
             )
@@ -991,8 +991,19 @@ def get_remittance_overview():
 
             cur.execute(
                 """
+                SELECT COALESCE(SUM(p.amount), 0) as total_cash
+                FROM payments p
+                WHERE p.pay_status = 'SUCCESS' AND p.pay_method IN ('CASH', 'COD', 'COD_SALES_CHECKOUT');
+                """
+            )
+            cash_row = cur.fetchone()
+            collected_cash_total = float(cash_row["total_cash"]) if cash_row["total_cash"] else 0.0
+            total_settled = prepaid_total + collected_cash_total
+
+            cur.execute(
+                """
                 SELECT COUNT(*) as c FROM orders 
-                WHERE order_status IN ('OUT_FOR_DELIVERY', 'COMPLETED');
+                WHERE order_status IN ('OUT_FOR_DELIVERY', 'COMPLETED', 'DELIVERED');
                 """
             )
             dispatched_today = int(cur.fetchone()["c"])
@@ -1003,6 +1014,8 @@ def get_remittance_overview():
             "pending_cod_total": pending_cod,
             "pending_cod_orders_count": pending_cod_count,
             "prepaid_total": prepaid_total,
+            "collected_cash_total": collected_cash_total,
+            "total_settled": total_settled,
             "dispatched_today": dispatched_today,
             "cold_chain_rate": "100%",
             "active_dispatch_hub": "Atelier Flagship (439 Phan Chau Trinh)",
@@ -1131,7 +1144,10 @@ def confirm_order_handoff(req: HandoffConfirmRequest):
                 order_id = order["order_id"]
                 order_code = order["order_code"]
                 delivery_type = "SELF_PICKUP" if "PICKUP" in str(order["fulfillment_type"]).upper() else "HOME_DELIVERY"
-                new_status = "COMPLETED" if delivery_type == "SELF_PICKUP" else "OUT_FOR_DELIVERY"
+                if order["order_status"] in ("OUT_FOR_DELIVERY", "READY_FOR_PICKUP") or delivery_type == "SELF_PICKUP":
+                    new_status = "COMPLETED"
+                else:
+                    new_status = "OUT_FOR_DELIVERY"
 
                 cur.execute(
                     """
@@ -1145,12 +1161,30 @@ def confirm_order_handoff(req: HandoffConfirmRequest):
                 if req.cod_collected and req.cod_collected > 0:
                     cur.execute(
                         """
-                        INSERT INTO payments (order_id, pay_method, amount, pay_status, sepay_tx_id)
-                        VALUES (%s, 'CASH', %s, 'SUCCESS', %s)
-                        ON CONFLICT DO NOTHING;
+                        SELECT payment_id FROM payments WHERE order_id = %s;
                         """,
-                        (order_id, req.cod_collected, f"COD-{order_code}-{int(time.time())}"),
+                        (order_id,),
                     )
+                    pay_exists = cur.fetchone()
+                    tx_id = f"COD-{order_code}-{int(time.time())}"
+                    if pay_exists:
+                        cur.execute(
+                            """
+                            UPDATE payments
+                            SET pay_method = 'CASH', amount = %s, pay_status = 'SUCCESS',
+                                sepay_tx_id = %s, created_at = CURRENT_TIMESTAMP
+                            WHERE payment_id = %s;
+                            """,
+                            (req.cod_collected, tx_id, pay_exists["payment_id"]),
+                        )
+                    else:
+                        cur.execute(
+                            """
+                            INSERT INTO payments (order_id, pay_method, amount, pay_status, sepay_tx_id)
+                            VALUES (%s, 'CASH', %s, 'SUCCESS', %s);
+                            """,
+                            (order_id, req.cod_collected, tx_id),
+                        )
 
                 if order.get("user_id"):
                     cur.execute(
@@ -1989,7 +2023,7 @@ def get_sales_revenue_overview(time_range: Optional[str] = "TODAY"):
             cur.execute("""
                 SELECT 
                     COALESCE(SUM(CASE WHEN pay_method LIKE '%VIETQR%' THEN amount ELSE 0 END), 0) as vietqr_sum,
-                    COALESCE(SUM(CASE WHEN pay_method = 'CASH' THEN amount ELSE 0 END), 0) as cash_sum
+                    COALESCE(SUM(CASE WHEN pay_method IN ('CASH', 'COD', 'COD_SALES_CHECKOUT') THEN amount ELSE 0 END), 0) as cash_sum
                 FROM payments
                 WHERE pay_status = 'SUCCESS';
             """)
@@ -2040,7 +2074,7 @@ def get_sales_revenue_overview(time_range: Optional[str] = "TODAY"):
             "customerName": r["customer_name"],
             "channel": "Counter Walk-in POS" if "COUNTER" in str(r["fulfillment_type"]).upper() else "Custom 2D AI Studio",
             "specification": "Artisanal Cake Order (VietQR / Cash)",
-            "paymentMethod": "VietQR SePay" if "VIETQR" in str(r["pay_method"]).upper() else "Counter Cash",
+            "paymentMethod": "VietQR SePay" if "VIETQR" in str(r["pay_method"]).upper() else "Counter Cash (COD)",
             "amount": float(r["amount"]),
             "status": "SETTLED"
         })
