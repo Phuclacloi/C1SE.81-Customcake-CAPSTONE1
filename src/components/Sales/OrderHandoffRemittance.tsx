@@ -145,10 +145,12 @@ export const OrderHandoffRemittance: React.FC = () => {
 
   const [metrics, setMetrics] = useState({
     ready_count: 4,
-    pending_cod_total: 750000,
-    pending_cod_orders_count: 2,
-    prepaid_total: 7842669,
-    dispatched_today: 12,
+    pending_cod_total: 160000,
+    pending_cod_orders_count: 1,
+    prepaid_total: 18836670,
+    collected_cash_total: 0,
+    total_settled: 18836670,
+    dispatched_today: 27,
   });
 
   const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000/api/v1";
@@ -170,9 +172,9 @@ export const OrderHandoffRemittance: React.FC = () => {
       const url = `${apiBase}/sales/remittance/queue?filter_type=${activeFilter}&search=${encodeURIComponent(searchQuery)}`;
       const res = await fetch(url);
       const json = await res.json();
-      if (json.status === 1 && Array.isArray(json.data) && json.data.length > 0) {
+      if (json.status === 1 && Array.isArray(json.data)) {
         setQueue(json.data);
-        if (!selectedOrder || !json.data.find((d: any) => d.id === selectedOrder.id)) {
+        if (json.data.length > 0 && (!selectedOrder || !json.data.find((d: any) => d.id === selectedOrder.id))) {
           setSelectedOrder(json.data[0]);
         }
       }
@@ -305,17 +307,22 @@ export const OrderHandoffRemittance: React.FC = () => {
         <div className="bg-white rounded-xl p-3 border border-[#7A3E2D]/20 shadow-xs flex flex-col justify-between group">
           <div className="flex items-center justify-between">
             <span className="font-mono text-[10px] uppercase tracking-wider text-[#71594D] font-bold">
-              Prepaid Orders
+              Settled Revenue
             </span>
             <span className="px-2 py-0.2 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-[10px] font-bold">
-              VietQR Settled
+              VietQR + Cash Settled
             </span>
           </div>
           <div className="mt-1 flex items-baseline justify-between">
             <span className="font-headline text-base sm:text-lg font-bold text-[#2D6A4F] tabular-nums">
-              {Math.round(metrics.prepaid_total).toLocaleString("vi-VN")} <span className="text-[10px] font-normal text-[#71594D]">VND</span>
+              {Math.round(metrics.total_settled ?? metrics.prepaid_total).toLocaleString("vi-VN")} <span className="text-[10px] font-normal text-[#71594D]">VND</span>
             </span>
             <span className="material-symbols-outlined text-[20px] text-[#2D6A4F]/70">account_balance</span>
+          </div>
+          <div className="text-[10px] text-[#71594D] mt-0.5 flex items-center justify-between font-mono">
+            <span>VietQR: {Math.round(metrics.prepaid_total || 0).toLocaleString("vi-VN")}</span>
+            <span>•</span>
+            <span className="text-[#B45309] font-bold">Cash: {Math.round(metrics.collected_cash_total || 0).toLocaleString("vi-VN")}</span>
           </div>
         </div>
 
@@ -475,10 +482,9 @@ export const OrderHandoffRemittance: React.FC = () => {
                         setSelectedOrder(item);
                         setIsInspectOpen(true);
                       }}
-                      className="inline-flex items-center gap-1.5 bg-[#4C0816] hover:bg-[#58111A] text-white font-bold text-xs px-4 py-2 rounded-full shadow-sm whitespace-nowrap transition-all ml-auto"
+                      className="inline-flex items-center justify-center bg-[#4C0816] hover:bg-[#58111A] text-white font-bold text-xs px-3.5 py-1.5 rounded-full shadow-xs whitespace-nowrap transition-all ml-auto cursor-pointer"
                     >
-                      <span>Inspect &amp; Handoff</span>
-                      <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
+                      <span>Inspect</span>
                     </button>
                   </td>
                 </tr>

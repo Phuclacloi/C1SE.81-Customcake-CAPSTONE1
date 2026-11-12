@@ -110,7 +110,7 @@ export default function SalesDashboardView() {
                       href={`/sales/feasibility/${ord.id}`}
                       className="px-3 py-1.5 rounded-lg bg-[#4C0816] text-white font-bold text-[11px] hover:bg-[#280006]"
                     >
-                      Inspect ➔
+                      Inspect
                     </Link>
                   </td>
                 </tr>
