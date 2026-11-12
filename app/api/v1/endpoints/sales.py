@@ -949,7 +949,7 @@ def simulate_counter_payment(ticket_code: str):
 
 class HandoffConfirmRequest(BaseModel):
     order_id: str
-    checklist: Dict[str, bool] = {"visualMatch": True, "accessories": True, "packagingVerified": True}
+    checklist: Optional[Dict[str, bool]] = Field(default_factory=dict)
     cod_collected: Optional[float] = 0.0
     notes: Optional[str] = ""
 
@@ -1091,7 +1091,7 @@ def get_remittance_queue(
                 "packagingType": "Atelier Reinforced Box",
                 "driverName": "Metro Courier" if delivery_type == "HOME_DELIVERY" else None,
                 "driverPhone": "0905 889 001" if delivery_type == "HOME_DELIVERY" else None,
-                "driverZone": "Van #02 • Cold Zone B 4°C" if delivery_type == "HOME_DELIVERY" else None,
+                "driverZone": "Van #02 • Express Route" if delivery_type == "HOME_DELIVERY" else None,
                 "cakePic": r["cake_pic"] or "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600",
                 "boxPic": r["box_pic"] or "https://images.unsplash.com/photo-1586788680434-30d324b2d46f?w=600",
                 "isDispatched": r["order_status"] in ["OUT_FOR_DELIVERY", "COMPLETED"],
@@ -1122,9 +1122,6 @@ def get_remittance_queue(
 @router.post("/remittance/confirm-handoff", response_model=ApiResponse)
 def confirm_order_handoff(req: HandoffConfirmRequest):
     import time
-
-    if not req.checklist.get("visualMatch") or not req.checklist.get("accessories"):
-        return ApiResponse.error(message="Please verify all physical handoff checklist items before dispatching.")
 
     order_code = req.order_id
     new_status = "OUT_FOR_DELIVERY"
