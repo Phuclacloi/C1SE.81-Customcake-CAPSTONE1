@@ -476,10 +476,9 @@ export const CustomOrderApprovalQueue: React.FC = () => {
                           <div className="inline-flex items-center gap-1.5">
                             <Link
                               href={`/sales/feasibility/${order.order_id}`}
-                              className="h-7 px-2.5 rounded-full bg-[#4C0816] text-white text-[11px] font-bold shadow-xs hover:bg-[#280006] transition-all inline-flex items-center gap-1 active:scale-95 cursor-pointer whitespace-nowrap"
+                              className="h-7 px-3 rounded-full bg-[#4C0816] text-white text-[11px] font-bold shadow-xs hover:bg-[#280006] transition-all inline-flex items-center justify-center active:scale-95 cursor-pointer whitespace-nowrap"
                             >
                               <span>Inspect</span>
-                              <span className="material-symbols-outlined text-[13px]">arrow_forward</span>
                             </Link>
                             <button
                               type="button"
