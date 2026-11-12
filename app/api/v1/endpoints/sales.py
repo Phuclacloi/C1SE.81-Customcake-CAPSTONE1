@@ -1017,7 +1017,7 @@ def get_remittance_overview():
             "collected_cash_total": collected_cash_total,
             "total_settled": total_settled,
             "dispatched_today": dispatched_today,
-            "cold_chain_rate": "100%",
+            "dispatch_success_rate": "100%",
             "active_dispatch_hub": "Atelier Flagship (439 Phan Chau Trinh)",
         },
         message="Remittance KPI metrics loaded successfully",
