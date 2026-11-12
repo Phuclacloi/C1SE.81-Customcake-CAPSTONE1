@@ -594,14 +594,18 @@ def get_cakes():
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute("""
-                SELECT cake_id, category_id, cake_name, image_url, base_price, is_available,
-                       daily_stock, fulfillment_type, prep_time_minutes
-                FROM cakes ORDER BY cake_name;
+                SELECT c.cake_id, c.category_id, cat.category_name, c.cake_name, c.image_url, c.base_price, c.is_available,
+                       c.daily_stock, c.fulfillment_type, c.prep_time_minutes
+                FROM cakes c
+                LEFT JOIN cake_categories cat ON c.category_id = cat.category_id
+                WHERE c.is_available = TRUE
+                ORDER BY c.cake_name;
             """)
             rows = cur.fetchall()
             for r in rows:
                 r["cake_id"] = str(r["cake_id"])
                 r["category_id"] = str(r["category_id"]) if r.get("category_id") else None
+                r["category_name"] = r.get("category_name")
                 r["base_price"] = float(r["base_price"])
                 r["daily_stock"] = int(r.get("daily_stock") or 0)
                 r["fulfillment_type"] = str(r.get("fulfillment_type") or "PRE_ORDER")
