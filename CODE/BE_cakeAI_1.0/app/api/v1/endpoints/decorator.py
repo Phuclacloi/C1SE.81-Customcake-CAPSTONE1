@@ -1,5 +1,6 @@
 import re
 import uuid
+import unicodedata
 from typing import Optional, Dict, Any, List
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 from pydantic import BaseModel
@@ -9,6 +10,17 @@ from app.schemas import ApiResponse, TaskActionRequest, QaInspectionSubmitReques
 
 router = APIRouter()
 decor_guard = require_role(["DECORATOR", "ADMIN"])
+
+
+def remove_vietnamese_tones(text: Optional[str]) -> str:
+    """Strips Vietnamese accents and converts special eth/stroke chars to Latin."""
+    if not text:
+        return ""
+    text = str(text).replace("đ", "d").replace("Đ", "D").replace("ð", "d").replace("Ð", "D")
+    text = unicodedata.normalize("NFD", text)
+    text = "".join(c for c in text if unicodedata.category(c) != "Mn")
+    text = text.replace("đ", "d").replace("Đ", "D").replace("ð", "d").replace("Ð", "D")
+    return unicodedata.normalize("NFC", text).strip()
 
 
 def optional_decorator_guard(authorization: Optional[str] = Header(None)) -> Optional[Dict[str, Any]]:
@@ -50,7 +62,12 @@ def get_decorator_tasks(user: Optional[dict] = Depends(optional_decorator_guard)
                 LEFT JOIN users u ON o.user_id = u.user_id
                 LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
                 LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
-                LEFT JOIN qa_inspections qi ON pt.production_task_id = qi.production_task_id
+                LEFT JOIN (
+                    SELECT DISTINCT ON (production_task_id)
+                           production_task_id, cake_pic, box_pic, inspected_at
+                    FROM qa_inspections
+                    ORDER BY production_task_id, inspected_at DESC
+                ) qi ON pt.production_task_id = qi.production_task_id
                 WHERE pt.station_type = 'DECOR'
                 ORDER BY 
                     CASE 
@@ -77,6 +94,14 @@ def get_decorator_tasks(user: Optional[dict] = Depends(optional_decorator_guard)
                     if match:
                         lettering_text = match.group(1)
 
+                raw_prompt = re.sub(r"^\[TEST\]\s*", "", str(r.get("prompt_text") or "")).strip()
+                flavor = r.get("sponge_flavor") or "Vanilla"
+                tiers = int(r.get("tiers") or 1)
+                if not raw_prompt or raw_prompt.startswith("[Audio Input") or raw_prompt.startswith("Test session") or raw_prompt.startswith("Audit Cake"):
+                    clean_cake_name = f"{tiers}-Tier Artisanal ({flavor})" if tiers > 1 else f"Artisanal Gateau ({flavor})"
+                else:
+                    clean_cake_name = raw_prompt
+
                 formatted_tasks.append({
                     "production_task_id": tid,
                     "order_id": oid,
@@ -87,9 +112,11 @@ def get_decorator_tasks(user: Optional[dict] = Depends(optional_decorator_guard)
                     "due_time": r["due_time"].isoformat() if r["due_time"] else None,
                     "fulfillment_type": r["fulfillment_type"],
                     "grand_total": float(r["grand_total"]) if r["grand_total"] else 0.0,
-                    "customer_name": r["customer_name"],
+                    "customer_name": remove_vietnamese_tones(r.get("customer_name") or "Valued Client"),
                     "customer_phone": r["customer_phone"],
                     "concept_img_url": r["concept_img_url"],
+                    "prompt_text": r.get("prompt_text"),
+                    "cake_name": clean_cake_name,
                     "diameter_cm": float(r["diameter_cm"]) if r["diameter_cm"] else 20.0,
                     "tiers": int(r["tiers"]) if r["tiers"] else 1,
                     "sponge_flavor": r["sponge_flavor"] or "Valrhona Chocolate 70%",
@@ -130,7 +157,12 @@ def get_decorator_cake_detail(identifier: str):
                 LEFT JOIN users u ON o.user_id = u.user_id
                 LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
                 LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
-                LEFT JOIN qa_inspections qi ON pt.production_task_id = qi.production_task_id
+                LEFT JOIN (
+                    SELECT DISTINCT ON (production_task_id)
+                           production_task_id, cake_pic, box_pic, inspected_at
+                    FROM qa_inspections
+                    ORDER BY production_task_id, inspected_at DESC
+                ) qi ON pt.production_task_id = qi.production_task_id
                 WHERE pt.production_task_id::text ILIKE %s
                    OR o.order_id::text ILIKE %s
                    OR o.order_code ILIKE %s
@@ -192,9 +224,13 @@ def get_decorator_cake_detail(identifier: str):
                 "fulfillment_type": r["fulfillment_type"],
                 "delivery_address": r.get("delivery_address_snapshot", "Da Nang Metro"),
                 "grand_total": float(r["grand_total"]) if r["grand_total"] else 0.0,
-                "customer_name": r["customer_name"],
+                "customer_name": remove_vietnamese_tones(r.get("customer_name") or "Valued Patron"),
                 "customer_phone": r["customer_phone"],
-                "cake_name": f"{int(r['tiers'] or 1)}-Tier Artisanal Showstopper ({r.get('sponge_flavor', 'Vanilla')})",
+                "cake_name": (
+                    re.sub(r"^\[TEST\]\s*", "", str(r.get("prompt_text") or "")).strip()
+                    if str(r.get("prompt_text") or "").strip() and not str(r.get("prompt_text") or "").strip().startswith(("[Audio Input", "Test session", "Audit Cake"))
+                    else (f"{int(r['tiers'] or 1)}-Tier Artisanal Showstopper ({r.get('sponge_flavor') or 'Vanilla'})" if int(r.get("tiers") or 1) > 1 else f"Artisanal Showstopper ({r.get('sponge_flavor') or 'Vanilla'})")
+                ),
                 "concept_img_url": r["concept_img_url"],
                 "diameter_cm": float(r["diameter_cm"]) if r["diameter_cm"] else 20.0,
                 "tiers": int(r["tiers"]) if r["tiers"] else 1,
@@ -225,15 +261,17 @@ def start_decorating(
 
     with get_db() as conn:
         with conn.cursor() as cur:
-            # Defensive check
+            # Defensive check with forward-only validation
             cur.execute("""
-                SELECT production_task_id, order_id 
+                SELECT production_task_id, order_id, task_status, station_type 
                 FROM production_tasks 
                 WHERE production_task_id = %s;
             """, (req.task_id,))
             task = cur.fetchone()
             if not task:
                 return ApiResponse.error(message="Không tìm thấy nhiệm vụ trang trí tương ứng")
+            if task.get("task_status") == "COMPLETED":
+                return ApiResponse.error(message="Workflow is forward-only. Task has already been QA completed and verified.")
 
             if not decorator_id:
                 cur.execute("SELECT user_id FROM users WHERE role = 'DECORATOR' LIMIT 1;")

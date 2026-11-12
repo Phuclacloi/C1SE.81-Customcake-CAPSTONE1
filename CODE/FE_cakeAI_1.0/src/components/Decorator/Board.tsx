@@ -1,19 +1,16 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
-import { decoratorService } from "@/services/decoratorService";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import QaModal from "@/components/Decorator/QaModal";
+import { decoratorService } from "@/services/decoratorService";
 import {
   ExternalLink,
-  Schedule,
   Layers,
   Palette,
-  Celebration,
   ArrowForward,
   PhotoCamera,
-  Sync,
   Verified,
   ReceiptLong,
   Inventory2,
@@ -27,16 +24,32 @@ import {
   GripVertical,
 } from "@/components/Decorator/Icons";
 import {
-  HelpCircle,
-  Search,
-  ChevronLeft,
-  ChevronRight,
   Maximize2,
-  Phone,
-  Sparkles,
-  FileText,
   Eye,
+  Check,
+  ShieldCheck,
+  HelpCircle,
+  User,
 } from "lucide-react";
+import {
+  KanbanBoardShell,
+  KanbanToolbar,
+  KanbanColumn,
+  CompactOrderCard,
+  OrderDetailDrawer,
+  LightboxModal,
+  ActionTooltip,
+  normalizeNFC,
+  removeVietnameseTones,
+  formatEnglishCakeTitle,
+  formatOrderCount,
+  formatDueTime,
+  formatSharedSpecChip,
+  formatQaTimestamp,
+  parseDueStatus,
+  getShiftInfo,
+  StatPill,
+} from "@/components/Shared/Kanban";
 
 export interface CakeTask {
   id: string;
@@ -64,6 +77,9 @@ export interface CakeTask {
     boxUrl: string;
     approvedAt: string;
   };
+  tiers?: any;
+  spongeFlavor?: string;
+  rawTask?: any;
 }
 
 const INITIAL_TASKS: CakeTask[] = [
@@ -75,20 +91,20 @@ const INITIAL_TASKS: CakeTask[] = [
     customerName: "Trang Thach",
     customerPhone: "0905 123 456",
     cakeName: "2-Tier Custom Birthday Showstopper",
-    dueTime: "Hẹn: 14:00 Hôm nay",
+    dueTime: "Due: 14:00 Today",
     dueTagType: "urgent",
-    ratio: "Tỷ lệ: 22cm + 16cm",
+    ratio: "Ratio: 22cm + 16cm",
     sketchUrl:
       "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=800&auto=format&fit=crop&q=80",
     specs: [
-      "2 Tầng: 22cm Đế + 16cm Đỉnh (Đã cắt phẳng)",
-      "Kem bơ Whipped Buttercream Hồng Pastel",
+      "2 Tiers: 22cm Base + 16cm Top (Level cut)",
+      "Whipped Buttercream Frosting in Pastel Pink",
     ],
     boardLettering: {
       text: "“Happy 5th Birthday An”",
-      style: "Kem bơ Pastel chữ uốn lượn",
+      style: "Pastel script piping on lower board",
     },
-    accents: "1 Topper Acrylic Vàng • 1 Nến số 5",
+    accents: "1 Acrylic Gold Topper • 1 Candle #5",
   },
   {
     id: "CC-2609-883",
@@ -97,13 +113,13 @@ const INITIAL_TASKS: CakeTask[] = [
     customerName: "Minh Anh Le",
     customerPhone: "0914 882 190",
     cakeName: "3-Tier Stack Ceremony Cake",
-    dueTime: "Hẹn: 14:30 Hôm nay",
+    dueTime: "Due: 14:30 Today",
     dueTagType: "secondary",
     specs: [
-      "24cm + 18cm + 12cm • Chiffon Earl Grey",
-      "Viền bèo kem bơ hoa văn tinh tế",
+      "24cm + 18cm + 12cm • Earl Grey Chiffon",
+      "Delicate ruffled buttercream borders",
     ],
-    accents: "Hoa tươi ăn được ép khô • Ruy băng lụa",
+    accents: "Pressed edible flowers • Silk ribbon finish",
   },
   {
     id: "CC-2609-884",
@@ -111,11 +127,11 @@ const INITIAL_TASKS: CakeTask[] = [
     status: "received",
     customerName: "Hai Dang",
     cakeName: "18cm Japanese Strawberry Bento",
-    dueTime: "Hẹn: 15:15 Hôm nay",
+    dueTime: "Due: 15:15 Today",
     dueTagType: "normal",
     specs: [
-      "Khuôn 18cm • Cốt dâu tây mềm",
-      "Viết chữ kem tươi dâu vẽ tay",
+      "18cm Round • Soft Strawberry Sponge",
+      "Hand-piped fresh strawberry cream motif",
     ],
   },
 
@@ -127,16 +143,16 @@ const INITIAL_TASKS: CakeTask[] = [
     customerName: "Hoang Yen Vo",
     customerPhone: "0935 999 888",
     cakeName: "Japanese Uji Matcha Chiffon (20cm Round)",
-    dueTime: "Còn 45 phút • 13:15",
+    dueTime: "45m left • 13:15",
     dueTagType: "urgent",
-    specs: ["1 Tầng 20cm", "Cốt Uji Matcha nguyên bản + Kem Mascarpone"],
+    specs: ["1 Tier 20cm", "Pure Uji Matcha Sponge + Mascarpone Chantilly"],
     boardLettering: {
       text: "“Happy Birthday Dearest Mom”",
-      style: "Kem bơ trắng uốn lượn • Viền dưới",
+      style: "White buttercream cursive script",
     },
     turntable: {
-      bay: "Bàn xoay 02 Đang chạy",
-      elapsed: "38 phút",
+      bay: "Turntable Bay 02 Active",
+      elapsed: "38m",
     },
   },
   {
@@ -145,16 +161,16 @@ const INITIAL_TASKS: CakeTask[] = [
     status: "in_progress",
     customerName: "Hung Dinh",
     cakeName: "Pure Vanilla Chiffon Duo (16cm + 20cm)",
-    dueTime: "Còn 1h 15p (13:45)",
+    dueTime: "1h 15m left • 13:45",
     dueTagType: "secondary",
-    specs: ["2 Tầng xếp chồng • Kem bơ Vani hạt"],
+    specs: ["2 Stacked Tiers • Tahitian Vanilla Bean Buttercream"],
     boardLettering: {
       text: "“Happy Sweet 16 Jenny”",
-      style: "Viền hoa văn xanh baby",
+      style: "Baby blue beaded border accent",
     },
     turntable: {
-      bay: "Bàn xoay 03 Đang chạy",
-      elapsed: "14 phút",
+      bay: "Turntable Bay 03 Active",
+      elapsed: "14m",
     },
   },
 
@@ -165,9 +181,9 @@ const INITIAL_TASKS: CakeTask[] = [
     status: "qa_complete",
     customerName: "Thuy Chi Pham",
     cakeName: "Valrhona Chocolate Sponge (20cm)",
-    dueTime: "Đã duyệt QA lúc 10:45",
+    dueTime: "Passed QA at 10:45",
     dueTagType: "normal",
-    specs: ["Cốt bánh 20cm • Sốt Ganache socola đen bóng chảy"],
+    specs: ["20cm Single Tier • Glossy Dark Chocolate Mirror Ganache"],
     qaPhotos: {
       turntableUrl:
         "https://images.unsplash.com/photo-1535254973040-607b474cb50d?w=800&auto=format&fit=crop&q=80",
@@ -182,15 +198,83 @@ const INITIAL_TASKS: CakeTask[] = [
     status: "qa_complete",
     customerName: "Bao Nguyen",
     cakeName: "Strawberry Chiffon Bento (16cm)",
-    dueTime: "Đã duyệt QA lúc 10:15",
+    dueTime: "Passed QA at 10:15",
     dueTagType: "normal",
-    specs: ["Bento 16cm • Bắt hoa văn tối giản phong cách Hàn Quốc"],
+    specs: ["Bento 16cm • Minimalist Korean-style piping accents"],
     qaPhotos: {
       turntableUrl:
         "https://images.unsplash.com/photo-1535254973040-607b474cb50d?w=800&auto=format&fit=crop&q=80",
       boxUrl:
         "https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?w=800&auto=format&fit=crop&q=80",
       approvedAt: "10:15",
+    },
+  },
+  {
+    id: "CC-2609-868",
+    code: "#CC-2609-868",
+    status: "qa_complete",
+    customerName: "Duc Manh Tran",
+    cakeName: "Red Velvet Romance Heart Cake",
+    dueTime: "Passed QA at 09:50",
+    dueTagType: "normal",
+    specs: ["Heart Mold 18cm • Cream Cheese Frosting & Crumb Dust"],
+    qaPhotos: {
+      turntableUrl:
+        "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=800&auto=format&fit=crop&q=80",
+      boxUrl:
+        "https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?w=800&auto=format&fit=crop&q=80",
+      approvedAt: "09:50",
+    },
+  },
+  {
+    id: "CC-2609-865",
+    code: "#CC-2609-865",
+    status: "qa_complete",
+    customerName: "Quynh Nhu Nguyen",
+    cakeName: "Carrot Walnut Delight (22cm)",
+    dueTime: "Passed QA at 09:20",
+    dueTagType: "normal",
+    specs: ["22cm Round • Cinnamon Spiced with Candied Walnuts"],
+    qaPhotos: {
+      turntableUrl:
+        "https://images.unsplash.com/photo-1535254973040-607b474cb50d?w=800&auto=format&fit=crop&q=80",
+      boxUrl:
+        "https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?w=800&auto=format&fit=crop&q=80",
+      approvedAt: "09:20",
+    },
+  },
+  {
+    id: "CC-2609-860",
+    code: "#CC-2609-860",
+    status: "qa_complete",
+    customerName: "Thanh Long Do",
+    cakeName: "Espresso Tiramisu Layered Cake",
+    dueTime: "Passed QA at 08:45",
+    dueTagType: "normal",
+    specs: ["20cm Square • Ladyfingers & Dutch Cocoa Dust"],
+    qaPhotos: {
+      turntableUrl:
+        "https://images.unsplash.com/photo-1535254973040-607b474cb50d?w=800&auto=format&fit=crop&q=80",
+      boxUrl:
+        "https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?w=800&auto=format&fit=crop&q=80",
+      approvedAt: "08:45",
+    },
+  },
+  {
+    id: "CC-2609-858",
+    code: "#CC-2609-858",
+    status: "qa_complete",
+    customerName: "Ngoc Anh Vo",
+    cakeName: "Tropical Mango Passion Chiffon",
+    dueTime: "Passed QA at 08:15",
+    dueTagType: "normal",
+    specs: ["18cm Round • Fresh Mango Gelee Inlay"],
+    qaPhotos: {
+      turntableUrl:
+        "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=800&auto=format&fit=crop&q=80",
+      boxUrl:
+        "https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?w=800&auto=format&fit=crop&q=80",
+      approvedAt: "08:15",
     },
   },
 ];
@@ -218,7 +302,6 @@ export default function DecorBoardView() {
   const [activeModalOrder, setActiveModalOrder] = useState<CakeTask | null>(null);
   const [activeSlipOrder, setActiveSlipOrder] = useState<CakeTask | null>(null);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
-  const [showHelpTooltip, setShowHelpTooltip] = useState(false);
 
   // Lightbox State
   const [lightboxData, setLightboxData] = useState<{
@@ -230,6 +313,7 @@ export default function DecorBoardView() {
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [isDraggingOverProgress, setIsDraggingOverProgress] = useState(false);
   const [isDraggingOverQa, setIsDraggingOverQa] = useState(false);
+  const [isSubmittingTransfer, setIsSubmittingTransfer] = useState(false);
 
   // Toast
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -264,12 +348,12 @@ export default function DecorBoardView() {
       const live = await decoratorService.fetchTasks();
       if (live && live.length > 0) {
         setTasks(live);
-        showToast("✓ Đã đồng bộ danh sách đơn từ xưởng Decor!");
+        showToast("✓ Database synchronized with atelier workshop!");
       } else {
-        showToast("Bảng trang trí đã ở trạng thái mới nhất.");
+        showToast("Decor board is already up to date.");
       }
     } catch {
-      showToast("Không thể kết nối đến máy chủ.");
+      showToast("Unable to connect to atelier server.");
     } finally {
       setIsSyncing(false);
     }
@@ -284,60 +368,77 @@ export default function DecorBoardView() {
         else if (confirmTransferTask) setConfirmTransferTask(null);
         else if (activeSlipOrder) setActiveSlipOrder(null);
         else if (isReportModalOpen) setIsReportModalOpen(false);
-      } else if (lightboxData) {
-        if (e.key === "ArrowLeft") {
-          setLightboxData((prev) =>
-            prev ? { ...prev, photoIndex: prev.photoIndex === 0 ? 1 : 0 } : null
-          );
-        } else if (e.key === "ArrowRight") {
-          setLightboxData((prev) =>
-            prev ? { ...prev, photoIndex: prev.photoIndex === 1 ? 0 : 1 } : null
-          );
-        }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [lightboxData, selectedDrawerTask, confirmTransferTask, activeSlipOrder, isReportModalOpen]);
 
-  // Task filtering
+  // Format QA Passed Time with date if not today
+  const formatQAPassedTime = (approvedAt?: string) => {
+    return formatQaTimestamp(approvedAt);
+  };
+
+  // Sorting helpers
+  const sortByEarliestDue = (a: CakeTask, b: CakeTask) => {
+    const timeA = parseDueStatus(a.dueTime).targetDate?.getTime() ?? 0;
+    const timeB = parseDueStatus(b.dueTime).targetDate?.getTime() ?? 0;
+    return timeA - timeB;
+  };
+
+  const sortByNewestQa = (a: CakeTask, b: CakeTask) => {
+    const timeA = new Date(a.rawTask?.inspected_at || a.qaPhotos?.approvedAt || a.dueTime).getTime() || 0;
+    const timeB = new Date(b.rawTask?.inspected_at || b.qaPhotos?.approvedAt || b.dueTime).getTime() || 0;
+    return timeB - timeA;
+  };
+
+  // Task filtering & sorting
   const receivedTasks = useMemo(() => {
+    const q = removeVietnameseTones(filterCol1).toLowerCase().trim();
     return tasks
       .filter((t) => t.status === "received")
-      .filter(
-        (t) =>
-          !filterCol1 ||
-          t.code.toLowerCase().includes(filterCol1.toLowerCase()) ||
-          t.cakeName.toLowerCase().includes(filterCol1.toLowerCase()) ||
-          t.customerName.toLowerCase().includes(filterCol1.toLowerCase())
-      );
+      .filter((t) => {
+        if (!q) return true;
+        const normCode = t.code.toLowerCase();
+        const normCake = removeVietnameseTones(t.cakeName).toLowerCase();
+        const enCake = formatEnglishCakeTitle(t.cakeName).toLowerCase();
+        const normCust = removeVietnameseTones(t.customerName).toLowerCase();
+        return normCode.includes(q) || normCake.includes(q) || enCake.includes(q) || normCust.includes(q);
+      })
+      .sort(sortByEarliestDue);
   }, [tasks, filterCol1]);
 
   const inProgressTasks = useMemo(() => {
+    const q = removeVietnameseTones(filterCol2).toLowerCase().trim();
     return tasks
       .filter((t) => t.status === "in_progress")
-      .filter(
-        (t) =>
-          !filterCol2 ||
-          t.code.toLowerCase().includes(filterCol2.toLowerCase()) ||
-          t.cakeName.toLowerCase().includes(filterCol2.toLowerCase()) ||
-          t.customerName.toLowerCase().includes(filterCol2.toLowerCase())
-      );
+      .filter((t) => {
+        if (!q) return true;
+        const normCode = t.code.toLowerCase();
+        const normCake = removeVietnameseTones(t.cakeName).toLowerCase();
+        const enCake = formatEnglishCakeTitle(t.cakeName).toLowerCase();
+        const normCust = removeVietnameseTones(t.customerName).toLowerCase();
+        return normCode.includes(q) || normCake.includes(q) || enCake.includes(q) || normCust.includes(q);
+      })
+      .sort(sortByEarliestDue);
   }, [tasks, filterCol2]);
 
   const qaCompleteTasks = useMemo(() => {
+    const q = removeVietnameseTones(filterCol3).toLowerCase().trim();
     return tasks
       .filter((t) => t.status === "qa_complete")
-      .filter(
-        (t) =>
-          !filterCol3 ||
-          t.code.toLowerCase().includes(filterCol3.toLowerCase()) ||
-          t.cakeName.toLowerCase().includes(filterCol3.toLowerCase()) ||
-          t.customerName.toLowerCase().includes(filterCol3.toLowerCase())
-      );
+      .filter((t) => {
+        if (!q) return true;
+        const normCode = t.code.toLowerCase();
+        const normCake = removeVietnameseTones(t.cakeName).toLowerCase();
+        const enCake = formatEnglishCakeTitle(t.cakeName).toLowerCase();
+        const normCust = removeVietnameseTones(t.customerName).toLowerCase();
+        return normCode.includes(q) || normCake.includes(q) || enCake.includes(q) || normCust.includes(q);
+      })
+      .sort(sortByNewestQa);
   }, [tasks, filterCol3]);
 
-  // Slice Column 3 tasks: 4 latest for main view, remainder for Archive
+  // Column 3 Slice: 4 latest shown directly in column, remainder archived
   const MAIN_VISIBLE_QA = 4;
   const mainVisibleQaTasks = useMemo(
     () => qaCompleteTasks.slice(0, MAIN_VISIBLE_QA),
@@ -348,35 +449,35 @@ export default function DecorBoardView() {
     [qaCompleteTasks]
   );
 
-  // Dynamic column widths (Requirement 1):
-  // 2 cột rỗng thu hẹp (0.7fr 0.7fr), cột "Decorated & Verified" rộng hơn (1.6fr)
+  // Dynamic Column Proportions: Decor Col 3 is wider when it has cards
   const isCol1Empty = receivedTasks.length === 0;
   const isCol2Empty = inProgressTasks.length === 0;
   const isCol3Empty = qaCompleteTasks.length === 0;
 
-  let col1Fr = 1.2;
-  let col2Fr = 1.2;
-  let col3Fr = 1.2;
+  let col1Fr = 1;
+  let col2Fr = 1;
+  let col3Fr = 1.6;
 
   if (isCol1Empty && isCol2Empty && !isCol3Empty) {
     col1Fr = 0.7;
     col2Fr = 0.7;
-    col3Fr = 1.6;
+    col3Fr = 1.8;
   } else if (isCol1Empty && !isCol2Empty && !isCol3Empty) {
     col1Fr = 0.7;
-    col2Fr = 1.15;
-    col3Fr = 1.35;
+    col2Fr = 1.1;
+    col3Fr = 1.7;
   } else if (!isCol1Empty && isCol2Empty && !isCol3Empty) {
-    col1Fr = 1.15;
+    col1Fr = 1.1;
     col2Fr = 0.7;
-    col3Fr = 1.35;
+    col3Fr = 1.7;
   } else if (isCol3Empty) {
     col1Fr = isCol1Empty ? 0.7 : 1.3;
     col2Fr = isCol2Empty ? 0.7 : 1.3;
     col3Fr = 0.7;
   }
+  const gridTemplate = `${col1Fr}fr ${col2Fr}fr ${col3Fr}fr`;
 
-  // Drag and Drop handlers
+  // Drag and Drop handlers with Forward-Only Validation
   const handleDragStart = (e: React.DragEvent, task: CakeTask) => {
     e.dataTransfer.setData("text/plain", task.id);
     e.dataTransfer.effectAllowed = "move";
@@ -389,8 +490,31 @@ export default function DecorBoardView() {
     setIsDraggingOverQa(false);
   };
 
+  // FORWARD-ONLY GUARD: Sponge Received rejects drop from later stages
+  const handleDragOverReceived = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "none";
+  };
+
+  const handleDropOnReceived = (e: React.DragEvent) => {
+    e.preventDefault();
+    const taskId = e.dataTransfer.getData("text/plain") || draggedTaskId;
+    const found = tasks.find((t) => t.id === taskId);
+    if (!found) return;
+
+    if (found.status !== "received") {
+      showToast("Workflow is forward-only. Confirmed orders cannot be moved backward.");
+    }
+    setDraggedTaskId(null);
+  };
+
   const handleDragOverProgress = (e: React.DragEvent) => {
     e.preventDefault();
+    const found = tasks.find((t) => t.id === draggedTaskId);
+    if (found?.status === "qa_complete" || found?.status === "in_progress") {
+      e.dataTransfer.dropEffect = "none";
+      return;
+    }
     e.dataTransfer.dropEffect = "move";
     if (!isDraggingOverProgress) setIsDraggingOverProgress(true);
   };
@@ -404,9 +528,15 @@ export default function DecorBoardView() {
   const handleDropOnProgress = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDraggingOverProgress(false);
-    const taskId = e.dataTransfer.getData("text/plain");
+    const taskId = e.dataTransfer.getData("text/plain") || draggedTaskId;
     const found = tasks.find((t) => t.id === taskId);
     if (!found) return;
+
+    if (found.status === "qa_complete") {
+      showToast("Workflow is forward-only. QA Verified orders cannot be moved backward.");
+      setDraggedTaskId(null);
+      return;
+    }
 
     if (found.status === "received") {
       setConfirmTransferTask(found);
@@ -416,6 +546,11 @@ export default function DecorBoardView() {
 
   const handleDragOverQa = (e: React.DragEvent) => {
     e.preventDefault();
+    const found = tasks.find((t) => t.id === draggedTaskId);
+    if (found?.status === "received" || found?.status === "qa_complete") {
+      e.dataTransfer.dropEffect = "none";
+      return;
+    }
     e.dataTransfer.dropEffect = "move";
     if (!isDraggingOverQa) setIsDraggingOverQa(true);
   };
@@ -429,40 +564,46 @@ export default function DecorBoardView() {
   const handleDropOnQa = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDraggingOverQa(false);
-    const taskId = e.dataTransfer.getData("text/plain");
+    const taskId = e.dataTransfer.getData("text/plain") || draggedTaskId;
     const found = tasks.find((t) => t.id === taskId);
     if (!found) return;
 
     if (found.status === "in_progress") {
       router.push(`/decorator/qa/${found.id}`);
     } else if (found.status === "received") {
-      showToast("Vui lòng nhận bánh và trang trí trước khi chuyển sang kiểm tra QA!");
+      showToast("Please receive and decorate sponge before submitting for QA inspection!");
+    } else if (found.status === "qa_complete") {
+      showToast("Order is already QA verified.");
     }
     setDraggedTaskId(null);
   };
 
   const handleStartDecorating = async (taskId: string) => {
+    if (isSubmittingTransfer) return;
+    setIsSubmittingTransfer(true);
     setTasks((prev) =>
       prev.map((t) =>
         t.id === taskId
           ? {
               ...t,
               status: "in_progress",
-              turntable: { bay: "Bàn xoay 02 Đang chạy", elapsed: "Vừa nhận" },
+              turntable: { bay: "Turntable Bay 02 Active", elapsed: "Just started" },
             }
           : t
       )
     );
-    showToast("Đang đưa bánh lên bàn xoay Bay 02...");
+    showToast("Staging cake onto Turntable Bay 02...");
     try {
       const res = await decoratorService.startDecorating(taskId);
       if (res.success) {
-        showToast("✓ Bánh đã lên Bàn xoay 02 (Turntable Bay 02)!");
+        showToast("✓ Cake staged on Turntable Bay 02!");
       } else {
-        showToast("Ghi chú: " + res.message);
+        showToast("Note: " + res.message);
       }
     } catch {
-      showToast("Đã ghi nhận chuyển bàn xoay.");
+      showToast("Transfer to turntable recorded.");
+    } finally {
+      setIsSubmittingTransfer(false);
     }
   };
 
@@ -486,7 +627,7 @@ export default function DecorBoardView() {
       photo2 ||
       "https://lh3.googleusercontent.com/aida-public/AB6AXuBihp-zZ-ipz917F690Ho65N_nGESvJmoxjbeBxuBaFB9Iv9_Vg68ZCjypjrESRm8Jo0FFLgQ_35mxpfkfPsPcWyu8XeAia_JcziI0QWNO8HztwrYmCTznZOSZjUrGZWnPTxpCNx52Ae5Ntan5nv187wCJVllFeil5ANDErgXuT-56_2fyMPW84CMDx3gP5Nt3nnJhCf3xVdtcddPB58a84qkX4hmUbq67oxBEseQFPiyCBiTK97kg";
 
-    const approvedTime = new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+    const approvedTime = new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
 
     setTasks((prev) =>
       prev.map((t) =>
@@ -494,7 +635,7 @@ export default function DecorBoardView() {
           ? {
               ...t,
               status: "qa_complete",
-              dueTime: `Đã duyệt QA lúc ${approvedTime}`,
+              dueTime: `Passed QA at ${approvedTime}`,
               qaPhotos: {
                 turntableUrl: cakePic,
                 boxUrl: boxPic,
@@ -505,7 +646,7 @@ export default function DecorBoardView() {
       )
     );
     setActiveModalOrder(null);
-    showToast("Đang xác thực hồ sơ QA...");
+    showToast("Verifying QA documentation...");
 
     try {
       const res = await decoratorService.submitQaInspection({
@@ -515,1004 +656,518 @@ export default function DecorBoardView() {
         notes: note,
       });
       if (res.success) {
-        showToast("✓ Đã xác thực 2 ảnh QA & chuyển giao Dispatch!");
+        showToast("✓ Verified 2 QA photos & handed over to Dispatch!");
       } else {
-        showToast("Ghi chú: " + res.message);
+        showToast("Note: " + res.message);
       }
     } catch {
-      showToast("✓ Đã lưu kết quả QA thành công!");
+      showToast("✓ QA inspection record saved successfully!");
     }
   };
 
+  // Stat Pills for Toolbar
+  const statPills: StatPill[] = [
+    {
+      label: "Sponge Received",
+      count: receivedTasks.length,
+      colorDotClass: "bg-[#4C0816]",
+      badgeBgClass: "bg-[#FFF8F4] border-[#4C0816]/30 text-[#4C0816]",
+    },
+    {
+      label: "In Progress",
+      count: inProgressTasks.length,
+      colorDotClass: "bg-[#B45309]",
+      badgeBgClass: "bg-[#FFF8F4] border-[#B45309]/30 text-[#B45309]",
+    },
+    {
+      label: "QA Completed",
+      count: qaCompleteTasks.length,
+      colorDotClass: "bg-[#2D6A4F]",
+      badgeBgClass: "bg-[#FFF8F4] border-[#2D6A4F]/30 text-[#2D6A4F]",
+    },
+  ];
+
+  // Current active dragged task (for drop-disabled checks)
+  const draggedTask = tasks.find((t) => t.id === draggedTaskId);
+
   return (
-    <div className="w-full h-full flex flex-col min-h-0 font-sans text-[#1D1B19] select-none">
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed bottom-10 right-6 z-50 bg-[#280006] text-[#FFF8F4] px-4 py-2.5 rounded-xl shadow-2xl flex items-center gap-2.5 border border-[#C9A45C] animate-in fade-in slide-in-from-bottom duration-200">
-          <CheckCircle className="w-4 h-4 text-[#C9A45C]" />
-          <span className="text-xs font-bold">{toastMessage}</span>
-        </div>
-      )}
+    <KanbanBoardShell
+      gridTemplateColumns={gridTemplate}
+      toolbar={
+        <>
+          {/* 1. SINGLE-ROW CONSOLIDATED TOOLBAR (≤40px) */}
+          <KanbanToolbar
+            statPills={statPills}
+            onSync={handleManualSync}
+            isSyncing={isSyncing}
+            onReportIssue={() => setIsReportModalOpen(true)}
+          />
 
-      {/* ========================================================================= */}
-      {/* THIN CONSOLIDATED TOOLBAR (Single line <= 40px)                           */}
-      {/* ========================================================================= */}
-      <section className="w-full shrink-0 h-10 px-3 bg-white rounded-xl shadow-xs border border-[#7A3E2D]/15 flex items-center justify-between gap-3 text-xs mb-2">
-        {/* Left: Station info & Stat pills */}
-        <div className="flex items-center gap-3 overflow-x-auto min-w-0">
-          <div className="flex items-center gap-1.5 shrink-0">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span className="font-bold text-[#280006] text-xs">
-              DEC-01 • Xưởng Decor &amp; QA Bay 2
-            </span>
-          </div>
-
-          <div className="h-4 w-px bg-[#7A3E2D]/20 shrink-0"></div>
-
-          {/* Quick Stat Pills */}
-          <div className="flex items-center gap-2 shrink-0 text-[11px] font-semibold text-[#544243]">
-            <span className="inline-flex items-center gap-1 bg-[#F9F2EE] px-2 py-0.5 rounded-full border border-[#7A3E2D]/15">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#4C0816]"></span>
-              <span>{receivedTasks.length} Cốt bánh nhận</span>
-            </span>
-            <span className="inline-flex items-center gap-1 bg-[#F9F2EE] px-2 py-0.5 rounded-full border border-[#7A3E2D]/15">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#E8C176]"></span>
-              <span>{inProgressTasks.length} Đang trang trí</span>
-            </span>
-            <span className="inline-flex items-center gap-1 bg-[#F9F2EE] px-2 py-0.5 rounded-full border border-[#7A3E2D]/15">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-700"></span>
-              <span>{qaCompleteTasks.length} Đã nghiệm thu QA</span>
-            </span>
-          </div>
-        </div>
-
-        {/* Right: Help tooltip & Action buttons */}
-        <div className="flex items-center gap-2 shrink-0">
-          {/* Help Tooltip Icon */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setShowHelpTooltip(!showHelpTooltip)}
-              onMouseEnter={() => setShowHelpTooltip(true)}
-              onMouseLeave={() => setShowHelpTooltip(false)}
-              className="w-7 h-7 rounded-lg bg-[#F9F2EE] hover:bg-[#EEE7E3] text-[#71594D] hover:text-[#280006] flex items-center justify-center transition-colors border border-[#7A3E2D]/15 cursor-pointer"
-              title="Hướng dẫn kéo thả &amp; thao tác"
+          {/* Toast Notification */}
+          {toastMessage && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="w-full shrink-0 mb-2 bg-[#280006] text-[#FFF8F4] px-4 py-2 rounded-xl shadow-md flex items-center justify-between text-xs border border-[#C9A45C] animate-in fade-in slide-in-from-top-1 duration-200"
             >
-              <HelpCircle className="w-4 h-4" />
-            </button>
-
-            {showHelpTooltip && (
-              <div className="absolute right-0 top-8 z-50 w-72 p-3 bg-[#280006] text-[#FFF8F4] text-[11px] leading-relaxed rounded-xl shadow-xl border border-[#C9A45C] animate-in fade-in duration-150">
-                <p className="font-bold text-[#FFDEA4] mb-1">
-                  💡 Hướng dẫn thao tác Xưởng Decor:
-                </p>
-                <ul className="space-y-1 list-disc list-inside text-[#F9F2EE]">
-                  <li>
-                    Kéo thẻ từ <b>Cột 1 sang Cột 2</b> để nhận bánh lên bàn xoay.
-                  </li>
-                  <li>
-                    Kéo từ <b>Cột 2 sang Cột 3</b> (hoặc bấm nút Chụp QA) để mở trạm kiểm định 2 góc ảnh.
-                  </li>
-                  <li>
-                    Bấm vào thẻ bất kỳ để mở <b>Side Drawer</b> xem chi tiết phối cảnh, chữ viết &amp; yêu cầu.
-                  </li>
-                  <li>
-                    Bấm vào ảnh thu nhỏ ở <b>Cột 3</b> để phóng to <b>Lightbox</b>.
-                  </li>
-                </ul>
+              <div className="flex items-center gap-2">
+                <CheckCircle className="w-4 h-4 text-[#C9A45C] shrink-0" />
+                <span className="font-semibold">{toastMessage}</span>
               </div>
-            )}
-          </div>
-
-          {/* Sync Button */}
-          <button
-            type="button"
-            onClick={handleManualSync}
-            disabled={isSyncing}
-            className="h-7 px-2.5 rounded-lg bg-[#F9F2EE] hover:bg-[#EEE7E3] text-[#4C0816] font-bold text-xs flex items-center gap-1 transition-all border border-[#7A3E2D]/20 active:scale-95 cursor-pointer"
-          >
-            <Sync className={`w-3.5 h-3.5 ${isSyncing ? "animate-spin" : ""}`} />
-            <span className="hidden sm:inline">{isSyncing ? "Đang đồng bộ..." : "Đồng bộ"}</span>
-          </button>
-
-          {/* Report Button */}
-          <button
-            type="button"
-            onClick={() => setIsReportModalOpen(true)}
-            className="h-7 px-2.5 rounded-lg bg-[#FFDAD6] text-[#93000A] hover:bg-[#FFB4AB] font-bold text-xs flex items-center gap-1 transition-all border border-[#FFB4AB] active:scale-95 cursor-pointer"
-          >
-            <Warning className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Báo sự cố</span>
-          </button>
-        </div>
-      </section>
-
-      {/* ========================================================================= */}
-      {/* 3-COLUMN KANBAN BOARD BODY (Fill remaining height, separate column scroll)  */}
-      {/* ========================================================================= */}
-      <main
-        className="flex-1 min-h-0 grid gap-2.5 w-full items-stretch overflow-hidden"
-        style={{
-          gridTemplateColumns: `${col1Fr}fr ${col2Fr}fr ${col3Fr}fr`,
-        }}
+              <button
+                type="button"
+                onClick={() => setToastMessage(null)}
+                className="p-1 rounded hover:bg-white/10 cursor-pointer"
+                aria-label="Dismiss toast"
+              >
+                <Close className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </>
+      }
+    >
+      {/* COLUMN 1: Sponge Received */}
+      <KanbanColumn
+        id="col-received"
+        icon={<Cake className="w-4 h-4 text-[#4C0816]" />}
+        title="Sponge Received"
+        count={receivedTasks.length}
+        badgeClass="bg-[#4C0816] text-[#FFDEA4]"
+        filterValue={filterCol1}
+        onFilterChange={setFilterCol1}
+        filterPlaceholder="Filter by order ID or cake name…"
+        isDraggingOver={false}
+        dropPlaceholderText="Cannot return orders to Received"
+        isDropDisabled={!!draggedTaskId && draggedTask?.status !== "received"}
+        emptyStateText="No sponges received yet"
+        emptyStateSubtext="Ready from kitchen staging bay"
+        emptyStateIcon={<Cake className="w-6 h-6 text-stone-300" />}
+        onDragOver={handleDragOverReceived}
+        onDrop={handleDropOnReceived}
+        hasMoreThanEight={receivedTasks.length > 8}
+        isExpanded={showAllCol1}
+        onToggleExpand={() => setShowAllCol1(!showAllCol1)}
+        totalTaskCount={receivedTasks.length}
       >
-        {/* ========================================================================= */}
-        {/* COLUMN 1: SPONGE RECEIVED                                                 */}
-        {/* ========================================================================= */}
-        <section className="h-full flex flex-col min-h-0 bg-[#F9F2EE] rounded-xl border border-[#7A3E2D]/15 p-2 sm:p-2.5 overflow-hidden">
-          {/* Sticky Column Header */}
-          <div className="shrink-0 pb-2 border-b border-[#7A3E2D]/15 flex flex-col gap-1.5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <Cake className="w-4 h-4 text-[#4C0816] shrink-0" />
-                <h2 className="font-headline text-sm font-bold text-[#280006] truncate">
-                  Cốt bánh tiếp nhận (Sponge Received)
-                </h2>
+        {(showAllCol1 ? receivedTasks : receivedTasks.slice(0, 8)).map((task) => {
+          const due = parseDueStatus(task.dueTime);
+          return (
+            <CompactOrderCard
+              key={task.id}
+              id={task.id}
+              orderCode={task.code}
+              dueTime={task.dueTime}
+              dueTagType={due.tagType}
+              cakeTitle={task.cakeName}
+              customerName={task.customerName}
+              specChip={formatSharedSpecChip({
+                tiers: task.tiers,
+                specs: task.specs,
+                flavor: task.spongeFlavor || task.rawTask?.sponge_flavor,
+              })}
+              fullSpecsTooltip={task.specs.join(" • ")}
+              customerNote={task.boardLettering?.text ? "Board lettering required" : undefined}
+              isDragging={draggedTaskId === task.id}
+              onDragStart={(e) => handleDragStart(e, task)}
+              onDragEnd={handleDragEnd}
+              onClickCard={() => setSelectedDrawerTask(task)}
+              actionButton={
+                <button
+                  type="button"
+                  onClick={(e: React.MouseEvent) => {
+                    e.stopPropagation();
+                    setConfirmTransferTask(task);
+                  }}
+                  className="px-2.5 py-1 text-[12px] font-bold bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] rounded-md transition-all active:scale-95 shadow-2xs flex items-center gap-1 focus:outline-none focus:ring-1 focus:ring-[#C9A45C]"
+                  title="Stage cake onto Turntable Bay 02"
+                >
+                  <ArrowForward className="w-3.5 h-3.5 text-[#FFDEA4]" />
+                  <span>Start Decorating</span>
+                </button>
+              }
+            />
+          );
+        })}
+      </KanbanColumn>
+
+      {/* COLUMN 2: Decorating in Progress */}
+      <KanbanColumn
+        id="col-in-progress"
+        icon={<Palette className="w-4 h-4 text-[#B45309]" />}
+        title="Decorating in Progress"
+        count={inProgressTasks.length}
+        badgeClass="bg-[#B45309] text-white"
+        filterValue={filterCol2}
+        onFilterChange={setFilterCol2}
+        filterPlaceholder="Filter by order ID or cake name…"
+        isDraggingOver={isDraggingOverProgress}
+        dropPlaceholderText="Drop ticket here to start decorating on Turntable Bay"
+        isDropDisabled={!!draggedTaskId && (draggedTask?.status === "in_progress" || draggedTask?.status === "qa_complete")}
+        emptyStateText="Nothing being decorated"
+        emptyStateSubtext="Drag a ticket here from Sponge Received to start decorating"
+        emptyStateIcon={<Palette className="w-6 h-6 text-stone-300" />}
+        onDragOver={handleDragOverProgress}
+        onDragLeave={handleDragLeaveProgress}
+        onDrop={handleDropOnProgress}
+        hasMoreThanEight={inProgressTasks.length > 8}
+        isExpanded={showAllCol2}
+        onToggleExpand={() => setShowAllCol2(!showAllCol2)}
+        totalTaskCount={inProgressTasks.length}
+      >
+        {(showAllCol2 ? inProgressTasks : inProgressTasks.slice(0, 8)).map((task) => {
+          const due = parseDueStatus(task.dueTime);
+          return (
+            <CompactOrderCard
+              key={task.id}
+              id={task.id}
+              orderCode={task.code}
+              dueTime={task.dueTime}
+              dueTagType={due.tagType}
+              cakeTitle={task.cakeName}
+              customerName={task.customerName}
+              specChip={formatSharedSpecChip({
+                tiers: task.tiers,
+                specs: task.specs,
+                flavor: task.spongeFlavor || task.rawTask?.sponge_flavor,
+              })}
+              fullSpecsTooltip={task.specs.join(" • ")}
+              customerNote={task.boardLettering?.text ? "Board lettering required" : undefined}
+              isDragging={draggedTaskId === task.id}
+              onDragStart={(e) => handleDragStart(e, task)}
+              onDragEnd={handleDragEnd}
+              onClickCard={() => setSelectedDrawerTask(task)}
+              actionButton={
+                <button
+                  type="button"
+                  onClick={(e: React.MouseEvent) => {
+                    e.stopPropagation();
+                    handleOpenQaModal(task);
+                  }}
+                  className="px-2.5 py-1 text-[12px] font-bold bg-[#FFDEA4] text-[#261900] hover:bg-[#E8C176] border border-[#C9A45C] rounded-md transition-all active:scale-95 shadow-2xs flex items-center gap-1 focus:outline-none focus:ring-1 focus:ring-[#C9A45C]"
+                  title="Open mandatory QA inspection gate"
+                >
+                  <PhotoCamera className="w-3.5 h-3.5 text-[#7A3E2D]" />
+                  <span>Take QA Photos</span>
+                </button>
+              }
+            />
+          );
+        })}
+      </KanbanColumn>
+
+      {/* COLUMN 3: Decorated & Verified */}
+      <KanbanColumn
+        id="col-verified"
+        icon={<Verified className="w-4 h-4 text-emerald-700" />}
+        title="Decorated & Verified"
+        count={qaCompleteTasks.length}
+        badgeClass="bg-emerald-800 text-white"
+        filterValue={filterCol3}
+        onFilterChange={setFilterCol3}
+        filterPlaceholder="Filter by order ID or cake name…"
+        isDraggingOver={isDraggingOverQa}
+        dropPlaceholderText="Drop ticket here to open mandatory QA photo gate"
+        isDropDisabled={!!draggedTaskId && (draggedTask?.status === "received" || draggedTask?.status === "qa_complete")}
+        emptyStateText="No cakes verified yet"
+        emptyStateSubtext="Complete decoration and photo QA inspection"
+        emptyStateIcon={<Verified className="w-6 h-6 text-stone-300" />}
+        onDragOver={handleDragOverQa}
+        onDragLeave={handleDragLeaveQa}
+        onDrop={handleDropOnQa}
+        totalTaskCount={qaCompleteTasks.length}
+      >
+        {/* Visual drop slot placeholder */}
+        {isDraggingOverQa && (
+          <div className="w-full h-16 rounded-xl border-2 border-dashed border-emerald-500 bg-emerald-50/70 flex items-center justify-center gap-2 p-2 animate-pulse shrink-0">
+            <PhotoCamera className="w-4 h-4 text-emerald-800" />
+            <span className="text-xs font-bold text-emerald-950">
+              Drop ticket here to open mandatory QA photo gate
+            </span>
+          </div>
+        )}
+
+        {/* 4 latest tasks rendered as compact QA cards */}
+        {mainVisibleQaTasks.map((task) => (
+          <div
+            key={task.id}
+            tabIndex={0}
+            role="button"
+            aria-label={`Verified order ${task.code}: ${formatEnglishCakeTitle(task.cakeName)} for ${removeVietnameseTones(task.customerName)}`}
+            onClick={() => setSelectedDrawerTask(task)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                setSelectedDrawerTask(task);
+              }
+            }}
+            className="shrink-0 w-full bg-white rounded-xl p-2 sm:p-2.5 shadow-2xs border border-[#7A3E2D]/20 hover:border-[#7A3E2D] hover:shadow-md cursor-pointer flex items-center justify-between gap-2.5 transition-all select-none min-h-[72px] focus:outline-none focus:ring-2 focus:ring-emerald-700"
+          >
+            {/* Left: Info (Hàng 1, 2, 3) */}
+            <div className="flex-1 min-w-0 flex flex-col justify-between gap-1 py-0.5">
+              {/* Hàng 1: ID, badge trạng thái/deadline */}
+              <div className="flex items-center flex-wrap gap-1.5 leading-none shrink-0">
+                <span className="bg-[#4C0816] text-[#FFDEA4] text-[12px] font-mono font-bold px-2 py-0.5 rounded shadow-2xs whitespace-nowrap shrink-0">
+                  {task.code}
+                </span>
+                <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] lg:text-[12px] font-bold px-1.5 lg:px-2 py-0.5 rounded flex items-center gap-1 whitespace-nowrap shrink-0 shadow-2xs">
+                  <CheckCircle className="w-3 h-3 text-emerald-700 shrink-0" />
+                  <span>{formatQAPassedTime(task.qaPhotos?.approvedAt || task.dueTime)}</span>
+                </span>
               </div>
-              <span className="px-2 py-0.5 rounded-full bg-[#4C0816] text-white text-[11px] font-bold shrink-0">
-                {receivedTasks.length} đơn
-              </span>
+
+              {/* Hàng 2: Title (line-clamp-2, có title attribute, giữ font-size) */}
+              <h3
+                className="font-headline text-[13px] font-bold text-[#280006] leading-snug min-w-0 line-clamp-2"
+                title={formatEnglishCakeTitle(task.cakeName)}
+              >
+                {formatEnglishCakeTitle(task.cakeName)}
+              </h3>
+
+              {/* Hàng 3: Customer (icon user + tên, muted) - Bỏ hàng 3 nếu không có nội dung */}
+              {task.customerName ? (
+                <div
+                  className="inline-flex items-center gap-1 text-[12px] text-[#71594D] font-normal min-w-0 leading-none pt-0.5"
+                  title={`Customer: ${removeVietnameseTones(task.customerName)}`}
+                >
+                  <User className="w-3 h-3 text-[#71594D] shrink-0" aria-hidden="true" />
+                  <span className="text-[#280006] font-medium truncate">{removeVietnameseTones(task.customerName)}</span>
+                </div>
+              ) : null}
             </div>
 
-            {/* Quick Filter Input */}
-            <div className="relative w-full">
-              <Search className="w-3.5 h-3.5 text-[#71594D] absolute left-2 top-2" />
-              <input
-                type="text"
-                value={filterCol1}
-                onChange={(e) => setFilterCol1(e.target.value)}
-                placeholder="Lọc mã đơn / tên bánh..."
-                className="w-full pl-7 pr-2 py-1 text-xs bg-white rounded-lg border border-[#7A3E2D]/20 focus:outline-none focus:ring-1 focus:ring-[#4C0816]"
-              />
+            {/* Phải: Thumbnail ~56px và icon tài liệu nằm bên phải, chiếm chiều cao các hàng */}
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 self-center">
+              {task.qaPhotos && (
+                <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                  {/* Thumbnail 1: Turntable (~56px on desktop) */}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setLightboxData({ task, photoIndex: 0 });
+                    }}
+                    className="relative w-10 h-10 lg:w-14 lg:h-14 rounded-lg overflow-hidden bg-[#F3EDE9] border border-[#7A3E2D]/20 shadow-2xs cursor-pointer group/thumb hover:scale-105 transition-transform focus:outline-none focus:ring-2 focus:ring-[#C9A45C]"
+                    title="Click to enlarge Turntable QA photo"
+                    aria-label="Enlarge Turntable QA photo"
+                  >
+                    <img
+                      src={task.qaPhotos.turntableUrl}
+                      alt="Turntable QA"
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-black/20 opacity-0 group-hover/thumb:opacity-100 transition-opacity flex items-center justify-center">
+                      <Maximize2 className="w-3.5 h-3.5 text-white" />
+                    </div>
+                    <span className="absolute bottom-0.5 left-0.5 bg-[#280006]/85 text-[9px] font-bold text-white px-1 rounded">
+                      1
+                    </span>
+                  </button>
+
+                  {/* Thumbnail 2: Box (~56px on desktop) */}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setLightboxData({ task, photoIndex: 1 });
+                    }}
+                    className="relative w-10 h-10 lg:w-14 lg:h-14 rounded-lg overflow-hidden bg-[#F3EDE9] border border-[#7A3E2D]/20 shadow-2xs cursor-pointer group/thumb hover:scale-105 transition-transform focus:outline-none focus:ring-2 focus:ring-[#C9A45C]"
+                    title="Click to enlarge Packaged Box QA photo"
+                    aria-label="Enlarge Packaged Box QA photo"
+                  >
+                    <img
+                      src={task.qaPhotos.boxUrl}
+                      alt="Box QA"
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-black/20 opacity-0 group-hover/thumb:opacity-100 transition-opacity flex items-center justify-center">
+                      <Maximize2 className="w-3.5 h-3.5 text-white" />
+                    </div>
+                    <span className="absolute bottom-0.5 left-0.5 bg-[#280006]/85 text-[9px] font-bold text-white px-1 rounded">
+                      2
+                    </span>
+                  </button>
+                </div>
+              )}
+
+              {/* Icon tài liệu nằm bên phải */}
+              <ActionTooltip label="View QA Certificate & Slip" side="top" align="end">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setActiveSlipOrder(task);
+                  }}
+                  className="w-8 h-8 rounded-lg bg-[#F9F2EE] hover:bg-[#EEE7E3] text-[#4C0816] flex items-center justify-center transition-colors border border-[#7A3E2D]/20 shrink-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#4C0816]"
+                  title="View QA Certificate & Slip"
+                  aria-label={`View QA Certificate & Slip for order ${task.code}`}
+                >
+                  <ReceiptLong className="w-4 h-4" />
+                </button>
+              </ActionTooltip>
             </div>
           </div>
+        ))}
 
-          {/* Column Scrollable Task List with fixed gap-2.5 */}
-          <div className="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col gap-2.5 pt-2 custom-scrollbar">
-            {receivedTasks.length === 0 ? (
-              <div className="h-28 flex flex-col items-center justify-center text-center p-3 text-[#71594D] border border-dashed border-[#7A3E2D]/20 rounded-lg">
-                <Cake className="w-5 h-5 text-[#71594D]/60 mb-1" />
-                <span className="text-xs font-semibold">Chưa có cốt bánh mới</span>
-                <span className="text-[10px] text-[#71594D]/80">Bếp đang nướng...</span>
-              </div>
-            ) : (
-              (showAllCol1 ? receivedTasks : receivedTasks.slice(0, 8)).map((task) => (
-                <div
-                  key={task.id}
-                  draggable={true}
-                  onDragStart={(e) => handleDragStart(e, task)}
-                  onDragEnd={handleDragEnd}
-                  onClick={() => setSelectedDrawerTask(task)}
-                  className={`shrink-0 w-full bg-white rounded-xl p-2.5 sm:p-3 shadow-xs border min-h-[96px] h-auto ${
-                    draggedTaskId === task.id
-                      ? "opacity-35 border-2 border-dashed border-[#C9A45C] bg-[#FFF8F4]"
-                      : "border-[#7A3E2D]/20 hover:border-[#7A3E2D] hover:shadow-sm"
-                  } cursor-pointer flex flex-col justify-between gap-1.5 transition-all select-none group relative`}
-                >
-                  {/* Line 1: Code + Due Badge + Drag Handle */}
-                  <div className="flex items-center justify-between gap-1.5 leading-none shrink-0">
-                    <span className="bg-[#4C0816] text-[#FFFFFF] text-[11px] font-bold px-1.5 py-0.5 rounded shadow-xs font-mono">
-                      {task.code}
-                    </span>
-
-                    <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap flex items-center gap-0.5 ${
-                        task.dueTagType === "urgent"
-                          ? "bg-[#FFDAD6] text-[#93000A] border border-[#FFB4AB]"
-                          : task.dueTagType === "secondary"
-                          ? "bg-[#FDDCCC] text-[#785F53] border border-[#DFC0B1]"
-                          : "bg-[#E8E1DD] text-[#544243]"
-                      }`}
-                    >
-                      <Schedule className="w-2.5 h-2.5" />
-                      <span>{task.dueTime}</span>
-                    </span>
-
-                    <div
-                      className="cursor-grab active:cursor-grabbing text-[#71594D] hover:text-[#4C0816] p-0.5"
-                      title="Kéo sang Cột 2 để nhận đơn"
-                    >
-                      <GripVertical className="w-3.5 h-3.5" />
-                    </div>
-                  </div>
-
-                  {/* Line 2: Cake Name (truncate) + Customer */}
-                  <div className="flex items-baseline justify-between gap-1 min-w-0 py-0.5">
-                    <h3 className="font-headline text-[13px] font-bold text-[#280006] truncate">
-                      {task.cakeName}
-                    </h3>
-                    <span className="text-[11px] text-[#71594D] truncate shrink-0 max-w-[90px]">
-                      {task.customerName}
-                    </span>
-                  </div>
-
-                  {/* Line 3: Specs Chip + Note Icon + Inline Action */}
-                  <div className="flex items-center justify-between gap-1 pt-1 border-t border-[#7A3E2D]/10 text-xs shrink-0">
-                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                      <span className="text-[11px] bg-[#F3EDE9] text-[#544243] px-1.5 py-0.5 rounded truncate max-w-[170px] inline-flex items-center gap-1">
-                        <Layers className="w-3 h-3 text-[#71594D] shrink-0" />
-                        <span className="truncate">{task.specs[0] || "Cốt bánh chuẩn"}</span>
-                      </span>
-
-                      {task.boardLettering && (
-                        <span
-                          className="text-[#4C0816] bg-[#FFDEA4]/60 p-1 rounded hover:bg-[#FFDEA4] transition-colors"
-                          title={`Chữ viết: ${task.boardLettering.text}`}
-                        >
-                          <FileText className="w-3 h-3" />
-                        </span>
-                      )}
-
-                      {task.sketchUrl && (
-                        <span
-                          className="text-[#280006] bg-[#E8E1DD] p-1 rounded"
-                          title="Có ảnh phác thảo 2D"
-                        >
-                          <Sparkles className="w-3 h-3 text-[#C9A45C]" />
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Inline Action Button */}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setConfirmTransferTask(task);
-                      }}
-                      className="h-6 px-2 text-[11px] font-bold rounded-lg bg-[#280006] text-white hover:bg-[#4C0816] flex items-center gap-1 shadow-xs shrink-0 active:scale-95 transition-all"
-                    >
-                      <span>Nhận bánh</span>
-                      <ArrowForward className="w-3 h-3" />
-                    </button>
-                  </div>
-                </div>
-              ))
-            )}
-
-            {/* Requirement D: Expand / Collapse when >8 items */}
-            {receivedTasks.length > 8 && (
+        {/* Archive Section: Header count = Visible cards + Archived cards */}
+        {archiveQaTasks.length > 0 && (
+          <div className="shrink-0 p-2.5 bg-white rounded-xl border border-[#7A3E2D]/15 shadow-2xs text-xs">
+            <div className="flex items-center justify-between text-[#544243] font-bold">
+              <span className="flex items-center gap-1.5 text-[11px]">
+                <Inventory2 className="w-3.5 h-3.5 text-[#71594D]" />
+                <span>Morning archive — +{archiveQaTasks.length} dispatched orders</span>
+              </span>
               <button
                 type="button"
-                onClick={() => setShowAllCol1(!showAllCol1)}
-                className="w-full py-1.5 text-xs font-bold text-[#4C0816] hover:text-[#280006] bg-white rounded-lg border border-[#7A3E2D]/20 flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                onClick={() => setIsArchiveExpanded(!isArchiveExpanded)}
+                className="text-[#4C0816] hover:text-[#280006] underline text-[11px] flex items-center gap-0.5 cursor-pointer font-bold focus:outline-none"
               >
-                <span>
-                  {showAllCol1
-                    ? "Thu gọn danh sách"
-                    : `Xem thêm ${receivedTasks.length - 8} đơn nữa`}
-                </span>
-                {showAllCol1 ? (
+                <span>{isArchiveExpanded ? "Collapse Archive" : "Expand Archive"}</span>
+                {isArchiveExpanded ? (
                   <ExpandLess className="w-3.5 h-3.5" />
                 ) : (
                   <ExpandMore className="w-3.5 h-3.5" />
                 )}
               </button>
-            )}
-          </div>
-        </section>
-
-        {/* ========================================================= */}
-        {/* COLUMN 2: DECORATING IN PROGRESS (DROP TARGET)            */}
-        {/* ========================================================= */}
-        <section
-          onDragOver={handleDragOverProgress}
-          onDragLeave={handleDragLeaveProgress}
-          onDrop={handleDropOnProgress}
-          className={`h-full flex flex-col min-h-0 bg-[#F9F2EE] rounded-xl border p-2 sm:p-2.5 overflow-hidden transition-all ${
-            isDraggingOverProgress
-              ? "border-2 border-dashed border-[#C9A45C] bg-[#FFF8F4] ring-2 ring-[#FFDEA4]/50"
-              : "border-[#7A3E2D]/15"
-          }`}
-        >
-          {/* Sticky Column Header */}
-          <div className="shrink-0 pb-2 border-b border-[#7A3E2D]/15 flex flex-col gap-1.5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <Palette className="w-4 h-4 text-[#C9A45C] shrink-0" />
-                <h2 className="font-headline text-sm font-bold text-[#280006] truncate">
-                  Đang trang trí (In Progress)
-                </h2>
-              </div>
-              <span className="px-2 py-0.5 rounded-full bg-[#FFDEA4] text-[#261900] text-[11px] font-bold shrink-0 border border-[#C9A45C]">
-                {inProgressTasks.length} đơn
-              </span>
             </div>
 
-            {/* Quick Filter Input */}
-            <div className="relative w-full">
-              <Search className="w-3.5 h-3.5 text-[#71594D] absolute left-2 top-2" />
-              <input
-                type="text"
-                value={filterCol2}
-                onChange={(e) => setFilterCol2(e.target.value)}
-                placeholder="Lọc mã đơn / tên bánh..."
-                className="w-full pl-7 pr-2 py-1 text-xs bg-white rounded-lg border border-[#7A3E2D]/20 focus:outline-none focus:ring-1 focus:ring-[#4C0816]"
-              />
-            </div>
-          </div>
-
-          {/* Column Scrollable Task List with fixed gap-2.5 */}
-          <div className="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col gap-2.5 pt-2 custom-scrollbar">
-            {/* Visual drop indicator placeholder */}
-            {isDraggingOverProgress && (
-              <div className="w-full h-16 rounded-xl border-2 border-dashed border-[#C9A45C] bg-[#FFF8F4] flex items-center justify-center gap-2 p-2 animate-pulse shrink-0">
-                <Palette className="w-4 h-4 text-[#7A3E2D]" />
-                <span className="text-xs font-bold text-[#280006]">
-                  Thả thẻ vào đây để nhận lên Bàn xoay Bay 2
-                </span>
-              </div>
-            )}
-
-            {inProgressTasks.length === 0 && !isDraggingOverProgress ? (
-              <div className="h-28 flex flex-col items-center justify-center text-center p-3 text-[#71594D] border border-dashed border-[#7A3E2D]/20 rounded-lg">
-                <Palette className="w-5 h-5 text-[#71594D]/60 mb-1" />
-                <span className="text-xs font-semibold">Chưa có bánh đang trang trí</span>
-                <span className="text-[10px] text-[#71594D]/80">Kéo thẻ từ Cột 1 sang đây</span>
-              </div>
-            ) : (
-              (showAllCol2 ? inProgressTasks : inProgressTasks.slice(0, 8)).map((task) => (
-                <div
-                  key={task.id}
-                  draggable={true}
-                  onDragStart={(e) => handleDragStart(e, task)}
-                  onDragEnd={handleDragEnd}
-                  onClick={() => setSelectedDrawerTask(task)}
-                  className={`shrink-0 w-full bg-white rounded-xl p-2.5 sm:p-3 shadow-xs border min-h-[96px] h-auto ${
-                    draggedTaskId === task.id
-                      ? "opacity-35 border-2 border-dashed border-emerald-500 bg-emerald-50/50"
-                      : "border-[#7A3E2D] hover:shadow-sm"
-                  } cursor-pointer flex flex-col justify-between gap-1.5 transition-all select-none group relative`}
-                >
-                  {/* Line 1: Code + Progress Badge + Drag Handle */}
-                  <div className="flex items-center justify-between gap-1.5 leading-none shrink-0">
-                    <span className="bg-[#280006] text-[#FFFFFF] text-[11px] font-bold px-1.5 py-0.5 rounded shadow-xs font-mono">
-                      {task.code}
-                    </span>
-
-                    <span className="bg-[#FFDEA4] text-[#261900] px-1.5 py-0.5 rounded text-[10px] font-bold whitespace-nowrap flex items-center gap-1 border border-[#C9A45C]">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#7A3E2D] animate-ping"></span>
-                      <span>Bay 2 Active</span>
-                    </span>
-
-                    <div
-                      className="cursor-grab active:cursor-grabbing text-[#71594D] hover:text-[#4C0816] p-0.5"
-                      title="Kéo sang Cột 3 để kiểm tra QA"
-                    >
-                      <GripVertical className="w-3.5 h-3.5" />
-                    </div>
-                  </div>
-
-                  {/* Line 2: Cake Name (truncate) + Customer */}
-                  <div className="flex items-baseline justify-between gap-1 min-w-0 py-0.5">
-                    <h3 className="font-headline text-[13px] font-bold text-[#280006] truncate">
-                      {task.cakeName}
-                    </h3>
-                    <span className="text-[11px] text-[#71594D] truncate shrink-0 max-w-[90px]">
-                      {task.customerName}
-                    </span>
-                  </div>
-
-                  {/* Line 3: Specs / Due + Inline Action */}
-                  <div className="flex items-center justify-between gap-1 pt-1 border-t border-[#7A3E2D]/10 text-xs shrink-0">
-                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                      <span className="text-[10px] bg-[#FFDAD6] text-[#93000A] px-1.5 py-0.5 rounded font-bold truncate max-w-[130px] inline-flex items-center gap-1">
-                        <Timer className="w-3 h-3 shrink-0" />
-                        <span className="truncate">{task.dueTime}</span>
-                      </span>
-
-                      {task.boardLettering && (
-                        <span
-                          className="text-[#4C0816] bg-[#FFDEA4]/60 p-1 rounded"
-                          title={`Chữ viết: ${task.boardLettering.text}`}
-                        >
-                          <FileText className="w-3 h-3" />
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Inline Action Button: Take QA Photos */}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleOpenQaModal(task);
-                      }}
-                      className="h-6 px-2 text-[11px] font-bold rounded-lg bg-[#FFDEA4] text-[#261900] hover:bg-[#E8C176] border border-[#C9A45C] flex items-center gap-1 shadow-xs shrink-0 active:scale-95 transition-all"
-                    >
-                      <PhotoCamera className="w-3 h-3 text-[#7A3E2D]" />
-                      <span>Chụp QA</span>
-                    </button>
-                  </div>
-                </div>
-              ))
-            )}
-
-            {/* Requirement D: Expand / Collapse when >8 items */}
-            {inProgressTasks.length > 8 && (
-              <button
-                type="button"
-                onClick={() => setShowAllCol2(!showAllCol2)}
-                className="w-full py-1.5 text-xs font-bold text-[#4C0816] hover:text-[#280006] bg-white rounded-lg border border-[#7A3E2D]/20 flex items-center justify-center gap-1 transition-colors cursor-pointer"
-              >
-                <span>
-                  {showAllCol2
-                    ? "Thu gọn danh sách"
-                    : `Xem thêm ${inProgressTasks.length - 8} đơn nữa`}
-                </span>
-                {showAllCol2 ? (
-                  <ExpandLess className="w-3.5 h-3.5" />
-                ) : (
-                  <ExpandMore className="w-3.5 h-3.5" />
-                )}
-              </button>
-            )}
-          </div>
-        </section>
-
-        {/* ========================================================================= */}
-        {/* COLUMN 3: DECORATED & VERIFIED (QA COMPLETE - DROP TARGET)                */}
-        {/* ========================================================================= */}
-        <section
-          onDragOver={handleDragOverQa}
-          onDragLeave={handleDragLeaveQa}
-          onDrop={handleDropOnQa}
-          className={`h-full flex flex-col min-h-0 bg-[#F9F2EE] rounded-xl border p-2 sm:p-2.5 overflow-hidden transition-all ${
-            isDraggingOverQa
-              ? "border-2 border-dashed border-emerald-500 bg-emerald-50/60 ring-2 ring-emerald-200"
-              : "border-[#7A3E2D]/15"
-          }`}
-        >
-          {/* Sticky Column Header */}
-          <div className="shrink-0 pb-2 border-b border-[#7A3E2D]/15 flex flex-col gap-1.5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <Verified className="w-4 h-4 text-emerald-700 shrink-0" />
-                <h2 className="font-headline text-sm font-bold text-[#280006] truncate">
-                  Nghiệm thu QA (Decorated &amp; Verified)
-                </h2>
-              </div>
-              <span className="px-2 py-0.5 rounded-full bg-emerald-800 text-white text-[11px] font-bold shrink-0">
-                {qaCompleteTasks.length} đơn
-              </span>
-            </div>
-
-            {/* Quick Filter Input */}
-            <div className="relative w-full">
-              <Search className="w-3.5 h-3.5 text-[#71594D] absolute left-2 top-2" />
-              <input
-                type="text"
-                value={filterCol3}
-                onChange={(e) => setFilterCol3(e.target.value)}
-                placeholder="Lọc mã đơn / tên bánh..."
-                className="w-full pl-7 pr-2 py-1 text-xs bg-white rounded-lg border border-[#7A3E2D]/20 focus:outline-none focus:ring-1 focus:ring-[#4C0816]"
-              />
-            </div>
-          </div>
-
-          {/* Column Scrollable Task List with fixed gap-2.5 */}
-          <div className="flex-1 min-h-0 overflow-y-auto pr-1 flex flex-col gap-2.5 pt-2 custom-scrollbar">
-            {/* Visual drop slot placeholder */}
-            {isDraggingOverQa && (
-              <div className="w-full h-16 rounded-xl border-2 border-dashed border-emerald-500 bg-emerald-50/70 flex items-center justify-center gap-2 p-2 animate-pulse shrink-0">
-                <PhotoCamera className="w-4 h-4 text-emerald-800" />
-                <span className="text-xs font-bold text-emerald-950">
-                  Thả thẻ vào đây để mở trạm kiểm định QA
-                </span>
-              </div>
-            )}
-
-            {qaCompleteTasks.length === 0 && !isDraggingOverQa ? (
-              <div className="h-28 flex flex-col items-center justify-center text-center p-3 text-[#71594D] border border-dashed border-[#7A3E2D]/20 rounded-lg">
-                <Verified className="w-5 h-5 text-[#71594D]/60 mb-1" />
-                <span className="text-xs font-semibold">Chưa có đơn hoàn thành QA</span>
-                <span className="text-[10px] text-[#71594D]/80">
-                  Hoàn thiện trang trí &amp; chụp ảnh QA
-                </span>
-              </div>
-            ) : (
-              <>
-                {/* 4 thẻ mới nhất hiển thị trực tiếp ở danh sách chính */}
-                {mainVisibleQaTasks.map((task) => (
+            {isArchiveExpanded && (
+              <div className="pt-2 mt-2 border-t border-[#7A3E2D]/10 space-y-1.5 text-[11px] text-[#71594D]">
+                {archiveQaTasks.map((task) => (
                   <div
                     key={task.id}
                     onClick={() => setSelectedDrawerTask(task)}
-                    className="shrink-0 w-full bg-white rounded-xl p-2.5 sm:p-3 shadow-xs border border-[#7A3E2D]/20 hover:border-[#7A3E2D] hover:shadow-sm cursor-pointer flex items-center justify-between gap-2.5 transition-all select-none"
+                    className="flex items-center justify-between py-1.5 px-2 rounded-lg bg-[#F9F2EE]/60 hover:bg-[#F3EDE9] border border-[#7A3E2D]/10 cursor-pointer transition-colors"
                   >
-                    {/* Left: Info */}
-                    <div className="flex-1 min-w-0 flex flex-col justify-between">
-                      <div className="flex items-center gap-1.5 mb-1">
-                        <span className="bg-[#F3EDE9] text-[#280006] text-[11px] font-bold px-1.5 py-0.5 rounded font-mono border border-[#7A3E2D]/15">
-                          {task.code}
-                        </span>
-                        <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-1.5 py-0.5 rounded flex items-center gap-0.5 truncate">
-                          <CheckCircle className="w-2.5 h-2.5 text-emerald-700 shrink-0" />
-                          <span className="truncate">{task.dueTime}</span>
-                        </span>
-                      </div>
-
-                      <h3 className="font-headline text-[13px] font-bold text-[#280006] truncate">
-                        {task.cakeName}
-                      </h3>
-                      <span className="text-[11px] text-[#71594D] truncate">
-                        {task.customerName}
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="font-mono font-bold text-[#4C0816] text-[11px] shrink-0">
+                        {task.code}
+                      </span>
+                      <span className="text-[11px] text-[#280006] truncate">
+                        {formatEnglishCakeTitle(task.cakeName)}
                       </span>
                     </div>
-
-                    {/* Middle: 2 Small Thumbnails (56px) with Lightbox trigger */}
-                    {task.qaPhotos && (
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {/* Thumbnail 1: Turntable */}
-                        <div
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setLightboxData({ task, photoIndex: 0 });
-                          }}
-                          className="relative w-14 h-14 rounded-lg overflow-hidden bg-[#F3EDE9] border border-[#7A3E2D]/20 shadow-xs cursor-pointer group/thumb hover:scale-105 transition-transform"
-                          title="Bấm phóng to: Ảnh trên bàn xoay"
-                        >
-                          <img
-                            src={task.qaPhotos.turntableUrl}
-                            alt="Turntable QA"
-                            className="w-full h-full object-cover"
-                          />
-                          <div className="absolute inset-0 bg-black/20 opacity-0 group-hover/thumb:opacity-100 transition-opacity flex items-center justify-center">
-                            <Maximize2 className="w-3.5 h-3.5 text-white" />
-                          </div>
-                          <span className="absolute bottom-0.5 left-0.5 bg-[#280006]/80 text-[8px] font-bold text-white px-1 rounded">
-                            1
-                          </span>
-                        </div>
-
-                        {/* Thumbnail 2: Box */}
-                        <div
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setLightboxData({ task, photoIndex: 1 });
-                          }}
-                          className="relative w-14 h-14 rounded-lg overflow-hidden bg-[#F3EDE9] border border-[#7A3E2D]/20 shadow-xs cursor-pointer group/thumb hover:scale-105 transition-transform"
-                          title="Bấm phóng to: Ảnh đóng hộp"
-                        >
-                          <img
-                            src={task.qaPhotos.boxUrl}
-                            alt="Box QA"
-                            className="w-full h-full object-cover"
-                          />
-                          <div className="absolute inset-0 bg-black/20 opacity-0 group-hover/thumb:opacity-100 transition-opacity flex items-center justify-center">
-                            <Maximize2 className="w-3.5 h-3.5 text-white" />
-                          </div>
-                          <span className="absolute bottom-0.5 left-0.5 bg-[#280006]/80 text-[8px] font-bold text-white px-1 rounded">
-                            2
-                          </span>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Right: QA Certificate Icon */}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setActiveSlipOrder(task);
-                      }}
-                      className="w-8 h-8 rounded-lg bg-[#F3EDE9] hover:bg-[#E8E1DD] text-[#7A3E2D] flex items-center justify-center transition-colors border border-[#7A3E2D]/15 shrink-0 cursor-pointer"
-                      title="Xem phiếu QA Certificate"
-                    >
-                      <ReceiptLong className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-bold text-emerald-800 text-[10px]">
+                        {formatQAPassedTime(task.qaPhotos?.approvedAt || task.dueTime)}
+                      </span>
+                      <Eye className="w-3 h-3 text-[#71594D]" />
+                    </div>
                   </div>
                 ))}
-
-                {/* Phần Lưu trữ: Hiển thị ĐÚNG số đơn còn lại (qaCompleteTasks - 4) */}
-                {archiveQaTasks.length > 0 && (
-                  <div className="shrink-0 p-2.5 bg-white rounded-xl border border-[#7A3E2D]/15 shadow-xs text-xs">
-                    <div className="flex items-center justify-between text-[#544243] font-bold">
-                      <span className="flex items-center gap-1.5 text-[11px]">
-                        <Inventory2 className="w-3.5 h-3.5 text-[#71594D]" />
-                        <span>Lưu trữ ca sáng (+{archiveQaTasks.length} đơn đã bàn giao)</span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setIsArchiveExpanded(!isArchiveExpanded)}
-                        className="text-[#4C0816] hover:text-[#280006] underline text-[11px] flex items-center gap-0.5 cursor-pointer font-bold"
-                      >
-                        <span>{isArchiveExpanded ? "Thu gọn" : "Mở rộng"}</span>
-                        {isArchiveExpanded ? (
-                          <ExpandLess className="w-3.5 h-3.5" />
-                        ) : (
-                          <ExpandMore className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                    </div>
-
-                    {isArchiveExpanded && (
-                      <div className="pt-2 mt-2 border-t border-[#7A3E2D]/10 space-y-1.5 text-[11px] text-[#71594D]">
-                        {archiveQaTasks.map((task) => (
-                          <div
-                            key={task.id}
-                            onClick={() => setSelectedDrawerTask(task)}
-                            className="flex items-center justify-between py-1.5 px-2 rounded-lg bg-[#F9F2EE]/60 hover:bg-[#F3EDE9] border border-[#7A3E2D]/10 cursor-pointer transition-colors"
-                          >
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <span className="font-mono font-bold text-[#4C0816] text-[11px] shrink-0">
-                                {task.code}
-                              </span>
-                              <span className="text-[11px] text-[#280006] truncate">
-                                {task.cakeName}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                              <span className="font-bold text-emerald-800 text-[10px]">
-                                {task.dueTime}
-                              </span>
-                              <Eye className="w-3 h-3 text-[#71594D]" />
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </>
+              </div>
             )}
           </div>
-        </section>
-      </main>
+        )}
+      </KanbanColumn>
 
-      {/* ========================================================================= */}
-      {/* SIDE DRAWER: SLIDES FROM RIGHT (~400px wide, Esc / X / Backdrop to close) */}
-      {/* ========================================================================= */}
+      {/* 3. ORDER DETAIL DRAWER */}
       {selectedDrawerTask && (
-        <div className="fixed inset-0 z-50 overflow-hidden">
-          {/* Backdrop */}
-          <div
-            onClick={() => setSelectedDrawerTask(null)}
-            className="absolute inset-0 bg-black/40 backdrop-blur-[2px] transition-opacity animate-in fade-in duration-200"
-          />
-
-          {/* Drawer Panel */}
-          <aside className="absolute right-0 top-0 h-full w-full max-w-[420px] bg-white shadow-2xl flex flex-col border-l border-[#7A3E2D]/20 animate-in slide-in-from-right duration-200">
-            {/* Drawer Header */}
-            <div className="shrink-0 p-4 border-b border-[#7A3E2D]/15 flex items-center justify-between bg-[#FFF8F4]">
-              <div className="flex items-center gap-2">
-                <span className="bg-[#4C0816] text-[#FFFFFF] text-xs font-bold px-2 py-0.5 rounded font-mono">
-                  {selectedDrawerTask.code}
-                </span>
-                <span className="text-xs font-bold text-[#71594D]">
-                  {selectedDrawerTask.status === "received"
-                    ? "Cốt bánh tiếp nhận"
-                    : selectedDrawerTask.status === "in_progress"
-                    ? "Đang trang trí"
-                    : "Đã nghiệm thu QA"}
-                </span>
-              </div>
+        <OrderDetailDrawer
+          isOpen={!!selectedDrawerTask}
+          onClose={() => setSelectedDrawerTask(null)}
+          orderCode={selectedDrawerTask.code}
+          cakeTitle={selectedDrawerTask.cakeName}
+          customerName={selectedDrawerTask.customerName}
+          customerPhone={selectedDrawerTask.customerPhone}
+          dueTime={selectedDrawerTask.dueTime}
+          statusBadge={
+            <span
+              className={`text-[11px] font-bold px-2 py-0.5 rounded shadow-2xs ${
+                selectedDrawerTask.status === "received"
+                  ? "bg-[#4C0816] text-[#FFDEA4]"
+                  : selectedDrawerTask.status === "in_progress"
+                  ? "bg-[#B45309] text-white"
+                  : "bg-emerald-800 text-white"
+              }`}
+            >
+              {selectedDrawerTask.status === "received"
+                ? "Sponge Received"
+                : selectedDrawerTask.status === "in_progress"
+                ? "In Progress"
+                : "QA Verified"}
+            </span>
+          }
+          sketchUrl={selectedDrawerTask.sketchUrl}
+          specs={selectedDrawerTask.specs}
+          boardLettering={selectedDrawerTask.boardLettering}
+          accents={selectedDrawerTask.accents}
+          actionButton={
+            selectedDrawerTask.status === "received" ? (
               <button
                 type="button"
-                onClick={() => setSelectedDrawerTask(null)}
-                className="w-8 h-8 rounded-full bg-[#F3EDE9] hover:bg-[#FFDAD6] text-[#280006] flex items-center justify-center transition-colors cursor-pointer"
-                title="Đóng (Esc)"
+                onClick={() => {
+                  const t = selectedDrawerTask;
+                  setSelectedDrawerTask(null);
+                  setConfirmTransferTask(t);
+                }}
+                className="px-4 py-2 rounded-lg bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] font-bold text-xs shadow-md flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
               >
-                <Close className="w-4 h-4" />
+                <ArrowForward className="w-4 h-4" />
+                <span>Start Decorating</span>
               </button>
-            </div>
-
-            {/* Drawer Body (Scrollable) */}
-            <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4 text-xs">
-              {/* Customer Box */}
-              <div className="bg-[#F9F2EE] p-3 rounded-xl border border-[#7A3E2D]/15">
-                <span className="text-[10px] uppercase font-bold text-[#71594D] tracking-wider block">
-                  Thông tin khách hàng
-                </span>
-                <div className="flex items-center justify-between mt-1">
-                  <span className="font-bold text-sm text-[#280006]">
-                    {selectedDrawerTask.customerName}
-                  </span>
-                  {selectedDrawerTask.customerPhone && (
-                    <a
-                      href={`tel:${selectedDrawerTask.customerPhone}`}
-                      className="inline-flex items-center gap-1 text-[#4C0816] hover:underline font-bold"
-                    >
-                      <Phone className="w-3.5 h-3.5" />
-                      <span>{selectedDrawerTask.customerPhone}</span>
-                    </a>
-                  )}
-                </div>
-                <div className="mt-1 text-[11px] text-[#71594D] flex items-center gap-1">
-                  <Schedule className="w-3 h-3 text-[#C9A45C]" />
-                  <span>{selectedDrawerTask.dueTime}</span>
-                </div>
-              </div>
-
-              {/* Cake Overview */}
-              <div>
-                <span className="text-[10px] uppercase font-bold text-[#71594D] tracking-wider block">
-                  Tên bánh &amp; Mẫu đặt
-                </span>
-                <h3 className="font-headline text-base font-bold text-[#280006] mt-0.5">
-                  {selectedDrawerTask.cakeName}
-                </h3>
-              </div>
-
-              {/* 2D Approved Blueprint / Sketch (if available) */}
-              {selectedDrawerTask.sketchUrl && (
-                <div className="relative w-full h-44 rounded-xl overflow-hidden bg-[#F3EDE9] border border-[#7A3E2D]/20 shadow-inner group">
-                  <img
-                    src={selectedDrawerTask.sketchUrl}
-                    alt="Cake sketch"
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
-                  <div className="absolute top-2 left-2 bg-[#FFF8F4]/95 px-2 py-0.5 rounded text-[10px] font-bold text-[#4C0816] flex items-center gap-1 shadow">
-                    <Verified className="w-3 h-3 text-[#C9A45C]" />
-                    <span>Bản phối cảnh duyệt 2D</span>
-                  </div>
-                  {selectedDrawerTask.ratio && (
-                    <div className="absolute bottom-2 right-2 bg-[#280006]/90 text-[#FFF8F4] px-2 py-0.5 rounded text-[10px] font-bold shadow">
-                      {selectedDrawerTask.ratio}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Specifications List */}
-              <div className="bg-[#FFF8F4] p-3 rounded-xl border border-[#7A3E2D]/15 space-y-1.5">
-                <span className="text-[10px] uppercase font-bold text-[#71594D] tracking-wider block">
-                  Quy cách kỹ thuật (Specifications)
-                </span>
-                {selectedDrawerTask.specs.map((spec, idx) => (
-                  <div key={idx} className="flex items-center gap-1.5 font-medium text-[#1D1B19]">
-                    <Layers className="w-3.5 h-3.5 text-[#71594D] shrink-0" />
-                    <span>{spec}</span>
-                  </div>
-                ))}
-
-                {selectedDrawerTask.accents && (
-                  <div className="flex items-center gap-1.5 pt-1 border-t border-[#7A3E2D]/10 font-medium text-[#1D1B19]">
-                    <Celebration className="w-3.5 h-3.5 text-[#71594D] shrink-0" />
-                    <span>Phụ kiện: {selectedDrawerTask.accents}</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Board Lettering Box */}
-              {selectedDrawerTask.boardLettering && (
-                <div className="bg-[#EEE7E3] p-3 rounded-xl border border-[#7A3E2D]/20 space-y-1">
-                  <span className="text-[10px] uppercase font-bold text-[#71594D] tracking-wider block">
-                    Nội dung chữ viết lên đế/bánh
-                  </span>
-                  <p className="font-headline italic font-bold text-[#4C0816] text-sm">
-                    {selectedDrawerTask.boardLettering.text}
-                  </p>
-                  {selectedDrawerTask.boardLettering.style && (
-                    <span className="text-[11px] text-[#544243] block">
-                      Phong cách: {selectedDrawerTask.boardLettering.style}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {/* Turntable Info if In Progress */}
-              {selectedDrawerTask.turntable && (
-                <div className="flex items-center justify-between p-2.5 bg-[#F9F2EE] rounded-xl border border-[#7A3E2D]/15">
-                  <div className="flex items-center gap-1.5 font-bold text-[#1D1B19]">
-                    <Sync className="w-4 h-4 text-[#7A3E2D] animate-spin" />
-                    <span>{selectedDrawerTask.turntable.bay}</span>
-                  </div>
-                  <span className="font-semibold text-[#71594D]">
-                    Thời gian: {selectedDrawerTask.turntable.elapsed}
-                  </span>
-                </div>
-              )}
-
-              {/* QA Photos if Verified */}
-              {selectedDrawerTask.qaPhotos && (
-                <div className="space-y-1.5">
-                  <span className="text-[10px] uppercase font-bold text-[#71594D] tracking-wider block">
-                    Ảnh nghiệm thu QA (Bấm để phóng to)
-                  </span>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div
-                      onClick={() =>
-                        setLightboxData({ task: selectedDrawerTask, photoIndex: 0 })
-                      }
-                      className="cursor-pointer rounded-lg overflow-hidden border border-[#7A3E2D]/20 relative h-24"
-                    >
-                      <img
-                        src={selectedDrawerTask.qaPhotos.turntableUrl}
-                        alt="QA 1"
-                        className="w-full h-full object-cover"
-                      />
-                      <span className="absolute bottom-1 left-1 bg-black/70 text-white text-[9px] px-1 rounded">
-                        Bàn xoay
-                      </span>
-                    </div>
-                    <div
-                      onClick={() =>
-                        setLightboxData({ task: selectedDrawerTask, photoIndex: 1 })
-                      }
-                      className="cursor-pointer rounded-lg overflow-hidden border border-[#7A3E2D]/20 relative h-24"
-                    >
-                      <img
-                        src={selectedDrawerTask.qaPhotos.boxUrl}
-                        alt="QA 2"
-                        className="w-full h-full object-cover"
-                      />
-                      <span className="absolute bottom-1 left-1 bg-black/70 text-white text-[9px] px-1 rounded">
-                        Đóng hộp
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Drawer Footer with Primary Action */}
-            <div className="shrink-0 p-4 border-t border-[#7A3E2D]/15 bg-[#FFF8F4] flex flex-col gap-2">
-              {selectedDrawerTask.status === "received" && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const t = selectedDrawerTask;
-                    setSelectedDrawerTask(null);
-                    setConfirmTransferTask(t);
-                  }}
-                  className="w-full h-10 rounded-xl bg-[#280006] hover:bg-[#4C0816] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition-all cursor-pointer"
-                >
-                  <ArrowForward className="w-4 h-4" />
-                  <span>Bắt đầu trang trí (Nhận lên Bàn xoay)</span>
-                </button>
-              )}
-
-              {selectedDrawerTask.status === "in_progress" && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const t = selectedDrawerTask;
-                    setSelectedDrawerTask(null);
-                    handleOpenQaModal(t);
-                  }}
-                  className="w-full h-10 rounded-xl bg-[#FFDEA4] hover:bg-[#E8C176] text-[#261900] font-bold text-xs flex items-center justify-center gap-1.5 border border-[#C9A45C] shadow-md active:scale-95 transition-all cursor-pointer"
-                >
-                  <PhotoCamera className="w-4 h-4 text-[#7A3E2D]" />
-                  <span>Hoàn thành &amp; Chụp ảnh kiểm định QA</span>
-                </button>
-              )}
-
-              {selectedDrawerTask.status === "qa_complete" && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const t = selectedDrawerTask;
-                    setSelectedDrawerTask(null);
-                    setActiveSlipOrder(t);
-                  }}
-                  className="w-full h-10 rounded-xl bg-[#F3EDE9] hover:bg-[#E8E1DD] text-[#280006] font-bold text-xs flex items-center justify-center gap-1.5 border border-[#7A3E2D]/20 transition-all cursor-pointer"
-                >
-                  <ReceiptLong className="w-4 h-4 text-[#7A3E2D]" />
-                  <span>Xem phiếu QA Certificate</span>
-                </button>
-              )}
-
-              <Link
-                href={`/decorator/cake/${selectedDrawerTask.id}`}
-                className="w-full h-9 rounded-xl bg-white hover:bg-[#F9F2EE] text-[#544243] font-bold text-xs flex items-center justify-center gap-1 border border-[#7A3E2D]/20 transition-colors"
+            ) : selectedDrawerTask.status === "in_progress" ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const t = selectedDrawerTask;
+                  setSelectedDrawerTask(null);
+                  handleOpenQaModal(t);
+                }}
+                className="px-4 py-2 rounded-lg bg-[#FFDEA4] hover:bg-[#E8C176] text-[#261900] font-bold text-xs shadow-md flex items-center gap-1.5 border border-[#C9A45C] transition-all active:scale-95 cursor-pointer"
               >
-                <span>Xem trang chi tiết đầy đủ</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-          </aside>
-        </div>
+                <PhotoCamera className="w-4 h-4 text-[#7A3E2D]" />
+                <span>Take QA Photos</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  const t = selectedDrawerTask;
+                  setSelectedDrawerTask(null);
+                  setActiveSlipOrder(t);
+                }}
+                className="px-4 py-2 rounded-lg bg-[#F3EDE9] hover:bg-[#E8E1DD] text-[#280006] font-bold text-xs flex items-center gap-1.5 border border-[#7A3E2D]/20 transition-all cursor-pointer"
+              >
+                <ReceiptLong className="w-4 h-4 text-[#7A3E2D]" />
+                <span>View QA Certificate</span>
+              </button>
+            )
+          }
+        />
       )}
 
-      {/* ========================================================================= */}
-      {/* LIGHTBOX MODAL: FULLSCREEN IMAGE ZOOM (Esc, Arrow Left/Right, Contain)    */}
-      {/* ========================================================================= */}
+      {/* 4. LIGHTBOX MODAL */}
       {lightboxData && lightboxData.task.qaPhotos && (
-        <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex flex-col items-center justify-between p-4 animate-in fade-in duration-200">
-          {/* Lightbox Top Bar */}
-          <div className="w-full max-w-4xl flex items-center justify-between text-white shrink-0 pb-2">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-mono font-bold bg-[#4C0816] px-2 py-0.5 rounded text-xs">
-                  {lightboxData.task.code}
-                </span>
-                <span className="font-bold text-sm">{lightboxData.task.cakeName}</span>
-              </div>
-              <p className="text-[11px] text-white/70 mt-0.5">
-                {lightboxData.photoIndex === 0
-                  ? "Ảnh 1/2: Bánh trên bàn xoay (Turntable QA)"
-                  : "Ảnh 2/2: Bánh đóng gói vào hộp (Box QA)"}
-                {" • "}
-                {lightboxData.task.qaPhotos.approvedAt}
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setLightboxData(null)}
-              className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
-              title="Đóng (Esc)"
-            >
-              <Close className="w-5 h-5" />
-            </button>
-          </div>
-
-          {/* Lightbox Main Preview */}
-          <div className="relative flex-1 w-full max-w-4xl flex items-center justify-center min-h-0">
-            {/* Prev Button */}
-            <button
-              type="button"
-              onClick={() =>
-                setLightboxData((prev) =>
-                  prev ? { ...prev, photoIndex: prev.photoIndex === 0 ? 1 : 0 } : null
-                )
-              }
-              className="absolute left-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/60 hover:bg-black/90 text-white flex items-center justify-center transition-colors border border-white/20 z-10 cursor-pointer"
-              title="Ảnh trước (Mũi tên trái)"
-            >
-              <ChevronLeft className="w-6 h-6" />
-            </button>
-
-            {/* Photo with object-fit: contain */}
-            <img
-              src={
-                lightboxData.photoIndex === 0
-                  ? lightboxData.task.qaPhotos.turntableUrl
-                  : lightboxData.task.qaPhotos.boxUrl
-              }
-              alt="QA enlarged view"
-              className="max-h-[75vh] max-w-full object-contain rounded-xl shadow-2xl"
-            />
-
-            {/* Next Button */}
-            <button
-              type="button"
-              onClick={() =>
-                setLightboxData((prev) =>
-                  prev ? { ...prev, photoIndex: prev.photoIndex === 1 ? 0 : 1 } : null
-                )
-              }
-              className="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/60 hover:bg-black/90 text-white flex items-center justify-center transition-colors border border-white/20 z-10 cursor-pointer"
-              title="Ảnh kế (Mũi tên phải)"
-            >
-              <ChevronRight className="w-6 h-6" />
-            </button>
-          </div>
-
-          {/* Lightbox Bottom Controls */}
-          <div className="shrink-0 pt-2 flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setLightboxData((prev) => (prev ? { ...prev, photoIndex: 0 } : null))}
-              className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                lightboxData.photoIndex === 0
-                  ? "bg-[#C9A45C] text-[#280006]"
-                  : "bg-white/20 text-white hover:bg-white/30"
-              }`}
-            >
-              1. Bàn xoay (Turntable)
-            </button>
-            <button
-              type="button"
-              onClick={() => setLightboxData((prev) => (prev ? { ...prev, photoIndex: 1 } : null))}
-              className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                lightboxData.photoIndex === 1
-                  ? "bg-[#C9A45C] text-[#280006]"
-                  : "bg-white/20 text-white hover:bg-white/30"
-              }`}
-            >
-              2. Đóng hộp (Box)
-            </button>
-          </div>
-        </div>
+        <LightboxModal
+          isOpen={!!lightboxData}
+          onClose={() => setLightboxData(null)}
+          orderCode={lightboxData.task.code}
+          cakeTitle={lightboxData.task.cakeName}
+          approvedAt={lightboxData.task.qaPhotos.approvedAt}
+          initialIndex={lightboxData.photoIndex}
+          photos={[
+            {
+              url: lightboxData.task.qaPhotos.turntableUrl,
+              label: "1. Turntable QA (Finished Cake)",
+            },
+            {
+              url: lightboxData.task.qaPhotos.boxUrl,
+              label: "2. Packaged Box QA (Gift Box)",
+            },
+          ]}
+        />
       )}
 
-      {/* ========================================================================= */}
-      {/* MODAL: CONFIRM TURNTABLE TRANSFER POP-UP                                  */}
-      {/* ========================================================================= */}
+      {/* 5. CONFIRMATION MODAL (TURNTABLE STAGING) */}
       {confirmTransferTask && (
-        <div className="fixed inset-0 z-50 bg-[#280006]/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#FFFFFF] rounded-2xl max-w-md w-full p-5 shadow-2xl border-2 border-[#C9A45C] flex flex-col gap-4 animate-in fade-in zoom-in duration-150">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm turntable transfer"
+          className="fixed inset-0 z-50 bg-[#280006]/75 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
+        >
+          <div className="bg-[#FFFFFF] rounded-2xl max-w-md w-full p-5 shadow-2xl border-2 border-[#C9A45C] flex flex-col gap-4 animate-in zoom-in-95 duration-150">
             {/* Header */}
             <div className="flex items-center justify-between pb-2 border-b border-[#7A3E2D]/20">
               <div className="flex items-center gap-2.5">
@@ -1521,16 +1176,17 @@ export default function DecorBoardView() {
                 </div>
                 <div>
                   <h3 className="font-headline text-base font-bold text-[#280006]">
-                    Xác nhận nhận bánh lên bàn xoay?
+                    Confirm Stage Transfer
                   </h3>
-                  <p className="text-[11px] text-[#71594D] font-semibold">
-                    Chuyển sang &quot;Đang trang trí (In Progress)&quot;
+                  <p className="text-[11px] text-[#71594D] font-medium">
+                    Load cake onto Turntable Bay 02
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setConfirmTransferTask(null)}
+                aria-label="Close dialog"
                 className="w-7 h-7 rounded-full bg-[#F3EDE9] hover:bg-[#FFDAD6] text-[#280006] flex items-center justify-center transition-colors cursor-pointer"
               >
                 <Close className="w-4 h-4" />
@@ -1548,52 +1204,56 @@ export default function DecorBoardView() {
                 </span>
               </div>
               <div>
-                <span className="text-[11px] text-[#71594D] font-semibold">
-                  Khách: {confirmTransferTask.customerName}
+                <span className="text-[11px] text-[#71594D] font-medium">
+                  Customer: <strong className="text-[#280006]">{removeVietnameseTones(confirmTransferTask.customerName)}</strong>
                 </span>
                 <h4 className="font-headline text-sm font-bold text-[#280006] mt-0.5">
-                  {confirmTransferTask.cakeName}
+                  {formatEnglishCakeTitle(confirmTransferTask.cakeName)}
                 </h4>
               </div>
             </div>
 
-            {/* Turntable Bay details */}
+            {/* Route description */}
             <div className="bg-[#F9F2EE] p-3 rounded-xl border border-[#7A3E2D]/15 flex items-start gap-2.5 text-xs">
-              <Sync className="w-4 h-4 text-[#7A3E2D] shrink-0 mt-0.5" />
               <p className="text-[#544243] leading-relaxed text-[11px]">
-                Bánh sẽ được xếp vào <b>Bàn xoay 02 (Turntable 02)</b>. Tiến độ được đồng bộ tự động
-                đến quầy Thu ngân &amp; trang Tra cứu của khách hàng.
+                Cake will be placed on <b>Turntable Bay 02</b>. Live tracking status will synchronize automatically across Sales desk and customer view.
               </p>
             </div>
 
-            {/* Actions */}
+            {/* Actions (with isSubmittingTransfer protection) */}
             <div className="flex items-center justify-end gap-2 pt-1">
               <button
                 type="button"
+                disabled={isSubmittingTransfer}
                 onClick={() => setConfirmTransferTask(null)}
-                className="px-4 py-2 rounded-xl bg-[#F3EDE9] hover:bg-[#E8E1DD] text-[#544243] font-bold text-xs cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-[#F3EDE9] hover:bg-[#E8E1DD] text-[#544243] font-bold text-xs cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
               >
-                Hủy
+                Cancel
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  handleStartDecorating(confirmTransferTask.id);
-                  setConfirmTransferTask(null);
+                disabled={isSubmittingTransfer}
+                onClick={async () => {
+                  if (confirmTransferTask) {
+                    await handleStartDecorating(confirmTransferTask.id);
+                    setConfirmTransferTask(null);
+                  }
                 }}
-                className="px-5 py-2 rounded-xl bg-[#280006] hover:bg-[#4C0816] text-[#FFFFFF] font-bold text-xs shadow-md flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer"
+                className="px-5 py-2 rounded-xl bg-[#280006] hover:bg-[#4C0816] text-[#FFFFFF] font-bold text-xs shadow-md flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
               >
-                <CheckCircle className="w-4 h-4 text-[#FFDEA4]" />
-                <span>Xác nhận &amp; Bắt đầu trang trí</span>
+                {isSubmittingTransfer ? (
+                  <span className="inline-block w-3.5 h-3.5 border-2 border-[#FFDEA4] border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <Check className="w-4 h-4 text-[#FFDEA4]" />
+                )}
+                <span>Confirm &amp; Start Decorating ➔</span>
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* ========================================================= */}
-      {/* MODAL: QA MODAL (Capture 2 photos)                                        */}
-      {/* ========================================================= */}
+      {/* 6. QA MODAL */}
       <QaModal
         order={activeModalOrder}
         isOpen={!!activeModalOrder}
@@ -1601,22 +1261,26 @@ export default function DecorBoardView() {
         onConfirmSuccess={(orderId, note) => handleConfirmQaPass(orderId, note)}
       />
 
-      {/* ========================================================= */}
-      {/* MODAL: VIEW QA CERTIFICATE & DELIVERY SLIP                                */}
-      {/* ========================================================= */}
+      {/* 7. QA CERTIFICATE & DISPATCH SLIP */}
       {activeSlipOrder && (
-        <div className="fixed inset-0 z-50 bg-[#280006]/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#FFFFFF] rounded-2xl max-w-md w-full p-5 shadow-2xl border-2 border-[#7A3E2D]/30 flex flex-col gap-3.5 animate-in fade-in zoom-in duration-150">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`QA Certificate for ${activeSlipOrder.code}`}
+          className="fixed inset-0 z-50 bg-[#280006]/70 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
+        >
+          <div className="bg-[#FFFFFF] rounded-2xl max-w-md w-full p-5 shadow-2xl border-2 border-[#7A3E2D]/30 flex flex-col gap-3.5 animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-2 border-b border-[#7A3E2D]/20">
               <div className="flex items-center gap-2">
                 <ReceiptLong className="w-4 h-4 text-[#4C0816]" />
                 <h3 className="font-headline text-base font-bold text-[#280006]">
-                  Phiếu nghiệm thu QA • {activeSlipOrder.code}
+                  QA Inspection Certificate &amp; Slip
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveSlipOrder(null)}
+                aria-label="Close certificate"
                 className="w-7 h-7 rounded-full bg-[#F3EDE9] text-[#280006] flex items-center justify-center cursor-pointer"
               >
                 <Close className="w-4 h-4" />
@@ -1624,59 +1288,76 @@ export default function DecorBoardView() {
             </div>
 
             <div className="bg-[#FFF8F4] p-3 rounded-xl border border-[#7A3E2D]/20 text-xs space-y-2">
-              <div className="flex justify-between">
-                <span className="text-[#71594D]">Khách hàng:</span>
-                <span className="font-bold text-[#280006]">{activeSlipOrder.customerName}</span>
+              <div className="flex justify-between font-mono font-bold text-[#4C0816]">
+                <span>ORDER: {activeSlipOrder.code}</span>
+                <span>STATUS: QA VERIFIED</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#71594D]">Mẫu bánh:</span>
+                <span className="text-[#71594D]">Customer:</span>
+                <span className="font-bold text-[#280006]">{removeVietnameseTones(activeSlipOrder.customerName)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#71594D]">Cake Model:</span>
                 <span className="font-bold text-[#280006] truncate max-w-[200px]">
-                  {activeSlipOrder.cakeName}
+                  {formatEnglishCakeTitle(activeSlipOrder.cakeName)}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#71594D]">Thợ trang trí:</span>
-                <span className="font-bold text-[#4C0816]">Lan Anh Le (NV-DECOR)</span>
+                <span className="text-[#71594D]">Decorator:</span>
+                <span className="font-bold text-[#4C0816]">Lan Anh Le [STAFF-DECOR]</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#71594D]">Trạng thái QA:</span>
-                <span className="font-bold text-emerald-800">{activeSlipOrder.dueTime}</span>
+                <span className="text-[#71594D]">QA Verification:</span>
+                <span className="font-bold text-emerald-800">
+                  {formatQAPassedTime(activeSlipOrder.qaPhotos?.approvedAt || activeSlipOrder.dueTime)}
+                </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#71594D]">Chặng kế tiếp:</span>
-                <span className="font-bold text-[#280006]">Khu vực bàn giao Shipper (Dispatch)</span>
+                <span className="text-[#71594D]">Next Stage:</span>
+                <span className="font-bold text-[#280006]">Dispatch &amp; Delivery Handover</span>
               </div>
             </div>
 
-            <div className="flex justify-end pt-1">
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-4 py-2 rounded-xl bg-[#F3EDE9] hover:bg-[#E8E1DD] text-[#4C0816] font-bold text-xs transition-colors cursor-pointer"
+              >
+                Print Slip
+              </button>
               <button
                 type="button"
                 onClick={() => setActiveSlipOrder(null)}
-                className="px-5 py-2 rounded-xl bg-[#280006] text-white font-bold text-xs cursor-pointer"
+                className="px-5 py-2 rounded-xl bg-[#280006] hover:bg-[#4C0816] text-white font-bold text-xs cursor-pointer"
               >
-                Đóng phiếu
+                Close
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* ========================================================= */}
-      {/* MODAL: REPORT ISSUE TO SALES                                              */}
-      {/* ========================================================= */}
+      {/* 8. REPORT ISSUE TO SALES */}
       {isReportModalOpen && (
-        <div className="fixed inset-0 z-50 bg-[#280006]/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Report issue to sales"
+          className="fixed inset-0 z-50 bg-[#280006]/70 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
+        >
           <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border-2 border-[#FFB4AB] flex flex-col gap-3.5">
             <div className="flex items-center justify-between pb-2 border-b border-[#FFB4AB]">
               <div className="flex items-center gap-2 text-[#93000A]">
                 <Warning className="w-4 h-4" />
                 <h3 className="font-headline text-base font-bold">
-                  Báo sự cố trạm Decor đến Thu ngân
+                  Report Issue to Sales / Front Desk
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setIsReportModalOpen(false)}
+                aria-label="Close dialog"
                 className="w-7 h-7 rounded-full bg-[#FFDAD6] text-[#93000A] flex items-center justify-center cursor-pointer"
               >
                 <Close className="w-4 h-4" />
@@ -1684,13 +1365,12 @@ export default function DecorBoardView() {
             </div>
 
             <p className="text-xs text-[#544243]">
-              Gửi thông báo khẩn đến Thu ngân (NV-BH) về sai lệch cốt bánh, thiếu phụ kiện hoặc cần
-              xác nhận lại chữ viết của khách.
+              Send urgent notification to Sales front desk regarding sponge discrepancies, missing toppers, or lettering changes.
             </p>
 
             <textarea
               rows={3}
-              placeholder="Mô tả sự cố hoặc sai lệch với yêu cầu khách..."
+              placeholder="Describe incident or discrepancy with customer order..."
               className="w-full p-2.5 rounded-xl border border-[#7A3E2D]/30 text-xs focus:outline-none focus:ring-1 focus:ring-[#4C0816]"
             />
 
@@ -1700,22 +1380,22 @@ export default function DecorBoardView() {
                 onClick={() => setIsReportModalOpen(false)}
                 className="px-4 py-2 rounded-xl bg-[#F3EDE9] text-[#544243] font-bold text-xs cursor-pointer"
               >
-                Hủy
+                Cancel
               </button>
               <button
                 type="button"
                 onClick={() => {
                   setIsReportModalOpen(false);
-                  showToast("Đã gửi cảnh báo sự cố đến quầy Thu ngân!");
+                  showToast("Urgent incident alert sent to Sales front desk!");
                 }}
                 className="px-5 py-2 rounded-xl bg-[#BA1A1A] text-white font-bold text-xs shadow-md cursor-pointer"
               >
-                Gửi cảnh báo ngay
+                Send Urgent Alert ➔
               </button>
             </div>
           </div>
         </div>
       )}
-    </div>
+    </KanbanBoardShell>
   );
 }

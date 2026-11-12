@@ -9,6 +9,8 @@
  * - POST /api/v1/decorator/board/submit-qa
  */
 
+import { formatQaTimestamp, removeVietnameseTones, formatEnglishCakeTitle } from "@/components/Shared/Kanban";
+
 export interface BackendDecoratorTask {
   production_task_id: string;
   order_id: string;
@@ -22,6 +24,8 @@ export interface BackendDecoratorTask {
   customer_name: string;
   customer_phone: string;
   concept_img_url?: string | null;
+  prompt_text?: string | null;
+  cake_name?: string;
   diameter_cm: number;
   tiers: number;
   sponge_flavor: string;
@@ -46,6 +50,10 @@ export interface CakeTask {
   ratio?: string;
   sketchUrl?: string;
   specs: string[];
+  tiersCount?: number;
+  diameterCm?: number;
+  spongeFlavor?: string;
+  tiers?: Array<{ tierNumber: number; panDiameterCm: number; flavor?: string; layersCount?: number }>;
   boardLettering?: {
     text: string;
     style?: string;
@@ -149,11 +157,27 @@ export const mapBackendTaskToCakeTask = (t: BackendDecoratorTask): CakeTask => {
   if (t.task_status === "COMPLETED") status = "qa_complete";
 
   const tierCount = t.tiers || 1;
-  const diameter = t.diameter_cm || 20;
-  const cakeName = `${tierCount}-Tier Artisanal (${t.sponge_flavor || "Vanilla"})`;
+  const baseDiameter = t.diameter_cm || 20;
+  const flavor = t.sponge_flavor || "Vanilla";
+
+  const tiers: Array<{ tierNumber: number; panDiameterCm: number; flavor?: string; layersCount?: number }> = [];
+  for (let i = 1; i <= tierCount; i++) {
+    const dia = Math.max(14, baseDiameter - (i - 1) * 6);
+    tiers.push({
+      tierNumber: i,
+      panDiameterCm: dia,
+      flavor: flavor,
+    });
+  }
+
+  const tiersStr = tiers.map((tier) => `T${tier.tierNumber} ${tier.panDiameterCm}cm`).join(" + ");
+  const rawCakeName = t.cake_name || (t.prompt_text ? t.prompt_text.replace(/^\[TEST\]\s*/i, "").trim() : "");
+  const cakeName = rawCakeName || `${tierCount}-Tier Artisanal (${flavor})`;
 
   const specs: string[] = [
-    `${tierCount} Tier${tierCount > 1 ? "s" : ""}: ${diameter}cm Base (${t.sponge_flavor || "Vanilla"})`,
+    tierCount > 1
+      ? `${tierCount} Tiers: ${tiersStr} (${flavor})`
+      : `Single Tier: ${baseDiameter}cm (${flavor})`,
     `${t.frosting_color || "Pastel Buttercream"} Finish`,
   ];
 
@@ -170,9 +194,7 @@ export const mapBackendTaskToCakeTask = (t: BackendDecoratorTask): CakeTask => {
     qaPhotos = {
       turntableUrl: t.cake_pic,
       boxUrl: t.box_pic,
-      approvedAt: t.inspected_at
-        ? new Date(t.inspected_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-        : "Recently",
+      approvedAt: t.inspected_at ? formatQaTimestamp(t.inspected_at) : "Passed QA Recently",
     };
   }
 
@@ -189,16 +211,20 @@ export const mapBackendTaskToCakeTask = (t: BackendDecoratorTask): CakeTask => {
     orderId: t.order_id,
     code: t.order_code.startsWith("#") ? t.order_code : `#${t.order_code}`,
     status,
-    customerName: t.customer_name || "Valued Client",
+    customerName: removeVietnameseTones(t.customer_name || "Valued Client"),
     customerPhone: t.customer_phone || "0905 123 456",
-    cakeName,
-    dueTime: status === "qa_complete" && qaPhotos ? `Passed QA at ${qaPhotos.approvedAt}` : formatDueTime(t.due_time),
+    cakeName: formatEnglishCakeTitle(cakeName),
+    dueTime: status === "qa_complete" && qaPhotos ? qaPhotos.approvedAt : (t.due_time || ""),
     dueTagType: determineDueTag(t.due_time),
-    ratio: tierCount > 1 ? `Ratio: ${diameter}cm + ${Math.max(14, diameter - 6)}cm` : `Single Tier: ${diameter}cm`,
+    ratio: tierCount > 1 ? `Ratio: ${tiersStr}` : `Single Tier: ${baseDiameter}cm`,
     sketchUrl:
       t.concept_img_url ||
       "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=800&auto=format&fit=crop&q=80",
     specs,
+    tiersCount: tierCount,
+    diameterCm: baseDiameter,
+    spongeFlavor: flavor,
+    tiers,
     boardLettering,
     accents: "Gold Acrylic Topper • Custom Plating",
     turntable,
@@ -223,7 +249,13 @@ export const decoratorService = {
       }
       const body = await res.json();
       if (isResponseSuccess(body) && Array.isArray(body.data)) {
-        return body.data.map(mapBackendTaskToCakeTask);
+        const mapped = body.data.map(mapBackendTaskToCakeTask);
+        const seenIds = new Set<string>();
+        return mapped.filter((task: CakeTask) => {
+          if (seenIds.has(task.id)) return false;
+          seenIds.add(task.id);
+          return true;
+        });
       }
       return [];
     } catch (err) {
@@ -248,7 +280,16 @@ export const decoratorService = {
       }
       const body = await res.json();
       if (isResponseSuccess(body) && body.data) {
-        return body.data as CakeDetailData;
+        const d = body.data;
+        return {
+          ...d,
+          customer_name: removeVietnameseTones(d.customer_name || "Valued Client"),
+          cake_name: formatEnglishCakeTitle(
+            d.cake_name || (d.prompt_text ? d.prompt_text.replace(/^\[TEST\]\s*/i, "").trim() : ""),
+            d.tiers,
+            d.sponge_flavor
+          ),
+        } as CakeDetailData;
       }
       return null;
     } catch (err) {

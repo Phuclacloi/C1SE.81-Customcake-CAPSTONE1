@@ -25,6 +25,7 @@ import {
   Warehouse,
   User,
 } from "lucide-react";
+import { removeVietnameseTones } from "@/components/Shared/Kanban";
 
 interface QaStationProps {
   orderId?: string;
@@ -212,7 +213,7 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
                 <span>Due: 14:00 Today</span>
               </span>
               <span className="bg-[#F3EDE9] text-[#71594D] text-xs font-bold px-3 py-1 rounded-full">
-                {cakeDetail?.customer_name || 'Valued Patron'} ({cakeDetail?.customer_phone || '0905 123 456'})
+                {removeVietnameseTones(cakeDetail?.customer_name || 'Valued Patron')} ({cakeDetail?.customer_phone || '0905 123 456'})
               </span>
             </div>
 

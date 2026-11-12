@@ -18,7 +18,7 @@ export default function StationHeader({
   stationIcon,
   stationTitle,
   stationSubtitle,
-  statusText = "Real-Time Sync Active",
+  statusText,
   roleBadgeText,
   roleShortCode,
   exitHref = "/home",
@@ -44,11 +44,13 @@ export default function StationHeader({
 
       {/* Status Pills & Staff Account Chip */}
       <div className="flex items-center gap-2.5 sm:gap-3">
-        {/* Live Indicator */}
-        <div className="hidden md:flex items-center gap-1.5 bg-[#F3EDE9] px-2.5 py-1 rounded-md border border-[#7A3E2D]/20 text-[11px] font-bold text-[#4C0816]">
-          <span className="w-2 h-2 rounded-full bg-[#2D6A4F] animate-pulse"></span>
-          <span>{statusText}</span>
-        </div>
+        {/* Live Indicator (only rendered when statusText is explicitly provided) */}
+        {statusText && (
+          <div className="hidden md:flex items-center gap-1.5 bg-[#F3EDE9] px-2.5 py-1 rounded-md border border-[#7A3E2D]/20 text-[11px] font-bold text-[#4C0816]">
+            <span className="w-2 h-2 rounded-full bg-[#2D6A4F] animate-pulse"></span>
+            <span>{statusText}</span>
+          </div>
+        )}
 
         {/* Authenticated Staff Chip */}
         <div className="flex items-center gap-2 bg-[#FFF8F4] border border-[#7A3E2D]/40 px-2.5 py-1 rounded-full shadow-2xs">

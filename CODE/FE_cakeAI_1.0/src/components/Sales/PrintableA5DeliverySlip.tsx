@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { useOrderStore } from "@/stores/orderStore";
+import { removeVietnameseTones } from "@/components/Shared/Kanban";
 
 interface DeliverySlipProps {
   orderId: string;
@@ -13,7 +14,7 @@ export const PrintableA5DeliverySlip: React.FC<DeliverySlipProps> = ({ orderId }
   const matchedOrder = orders.find((o) => o.id === orderId) || orders[0];
 
   const orderCode = matchedOrder?.orderCode || "CC-2609-881";
-  const customerName = matchedOrder?.customerName || "Thach Hoai Trang";
+  const customerName = removeVietnameseTones(matchedOrder?.customerName || "Thach Hoai Trang");
   const customerPhone = matchedOrder?.customerPhone || "0905 123 456";
 
   return (

@@ -33,6 +33,7 @@ import {
   ShieldCheck,
   User,
 } from "lucide-react";
+import { removeVietnameseTones, formatEnglishCakeTitle } from "@/components/Shared/Kanban";
 
 interface DetailProps {
   orderId?: string;
@@ -77,10 +78,10 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
   const displayCode = cakeDetail?.order_code
     ? (cakeDetail.order_code.startsWith("#") ? cakeDetail.order_code : `#${cakeDetail.order_code}`)
     : (orderId.startsWith("#") ? orderId : `#${orderId}`);
-  const displayCustomerName = cakeDetail?.customer_name || "Valued Patron";
+  const displayCustomerName = removeVietnameseTones(cakeDetail?.customer_name || "Valued Patron");
   const displayCustomerPhone = cakeDetail?.customer_phone || "0905 123 456";
   const displayAddress = cakeDetail?.delivery_address || "{displayAddress}";
-  const displayCakeName = cakeDetail?.cake_name || "2-Tier Custom Birthday Showstopper";
+  const displayCakeName = formatEnglishCakeTitle(cakeDetail?.cake_name || "2-Tier Custom Birthday Showstopper");
   const displayConceptImg =
     cakeDetail?.concept_img_url ||
     "https://lh3.googleusercontent.com/aida-public/AB6AXuDMuxIJ5Qi8mdXsb45mssAolGzOEZBnVVy44MBJ8jGX3zBxLzWqDJX3UcNPxq1esnLj5bf0FXSZMRw_ztm7jqpdTNJnXymQsUl75jhh5dx0FyJUpbHc41Flo5NIL6HhzJRslx-S_yvyskLS4J-jCpKjtykYS53LOLctITpodANcO9z02-k_YQxjekx5KG9kwT75tw5O99NbBXe_SRLXBLvPdvgl2sod66DTCI29dLfhbItMPednnmE";

@@ -9,6 +9,7 @@
  */
 
 import { KitchenTask, KitchenTaskStatus, SpongeTierSpec } from "@/components/Kitchen/types";
+import { removeVietnameseTones, formatEnglishCakeTitle } from "@/components/Shared/Kanban";
 
 export interface BackendKitchenTask {
   production_task_id: string;
@@ -29,6 +30,8 @@ export interface BackendKitchenTask {
   canvas_data?: any;
   concept_img_url?: string | null;
   prompt_text?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
 }
 
 const getApiBaseUrl = () => {
@@ -91,18 +94,23 @@ export const mapBackendTaskToKitchenTask = (t: BackendKitchenTask): KitchenTask 
   return {
     id: t.production_task_id || t.order_id,
     orderCode: code,
-    customerName: t.customer_name || "Valued Patron",
+    customerName: removeVietnameseTones(t.customer_name || "Valued Patron"),
     customerPhone: t.customer_phone || "0905 123 456",
-    dueTime: t.due_time ? new Date(t.due_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Today 16:30",
-    targetHandover: "17:00 Today",
-    cakeTitle: t.prompt_text ? t.prompt_text.slice(0, 45) : `${tierCount}-Tier Artisanal (${flavor})`,
+    dueTime: t.due_time || "",
+    targetHandover: t.due_time || "",
+    cakeTitle: formatEnglishCakeTitle(
+      t.prompt_text ? t.prompt_text.replace(/^\[TEST\]\s*/i, "").trim() : `${tierCount}-Tier Artisanal (${flavor})`,
+      tierCount,
+      flavor
+    ),
     tiers,
     customerNote: t.frosting_color ? `Frosting: ${t.frosting_color}` : undefined,
     frontDeskNote: "Approved by Sales Staff (NV-BH) for deck oven baking",
     status,
     ovenChamber: status === "IN_OVEN" ? "Deck Oven 02" : undefined,
-    ovenTotalSeconds: 2400,
-    ovenRemainingSeconds: status === "IN_OVEN" ? 1800 : 2400,
+    ovenTotalSeconds: 1800,
+    ovenStartTime: status === "IN_OVEN" ? (t.created_at || new Date().toISOString()) : undefined,
+    ovenRemainingSeconds: 1800,
     blueprintImageUrl: t.concept_img_url || "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=800&auto=format&fit=crop&q=80",
     hasTierSupportStructure: tierCount > 1,
   };

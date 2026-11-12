@@ -175,7 +175,7 @@ export const initialMockOrders: any[] = [
       colorHexCode: "#D8F3DC",
       inscriptionText: "Happy Wedding",
       inscriptionColorHex: "#2D6A4F",
-      aiConceptPrompt: "Bánh cưới 2 tầng tone xanh bơ pastel thanh tao, trang trí hoa khô edible",
+      aiConceptPrompt: "2-Tier ethereal wedding cake in pastel avocado green, decorated with edible dried flowers",
       aiConceptImageUrl: "https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=600",
       selectedAccessories: [],
     },

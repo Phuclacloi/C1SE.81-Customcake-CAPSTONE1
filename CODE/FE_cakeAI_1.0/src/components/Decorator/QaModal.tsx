@@ -23,6 +23,7 @@ import {
   Layers,
   Info,
 } from "lucide-react";
+import { removeVietnameseTones } from "@/components/Shared/Kanban";
 
 export interface CakeTask {
   id: string;
@@ -154,7 +155,7 @@ export default function QaModal({
                 <span>{order.dueTime}</span>
               </span>
               <span className="bg-[#F3EDE9] text-[#71594D] text-xs font-bold px-3 py-1 rounded-full">
-                {order.customerName} {order.customerPhone && `(${order.customerPhone})`}
+                {removeVietnameseTones(order.customerName)} {order.customerPhone && `(${order.customerPhone})`}
               </span>
             </div>
 

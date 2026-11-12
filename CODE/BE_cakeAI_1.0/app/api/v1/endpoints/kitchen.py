@@ -1,4 +1,5 @@
 import uuid
+import unicodedata
 from typing import Optional, Dict, Any, List
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 from pydantic import BaseModel
@@ -8,6 +9,17 @@ from app.schemas import ApiResponse, TaskActionRequest
 
 router = APIRouter()
 kitchen_guard = require_role(["KITCHEN", "ADMIN"])
+
+
+def remove_vietnamese_tones(text: Optional[str]) -> str:
+    """Strips Vietnamese accents and converts special eth/stroke chars to Latin."""
+    if not text:
+        return ""
+    text = str(text).replace("đ", "d").replace("Đ", "D").replace("ð", "d").replace("Ð", "D")
+    text = unicodedata.normalize("NFD", text)
+    text = "".join(c for c in text if unicodedata.category(c) != "Mn")
+    text = text.replace("đ", "d").replace("Đ", "D").replace("ð", "d").replace("Ð", "D")
+    return unicodedata.normalize("NFC", text).strip()
 
 
 def optional_kitchen_guard(authorization: Optional[str] = Header(None)) -> Optional[Dict[str, Any]]:
@@ -53,15 +65,27 @@ def get_kitchen_tasks(user: Optional[dict] = Depends(optional_kitchen_guard)):
                     r["grand_total"] = float(r["grand_total"])
                 if r.get("diameter_cm"):
                     r["diameter_cm"] = float(r["diameter_cm"])
+                if r.get("customer_name"):
+                    r["customer_name"] = remove_vietnamese_tones(r["customer_name"])
     return ApiResponse.success(data=rows, message="Bảng nhiệm vụ trạm Bếp nướng cốt")
 
 
 @router.post("/board/start", response_model=ApiResponse)
 def start_baking(req: TaskActionRequest, user: Optional[dict] = Depends(optional_kitchen_guard)):
-    """Baker claims and starts baking the sponge."""
+    """Baker claims and starts baking the sponge with forward-only validation."""
     baker_id = user["sub"] if user and "sub" in user else None
     with get_db() as conn:
         with conn.cursor() as cur:
+            cur.execute("SELECT task_status, station_type FROM production_tasks WHERE production_task_id = %s;", (req.task_id,))
+            task = cur.fetchone()
+            if not task:
+                raise HTTPException(status_code=404, detail="Task not found")
+            if task["station_type"] != 'KITCHEN' or task["task_status"] == 'COMPLETED':
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Workflow is forward-only. Task has already progressed past baking."
+                )
+
             if not baker_id:
                 cur.execute("SELECT user_id FROM users WHERE role IN ('KITCHEN', 'ADMIN') LIMIT 1;")
                 staff_row = cur.fetchone()
@@ -84,9 +108,19 @@ def start_baking(req: TaskActionRequest, user: Optional[dict] = Depends(optional
 
 @router.post("/board/complete-sponge", response_model=ApiResponse)
 def complete_sponge(req: TaskActionRequest, user: Optional[dict] = Depends(optional_kitchen_guard)):
-    """Baker completes sponge and transitions task to Decorator station."""
+    """Baker completes sponge and transitions task to Decorator station with forward-only validation."""
     with get_db() as conn:
         with conn.cursor() as cur:
+            cur.execute("SELECT task_status, station_type FROM production_tasks WHERE production_task_id = %s;", (req.task_id,))
+            task = cur.fetchone()
+            if not task:
+                raise HTTPException(status_code=404, detail="Task not found")
+            if task["station_type"] != 'KITCHEN':
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Workflow is forward-only. Task is no longer in Kitchen station."
+                )
+
             cur.execute("""
                 UPDATE production_tasks
                 SET station_type = 'DECOR', task_status = 'PENDING', assigned_staff_id = NULL

@@ -23,6 +23,50 @@ const nextConfig = {
       },
     ],
   },
+  async redirects() {
+    return [
+      {
+        source: '/decor',
+        destination: '/decorator/board',
+        permanent: false,
+      },
+      {
+        source: '/decor/board',
+        destination: '/decorator/board',
+        permanent: false,
+      },
+      {
+        source: '/decor-board',
+        destination: '/decorator/board',
+        permanent: false,
+      },
+      {
+        source: '/kitchen-board',
+        destination: '/kitchen/board',
+        permanent: false,
+      },
+      {
+        source: '/decorator-board',
+        destination: '/decorator/board',
+        permanent: false,
+      },
+      {
+        source: '/board',
+        destination: '/kitchen/board',
+        permanent: false,
+      },
+      {
+        source: '/boards',
+        destination: '/kitchen/board',
+        permanent: false,
+      },
+      {
+        source: '/decor/:path*',
+        destination: '/decorator/:path*',
+        permanent: false,
+      },
+    ];
+  },
 };
 
 export default nextConfig;

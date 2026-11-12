@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { KitchenTask } from "../types";
 import { initialKitchenTasks } from "../mockKitchenTasks";
+import { removeVietnameseTones, formatEnglishCakeTitle } from "@/components/Shared/Kanban";
 
 export default function SpongeDetailView({ orderCode }: { orderCode?: string }) {
   const normalizedCode = orderCode
@@ -146,7 +147,7 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
               {task.blueprintImageUrl ? (
                 <img
                   src={task.blueprintImageUrl}
-                  alt={task.cakeTitle}
+                  alt={formatEnglishCakeTitle(task.cakeTitle)}
                   className="w-full h-full object-cover"
                 />
               ) : (
@@ -179,7 +180,7 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="bg-[#FFF8F4] p-3 rounded-xl border border-[#7A3E2D]/15">
                 <span className="text-[#71594D] block mb-0.5">Customer Name:</span>
-                <span className="font-bold text-sm text-[#1D1B19]">{task.customerName}</span>
+                <span className="font-bold text-sm text-[#1D1B19]">{removeVietnameseTones(task.customerName)}</span>
               </div>
               <div className="bg-[#FFF8F4] p-3 rounded-xl border border-[#7A3E2D]/15">
                 <span className="text-[#71594D] block mb-0.5">Contact Phone:</span>

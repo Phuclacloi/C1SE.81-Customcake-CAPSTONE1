@@ -18,8 +18,7 @@ export default function KitchenLayout({ children }: { children: React.ReactNode 
         stationIcon="🔥"
         stationTitle="Kitchen Task Board"
         stationSubtitle="Station BEP-01 • Sponge Baking & Oven Deck Coordination"
-        statusText="Real-Time Deck Sync Active"
-        roleBadgeText="NV-BEP • Head Baker"
+        roleBadgeText="STAFF-KITCHEN • Head Baker"
         roleShortCode="🍳"
         exitHref="/home"
       />
@@ -28,12 +27,6 @@ export default function KitchenLayout({ children }: { children: React.ReactNode 
       <main className="flex-1 w-full p-2 sm:p-2.5 flex flex-col min-h-0 overflow-hidden">
         {children}
       </main>
-
-      {/* 3. Consolidated Minimal Footer (1 single thin line <= 28px) */}
-      <footer className="w-full shrink-0 h-6 px-4 border-t border-[#7A3E2D]/15 bg-white/70 flex items-center justify-between text-[11px] text-[#71594D] select-none">
-        <span>CustomCakeAI Atelier • 439 Phan Châu Trinh, Hải Châu, Đà Nẵng</span>
-        <span className="font-mono">Hotline: 0774568612 • Station BEP-01 Active</span>
-      </footer>
     </div>
   );
 }
