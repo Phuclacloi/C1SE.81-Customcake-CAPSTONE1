@@ -53,29 +53,35 @@ export default function CakeCard({ cake, onOrderClick }: CakeCardProps) {
           </span>
         </div>
 
-        {/* Floating Stock / Bestseller Badge (Top Right) */}
+        {/* Floating Stock / Fulfillment Track Badge (Top Right) */}
         {cake.fulfillmentType === "READY_TO_EAT" ? (
           (cake.dailyStock ?? 0) > 0 ? (
             <div className="absolute top-3 right-3">
-              <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-bold text-[10px] uppercase tracking-wider shadow-sm border border-emerald-300 flex items-center gap-1">
+              <span className="px-2.5 py-1 rounded-full bg-emerald-50/95 backdrop-blur-xs text-emerald-900 font-bold text-[10px] uppercase tracking-wider shadow-sm border border-emerald-400/80 flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
-                In Showcase: {cake.dailyStock} Left
+                <span>⚡ Ready to Eat • {cake.dailyStock} Left</span>
               </span>
             </div>
           ) : (
             <div className="absolute top-3 right-3">
-              <span className="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-800 font-bold text-[10px] uppercase tracking-wider shadow-sm border border-rose-300">
+              <span className="px-2.5 py-1 rounded-full bg-rose-50/95 backdrop-blur-xs text-rose-800 font-bold text-[10px] uppercase tracking-wider shadow-sm border border-rose-300">
                 Sold Out Today
               </span>
             </div>
           )
-        ) : cake.isBestseller ? (
-          <div className="absolute top-3 right-3">
-            <span className="px-2.5 py-0.5 rounded-full bg-[#fddccc] text-[#785f53] font-bold text-[10px] uppercase tracking-wider shadow-sm border border-[#7A3E2D]/20">
-              Popular
+        ) : (
+          <div className="absolute top-3 right-3 flex items-center gap-1">
+            {cake.isBestseller && (
+              <span className="px-2 py-0.5 rounded-full bg-amber-100/95 backdrop-blur-xs text-amber-900 font-bold text-[10px] uppercase tracking-wider shadow-sm border border-amber-300">
+                Popular
+              </span>
+            )}
+            <span className="px-2.5 py-1 rounded-full bg-[#FFF8F4]/95 backdrop-blur-xs text-[#7A3E2D] font-bold text-[10px] uppercase tracking-wider shadow-sm border border-[#7A3E2D]/30 flex items-center gap-1">
+              <Icon name="schedule" className="text-[12px] text-[#C9A45C]" />
+              <span>🎂 Pre-order (4–24h)</span>
             </span>
           </div>
-        ) : null}
+        )}
       </Link>
 
       {/* 2. Cake Details & Action */}
@@ -116,7 +122,7 @@ export default function CakeCard({ cake, onOrderClick }: CakeCardProps) {
               <span>
                 {cake.fulfillmentType === "READY_TO_EAT"
                   ? `Grab from Showcase (${cake.dailyStock ?? 0} left)`
-                  : "Choose Size & Order Now"}
+                  : "Choose Size & Pre-order"}
               </span>
               <Icon
                 name="arrow_forward"
