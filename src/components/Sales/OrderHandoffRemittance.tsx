@@ -108,7 +108,7 @@ const mockHandoffQueue: OrderHandoffItem[] = [
     orderCode: "#CC-2609-886",
     cakeType: "1 Tier • 16cm • Mango Chiffon",
     scheduleTime: "Today • 17:30 - 18:30",
-    scheduleDue: "Chilled storage ready",
+    scheduleDue: "Ready for handoff",
     customerName: "Nguyen Thi Mai",
     customerPhone: "0908 991 223",
     deliveryType: "HOME_DELIVERY",
@@ -169,14 +169,19 @@ export const OrderHandoffRemittance: React.FC = () => {
       const json = await res.json();
       if (json.status === 1 && Array.isArray(json.data)) {
         setQueue(json.data);
-        if (json.data.length > 0 && (!selectedOrder || !json.data.find((d: any) => d.id === selectedOrder.id))) {
-          setSelectedOrder(json.data[0]);
+        if (json.data.length > 0) {
+          setSelectedOrder((prev) => {
+            if (!prev || !json.data.find((d: any) => d.id === prev.id)) {
+              return json.data[0];
+            }
+            return prev;
+          });
         }
       }
     } catch (err) {
       console.warn("Queue API fetch fallback:", err);
     }
-  }, [activeFilter, searchQuery, apiBase, selectedOrder]);
+  }, [activeFilter, searchQuery, apiBase]);
 
   useEffect(() => {
     fetchOverview();
@@ -199,6 +204,7 @@ export const OrderHandoffRemittance: React.FC = () => {
   });
 
   const handleConfirmHandoff = async () => {
+    if (!selectedOrder) return;
     try {
       const res = await fetch(`${apiBase}/sales/remittance/confirm-handoff`, {
         method: "POST",
@@ -217,6 +223,7 @@ export const OrderHandoffRemittance: React.FC = () => {
       setIsInspectOpen(false);
       alert(data.message || `Successfully confirmed delivery handoff for order ${selectedOrder.orderCode}! Order status updated to OUT_FOR_DELIVERY.`);
       fetchOverview();
+      fetchQueue();
     } catch (err) {
       console.error("Handoff API error:", err);
       setQueue((prev) =>
@@ -225,6 +232,8 @@ export const OrderHandoffRemittance: React.FC = () => {
       updateOrderStatus(selectedOrder.id, "OUT_FOR_DELIVERY");
       setIsInspectOpen(false);
       alert(`Successfully confirmed delivery handoff for order ${selectedOrder.orderCode}!`);
+      fetchOverview();
+      fetchQueue();
     }
   };
 
@@ -245,7 +254,7 @@ export const OrderHandoffRemittance: React.FC = () => {
             <span>Sync Queue</span>
           </button>
           <Link
-            href={`/sales/delivery-note/${selectedOrder.id}`}
+            href={`/sales/delivery-note/${selectedOrder?.id || ""}`}
             className="h-8 px-3.5 rounded-full bg-white border border-[#7A3E2D]/25 text-[#4C0816] text-xs font-bold hover:bg-[#FFF8F4] transition-all flex items-center gap-1.5 shadow-xs"
           >
             <span className="material-symbols-outlined text-[15px]">receipt_long</span>
@@ -409,7 +418,7 @@ export const OrderHandoffRemittance: React.FC = () => {
           </thead>
           <tbody>
             {filteredQueue.map((item) => {
-              const isSelected = selectedOrder.id === item.id;
+              const isSelected = selectedOrder?.id === item.id;
               return (
                 <tr
                   key={item.id}
