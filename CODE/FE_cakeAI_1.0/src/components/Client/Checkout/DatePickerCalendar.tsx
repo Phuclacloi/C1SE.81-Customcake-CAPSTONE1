@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
+import { getVnNowClock } from "./TimePicker";
 
 interface DatePickerCalendarProps {
   selectedDate: string; // ISO date string "YYYY-MM-DD" or formatted
@@ -61,6 +62,14 @@ export function toISODateString(d: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+export function parseISODateLocal(dateStr: string): Date {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((dateStr || "").trim());
+  if (m) {
+    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  }
+  return new Date(dateStr);
+}
+
 export default function DatePickerCalendar({
   selectedDate,
   onChange,
@@ -83,7 +92,7 @@ export default function DatePickerCalendar({
   maxBookingDate.setDate(maxBookingDate.getDate() + 30);
 
   // Initial date
-  const initialDate = selectedDate ? new Date(selectedDate) : tomorrow;
+  const initialDate = selectedDate ? parseISODateLocal(selectedDate) : tomorrow;
   const validInitialDate = isNaN(initialDate.getTime()) ? tomorrow : initialDate;
 
   const [viewYear, setViewYear] = useState<number>(validInitialDate.getFullYear());
@@ -147,15 +156,19 @@ export default function DatePickerCalendar({
     (viewYear === maxBookingDate.getFullYear() &&
       viewMonth >= maxBookingDate.getMonth());
 
-  // Day selection handler (strictly between today and maxBookingDate)
+  // Day selection handler (strictly between today and maxBookingDate; disable today after 19:00 UTC+7)
+  const vnNow = getVnNowClock();
+  const isTodayClosedAfterHours = vnNow.totalMinutes >= 19 * 60;
+
   const handleSelectDay = (day: number) => {
     const picked = new Date(viewYear, viewMonth, day);
     picked.setHours(0, 0, 0, 0);
 
-    // Disallow past dates or dates beyond 1-month window
-    if (picked < today || picked > maxBookingDate) return;
-
     const iso = toISODateString(picked);
+    // Disallow past dates, dates beyond 1-month window, or today after closing hour (19:00 UTC+7)
+    if (picked < today || picked > maxBookingDate) return;
+    if (iso === vnNow.dateIso && isTodayClosedAfterHours) return;
+
     const formatted = formatDateEnglish(picked);
     onChange(iso, formatted);
     setIsOpen(false);
@@ -168,13 +181,13 @@ export default function DatePickerCalendar({
     if (!selectedDate) {
       return formatDateEnglish(tomorrow);
     }
-    const parsed = new Date(selectedDate);
+    const parsed = parseISODateLocal(selectedDate);
     if (isNaN(parsed.getTime())) return selectedDate;
     return formatDateEnglish(parsed);
   };
 
   // Active selected date parsed
-  const activeSelected = selectedDate ? new Date(selectedDate) : tomorrow;
+  const activeSelected = selectedDate ? parseISODateLocal(selectedDate) : tomorrow;
   activeSelected.setHours(0, 0, 0, 0);
 
   return (
@@ -289,7 +302,8 @@ export default function DatePickerCalendar({
 
               const isPast = dateObj < today;
               const isBeyondMax = dateObj > maxBookingDate;
-              const isDisabled = isPast || isBeyondMax;
+              const isClosedToday = toISODateString(dateObj) === vnNow.dateIso && isTodayClosedAfterHours;
+              const isDisabled = isPast || isBeyondMax || isClosedToday;
               const isCurrentDay = dateObj.getTime() === today.getTime();
               const isSelected =
                 !isNaN(activeSelected.getTime()) &&
@@ -313,6 +327,8 @@ export default function DatePickerCalendar({
                   title={
                     isBeyondMax
                       ? "Booking limit: Maximum 30 days ahead"
+                      : isClosedToday
+                      ? "Same-day delivery has ended after 19:00 UTC+7"
                       : isPast
                       ? "Cannot select past date"
                       : undefined

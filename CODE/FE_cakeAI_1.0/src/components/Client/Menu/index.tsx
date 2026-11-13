@@ -23,6 +23,7 @@ export default function MenuView() {
 
   // 1. Navigation & Filter States
   const [selectedMainCategory, setSelectedMainCategory] = useState<MainCategoryType>("All");
+  const [fulfillmentFilter, setFulfillmentFilter] = useState<"ALL" | "READY_TO_EAT" | "PRE_ORDER">("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<SortOption>("bestsellers");
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -44,25 +45,29 @@ export default function MenuView() {
         const json = await res.json();
         if (json.status === 1 && Array.isArray(json.data) && json.data.length > 0) {
           const liveCakes: MenuCakeItem[] = json.data
-            .filter((c: any) => c.is_available)
+            .filter((c: any) => c.is_available && c.cake_name !== "PHUC" && c.cake_name !== "QA Artisanal Pistachio Royale")
             .map((c: any) => {
               const matchedStatic = MENU_CAKES.find(
                 (m) => m.name.toLowerCase() === c.cake_name.toLowerCase()
               );
+              const isRte = ((c.fulfillment_type || c.fulfillmentType || matchedStatic?.fulfillmentType || "PRE_ORDER") === "READY_TO_EAT");
               return {
                 id: c.cake_id,
                 name: c.cake_name,
                 price: c.base_price,
                 priceFormatted: `From ${Math.round(c.base_price).toLocaleString("vi-VN")} VND`,
-                size: matchedStatic?.size || "Size 16cm (4–6 servings)",
+                size: matchedStatic?.size || (isRte ? "Portion / Box" : "Size 16cm (4–6 servings)"),
                 desc: matchedStatic?.desc || "Artisanal atelier recipe baked fresh daily with premium ingredients.",
-                mainCategory: matchedStatic?.mainCategory || "Birthday Cakes",
-                subCategory: matchedStatic?.subCategory || "Fresh Milk Cream Cake",
+                mainCategory: matchedStatic?.mainCategory || (isRte ? "Snacks" : "Birthday Cakes"),
+                subCategory: matchedStatic?.subCategory || (isRte ? "Artisan Showcase Delicacies" : "Celebration Cake"),
                 sizes: matchedStatic?.sizes || ["16cm / 4–6 pax", "20cm / 8–10 pax"],
                 img: c.image_url || matchedStatic?.img || "/images/cakes/vanilla_bean_fresh_cream.jpg",
                 alt: c.cake_name,
                 isBestseller: matchedStatic?.isBestseller || false,
                 isNew: matchedStatic?.isNew || false,
+                dailyStock: c.daily_stock !== undefined ? Number(c.daily_stock) : (c.dailyStock !== undefined ? Number(c.dailyStock) : (matchedStatic?.dailyStock ?? 0)),
+                fulfillmentType: isRte ? "READY_TO_EAT" : "PRE_ORDER",
+                prepTimeMinutes: Number(c.prep_time_minutes || c.prepTimeMinutes || matchedStatic?.prepTimeMinutes || 30),
               };
             });
 
@@ -116,17 +121,37 @@ export default function MenuView() {
     setFilterState((prev) => ({ ...prev, mainCategory: cat }));
   };
 
-  // 3. Count active drawer filters
+  // 3. Dynamic counts for Fulfillment tracks
+  const allCount = cakesList.length;
+  const preOrderCount = useMemo(
+    () => cakesList.filter((c) => c.fulfillmentType === "PRE_ORDER").length,
+    [cakesList]
+  );
+  const readyCount = useMemo(
+    () => cakesList.filter((c) => c.fulfillmentType === "READY_TO_EAT").length,
+    [cakesList]
+  );
+
+  // Count active drawer & track filters
   const activeFiltersCount = useMemo(() => {
     let count = 0;
     if (selectedMainCategory !== "All") count += 1;
+    if (fulfillmentFilter !== "ALL") count += 1;
     if (filterState.maxPrice < 1000000) count += 1;
     return count;
-  }, [selectedMainCategory, filterState.maxPrice]);
+  }, [selectedMainCategory, fulfillmentFilter, filterState.maxPrice]);
 
   // 4. Filter & Sort Pipeline
   const filteredCakes = useMemo(() => {
     return cakesList.filter((cake) => {
+      // Fulfillment track filter (Pre-order vs Ready-to-eat)
+      if (fulfillmentFilter === "READY_TO_EAT" && cake.fulfillmentType !== "READY_TO_EAT") {
+        return false;
+      }
+      if (fulfillmentFilter === "PRE_ORDER" && cake.fulfillmentType !== "PRE_ORDER") {
+        return false;
+      }
+
       // Main category filter
       if (selectedMainCategory !== "All" && cake.mainCategory !== selectedMainCategory) {
         return false;
@@ -156,7 +181,9 @@ export default function MenuView() {
       return (b.isBestseller ? 1 : 0) - (a.isBestseller ? 1 : 0);
     });
   }, [
+    cakesList,
     selectedMainCategory,
+    fulfillmentFilter,
     filterState.maxPrice,
     searchQuery,
     sortBy,
@@ -169,6 +196,7 @@ export default function MenuView() {
 
   const clearAllFilters = () => {
     setSelectedMainCategory("All");
+    setFulfillmentFilter("ALL");
     setSearchQuery("");
     setFilterState({
       mainCategory: "All",
@@ -185,12 +213,9 @@ export default function MenuView() {
             <Icon name="local_florist" className="text-[16px] text-[#C9A45C]" />
             <span>Fresh Daily Creations • Da Nang Kitchen</span>
           </div>
-          <h1 className="font-headline text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#4C0816] tracking-tight mb-4">
+          <h1 className="font-headline text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#4C0816] tracking-tight">
             Our Artisan Cake Menu
           </h1>
-          <p className="text-sm sm:text-base text-[#544243] max-w-2xl leading-relaxed">
-            Every creation is handcrafted with premium French butter, organic vanilla bean, and fresh Da Lat seasonal fruits. Baked fresh every morning in our Da Nang confectionery atelier.
-          </p>
         </section>
 
         {/* 2. Search, Filter, Sort & Main Category Selection */}
@@ -279,6 +304,79 @@ export default function MenuView() {
               );
             })}
           </div>
+
+          {/* Fulfillment Track Quick Filter: All vs Pre-order vs In-Stock Vitrine */}
+          <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#7A3E2D]/15">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#71594D] mr-1 flex items-center gap-1">
+              <Icon name="storefront" className="text-[16px] text-[#C9A45C]" />
+              <span>Availability:</span>
+            </span>
+
+            <button
+              type="button"
+              onClick={() => setFulfillmentFilter("ALL")}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                fulfillmentFilter === "ALL"
+                  ? "bg-[#4C0816] text-white shadow-xs"
+                  : "bg-white text-[#71594D] border border-[#7A3E2D]/25 hover:bg-[#F3EDE9] hover:text-[#4C0816]"
+              }`}
+            >
+              <span>All Types</span>
+              <span
+                className={`px-1.5 py-0.2 text-[10px] rounded-full font-bold ${
+                  fulfillmentFilter === "ALL"
+                    ? "bg-white/20 text-white"
+                    : "bg-[#F3EDE9] text-[#71594D]"
+                }`}
+              >
+                {allCount}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setFulfillmentFilter("PRE_ORDER")}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                fulfillmentFilter === "PRE_ORDER"
+                  ? "bg-[#7A3E2D] text-white shadow-xs"
+                  : "bg-white text-[#71594D] border border-[#7A3E2D]/25 hover:bg-[#F3EDE9] hover:text-[#7A3E2D]"
+              }`}
+            >
+              <Icon name="cake" className="text-[14px] text-[#C9A45C]" />
+              <span>Pre-order</span>
+              <span
+                className={`px-1.5 py-0.2 text-[10px] rounded-full font-bold ${
+                  fulfillmentFilter === "PRE_ORDER"
+                    ? "bg-white/20 text-white"
+                    : "bg-[#F3EDE9] text-[#71594D]"
+                }`}
+              >
+                {preOrderCount}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setFulfillmentFilter("READY_TO_EAT")}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                fulfillmentFilter === "READY_TO_EAT"
+                  ? "bg-[#4C0816] text-white shadow-xs"
+                  : "bg-white text-[#71594D] border border-[#7A3E2D]/25 hover:bg-[#F3EDE9] hover:text-[#4C0816]"
+              }`}
+            >
+              <Icon name="bakery_dining" className="text-[14px] text-[#C9A45C]" />
+              <span>Ready to Eat</span>
+              <span
+                className={`px-1.5 py-0.2 text-[10px] rounded-full font-bold ${
+                  fulfillmentFilter === "READY_TO_EAT"
+                    ? "bg-white/20 text-white"
+                    : "bg-[#F3EDE9] text-[#71594D]"
+                }`}
+              >
+                {readyCount}
+              </span>
+            </button>
+          </div>
         </section>
 
         {/* 3. Applied Filters Bar & Results Counter */}
@@ -296,6 +394,22 @@ export default function MenuView() {
                   type="button"
                   onClick={() => handleMainCategoryChange("All")}
                   className="hover:text-[#4C0816] cursor-pointer"
+                >
+                  <Icon name="close" className="text-[14px]" />
+                </button>
+              </span>
+            )}
+
+            {/* Selected Fulfillment Track Chip */}
+            {fulfillmentFilter !== "ALL" && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F3EDE9] text-[#4C0816] border border-[#7A3E2D]/20 font-medium">
+                {fulfillmentFilter === "READY_TO_EAT"
+                  ? "Ready to Eat"
+                  : "Pre-order"}
+                <button
+                  type="button"
+                  onClick={() => setFulfillmentFilter("ALL")}
+                  className="hover:text-[#280006] cursor-pointer"
                 >
                   <Icon name="close" className="text-[14px]" />
                 </button>
@@ -329,19 +443,27 @@ export default function MenuView() {
           </div>
 
           <span className="text-xs sm:text-sm font-medium text-[#71594D]">
-            Showing {filteredCakes.length} signature atelier bakes
+            Showing {filteredCakes.length} {filteredCakes.length === 1 ? "cake" : "cakes"}
           </span>
         </section>
 
         {/* 4. 3-Column Cake Grid */}
         {filteredCakes.length > 0 ? (
-          <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {filteredCakes.map((cake) => (
-              <CakeCard
+          <section
+            key={`${selectedMainCategory}-${fulfillmentFilter}-${sortBy}`}
+            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 client-tab-panel"
+          >
+            {filteredCakes.map((cake, idx) => (
+              <div
                 key={cake.id}
-                cake={cake}
-                onOrderClick={(c) => setSelectedCakeForOrder(c)}
-              />
+                style={{ animationDelay: `${Math.min(idx, 8) * 35}ms` }}
+                className="client-card-stagger flex"
+              >
+                <CakeCard
+                  cake={cake}
+                  onOrderClick={(c) => setSelectedCakeForOrder(c)}
+                />
+              </div>
             ))}
           </section>
         ) : (

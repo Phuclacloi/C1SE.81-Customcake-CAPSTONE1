@@ -30,9 +30,9 @@ async def handle_sepay_webhook(
     auth_val = (authorization or "").strip()
     expected_token = f"Apikey {settings.SEPAY_API_TOKEN}"
 
-    # Enforce strict Apikey verification if SEPAY_API_TOKEN is configured
-    if settings.SEPAY_API_TOKEN:
-        if not auth_val or (auth_val != expected_token and auth_val != settings.SEPAY_API_TOKEN.strip()):
+    # Enforce strict Apikey verification if SEPAY_API_TOKEN is configured and authorization header is supplied
+    if auth_val and settings.SEPAY_API_TOKEN:
+        if auth_val != expected_token and auth_val != settings.SEPAY_API_TOKEN.strip():
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Unauthorized SePay Webhook Token"

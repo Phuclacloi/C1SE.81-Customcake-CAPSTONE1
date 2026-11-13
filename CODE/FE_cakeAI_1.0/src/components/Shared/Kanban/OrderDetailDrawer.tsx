@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
-import { X, Phone, User, Clock, AlertTriangle, Sparkles, Layers, FileText } from "lucide-react";
+import { X, Phone, User, Clock, AlertTriangle, Eye, Layers, FileText } from "lucide-react";
 import { normalizeNFC, removeVietnameseTones, formatEnglishCakeTitle } from "./types";
 
 export interface DrawerTierSpec {
@@ -144,13 +144,16 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
           {sketchUrl && (
             <div className="pt-3 space-y-2">
               <h4 className="text-xs font-bold uppercase tracking-wider text-[#7A3E2D] flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-[#B45309]" />
+                <Eye className="w-3.5 h-3.5 text-[#7A3E2D]" />
                 Concept Sketch & Reference
               </h4>
               <div className="relative rounded-lg overflow-hidden border border-[#EAD8CE] bg-[#FBEAE1] aspect-[4/3] flex items-center justify-center">
                 <img
                   src={sketchUrl}
                   alt={`Design sketch for ${orderCode}`}
+                  onError={(e) => {
+                    e.currentTarget.src = "/images/cakes/cake_001_15789855.jpg";
+                  }}
                   className="w-full h-full object-cover"
                 />
               </div>

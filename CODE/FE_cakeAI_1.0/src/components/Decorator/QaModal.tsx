@@ -82,7 +82,7 @@ export default function QaModal({
   );
   const [issueDescription, setIssueDescription] = useState("");
   const [handoverNote, setHandoverNote] = useState(
-    "Topper secured with food-safe dowel; handle upright. Cold-chain chilled at 4°C ready for dispatch."
+    "Topper secured with food-safe dowel; handle upright. Presentation box sealed for handover."
   );
   const [retakeToast, setRetakeToast] = useState<string | null>(null);
 

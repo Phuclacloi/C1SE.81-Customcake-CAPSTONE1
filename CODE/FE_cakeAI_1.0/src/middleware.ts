@@ -15,14 +15,6 @@ import type { NextRequest } from "next/server";
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Clean accidental markdown punctuation from URLs (e.g. from chat links ending in ) or *)
-  if (/[)*>,.]\s*$/.test(pathname)) {
-    const cleanPath = pathname.replace(/[)*>,.]+$/, "");
-    if (cleanPath && cleanPath !== pathname) {
-      return NextResponse.redirect(new URL(cleanPath, request.url));
-    }
-  }
-
   // Extract auth token from cookie or header (supports both naming schemes)
   const clientToken =
     request.cookies.get("client_token")?.value ||
@@ -62,11 +54,6 @@ export const config = {
     "/sales/:path*",
     "/kitchen/:path*",
     "/decorator/:path*",
-    "/decor/:path*",
-    "/decor",
-    "/kitchen-board",
-    "/decor-board",
-    "/decorator-board",
     "/orders/:path*",
     "/profile/:path*",
   ],

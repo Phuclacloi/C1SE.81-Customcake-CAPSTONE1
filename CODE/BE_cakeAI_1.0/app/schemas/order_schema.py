@@ -34,12 +34,15 @@ class OrderCreateRequest(BaseModel):
     blueprint_id: Optional[UUID] = None
     voucher_code: Optional[str] = None
     fulfillment_type: str = "HOME_DELIVERY"
-    delivery_address: str
-    due_time: datetime
+    order_flow_type: Optional[str] = None
+    delivery_address: str = "439 Phan Chau Trinh, Hai Chau, Da Nang"
+    due_time: Optional[datetime] = None
     test_amount: Optional[float] = None
     recipient_name: Optional[str] = None
     recipient_phone: Optional[str] = None
     recipient_email: Optional[str] = None
+    send_email_updates: bool = True
+    payment_method: Optional[str] = "VIETQR"
     items: Optional[List[OrderItemCreate]] = []
 
 
@@ -49,6 +52,7 @@ class OrderResponse(BaseModel):
     user_id: UUID
     blueprint_id: Optional[UUID] = None
     fulfillment_type: str
+    order_flow_type: Optional[str] = "BESPOKE_PREORDER"
     delivery_address_snapshot: str
     cake_revenue: float
     shipping_fee: float
@@ -66,6 +70,7 @@ class OrderTrackResponse(BaseModel):
     order_id: UUID
     order_code: str
     order_status: str
+    order_flow_type: Optional[str] = "BESPOKE_PREORDER"
     grand_total: float
     due_time: datetime
     fulfillment_type: str

@@ -3,21 +3,56 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import Icon from "@/components/Common/Icon";
 import { SignatureProductItem } from "./types";
 import QuickOrderModal from "@/components/Client/Menu/QuickOrderModal";
 import { MenuCakeItem } from "@/components/Client/Menu/types";
+import { useCartStore } from "@/stores/cartStore";
+import { waveStyle, riseStyle } from "./waveMotion";
 
 export interface SignatureBestsellersGridProps {
   readonly products: SignatureProductItem[];
   readonly className?: string;
+  readonly variant?: "page" | "slide";
+  readonly isActive?: boolean;
 }
 
 export default function SignatureBestsellersGrid({
   products,
   className = "",
+  variant = "page",
+  isActive = true,
 }: SignatureBestsellersGridProps) {
+  const isSlide = variant === "slide";
+  const router = useRouter();
+  const startExpressCheckout = useCartStore((s) => s.startExpressCheckout);
   const [selectedCakeForOrder, setSelectedCakeForOrder] = useState<MenuCakeItem | null>(null);
+
+  const handleInstantBuyNow = (prod: SignatureProductItem) => {
+    const numericPrice = parseInt(prod.price.replace(/[^\d]/g, ""), 10) || 250000;
+    startExpressCheckout({
+      id: `${prod.id}-16-${Date.now()}`,
+      cakeId: prod.id,
+      category: "Birthday Cakes",
+      cakeName: `${prod.name} (Standard 16cm)`,
+      cakeImage: prod.img,
+      price: numericPrice,
+      quantity: 1,
+      fulfillmentType: "PRE_ORDER",
+      customization: {
+        size: 16,
+        tiers: 1,
+        spongeFlavor: "Signature Atelier Sponge",
+        frostingColor: "Natural Cream",
+        letteringText: "",
+        letteringColor: "#4C0816",
+        toppers: [],
+        accessories: [],
+      },
+    });
+    router.push("/checkout?mode=express");
+  };
 
   const handleOpenOrder = (prod: SignatureProductItem) => {
     // Parse numeric price from e.g. "From 250,000 VND"
@@ -42,10 +77,17 @@ export default function SignatureBestsellersGrid({
   };
 
   return (
-    <section className={`w-full bg-[#FFF8F4] py-16 px-6 md:px-12 ${className}`}>
-      <div className="max-w-[1440px] mx-auto space-y-12">
+    <section
+      className={`w-full bg-[#FFF8F4] px-6 md:px-12 ${
+        isSlide ? "h-full flex items-center" : "py-16"
+      } ${className}`}
+    >
+      <div className={`w-full max-w-[1440px] mx-auto ${isSlide ? "space-y-[clamp(16px,4vh,40px)]" : "space-y-12"}`}>
         {/* Section Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div
+          className="flex flex-col md:flex-row md:items-end justify-between gap-4"
+          style={isSlide ? riseStyle(isActive, 80) : undefined}
+        >
           <div className="space-y-2">
             <span className="text-xs uppercase tracking-widest text-[#71594D] font-bold">
               Daily Signature Menu
@@ -53,9 +95,6 @@ export default function SignatureBestsellersGrid({
             <h2 className="font-headline text-[32px] md:text-[40px] font-bold text-[#4C0816]">
               Our Signature Bestsellers
             </h2>
-            <p className="text-sm md:text-base text-[#544243]">
-              Freshly baked handcrafted creations available for direct daily ordering in Da Nang.
-            </p>
           </div>
           <Link
             href="/menu"
@@ -70,16 +109,22 @@ export default function SignatureBestsellersGrid({
         </div>
 
         {/* 4-Column Product Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
-          {products.map((prod) => (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 xl:gap-8">
+          {products.map((prod, idx) => (
             <div
               key={prod.id}
-              className="bg-white rounded-2xl border-[1.5px] border-[#7A3E2D] flex flex-col justify-between shadow-sm overflow-hidden hover:shadow-xl transition-all duration-300 group"
+              style={isSlide ? waveStyle(isActive, idx, 260, 140) : undefined}
+              className="flex"
+            >
+            <div
+              className="w-full bg-white rounded-2xl border-[1.5px] border-[#7A3E2D] flex flex-col justify-between shadow-sm overflow-hidden hover:shadow-xl transition-shadow duration-300 group"
             >
               <div className="space-y-4">
                 <Link
                   href={`/menu/${prod.id}`}
-                  className="relative w-full aspect-square bg-[#F3EDE9] overflow-hidden block cursor-pointer"
+                  className={`relative w-full bg-[#F3EDE9] overflow-hidden block cursor-pointer ${
+                    isSlide ? "aspect-[16/10] max-h-[28vh]" : "aspect-square"
+                  }`}
                   title={`View details for ${prod.name}`}
                 >
                   <Image
@@ -116,16 +161,24 @@ export default function SignatureBestsellersGrid({
                 </div>
               </div>
 
-              <div className="p-4 pt-0">
+              <div className="p-4 pt-0 grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => handleOpenOrder(prod)}
-                  className="w-full min-h-[44px] py-2.5 px-4 rounded-full bg-[#4C0816] text-white flex items-center justify-center gap-2 text-xs sm:text-sm font-bold shadow-md hover:bg-[#280006] active:translate-y-0.5 transition-all text-center leading-tight cursor-pointer"
+                  className="min-h-[44px] py-2 px-3 rounded-full bg-[#FFF8F4] border-[1.5px] border-[#4C0816]/30 text-[#4C0816] flex items-center justify-center gap-1.5 text-xs font-bold hover:bg-[#F3EDE9] active:translate-y-0.5 transition-all cursor-pointer"
                 >
-                  <span>Choose Size &amp; Order Now</span>
-                  <Icon name="arrow_forward" className="text-[18px] shrink-0" />
+                  <Icon name="tune" className="text-[16px] shrink-0" />
+                  <span>Customize</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleInstantBuyNow(prod)}
+                  className="min-h-[44px] py-2 px-3 rounded-full bg-[#4C0816] text-white flex items-center justify-center gap-1.5 text-xs font-bold shadow-[0_2px_0_#280006] hover:bg-[#280006] active:translate-y-0.5 transition-all cursor-pointer"
+                >
+                  <span>Buy Now</span>
                 </button>
               </div>
+            </div>
             </div>
           ))}
         </div>

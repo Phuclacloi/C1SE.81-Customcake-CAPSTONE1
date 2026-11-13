@@ -59,15 +59,20 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
   const { user, loginAsMember, continueAsGuest, logout, checkAndSyncSession } = useAuthStore();
 
   const storeNotifications = useNotificationStore((s) => s.notifications);
+  const fetchNotifications = useNotificationStore((s) => s.fetchNotifications);
   const [showNotifications, setShowNotifications] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
 
   const [lastViewedAt, setLastViewedAt] = useState<number>(0);
 
   useEffect(() => {
-    // Non-blocking background session verification and profile sync on mount
     checkAndSyncSession();
-  }, []);
+    fetchNotifications();
+    const timer = setInterval(() => {
+      fetchNotifications();
+    }, 10000);
+    return () => clearInterval(timer);
+  }, [fetchNotifications]);
 
   useEffect(() => {
     try {
@@ -75,9 +80,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
       if (saved) {
         setLastViewedAt(parseInt(saved, 10));
       }
-    } catch {
-      // fallback
-    }
+    } catch {}
   }, []);
 
   const unreadCount = storeNotifications.filter(
@@ -85,6 +88,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
   ).length;
 
   const handleOpenNotifications = () => {
+    fetchNotifications();
     setShowNotifications((prev) => {
       const next = !prev;
       if (next) {
@@ -92,9 +96,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
         setLastViewedAt(now);
         try {
           localStorage.setItem("customcakeai_last_notif_view", now.toString());
-        } catch {
-          // ignore
-        }
+        } catch {}
       }
       return next;
     });
@@ -106,7 +108,6 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
     try {
       localStorage.setItem("customcakeai_last_notif_view", now.toString());
     } catch {
-      // ignore
     }
   };
 
@@ -125,11 +126,9 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
     }
   };
 
-  // User Account dropdown state
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
 
-  // Cake menu hover dropdown state & timeout
   const [isCakeMenuOpen, setIsCakeMenuOpen] = useState(false);
   const menuTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -144,7 +143,6 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
     }, 180);
   };
 
-  // Track Order hover dropdown state & timeout
   const [isTrackMenuOpen, setIsTrackMenuOpen] = useState(false);
   const trackMenuTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const [quickTrackCode, setQuickTrackCode] = useState("");
@@ -161,7 +159,6 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
     }, 180);
   };
 
-  // Close menus when navigating
   useEffect(() => {
     setIsCakeMenuOpen(false);
     setIsUserMenuOpen(false);
@@ -175,7 +172,6 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
     };
   }, []);
 
-  // Close notification popover & user menu when clicking outside
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (notifRef.current && !notifRef.current.contains(event.target as Node)) {
@@ -198,7 +194,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
 
   return (
     <header className="sticky top-0 z-40 w-full flex flex-col shadow-sm">
-      {/* 1. Top Announcement Bar - Harmonized Warm Cream & Ivory */}
+      
       <div className="bg-[#F7F2EB] text-[#544243] text-xs py-2 px-4 text-center font-medium flex items-center justify-between sm:justify-center gap-4 border-b border-[#7A3E2D]/15">
         <span className="flex items-center gap-1.5">
           <Icon name="calendar_month" className="text-[15px] text-[#92400E]" />
@@ -224,10 +220,10 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
         </a>
       </div>
 
-      {/* 2. Main Storefront Navbar */}
+      
       <div className="w-full bg-[#FFF8F4]/95 backdrop-blur-md border-b border-[#7A3E2D]/15">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
-          {/* Brand Logo */}
+          
           <Link href="/home" className="flex items-center gap-3 group">
             <div className="w-10 h-10 rounded-xl bg-[#4C0816] text-[#FFF8F4] flex items-center justify-center font-bold shadow-md group-hover:scale-105 transition-transform">
               <Icon name="cake" className="text-[24px] text-white" />
@@ -242,7 +238,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
             </div>
           </Link>
 
-          {/* Navigation Links */}
+          
           {!hideNav && (
             <nav className="hidden md:flex items-center gap-7">
               {navLinks.map((link) => {
@@ -273,7 +269,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                         />
                       </Link>
 
-                      {/* Dropdown Menu (Scrollable menu on hover) */}
+                      
                       <div
                         className={`absolute top-full left-1/2 -translate-x-1/2 pt-2 w-80 sm:w-96 transition-all duration-200 z-50 ${
                           isCakeMenuOpen
@@ -282,7 +278,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                         }`}
                       >
                         <div className="bg-white rounded-2xl border-[1.5px] border-[#7A3E2D]/20 shadow-[0_12px_40px_rgba(76,8,22,0.18)] overflow-hidden">
-                          {/* Dropdown Header */}
+                          
                           <div className="px-4 py-2.5 bg-[#FFF8F4] border-b border-[#7A3E2D]/15 flex items-center justify-between">
                             <div className="flex items-center gap-2">
                               <Icon name="cake" className="text-[#4C0816] text-[16px]" />
@@ -290,12 +286,9 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                                 Artisan Bakery Categories
                               </span>
                             </div>
-                            <span className="text-[10px] text-[#71594D] font-medium bg-[#F3EDE9] px-2 py-0.5 rounded-full border border-[#7A3E2D]/10">
-                              Scroll for all
-                            </span>
                           </div>
 
-                          {/* Scrollable notifications list */}
+                          
                           <div className="max-h-[250px] overflow-y-auto overscroll-contain divide-y divide-[#7A3E2D]/10 scroll-smooth pr-0.5 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-[#F3EDE9] [&::-webkit-scrollbar-thumb]:bg-[#7A3E2D]/35 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-[#4C0816]">
                             {CAKE_MENU_ITEMS.map((item) => (
                               <Link
@@ -311,9 +304,6 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                                   <span className="text-xs font-bold text-[#280006] group-hover/item:text-[#4C0816] transition-colors block">
                                     {item.label}
                                   </span>
-                                  <p className="text-[11px] text-[#544243] truncate mt-0.5">
-                                    {item.description}
-                                  </p>
                                 </div>
                                 <Icon
                                   name="chevron_right"
@@ -323,14 +313,14 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                             ))}
                           </div>
 
-                          {/* Dropdown Footer Link */}
+                          
                           <div className="p-2.5 bg-[#F3EDE9] border-t border-[#7A3E2D]/15 text-center">
                             <Link
                               href="/studio"
                               onClick={() => setIsCakeMenuOpen(false)}
                               className="text-xs font-bold text-[#4C0816] hover:underline inline-flex items-center gap-1.5"
                             >
-                              <Icon name="auto_awesome" className="text-[14px] text-[#C9A45C]" />
+                              <Icon name="palette" className="text-[14px] text-[#C9A45C]" />
                               <span>Design custom cake in 2D Studio</span>
                               <Icon name="arrow_forward" className="text-[13px]" />
                             </Link>
@@ -366,7 +356,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                         />
                       </Link>
 
-                      {/* Dropdown Menu when Hovering on Track Order */}
+                      
                       <div
                         className={`absolute top-full left-1/2 -translate-x-1/2 pt-2 w-80 sm:w-96 transition-all duration-200 z-50 ${
                           isTrackMenuOpen
@@ -375,7 +365,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                         }`}
                       >
                         <div className="bg-white rounded-2xl border-[1.5px] border-[#7A3E2D]/20 shadow-[0_12px_40px_rgba(76,8,22,0.18)] overflow-hidden">
-                          {/* Dropdown Header */}
+                          
                           <div className="px-4 py-2.5 bg-[#FFF8F4] border-b border-[#7A3E2D]/15 flex items-center justify-between">
                             <div className="flex items-center gap-2">
                               <Icon name="search" className="text-[#4C0816] text-[16px]" />
@@ -383,12 +373,9 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                                 Quick Order Tracker
                               </span>
                             </div>
-                            <span className="text-[10px] text-[#2D6A4F] font-bold bg-[#D8F3DC] px-2 py-0.5 rounded-full border border-[#2D6A4F]/20">
-                              Live Status
-                            </span>
                           </div>
 
-                          {/* Quick Lookup Form */}
+                          
                           <form
                             onSubmit={(e) => {
                               e.preventDefault();
@@ -448,32 +435,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                             </button>
                           </form>
 
-                          {/* Quick shortcuts */}
-                          <div className="px-4 py-2 bg-[#FFF8F4] border-t border-[#7A3E2D]/10 flex items-center gap-2 flex-wrap">
-                            <span className="text-[10px] font-bold text-[#71594D]">Quick Demo:</span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setIsTrackMenuOpen(false);
-                                router.push("/track?code=CC-2609-881&phone=0774568612");
-                              }}
-                              className="px-2 py-0.5 rounded-full bg-white hover:bg-[#F3EDE9] border border-[#7A3E2D]/20 text-[10px] font-semibold text-[#4C0816] cursor-pointer"
-                            >
-                              🎂 #CC-2609-881 (Baking)
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setIsTrackMenuOpen(false);
-                                router.push("/track?code=ORD-2026-7734&phone=0774568612");
-                              }}
-                              className="px-2 py-0.5 rounded-full bg-white hover:bg-[#F3EDE9] border border-[#7A3E2D]/20 text-[10px] font-semibold text-[#2D6A4F] cursor-pointer"
-                            >
-                              🧁 #ORD-2026-7734 (Delivered)
-                            </button>
-                          </div>
-
-                          {/* Dropdown Footer Link */}
+                          
                           <div className="p-2 bg-[#F3EDE9] border-t border-[#7A3E2D]/15 text-center">
                             <Link
                               href="/track"
@@ -508,9 +470,9 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
             </nav>
           )}
 
-          {/* Right Action Icons (Notifications + Cart + User) */}
+          
           <div className="flex items-center gap-3 sm:gap-4">
-            {/* Notification Bell with Dropdown */}
+            
             <div className="relative" ref={notifRef}>
               <button
                 type="button"
@@ -527,10 +489,10 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                 )}
               </button>
 
-              {/* Notification Popover Dropdown */}
+              
               {showNotifications && (
                 <div className="absolute right-0 mt-3 w-80 sm:w-96 bg-white rounded-2xl border-[1.5px] border-[#7A3E2D]/20 shadow-2xl overflow-hidden z-50 animate-in fade-in slide-in-from-top-2 duration-200">
-                  {/* Dropdown Header */}
+                  
                   <div className="p-4 bg-[#FFF8F4] border-b border-[#7A3E2D]/15 flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <Icon name="notifications" className="text-[#4C0816] text-[18px]" />
@@ -554,7 +516,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                     )}
                   </div>
 
-                  {/* Notification List */}
+                  
                   <div className="max-h-80 overflow-y-auto divide-y divide-[#7A3E2D]/10">
                     {storeNotifications.length > 0 ? (
                       storeNotifications.map((notif) => {
@@ -569,7 +531,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                           iconName = "cake";
                           iconBg = "bg-[#fddccc] text-[#7A3E2D]";
                         } else if (isNewCake) {
-                          iconName = "auto_awesome";
+                          iconName = "bakery_dining";
                           iconBg = "bg-[#EDCDBE] text-[#4C0816]";
                         } else if (isEvent) {
                           iconName = "celebration";
@@ -616,7 +578,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                     )}
                   </div>
 
-                  {/* Dropdown Footer */}
+                  
                   <div className="p-2.5 bg-[#F3EDE9] border-t border-[#7A3E2D]/15 text-center">
                     <Link
                       href="/track"
@@ -631,7 +593,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
               )}
             </div>
 
-            {/* Cart Button */}
+            
             <Link
               href="/cart"
               className="relative p-2 text-[#71594D] hover:text-[#4C0816] transition-colors flex items-center justify-center rounded-full hover:bg-[#EDCDBE]/30"
@@ -645,7 +607,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
               )}
             </Link>
 
-            {/* User Account / Profile & Guest State */}
+            
             <div className="relative pl-3 border-l border-[#7A3E2D]/20" ref={userMenuRef}>
               {user ? (
                 <div>
@@ -672,10 +634,10 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                     />
                   </button>
 
-                  {/* Dropdown Menu */}
+                  
                   {isUserMenuOpen && (
                     <div className="absolute right-0 mt-2.5 w-64 bg-white rounded-2xl border-[1.5px] border-[#7A3E2D]/20 shadow-2xl overflow-hidden z-50 animate-in fade-in slide-in-from-top-2 duration-200">
-                      {/* User Header */}
+                      
                       <div className="p-3.5 bg-[#FFF8F4] border-b border-[#7A3E2D]/15">
                         <div className="flex items-center gap-2.5">
                           <div className="w-9 h-9 rounded-full bg-[#4C0816] text-[#FFF8F4] flex items-center justify-center font-bold text-sm">
@@ -695,7 +657,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                         </div>
                       </div>
 
-                      {/* Menu Items */}
+                      
                       <div className="p-1.5 space-y-0.5">
                         <Link
                           href="/profile"
@@ -715,7 +677,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                         </Link>
                       </div>
 
-                      {/* Sign Out */}
+                      
                       <div className="p-1.5 border-t border-[#7A3E2D]/10 bg-[#FFF8F4]/40">
                         <button
                           type="button"

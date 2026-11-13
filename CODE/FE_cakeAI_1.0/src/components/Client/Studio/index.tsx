@@ -10,9 +10,6 @@ import { useCartStore } from "@/stores/cartStore";
 import { useAuthStore } from "@/stores/authStore";
 import { VoiceRecordingManager, uploadAndTranscribeAudio } from "@/services/voiceService";
 
-// =============================================================================
-// TYPES & CONSTANTS
-// =============================================================================
 
 type StudioStep =
   | "QUICK_FORM_VOICE_TEXT" // Screen 1: GD-10 [27784d9678bc42b0b1bf91b349aa31d8]
@@ -229,7 +226,6 @@ interface AccessoryItem {
 }
 
 const ACCESSORY_CATALOG: AccessoryItem[] = [
-  // 1. Jams & Raisins (Mứt/Nho khô)
   {
     id: "acc-golden-raisins",
     name: "Golden Sun-Dried Raisins",
@@ -264,7 +260,6 @@ const ACCESSORY_CATALOG: AccessoryItem[] = [
       "https://lh3.googleusercontent.com/aida-public/AB6AXuB5KQGuIiA84W-ihmVBnCtVQMDRAQMikKw4hqyjqYMaF0OJekZQqHSz8trXXMNfeh3pcdnNJCSct2athCmOYRhPGbsuZL2xxmzfSgqbIlmda41ZwwGiJpBUqLAdd8GqWvhxSOpFTXBbPBZVY_XhAXwlAKyMHWR_0ZqxdIV1eOcAy35gRNWR4ovKs_vLenFkARM7tkv7SpfKx514iRgx7W1h7F9qdvpGV-c5UlQjp14jyqPjCVXdHHg",
   },
 
-  // 2. Fresh Fruits (Trái cây)
   {
     id: "acc-strawberries",
     name: "Da Lat Fresh Strawberries",
@@ -299,7 +294,6 @@ const ACCESSORY_CATALOG: AccessoryItem[] = [
       "https://lh3.googleusercontent.com/aida-public/AB6AXuB5KQGuIiA84W-ihmVBnCtVQMDRAQMikKw4hqyjqYMaF0OJekZQqHSz8trXXMNfeh3pcdnNJCSct2athCmOYRhPGbsuZL2xxmzfSgqbIlmda41ZwwGiJpBUqLAdd8GqWvhxSOpFTXBbPBZVY_XhAXwlAKyMHWR_0ZqxdIV1eOcAy35gRNWR4ovKs_vLenFkARM7tkv7SpfKx514iRgx7W1h7F9qdvpGV-c5UlQjp14jyqPjCVXdHHg",
   },
 
-  // 3. Candies & Sweets (Bánh kẹo)
   {
     id: "acc-macarons",
     name: "Pastel Macaron Trio",
@@ -334,7 +328,6 @@ const ACCESSORY_CATALOG: AccessoryItem[] = [
       "https://lh3.googleusercontent.com/aida-public/AB6AXuBG5yhOLuRBSljChzeek7qurLZHNlU581R51iBZ_4nWUMZTic-PmWAk-MG5rVSIM2yjcVk07LHdsQSwJPklZGjMtZdBdag7_Qro4GBp9yqNcr-k3rFUollHSn2d2ttb2-mUK3nXyWYNMysnS6IJxgtvrrMIYsYo0FVjBr0_5tIV1ke4Whf07A40emJQ3KVWWgYxQWh9nEYpG7wKWAST3ZRYuOmELwOBsJ6djFs3CCM80pH5xtE2GOw",
   },
 
-  // 4. Stickers (Sticker)
   {
     id: "acc-wafer-butterflies",
     name: "Edible Wafer Paper Butterflies",
@@ -369,7 +362,6 @@ const ACCESSORY_CATALOG: AccessoryItem[] = [
       "https://lh3.googleusercontent.com/aida-public/AB6AXuDlwD6iijEi4bqrDUVIFiTtykJQ_GMfliWYsD6E34jFv5EuejWp3qX_ll2zSJaQXTUHBqOf3JiwMKSQn2QF32b_ZP0Uc4nbI6j4-566DRuI8Dy5CFDON8HgxhLccG1A4bwsEE1sl8mZm950eUW-wLOBQeBQr6alcVRvfoYSOA1dQjvsymAUET74keEwvnchwlmQDAGcqBI2kFZkqeADM-gGsH6CTdxEf-y3kCqs5D6STJOZxrSmN5M",
   },
 
-  // 5. Ribbons (ri băng - cho khách chọn màu)
   {
     id: "acc-silk-bow",
     name: "Double Satin Silk Ribbon",
@@ -382,7 +374,6 @@ const ACCESSORY_CATALOG: AccessoryItem[] = [
       "https://lh3.googleusercontent.com/aida-public/AB6AXuBG5yhOLuRBSljChzeek7qurLZHNlU581R51iBZ_4nWUMZTic-PmWAk-MG5rVSIM2yjcVk07LHdsQSwJPklZGjMtZdBdag7_Qro4GBp9yqNcr-k3rFUollHSn2d2ttb2-mUK3nXyWYNMysnS6IJxgtvrrMIYsYo0FVjBr0_5tIV1ke4Whf07A40emJQ3KVWWgYxQWh9nEYpG7wKWAST3ZRYuOmELwOBsJ6djFs3CCM80pH5xtE2GOw",
   },
 
-  // 6. Candles (Nến)
   {
     id: "acc-candle-5",
     name: "Sculpted Number 5 Candle",
@@ -400,7 +391,7 @@ const ACCESSORY_CATALOG: AccessoryItem[] = [
     price: 10000,
     category: "Candles",
     stockText: "55 in stock",
-    iconVisual: "✨",
+    iconVisual: "🕯️",
     description: "Smokeless gold indoor sparklers for photo moments.",
     imgUrl:
       "https://lh3.googleusercontent.com/aida-public/AB6AXuD5bYUKymG_LASlODUCV2-BtyJ0pxdNlHIzJERSa73GWI_bdYnHanOBE-2C5eiv84cA34HF778Ud3sppDE_JYTEfYIJy-9Gx0oD36wnx0_WKS9aa1D1s7aYjmGmZmPRlqHl5d5nFy9AwZEmlU5SS8FPna70VVCUUEhvcVKob237NN4f1KUEUeqsqJeDlyLwNcAaNdf5SvNowKoMQD7QiZFiqOQ4KE7fMQ0k3v_6zzjGISydKkAq0eE",
@@ -417,7 +408,6 @@ const ACCESSORY_CATALOG: AccessoryItem[] = [
       "https://lh3.googleusercontent.com/aida-public/AB6AXuBzsQEmcGYTCT0kJWNFPXIJe3Bp7SGRxyk7PyNZ9Onbn-x3JdWLCGl-gIH2lqXw4ABXCKr1qRXZ7qC9CqOAQvTwd3F6c5ub2v6sOchIUU9G9Eh2TbVi5Lz8vgvuowPIpcJ1hmYLkCXVz2AxK3RLMpqokY2uT-yMcqLAK-G9k83M6uNttcpOVWYDQHQbb4N4hcaYI8f4wSsNGTsOITzNI_Vwndef-aRRjJEqDr_TYqjG2mzBFJmkwHM",
   },
 
-  // 7. Toppers (Topers)
   {
     id: "acc-gold-script",
     name: "Gold Acrylic “Happy Birthday” Script",
@@ -464,17 +454,14 @@ export default function StudioView() {
     setHasMounted(true);
   }, []);
 
-  // Workflow Progression Stage
   const [stage, setStage] = useState<StudioStep>("QUICK_FORM_VOICE_TEXT");
 
-  // Form selections (Screen 1 state - strict 3NF database aligned)
   const [selectedTiers, setSelectedTiers] = useState<1 | 2>(1);
   const [selectedSizeCm, setSelectedSizeCm] = useState(20);
   const [selectedSponge, setSelectedSponge] = useState<SpongeFlavorOption>(SPONGE_FLAVORS[1]); // Standard Vanille de Madagascar (0 VND surcharge)
   const [selectedColor, setSelectedColor] = useState<ColorSwatch>(PASTEL_PALETTE[4]); // Neutral Gourmet Butter Cream
   const [letteringText, setLetteringTextInput] = useState("");
 
-  // Auxiliary Context for AI prompt understanding (Occasion guidance)
   const [selectedOccasion, setSelectedOccasion] = useState("Birthday");
   const [customOccasionNote, setCustomOccasionNote] = useState("");
   const [isCustomOccasionActive, setIsCustomOccasionActive] = useState(false);
@@ -486,13 +473,11 @@ export default function StudioView() {
     occasion?: string;
   }>({});
 
-  // Computed active occasion label
   const effectiveOccasion =
     isCustomOccasionActive && customOccasionNote.trim()
       ? customOccasionNote.trim()
       : selectedOccasion;
 
-  // AI Voice & Prompt states (Vietnamese-focused)
   const [promptText, setPromptText] = useState("");
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
@@ -500,17 +485,14 @@ export default function StudioView() {
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const voiceManagerRef = useRef<VoiceRecordingManager | null>(null);
 
-  // Generation loading states
   const [loadingProgress, setLoadingProgress] = useState(25);
   const [loadingStatusText, setLoadingStatusText] = useState("Shaping cake sponge & measuring tiers...");
 
-  // Concept variations & toast notification
   const [concepts, setConcepts] = useState<AiConceptDraft[]>(AI_CONCEPTS);
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [toastNotification, setToastNotification] = useState<{ title: string; detail: string } | null>(null);
   const [policeChiefAlert, setPoliceChiefAlert] = useState<{ title: string; message: string } | null>(null);
 
-  // Decorating Canvas Interactive Stage (GD-14 [3f60afe1d3d840ada24019aacd2a7e20])
   const [chosenConcept, setChosenConcept] = useState<AiConceptDraft>(AI_CONCEPTS[0]);
   const [activeAccessoryCategory, setActiveAccessoryCategory] = useState<AccessoryCategory>("All");
   const [ribbonColor, setRibbonColor] = useState<string>("#F8BBD0");
@@ -523,8 +505,8 @@ export default function StudioView() {
   const [canvasViewMode, setCanvasViewMode] = useState<"Front" | "BirdsEye">("Front");
   const [selectedTopperId, setSelectedTopperId] = useState<string | null>("acrylic");
 
-  // 3-Option Studio Creation Mode: Option 1 (Form 3NF) vs Option 2 (Voice & Free Prompt) vs Option 3 (2D Sketch Canvas)
   const [creationMode, setCreationMode] = useState<"FORM_SPECS" | "PROMPT_VOICE" | "SKETCH_CANVAS">("FORM_SPECS");
+  const [isOptionExpanded, setIsOptionExpanded] = useState<boolean>(false);
   const [savedBlueprintId, setSavedBlueprintId] = useState<string | null>(null);
   const [sketchShape, setSketchShape] = useState<"round" | "heart" | "square">("round");
   const [sketchTiers, setSketchTiers] = useState<1 | 2>(1);
@@ -535,7 +517,6 @@ export default function StudioView() {
   const [sketchSnapshotUrl, setSketchSnapshotUrl] = useState<string | null>(null);
   const [sketchZoom, setSketchZoom] = useState<number>(100);
 
-  // Live Physics Feasibility Rule (RQ3): Tier 2 diameter must be smaller than Tier 1 by at least 4cm
   const isSketchPhysicsValid = sketchTiers === 1 || sketchBottomSize >= sketchTopSize + 4;
 
   const handleZoomIn = () => setSketchZoom((z) => Math.min(200, z + 20));
@@ -558,7 +539,6 @@ export default function StudioView() {
         const dataUrl = canvas.toDataURL("image/png");
         setSketchSnapshotUrl(dataUrl);
       } catch {
-        // ignore
       }
     }
 
@@ -585,7 +565,6 @@ export default function StudioView() {
     }, 2100);
   };
 
-  // Hand-Drawn Sketch & Pastel Coloring Studio (GD-14 Extension)
   const [isDrawMode, setIsDrawMode] = useState<boolean>(false);
   const [drawTool, setDrawTool] = useState<"pencil" | "eraser">("pencil");
   const [drawColor, setDrawColor] = useState<string>("#F8BBD0");
@@ -598,22 +577,64 @@ export default function StudioView() {
   const historyStackRef = useRef<ImageData[]>([]);
   const redoStackRef = useRef<ImageData[]>([]);
 
-  // Calculations (5-Part Pricing Formula aligned with Database & Admin)
+  const [livePricingMatrix, setLivePricingMatrix] = useState<{
+    sizes?: Array<{ diameterCm: number; basePrice: number; servings?: string }>;
+    tiers?: Array<{ tiers: number; surchargePrice: number }>;
+    sponges?: Array<{ name: string; surchargePrice: number }>;
+    frostings?: Array<{ name: string; surchargePrice: number }>;
+  } | null>(null);
+
+  useEffect(() => {
+    const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+    fetch(`${apiBase}/client/pricing-config`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((res) => {
+        if (res.status === 1 && res.data) {
+          setLivePricingMatrix(res.data);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   const currentSizeObj =
     SIZE_OPTIONS.find((s) => s.cm === selectedSizeCm) || SIZE_OPTIONS[1];
-  const tierExtraFee = selectedTiers === 2 ? 40000 : 0;
-  const spongeSurcharge = selectedSponge.surcharge || 0;
-  const baseCakeTotal = currentSizeObj.basePrice + tierExtraFee + spongeSurcharge;
+  const liveSizeMatch = livePricingMatrix?.sizes?.find(
+    (s) => Number(s.diameterCm) === Number(selectedSizeCm)
+  );
+  const liveTierMatch = livePricingMatrix?.tiers?.find(
+    (t) => Number(t.tiers) === Number(selectedTiers)
+  );
+  const liveSpongeMatch = livePricingMatrix?.sponges?.find(
+    (sp) => sp.name.toLowerCase() === selectedSponge.name.toLowerCase()
+  );
+  const liveFrostingMatch = livePricingMatrix?.frostings?.find(
+    (fr) => fr.name.toLowerCase() === selectedColor.name.toLowerCase()
+  );
+
+  const effectiveSizeBasePrice = liveSizeMatch
+    ? Number(liveSizeMatch.basePrice)
+    : currentSizeObj.basePrice;
+  const tierExtraFee = liveTierMatch
+    ? Number(liveTierMatch.surchargePrice)
+    : selectedTiers === 2
+    ? 40000
+    : 0;
+  const spongeSurcharge = liveSpongeMatch
+    ? Number(liveSpongeMatch.surchargePrice)
+    : selectedSponge.surcharge || 0;
+  const frostingSurcharge = liveFrostingMatch
+    ? Number(liveFrostingMatch.surchargePrice)
+    : 0;
+  const baseCakeTotal =
+    effectiveSizeBasePrice + tierExtraFee + spongeSurcharge + frostingSurcharge;
   const grandTotalEstimate = baseCakeTotal;
 
-  // Dynamic decorations calculations for GD-14 Canvas
   const attachedItemsList = ACCESSORY_CATALOG.filter((acc) =>
     attachedAccessories.includes(acc.id)
   );
   const decorationsTotal = attachedItemsList.reduce((sum, item) => sum + item.price, 0);
-  const canvasBakeryTotal = chosenConcept.cakePrice + decorationsTotal;
+  const canvasBakeryTotal = (chosenConcept.cakePrice || baseCakeTotal) + decorationsTotal;
 
-  // GD-16 & GD-18 Checkout & Delivery States
   const [fulfillmentType, setFulfillmentType] = useState<"delivery" | "pickup">("delivery");
   const [recipientName, setRecipientName] = useState("Thach Hoai Trang");
   const [recipientPhone, setRecipientPhone] = useState("0905 123 456");
@@ -647,14 +668,12 @@ export default function StudioView() {
   const [isWebhookVerified, setIsWebhookVerified] = useState(false);
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
 
-  // Financial Computations for Checkout & Delivery (Clean Atelier Confectionery Revenue, Zero Cash-Pull)
   const deliveryFee = fulfillmentType === "delivery" ? 25000 : 0;
   const voucherDiscount = isVoucherApplied ? Math.round(canvasBakeryTotal * 0.1) : 0;
   const rawFinalDue = canvasBakeryTotal - voucherDiscount + deliveryFee;
   const finalDue = rawFinalDue;
   const gd16PreviewTotal = canvasBakeryTotal + deliveryFee;
 
-  // 15-minute countdown timer for VietQR Screen
   useEffect(() => {
     if (stage !== "VIETQR_PAYMENT") return;
     const timer = setInterval(() => {
@@ -663,7 +682,6 @@ export default function StudioView() {
     return () => clearInterval(timer);
   }, [stage]);
 
-  // Real-time Polling: Check Backend Order Status every 1.5s when on VietQR Payment screen
   useEffect(() => {
     const targetCode = (createdOrderCode || "").replace("#", "");
     if (stage !== "VIETQR_PAYMENT" || !targetCode || isWebhookVerified) return;
@@ -684,7 +702,6 @@ export default function StudioView() {
           }
         }
       } catch (e) {
-        // Silent retry
       }
     }, 1500);
 
@@ -719,7 +736,6 @@ export default function StudioView() {
     }, 1200);
   };
 
-  // Full-screen Interactive Image Zoom Lightbox state
   const [lightboxImage, setLightboxImage] = useState<{ url: string; title: string } | null>(null);
   const [modalZoomScale, setModalZoomScale] = useState<number>(1);
   const [isModalPanning, setIsModalPanning] = useState(false);
@@ -770,11 +786,9 @@ export default function StudioView() {
   useEffect(() => {
     if (!lightboxImage) return;
 
-    // 1. Lock background page scrolling completely
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
-    // 2. Intercept non-passive wheel events to prevent any background page scroll
     const stageEl = lightboxStageRef.current;
     const handleNativeWheel = (e: WheelEvent) => {
       e.preventDefault();
@@ -790,7 +804,6 @@ export default function StudioView() {
       stageEl.addEventListener("wheel", handleNativeWheel, { passive: false });
     }
 
-    // 3. Keyboard shortcuts
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") closeLightbox();
       if (e.key === "+" || e.key === "=") handleModalZoomIn();
@@ -841,7 +854,6 @@ export default function StudioView() {
   };
 
 
-  // Sync with global studio store
   useEffect(() => {
     setSize(selectedSizeCm);
     setTiers(selectedTiers);
@@ -849,7 +861,6 @@ export default function StudioView() {
     setLettering(letteringText);
   }, [selectedSizeCm, selectedTiers, selectedColor, letteringText, setSize, setTiers, setFrostingColor, setLettering]);
 
-  // Real voice recording timer
   useEffect(() => {
     let interval: NodeJS.Timeout;
     if (isRecording) {
@@ -926,23 +937,18 @@ export default function StudioView() {
     }
   };
 
-  // Real-time NLP Sync: Extract Lettering, Color, Tiers, Sponge from Vietnamese prompt/voice
   const syncSpecsFromText = (text: string) => {
     if (!text) return;
     const t = text.toLowerCase();
 
-    // 0. Intelligent Lettering Text Extraction
-    // Only extract if user explicitly requests lettering (e.g. "lời chúc ...", "chữ ...", "ghi ...", "viết ...")
     let extractedLettering = "";
     const loiChucMatch = text.match(/(?:lời chúc|loi chuc|ghi chữ|ghi chu|viết chữ|viet chu|chữ|chu|ghi|viết|viet)\s*[:"“]?\s*([^,.\n]+)/i);
     if (loiChucMatch && loiChucMatch[1]) {
       extractedLettering = loiChucMatch[1].replace(/["”]/g, "").trim();
     } else {
-      // Only match if "chúc mừng sinh nhật" is followed by a specific name/phrase
       const bdayMatch = text.match(/chúc mừng sinh nhật\s+([A-Za-zÀ-ỹ0-9\s]{2,25})/i);
       if (bdayMatch && bdayMatch[1]) {
         const potentialName = bdayMatch[1].replace(/["”]/g, "").trim();
-        // Do not take generic words like "bánh", "cho bé", etc. as the inscription name
         if (!potentialName.match(/^(bánh|cake|bằng|voi|cho|dễ thương|đẹp)$/i)) {
           extractedLettering = `Happy Birthday ${potentialName}`;
         }
@@ -950,17 +956,14 @@ export default function StudioView() {
     }
 
     if (extractedLettering.length >= 2) {
-      // Clean up common trailing conversational words
       const cleanedWords = extractedLettering.replace(/\b(dễ thương|cute|đẹp|nha|nhé|nhe|ạ|ạ\b)/gi, "").trim();
       const finalLettering = (cleanedWords || extractedLettering).trim();
       const capitalized = finalLettering.charAt(0).toUpperCase() + finalLettering.slice(1);
       setLetteringTextInput(capitalized);
     } else {
-      // Clean empty if user did not request an inscription
       setLetteringTextInput("");
     }
 
-    // 0.1 Context Occasion Detection (General categories & Special Celebrations)
     if (t.includes("sinh nhật") || t.includes("birthday")) {
       setSelectedOccasion("Birthday");
     } else if (t.includes("cưới") || t.includes("wedding")) {
@@ -976,7 +979,6 @@ export default function StudioView() {
       setSelectedOccasion("Celebration & Party");
     }
 
-    // 1. Color extraction & Theme Matching
     if (t.includes("naruto") || t.includes("màu cam") || t.includes("cam") || t.includes("orange")) {
       const orangeColor = PASTEL_PALETTE.find((c) => c.name === "Butter Cream") || PASTEL_PALETTE[4];
       setSelectedColor(orangeColor);
@@ -1008,19 +1010,16 @@ export default function StudioView() {
       const yellowColor = PASTEL_PALETTE.find((c) => c.name === "Pastel Lemon") || PASTEL_PALETTE[5];
       setSelectedColor(yellowColor);
     } else {
-      // Default to neutral gourmet butter cream if no color or theme specified
       const neutralColor = PASTEL_PALETTE.find((c) => c.name === "Butter Cream") || PASTEL_PALETTE[4];
       setSelectedColor(neutralColor);
     }
 
-    // 2. Tiers extraction & smart recommendation (1 Tier by default, max 2 tiers)
     if (t.includes("2 tầng") || t.includes("hai tầng") || t.includes("double tier") || t.includes("2-tier") || t.includes("cưới") || t.includes("wedding banquet")) {
       setSelectedTiers(2);
     } else {
       setSelectedTiers(1);
     }
 
-    // 3. Sponge flavor extraction (Standard Vanille de Madagascar 0 VND surcharge by default)
     if (t.includes("socola") || t.includes("chocolate") || t.includes("sô cô la") || t.includes("batman")) {
       const choc = SPONGE_FLAVORS.find((s) => s.id === "sp-choc");
       if (choc) setSelectedSponge(choc);
@@ -1037,18 +1036,15 @@ export default function StudioView() {
       const eg = SPONGE_FLAVORS.find((s) => s.id === "sp-earlgrey") || SPONGE_FLAVORS[4];
       setSelectedSponge(eg);
     } else {
-      // Standard neutral vanilla chiffon base (+0 VND)
       const vani = SPONGE_FLAVORS.find((s) => s.id === "sp-vani") || SPONGE_FLAVORS[1];
       setSelectedSponge(vani);
     }
 
-    // 4. Diameter size extraction (Standard 20cm by default)
     if (t.includes("16cm") || t.includes("16 cm")) setSelectedSizeCm(16);
     else if (t.includes("24cm") || t.includes("24 cm")) setSelectedSizeCm(24);
     else if (t.includes("28cm") || t.includes("28 cm")) setSelectedSizeCm(28);
     else setSelectedSizeCm(20);
 
-    // 5. Default explanations for fallback
     if (t.includes("nhà giáo") || t.includes("thầy") || t.includes("cô") || t.includes("20/11") || t.includes("teacher") || t.includes("tri ân")) {
       setSpecExplanations({
         occasion: "National educator tribute celebration honoring mentors and teachers with deep gratitude",
@@ -1068,7 +1064,6 @@ export default function StudioView() {
     }
   };
 
-  // Transition from Screen 1 to Screen 2
   const [isValidatingPrompt, setIsValidatingPrompt] = useState(false);
 
   const handleProceedToConfirmSpecs = async () => {
@@ -1084,7 +1079,6 @@ export default function StudioView() {
       const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
 
       try {
-        // Step A: Policy Gate Check
         const resp = await fetch(`${apiBase}/client/studio/intercept-scope`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1100,7 +1094,6 @@ export default function StudioView() {
           return;
         }
 
-        // Step B: Intelligent AI Spec Extraction via 9Router & domain models
         const extractResp = await fetch(`${apiBase}/client/studio/extract-specs`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1156,18 +1149,15 @@ export default function StudioView() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // Transition from Screen 2 to Generation & Single Master Draft
   const handleGenerateDrafts = async () => {
     setStage("GENERATING_CONCEPTS");
     window.scrollTo({ top: 0, behavior: "smooth" });
 
-    // Multi-step GenAI pipeline tracking
     setLoadingProgress(25);
     setLoadingStatusText("Connecting to Bakery Standards Policy Gate for validation...");
 
     const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
 
-    // Active progress increment while AI synthesizes bespoke concept (~25s)
     const progressInterval = setInterval(() => {
       setLoadingProgress((prev) => {
         if (prev < 60) {
@@ -1225,7 +1215,6 @@ export default function StudioView() {
       const json = await resp.json();
 
       if (json.status === 0) {
-        // Intercepted or error notification
         setStage("CONFIRM_SPECS");
         const msg = json.message || "Request declined due to bakery confectionery standards.";
         const isPolicyViolation = msg.includes("CẢNH BÁO") || msg.includes("TỪ CHỐI") || msg.includes("OKF") || msg.includes("quy chuẩn") || msg.includes("vật lý") || msg.includes("Policy") || msg.includes("Declined");
@@ -1280,7 +1269,6 @@ export default function StudioView() {
     }
   };
 
-  // Regenerate 3 variations (GD-13 interaction)
   const handleRegenerateVariations = () => {
     setIsRegenerating(true);
     setTimeout(() => {
@@ -1289,7 +1277,6 @@ export default function StudioView() {
         title: "Fresh Sketches Crafted",
         detail: "Generated 3 fresh architectural concept sketches with identical pastry metrics.",
       });
-      // Cycle variation order
       setConcepts((prev) => [...prev.slice(1), prev[0]]);
       setTimeout(() => {
         setToastNotification(null);
@@ -1297,7 +1284,6 @@ export default function StudioView() {
     }, 800);
   };
 
-  // Handle selecting a 2D concept draft to open on the interactive 2D canvas (GD-13 -> GD-14)
   const handleSelectAndDecorate = (concept: AiConceptDraft) => {
     setChosenConcept(concept);
     setToastNotification({
@@ -1312,7 +1298,6 @@ export default function StudioView() {
     }, 400);
   };
 
-  // Toggle accessories on canvas stage
   const handleToggleAccessory = (accId: string) => {
     setAttachedAccessories((prev) =>
       prev.includes(accId) ? prev.filter((id) => id !== accId) : [...prev, accId]
@@ -1336,7 +1321,6 @@ export default function StudioView() {
     setTimeout(() => setToastNotification(null), 3000);
   };
 
-  // Drawing Canvas Handlers & History Tracking (GD-14 Extension)
   const saveCanvasHistory = () => {
     const canvas = drawingCanvasRef.current;
     if (!canvas) return;
@@ -1395,7 +1379,6 @@ export default function StudioView() {
     try {
       (e.target as HTMLElement).setPointerCapture(e.pointerId);
     } catch {
-      // ignore
     }
   };
 
@@ -1439,7 +1422,6 @@ export default function StudioView() {
       try {
         (e.target as HTMLElement).releasePointerCapture(e.pointerId);
       } catch {
-        // ignore
       }
     }
   };
@@ -1510,7 +1492,6 @@ export default function StudioView() {
     setTimeout(() => setToastNotification(null), 2000);
   };
 
-  // Advance from GD-14 Canvas to GD-16 (Size Check & Transparent Price Breakdown)
   const handleFinalOrderFromCanvas = () => {
     setStage("SIZE_CHECK_PRICING");
     if (typeof window !== "undefined") {
@@ -1518,7 +1499,6 @@ export default function StudioView() {
     }
   };
 
-  // Proceed directly to canonical Atelier Checkout page with real address suggestions, route map, and 2,000 VND test mode
   const handleProceedToCheckout = () => {
     useCartStore.getState().clearCart();
     addItem({
@@ -1553,7 +1533,6 @@ export default function StudioView() {
     router.push("/checkout");
   };
 
-  // Confirm and submit order from GD-18
   const handleConfirmOrder = async () => {
     handleProceedToCheckout();
     return;
@@ -1692,7 +1671,7 @@ export default function StudioView() {
         className="fixed inset-0 z-[9999] bg-black/90 backdrop-blur-md flex flex-col items-center justify-between p-4 sm:p-6 animate-in fade-in duration-200 select-none"
         onClick={closeLightbox}
       >
-        {/* Top Floating Control Bar */}
+        
         <div
           className="w-full max-w-5xl flex items-center justify-between text-white z-20 pt-2"
           onClick={(e) => e.stopPropagation()}
@@ -1706,7 +1685,7 @@ export default function StudioView() {
             </span>
           </div>
 
-          {/* Close Button */}
+          
           <button
             type="button"
             onClick={closeLightbox}
@@ -1717,7 +1696,7 @@ export default function StudioView() {
           </button>
         </div>
 
-        {/* Center Interactive Image Stage */}
+        
         <div
           ref={lightboxStageRef}
           className="relative flex-1 w-full flex items-center justify-center overflow-hidden my-3"
@@ -1739,7 +1718,7 @@ export default function StudioView() {
           />
         </div>
 
-        {/* Bottom Floating Zoom Toolbar */}
+        
         <div
           className="z-20 bg-black/70 backdrop-blur-md border border-white/20 px-5 py-2 rounded-full shadow-2xl flex items-center gap-3 text-white"
           onClick={(e) => e.stopPropagation()}
@@ -1784,7 +1763,6 @@ export default function StudioView() {
     );
   };
 
-  // Check if token exists in localStorage / cookie even before Zustand completes hydration
   const hasLocalToken =
     typeof window !== "undefined" &&
     Boolean(
@@ -1808,10 +1786,6 @@ export default function StudioView() {
     );
   }
 
-  // ===========================================================================
-  // ATELIER MEMBER ACCESS GATE
-  // Rule: Registered members only can use AI Studio. Guests are guided to Menu.
-  // ===========================================================================
   if (hasMounted && hasHydrated && !isAuthenticated && !hasLocalToken) {
     return (
       <main className="w-full pt-16 pb-28 bg-[#FFF8F4] min-h-[calc(100vh-5rem)] flex items-center justify-center px-4">
@@ -1847,7 +1821,7 @@ export default function StudioView() {
             </Link>
           </div>
 
-          {/* Quick Demo Bypass for testing */}
+          
           <button
             type="button"
             onClick={async () => {
@@ -1894,7 +1868,7 @@ export default function StudioView() {
             <span>Fast Test Sign-In (Atelier Member Simulator)</span>
           </button>
 
-          {/* Guest Alternative Card */}
+          
           <div className="w-full pt-6 border-t border-[#7A3E2D]/15 flex flex-col items-center">
             <span className="text-xs font-bold text-[#71594D] uppercase tracking-wider mb-2">
               Visiting as a Guest?
@@ -1915,16 +1889,12 @@ export default function StudioView() {
     );
   }
 
-  // ===========================================================================
-  // VIEW 1: [GD-10] Design Your Cake (Quick Form with Voice & Text Input)
-  // Screen ID: 27784d9678bc42b0b1bf91b349aa31d8
-  // ===========================================================================
   if (stage === "QUICK_FORM_VOICE_TEXT") {
     return (
       <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
         {renderPoliceChiefModal()}
         <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-12 flex flex-col items-center">
-          {/* Breadcrumb & Step Navigation */}
+          
           <div className="w-full max-w-5xl mb-6">
             <nav
               aria-label="Breadcrumb"
@@ -1939,7 +1909,7 @@ export default function StudioView() {
               <span className="text-[#4C0816] font-bold">1. Describe Your Cake</span>
             </nav>
 
-            {/* 4-Step Visual Tracker */}
+            
             <div className="grid grid-cols-2 md:grid-cols-4 gap-2 bg-[#F3EDE9] p-1.5 rounded-2xl border border-[#7A3E2D]/20 shadow-xs mb-6">
               <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#4C0816] text-[#FFF8F4] shadow-sm">
                 <span className="w-5 h-5 rounded-full bg-[#C9A45C] text-[#280006] flex items-center justify-center font-bold text-xs">
@@ -1975,7 +1945,7 @@ export default function StudioView() {
               </div>
             </div>
 
-            {/* Studio Eyebrow & Headline */}
+            
             <div className="space-y-1.5 text-left">
               <div className="inline-flex items-center gap-2">
                 <span className="px-3 py-1 rounded-full bg-[#EDCDBE] text-[#4C0816] text-[10px] font-bold uppercase tracking-wider border border-[#7A3E2D]/20">
@@ -1989,153 +1959,168 @@ export default function StudioView() {
               <h1 className="font-headline text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#4C0816] tracking-tight">
                 Design Your Dream Celebration Cake
               </h1>
-              <p className="text-xs sm:text-sm text-[#71594D] max-w-3xl leading-relaxed">
-                Select your preferred creative path below: use natural language and voice assistance, or sketch your custom cake freely on our 2D canvas (Uniqlo UTme! style) for AI refinement.
+            </div>
+          </div>
+
+          
+          <div className="w-full max-w-5xl mb-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+              
+              <button
+                type="button"
+                onClick={() => {
+                  if (isOptionExpanded && creationMode === "FORM_SPECS") {
+                    setIsOptionExpanded(false);
+                  } else {
+                    setCreationMode("FORM_SPECS");
+                    setIsOptionExpanded(true);
+                  }
+                }}
+                className={`group flex items-center justify-between gap-3 py-4 px-5 rounded-2xl text-left transition-all duration-200 cursor-pointer border ${
+                  isOptionExpanded && creationMode === "FORM_SPECS"
+                    ? "bg-[#4C0816] text-[#FFDEA4] shadow-lg border-[#4C0816]"
+                    : "bg-white text-[#4C0816] border-[#7A3E2D]/20 hover:border-[#4C0816]/50 hover:shadow-sm"
+                }`}
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                      isOptionExpanded && creationMode === "FORM_SPECS"
+                        ? "bg-[#280006] text-[#FFDEA4]"
+                        : "bg-[#F9F2EE] text-[#4C0816] group-hover:bg-[#EDCDBE]/50"
+                    }`}
+                  >
+                    <Icon name="tune" className="text-[20px]" />
+                  </div>
+                  <span className="font-headline font-bold text-sm sm:text-base truncate">
+                    Option 1: Form Text
+                  </span>
+                </div>
+                <Icon
+                  name={isOptionExpanded && creationMode === "FORM_SPECS" ? "expand_less" : "expand_more"}
+                  className="text-[20px] shrink-0 opacity-75"
+                />
+              </button>
+
+              
+              <button
+                type="button"
+                onClick={() => {
+                  if (isOptionExpanded && creationMode === "PROMPT_VOICE") {
+                    setIsOptionExpanded(false);
+                  } else {
+                    setCreationMode("PROMPT_VOICE");
+                    setSelectedTiers(1);
+                    setSelectedSizeCm(20);
+                    setSelectedSponge(SPONGE_FLAVORS[1]);
+                    setSelectedColor(PASTEL_PALETTE[4]);
+                    setLetteringTextInput("");
+                    setIsOptionExpanded(true);
+                  }
+                }}
+                className={`group flex items-center justify-between gap-3 py-4 px-5 rounded-2xl text-left transition-all duration-200 cursor-pointer border ${
+                  isOptionExpanded && creationMode === "PROMPT_VOICE"
+                    ? "bg-[#4C0816] text-[#FFDEA4] shadow-lg border-[#4C0816]"
+                    : "bg-white text-[#4C0816] border-[#7A3E2D]/20 hover:border-[#4C0816]/50 hover:shadow-sm"
+                }`}
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                      isOptionExpanded && creationMode === "PROMPT_VOICE"
+                        ? "bg-[#280006] text-[#FFDEA4]"
+                        : "bg-[#F9F2EE] text-[#4C0816] group-hover:bg-[#EDCDBE]/50"
+                    }`}
+                  >
+                    <Icon name="mic" className="text-[20px]" />
+                  </div>
+                  <span className="font-headline font-bold text-sm sm:text-base truncate">
+                    Option 2: Voice &amp; Prompt
+                  </span>
+                </div>
+                <Icon
+                  name={isOptionExpanded && creationMode === "PROMPT_VOICE" ? "expand_less" : "expand_more"}
+                  className="text-[20px] shrink-0 opacity-75"
+                />
+              </button>
+
+              
+              <button
+                type="button"
+                onClick={() => {
+                  if (isOptionExpanded && creationMode === "SKETCH_CANVAS") {
+                    setIsOptionExpanded(false);
+                  } else {
+                    setCreationMode("SKETCH_CANVAS");
+                    setIsDrawMode(true);
+                    setIsOptionExpanded(true);
+                  }
+                }}
+                className={`group flex items-center justify-between gap-3 py-4 px-5 rounded-2xl text-left transition-all duration-200 cursor-pointer border ${
+                  isOptionExpanded && creationMode === "SKETCH_CANVAS"
+                    ? "bg-[#4C0816] text-[#FFDEA4] shadow-lg border-[#4C0816]"
+                    : "bg-white text-[#4C0816] border-[#7A3E2D]/20 hover:border-[#4C0816]/50 hover:shadow-sm"
+                }`}
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                      isOptionExpanded && creationMode === "SKETCH_CANVAS"
+                        ? "bg-[#280006] text-[#FFDEA4]"
+                        : "bg-[#F9F2EE] text-[#4C0816] group-hover:bg-[#EDCDBE]/50"
+                    }`}
+                  >
+                    <Icon name="palette" className="text-[20px]" />
+                  </div>
+                  <span className="font-headline font-bold text-sm sm:text-base truncate">
+                    Option 3: 2D Canvas
+                  </span>
+                </div>
+                <Icon
+                  name={isOptionExpanded && creationMode === "SKETCH_CANVAS" ? "expand_less" : "expand_more"}
+                  className="text-[20px] shrink-0 opacity-75"
+                />
+              </button>
+            </div>
+          </div>
+
+          
+          {!isOptionExpanded ? (
+            <div key="studio-collapsed" className="w-full max-w-5xl rounded-3xl border border-dashed border-[#7A3E2D]/25 bg-white/60 py-12 px-6 text-center space-y-2 client-tab-panel">
+              <div className="mx-auto w-12 h-12 rounded-full bg-[#F3EDE9] text-[#4C0816] flex items-center justify-center">
+                <Icon name="cake" className="text-[22px]" />
+              </div>
+              <p className="font-headline font-bold text-base text-[#4C0816]">
+                Choose a design method above to begin
+              </p>
+              <p className="text-xs text-[#71594D]">
+                Click Option 1, Option 2, or Option 3 to open its workspace.
               </p>
             </div>
-          </div>
-
-          {/* 3 CREATIVE OPTIONS SWITCHER (ISOLATED WORKFLOWS) */}
-          <div className="w-full max-w-5xl mb-6">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-1.5 bg-[#F3EDE9] rounded-2xl border border-[#7A3E2D]/20 shadow-xs">
-              {/* Option 1: Form kỹ thuật chuẩn 3NF */}
-              <button
-                type="button"
-                onClick={() => setCreationMode("FORM_SPECS")}
-                className={`flex items-center gap-3 py-3.5 px-4 rounded-xl text-left transition-all cursor-pointer ${
-                  creationMode === "FORM_SPECS"
-                    ? "bg-[#4C0816] text-[#FFDEA4] shadow-md border border-[#C9A45C]/40"
-                    : "text-[#71594D] hover:text-[#4C0816] hover:bg-white/60"
-                }`}
-              >
-                <div
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                    creationMode === "FORM_SPECS"
-                      ? "bg-[#280006] text-[#FFDEA4]"
-                      : "bg-[#EDCDBE]/50 text-[#71594D]"
-                  }`}
-                >
-                  <Icon name="tune" className="text-[20px]" />
-                </div>
-                <div className="text-left flex flex-col">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-headline font-bold text-xs sm:text-sm">Option 1: Specs Form (3NF)</span>
-                    <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-[#2D6A4F] text-white">
-                      FORM
-                    </span>
-                  </div>
-                  <span className="text-[10px] font-normal opacity-80">Select tiers, size, sponge flavor &amp; color</span>
-                </div>
-              </button>
-
-              {/* Option 2: Giọng nói & Ý tưởng tự do */}
-              <button
-                type="button"
-                onClick={() => {
-                  setCreationMode("PROMPT_VOICE");
-                  setSelectedTiers(1);
-                  setSelectedSizeCm(20);
-                  setSelectedSponge(SPONGE_FLAVORS[1]);
-                  setSelectedColor(PASTEL_PALETTE[4]);
-                  setLetteringTextInput("");
-                }}
-                className={`flex items-center gap-3 py-3.5 px-4 rounded-xl text-left transition-all cursor-pointer ${
-                  creationMode === "PROMPT_VOICE"
-                    ? "bg-[#4C0816] text-[#FFDEA4] shadow-md border border-[#C9A45C]/40"
-                    : "text-[#71594D] hover:text-[#4C0816] hover:bg-white/60"
-                }`}
-              >
-                <div
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                    creationMode === "PROMPT_VOICE"
-                      ? "bg-[#280006] text-[#FFDEA4]"
-                      : "bg-[#EDCDBE]/50 text-[#71594D]"
-                  }`}
-                >
-                  <Icon name="mic" className="text-[20px]" />
-                </div>
-                <div className="text-left flex flex-col">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-headline font-bold text-xs sm:text-sm">Option 2: Voice &amp; Prompt</span>
-                    <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-[#C9A45C] text-[#280006]">
-                      AI VOICE
-                    </span>
-                  </div>
-                  <span className="text-[10px] font-normal opacity-80">Speak or type freely, AI extracts specs</span>
-                </div>
-              </button>
-
-              {/* Option 3: Vẽ phác thảo 2D Canvas */}
-              <button
-                type="button"
-                onClick={() => {
-                  setCreationMode("SKETCH_CANVAS");
-                  setIsDrawMode(true);
-                }}
-                className={`flex items-center gap-3 py-3.5 px-4 rounded-xl text-left transition-all cursor-pointer ${
-                  creationMode === "SKETCH_CANVAS"
-                    ? "bg-[#4C0816] text-[#FFDEA4] shadow-md border border-[#C9A45C]/40"
-                    : "text-[#71594D] hover:text-[#4C0816] hover:bg-white/60"
-                }`}
-              >
-                <div
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                    creationMode === "SKETCH_CANVAS"
-                      ? "bg-[#280006] text-[#FFDEA4]"
-                      : "bg-[#EDCDBE]/50 text-[#71594D]"
-                  }`}
-                >
-                  <Icon name="palette" className="text-[20px]" />
-                </div>
-                <div className="text-left flex flex-col">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-headline font-bold text-xs sm:text-sm">Option 3: 2D Canvas Sketch</span>
-                    <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-[#C9A45C] text-[#280006]">
-                      UNIQLO
-                    </span>
-                  </div>
-                  <span className="text-[10px] font-normal opacity-80">Sketch directly &amp; render concept</span>
-                </div>
-              </button>
-            </div>
-          </div>
-
-          {/* DUAL PATH RENDER: OPTION 2 (SKETCH CANVAS) OR OPTION 1 (PROMPT/VOICE WORKBENCH) */}
-          {creationMode === "SKETCH_CANVAS" ? (
-            <div className="w-full max-w-6xl bg-white rounded-3xl border-[1.5px] border-[#7A3E2D]/20 shadow-xl p-6 sm:p-8 lg:p-10 space-y-6 animate-in fade-in duration-300">
-              {/* Studio Subheader */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-[#7A3E2D]/15 gap-3">
+          ) : creationMode === "SKETCH_CANVAS" ? (
+            <div key="studio-sketch" className="w-full max-w-6xl bg-white rounded-3xl border-[1.5px] border-[#7A3E2D]/20 shadow-xl p-6 sm:p-8 lg:p-10 space-y-6 client-tab-panel">
+              
+              <div className="flex items-center pb-4 border-b border-[#7A3E2D]/15 gap-3">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-[#4C0816] text-[#FFDEA4] flex items-center justify-center shadow-xs">
                     <Icon name="draw" className="text-[22px]" />
                   </div>
-                  <div>
-                    <h2 className="font-headline font-bold text-lg sm:text-xl text-[#4C0816]">
-                      2D Freehand Sketch Canvas (Uniqlo UTme! Style)
-                    </h2>
-                    <p className="text-xs text-[#71594D]">
-                      Draw your cake concept freely. Use zoom controls to sketch fine details. CustomCakeAI will synthesize your outlines into an artisanal cake masterpiece.
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-bold px-3 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] border border-[#2D6A4F]/20 flex items-center gap-1">
-                    <Icon name="verified" className="text-[13px]" />
-                    <span>Real-time Physics Guard (RQ3)</span>
-                  </span>
+                  <h2 className="font-headline font-bold text-lg sm:text-xl text-[#4C0816]">
+                    2D Canvas
+                  </h2>
                 </div>
               </div>
 
-              {/* 2-Column Studio Workbench: 4 cols for parameters, 8 cols for expansive canvas */}
+              
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                {/* LEFT COLUMN: Cake Structural Parameters (4 cols) */}
+                
                 <div className="lg:col-span-4 space-y-4">
-                  {/* 1. Structural Tiers & Mold Shape */}
+                  
                   <div className="space-y-3 bg-[#FFF8F4] p-4 rounded-2xl border border-[#7A3E2D]/15">
                     <label className="text-xs font-bold text-[#4C0816] uppercase tracking-wider block">
                       1. Cake Mold &amp; Tiers
                     </label>
-                    {/* Tiers Toggle */}
+                    
                     <div className="grid grid-cols-2 gap-2">
                       {[1, 2].map((t) => (
                         <button
@@ -2153,7 +2138,7 @@ export default function StudioView() {
                       ))}
                     </div>
 
-                    {/* Mold Shape */}
+                    
                     <div className="grid grid-cols-3 gap-2 pt-1">
                       {[
                         { id: "round", label: "Round ⭕" },
@@ -2176,7 +2161,7 @@ export default function StudioView() {
                     </div>
                   </div>
 
-                  {/* 2. Tier Diameters & Feasibility Alert (RQ3) */}
+                  
                   <div className="space-y-3 bg-[#FFF8F4] p-4 rounded-2xl border border-[#7A3E2D]/15">
                     <div className="flex items-center justify-between">
                       <label className="text-xs font-bold text-[#4C0816] uppercase tracking-wider block">
@@ -2185,7 +2170,7 @@ export default function StudioView() {
                       <span className="text-[10px] font-mono text-[#71594D]">Δ ≥ 4cm</span>
                     </div>
 
-                    {/* Lower Tier */}
+                    
                     <div className="space-y-1">
                       <div className="flex justify-between text-xs text-[#71594D]">
                         <span>Lower Tier Diameter</span>
@@ -2209,7 +2194,7 @@ export default function StudioView() {
                       </div>
                     </div>
 
-                    {/* Upper Tier (If 2 Tiers) */}
+                    
                     {sketchTiers === 2 && (
                       <div className="space-y-1 pt-2 border-t border-[#7A3E2D]/10">
                         <div className="flex justify-between text-xs text-[#71594D]">
@@ -2235,7 +2220,7 @@ export default function StudioView() {
                       </div>
                     )}
 
-                    {/* Feasibility Alert Badge */}
+                    
                     <div className="pt-1">
                       {isSketchPhysicsValid ? (
                         <div className="p-2.5 bg-[#D8F3DC] border border-[#2D6A4F]/30 rounded-xl flex items-center gap-2 text-xs text-[#2D6A4F] font-semibold">
@@ -2251,7 +2236,7 @@ export default function StudioView() {
                     </div>
                   </div>
 
-                  {/* 3. Base Frosting Tone */}
+                  
                   <div className="space-y-2 bg-[#FFF8F4] p-4 rounded-2xl border border-[#7A3E2D]/15">
                     <label className="text-xs font-bold text-[#4C0816] uppercase tracking-wider block">
                       3. Base Frosting Color
@@ -2283,7 +2268,7 @@ export default function StudioView() {
                     </div>
                   </div>
 
-                  {/* 4. Piped Inscription / Lettering */}
+                  
                   <div className="space-y-1.5 bg-[#FFF8F4] p-4 rounded-2xl border border-[#7A3E2D]/15">
                     <label className="text-xs font-bold text-[#4C0816] uppercase tracking-wider block">
                       4. Inscription on Cake
@@ -2299,11 +2284,11 @@ export default function StudioView() {
                   </div>
                 </div>
 
-                {/* RIGHT COLUMN: Expansive Drawing Board with Zoom Controls (8 cols) */}
+                
                 <div className="lg:col-span-8 space-y-4">
-                  {/* Drawing & Zoom Control Toolbar */}
+                  
                   <div className="bg-[#FFF8F4] p-3 rounded-2xl border border-[#7A3E2D]/20 shadow-xs flex flex-wrap items-center justify-between gap-3">
-                    {/* Tool switch: Pencil vs Eraser */}
+                    
                     <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-[#7A3E2D]/15">
                       <button
                         type="button"
@@ -2337,7 +2322,7 @@ export default function StudioView() {
                       </button>
                     </div>
 
-                    {/* Stroke size */}
+                    
                     <div className="flex items-center gap-1.5">
                       <span className="text-[10px] font-bold uppercase text-[#71594D]">Size:</span>
                       {[3, 6, 10].map((sz) => (
@@ -2356,7 +2341,7 @@ export default function StudioView() {
                       ))}
                     </div>
 
-                    {/* Undo, Redo, Clear */}
+                    
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
@@ -2384,7 +2369,7 @@ export default function StudioView() {
                       </button>
                     </div>
 
-                    {/* Zoom In & Out Controls */}
+                    
                     <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-[#7A3E2D]/15">
                       <button
                         type="button"
@@ -2418,7 +2403,7 @@ export default function StudioView() {
                     </div>
                   </div>
 
-                  {/* Drawing Color Palette Row */}
+                  
                   <div className="flex flex-wrap items-center gap-2 p-2.5 bg-[#FFF8F4] rounded-xl border border-[#7A3E2D]/15">
                     <span className="text-[10px] font-bold text-[#71594D] uppercase">Palette:</span>
                     {DRAWING_PASTEL_PALETTE.map((c) => (
@@ -2441,9 +2426,9 @@ export default function StudioView() {
                     ))}
                   </div>
 
-                  {/* Large Expansive Drawing Stage with Zoom Viewport (560px Height) */}
+                  
                   <div className="relative w-full h-[560px] bg-gradient-to-b from-[#FFFDFB] to-[#F7ECE4] rounded-3xl border-2 border-[#7A3E2D]/25 shadow-inner overflow-hidden flex items-center justify-center select-none">
-                    {/* Zoomable Inner Canvas Container */}
+                    
                     <div
                       className="relative w-[640px] h-[520px] flex items-center justify-center transition-transform duration-150 ease-out"
                       style={{
@@ -2451,12 +2436,12 @@ export default function StudioView() {
                         transformOrigin: "center center",
                       }}
                     >
-                      {/* Turntable Pedestal */}
+                      
                       <div className="absolute bottom-6 w-96 h-10 bg-neutral-300 rounded-full shadow-lg border border-neutral-400/40 z-0 flex items-center justify-center">
                         <div className="w-64 h-4 bg-neutral-200 rounded-full shadow-inner" />
                       </div>
 
-                      {/* Active Freehand HTML5 Canvas Layer */}
+                      
                       <canvas
                         ref={drawingCanvasRef}
                         width={640}
@@ -2468,9 +2453,9 @@ export default function StudioView() {
                         className="absolute inset-0 w-full h-full z-20 touch-none cursor-crosshair"
                       />
 
-                      {/* Base Cake Structure Silhouette (Reference Layer) */}
+                      
                       <div className="relative z-10 flex flex-col items-center mb-10 pointer-events-none">
-                        {/* Upper Tier (If 2 Tiers) */}
+                        
                         {sketchTiers === 2 && (
                           <div className="relative flex flex-col items-center -mb-2 z-10">
                             <div
@@ -2489,7 +2474,7 @@ export default function StudioView() {
                           </div>
                         )}
 
-                        {/* Lower Tier */}
+                        
                         <div className="relative flex flex-col items-center">
                           <div
                             className="shadow-lg border border-[#7A3E2D]/25 flex flex-col items-center justify-center transition-all duration-300"
@@ -2514,16 +2499,8 @@ export default function StudioView() {
                     </div>
                   </div>
 
-                  {/* Action & Explanation Footer */}
-                  <div className="p-4 bg-[#FFF8F4] rounded-2xl border border-[#7A3E2D]/20 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
-                    <div className="flex items-center gap-2.5 text-xs text-[#71594D]">
-                      <span className="w-8 h-8 rounded-full bg-[#EDCDBE] text-[#4C0816] flex items-center justify-center shrink-0">
-                        <Icon name="draw" className="text-[18px]" />
-                      </span>
-                      <p className="leading-snug">
-                        Draw your cake freely. When satisfied, click below to capture your canvas sketch. AI will refine it into <strong>3 realistic confectionery concepts</strong>.
-                      </p>
-                    </div>
+                  
+                  <div className="p-4 bg-[#FFF8F4] rounded-2xl border border-[#7A3E2D]/20 shadow-xs flex items-center justify-end">
 
                     <button
                       type="button"
@@ -2539,22 +2516,21 @@ export default function StudioView() {
               </div>
             </div>
           ) : creationMode === "FORM_SPECS" ? (
-          /* OPTION 1 WORKBENCH: 3NF Technical Form (Isolated) */
-          <div className="w-full max-w-5xl bg-white rounded-3xl border-[1.5px] border-[#7A3E2D]/20 shadow-xl p-6 sm:p-8 lg:p-10 space-y-8 animate-in fade-in duration-300">
+          
+          <div key="studio-form" className="w-full max-w-5xl bg-white rounded-3xl border-[1.5px] border-[#7A3E2D]/20 shadow-xl p-6 sm:p-8 lg:p-10 space-y-8 client-tab-panel">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-              {/* LEFT COLUMN: Technical 3NF Form (7 cols) */}
+              
               <div className="lg:col-span-7 space-y-6">
-                <div className="flex items-center justify-between pb-3 border-b border-[#7A3E2D]/15">
+                <div className="flex items-center pb-3 border-b border-[#7A3E2D]/15">
                   <h2 className="font-headline font-bold text-lg text-[#4C0816] flex items-center gap-2">
                     <div className="w-7 h-7 rounded-lg bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
                       <Icon name="tune" className="text-[18px]" />
                     </div>
-                    <span>Option 1: Culinary Cake Specifications (3NF Schema)</span>
+                    <span>Option 1: Form Text</span>
                   </h2>
-                  <span className="text-xs text-[#71594D]">Atelier Kitchen Standards</span>
                 </div>
 
-                {/* 1.1 Vị Cốt Bánh & Độ Chịu Lực (sponge_flavor - NOT NULL in DB) */}
+                
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
@@ -2598,7 +2574,7 @@ export default function StudioView() {
                   </div>
                 </div>
 
-                {/* 1.2 Cake Structure & Tiers (tiers in DB) */}
+                
                 <div className="space-y-2">
                   <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
                     Cake Structure &amp; Tiers
@@ -2650,7 +2626,7 @@ export default function StudioView() {
                   </div>
                 </div>
 
-                {/* 1.3 Cake Diameter & Size (Single Source of Truth) */}
+                
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
@@ -2697,7 +2673,7 @@ export default function StudioView() {
                   </div>
                 </div>
 
-                {/* 1.4 Artisanal Pastel Color Palette */}
+                
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
@@ -2714,7 +2690,7 @@ export default function StudioView() {
                     </div>
                   </div>
 
-                  {/* Compact Swatches Grid Bar */}
+                  
                   <div className="p-3 rounded-2xl bg-[#FFF8F4] border border-[#7A3E2D]/20 flex flex-wrap items-center gap-2">
                     {PASTEL_PALETTE.map((swatch) => {
                       const isSelected = selectedColor.hex.toLowerCase() === swatch.hex.toLowerCase();
@@ -2745,7 +2721,7 @@ export default function StudioView() {
                       );
                     })}
 
-                    {/* Native Custom Pastel Color Picker Button */}
+                    
                     <label
                       title="Custom shade picker..."
                       className="relative w-8 h-8 rounded-full border border-dashed border-[#7A3E2D]/40 bg-white hover:border-[#4C0816] hover:bg-[#F3EDE9] flex items-center justify-center cursor-pointer transition-all hover:scale-105"
@@ -2767,7 +2743,7 @@ export default function StudioView() {
                   </div>
                 </div>
 
-                {/* 1.5 Lettering on Cake Board (Free) */}
+                
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <label
@@ -2798,7 +2774,7 @@ export default function StudioView() {
                 </div>
               </div>
 
-              {/* RIGHT COLUMN: Option 1 Specifications Summary & Pricing (5 cols) */}
+              
               <div className="lg:col-span-5 space-y-5 bg-[#FFF8F4] p-6 sm:p-7 rounded-3xl border border-[#7A3E2D]/20">
                 <div className="flex items-center gap-2 pb-3 border-b border-[#7A3E2D]/15">
                   <Icon name="receipt_long" className="text-[20px] text-[#4C0816]" />
@@ -2871,34 +2847,26 @@ export default function StudioView() {
 
           </div>
           ) : (
-          /* OPTION 2 WORKBENCH: Pure Voice & Prompt Studio (Isolated) */
-          <div className="w-full max-w-4xl bg-white rounded-3xl border-[1.5px] border-[#7A3E2D]/20 shadow-xl p-6 sm:p-8 lg:p-10 space-y-6 animate-in fade-in duration-300">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-[#7A3E2D]/15 gap-2">
+          
+          <div key="studio-voice" className="w-full max-w-4xl bg-white rounded-3xl border-[1.5px] border-[#7A3E2D]/20 shadow-xl p-6 sm:p-8 lg:p-10 space-y-6 client-tab-panel">
+            <div className="flex items-center pb-4 border-b border-[#7A3E2D]/15 gap-3">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-[#4C0816] text-[#FFDEA4] flex items-center justify-center shadow-xs">
                   <Icon name="mic" className="text-[22px]" />
                 </div>
-                <div>
-                  <h2 className="font-headline font-bold text-lg sm:text-xl text-[#4C0816]">
-                    Option 2: Natural Voice &amp; Creative Prompt (Dual-Path Studio)
-                  </h2>
-                  <p className="text-xs text-[#71594D]">
-                    No complex forms needed. Simply speak or describe your celebration cake in natural language, and our system will analyze and draft your bespoke design!
-                  </p>
-                </div>
+                <h2 className="font-headline font-bold text-lg sm:text-xl text-[#4C0816]">
+                  Option 2: Voice &amp; Prompt
+                </h2>
               </div>
-              <span className="text-[10px] font-bold px-3 py-1 rounded-full bg-[#fddccc] text-[#4C0816] border border-[#7A3E2D]/20 flex items-center gap-1 shrink-0">
-                <span>PhoWhisper &amp; Gemini 3.8</span>
-              </span>
             </div>
 
-            {/* Vietnamese Voice Recording Hub Card */}
+            
             <div className="relative rounded-2xl bg-gradient-to-b from-[#FFF8F4] to-[#F9F2EE] border-[1.5px] border-[#7A3E2D]/25 p-8 flex flex-col items-center text-center shadow-sm overflow-hidden">
               <span className="px-3 py-0.5 rounded-full bg-white text-[#4C0816] text-[10px] font-bold border border-[#7A3E2D]/15 mb-4 shadow-xs">
                 Natural Voice Input (Web Speech / PhoWhisper DSP)
               </span>
 
-              {/* Pulsing Mic Circle Button */}
+              
               <div className="relative mb-3">
                 {isRecording && (
                   <div className="absolute -inset-3 rounded-full bg-[#BA1A1A]/20 animate-ping pointer-events-none" />
@@ -2920,14 +2888,14 @@ export default function StudioView() {
                 </button>
               </div>
 
-              {/* Status Label */}
+              
               <p className="text-sm font-bold text-[#4C0816]">
                 {isRecording
                   ? `Listening... (${recordingSeconds}s)`
                   : "Tap microphone to speak your cake idea"}
               </p>
 
-              {/* Animated Waveform Visualizer */}
+              
               <div className="flex items-center justify-center gap-1.5 h-8 w-full mt-3 px-4">
                 {[12, 28, 40, 32, 40, 24, 12, 35, 20].map((height, i) => (
                   <div
@@ -2944,7 +2912,7 @@ export default function StudioView() {
               </div>
             </div>
 
-            {/* Free Text Description Area */}
+            
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
@@ -2969,7 +2937,7 @@ export default function StudioView() {
               />
             </div>
 
-            {/* Action Ribbon */}
+            
             <div className="pt-6 border-t-[1.5px] border-[#7A3E2D]/20 flex items-center justify-end bg-[#F9F2EE] -mx-6 sm:-mx-8 lg:-mx-10 -mb-6 sm:-mb-8 lg:-mb-10 p-6 sm:p-8 rounded-b-3xl">
               <button
                 type="button"
@@ -2987,16 +2955,12 @@ export default function StudioView() {
     );
   }
 
-  // ===========================================================================
-  // VIEW 2: [GD-11] Confirm Cake Specifications
-  // Screen ID: c76e3d98ea094c1fa4c4e39abea0abd1
-  // ===========================================================================
   if (stage === "CONFIRM_SPECS") {
     return (
       <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
         {renderPoliceChiefModal()}
         <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-12 flex flex-col items-center">
-          {/* Breadcrumb & Kitchen Chip */}
+          
           <div className="w-full max-w-2xl mb-6 flex items-center justify-between text-xs font-semibold text-[#71594D]">
             <nav aria-label="Breadcrumb" className="flex items-center gap-2">
               <Link href="/home" className="hover:text-[#4C0816] transition-colors">
@@ -3019,7 +2983,7 @@ export default function StudioView() {
             </div>
           </div>
 
-          {/* 4-Step Stepper Bar */}
+          
           <div className="w-full max-w-2xl mb-8">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-2 bg-[#F3EDE9] p-1.5 rounded-2xl border border-[#7A3E2D]/20 shadow-xs">
               <button
@@ -3053,9 +3017,9 @@ export default function StudioView() {
             </div>
           </div>
 
-          {/* Centered Modal Confirmation Card */}
+          
           <div className="w-full max-w-2xl bg-white rounded-3xl shadow-2xl p-6 sm:p-10 border-[1.5px] border-[#7A3E2D]/20 relative overflow-hidden space-y-6">
-            {/* Header Section */}
+            
             <div className="flex flex-col items-center text-center space-y-2">
               <div className="inline-flex items-center gap-1.5 bg-[#FFF8F4] px-4 py-1.5 rounded-full border border-[#7A3E2D]/20 shadow-xs">
                 <Icon name="rule" className="text-[#4C0816] text-[16px]" />
@@ -3072,9 +3036,9 @@ export default function StudioView() {
               </p>
             </div>
 
-            {/* Parameter Checklist Ledger */}
+            
             <div className="w-full rounded-2xl bg-[#F9F2EE] p-2 flex flex-col gap-2">
-              {/* Row 0: Thematic AI Vision Focus & AI Recommendation */}
+              
               <div className="p-4 bg-gradient-to-r from-[#FFF8F4] to-[#fddccc]/40 rounded-xl border border-[#C9A45C]/40 shadow-xs space-y-2">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -3133,7 +3097,7 @@ export default function StudioView() {
                 )}
               </div>
 
-              {/* Row 1: Occasion */}
+              
               <div className="flex items-center justify-between p-3.5 bg-white rounded-xl shadow-xs">
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
@@ -3160,7 +3124,7 @@ export default function StudioView() {
                 </select>
               </div>
 
-              {/* Row 2: Cake Size & Tiers */}
+              
               <div className="flex items-center justify-between p-3.5 bg-white rounded-xl shadow-xs">
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
@@ -3193,7 +3157,7 @@ export default function StudioView() {
                 </select>
               </div>
 
-              {/* Row 3: Sponge Flavor */}
+              
               <div className="flex items-center justify-between p-3.5 bg-white rounded-xl shadow-xs">
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
@@ -3223,7 +3187,7 @@ export default function StudioView() {
                 </select>
               </div>
 
-              {/* Row 4: Artisanal Frosting Palette */}
+              
               <div className="flex items-center justify-between p-3.5 bg-white rounded-xl shadow-xs">
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
@@ -3259,7 +3223,7 @@ export default function StudioView() {
                 </div>
               </div>
 
-              {/* Row 5: Lettering on Board */}
+              
               <div className="flex items-center justify-between p-3.5 bg-white rounded-xl shadow-xs gap-3">
                 <div className="flex items-center gap-3 shrink-0">
                   <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
@@ -3284,7 +3248,7 @@ export default function StudioView() {
               </div>
             </div>
 
-            {/* Estimated Total Card */}
+            
             <div className="p-4 rounded-2xl bg-[#FFF8F4] border border-[#7A3E2D]/20 space-y-2">
               <div className="flex justify-between text-xs text-[#544243]">
                 <span>Base Handcrafted Cake ({selectedSizeCm}cm):</span>
@@ -3322,7 +3286,7 @@ export default function StudioView() {
               </p>
             </div>
 
-            {/* Dual Action Velvet Button Architecture */}
+            
             <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
               <button
                 type="button"
@@ -3345,7 +3309,7 @@ export default function StudioView() {
             </div>
           </div>
 
-          {/* Bottom Trust Badges */}
+          
           <div className="w-full max-w-2xl mt-8 grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
             <div className="flex items-center justify-center gap-2 p-3 bg-white rounded-xl border border-[#7A3E2D]/15 shadow-xs">
               <Icon name="palette" className="text-[#4C0816] text-[18px]" />
@@ -3365,16 +3329,12 @@ export default function StudioView() {
     );
   }
 
-  // ===========================================================================
-  // VIEW 3: [GD-12] Sketching Your Sweet Idea... (Baking Animation Screen)
-  // Screen ID: 058c9736aa3d4eb2912bc4abea6b934e
-  // ===========================================================================
   if (stage === "GENERATING_CONCEPTS") {
     return (
       <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
-        {/* Subtle Flour Dust & Bakery Particles Overlay (Atmospheric) */}
+        
         <div className="relative w-full overflow-hidden py-6 md:py-10">
-          {/* Ambient Baking Mood Glyphs (Vector Floating) */}
+          
           <div className="absolute inset-0 pointer-events-none select-none overflow-hidden opacity-30">
             <svg
               className="absolute top-12 left-10 text-[#71594D] w-8 h-8 animate-pulse"
@@ -3416,13 +3376,13 @@ export default function StudioView() {
           </div>
 
           <div className="relative w-full max-w-5xl mx-auto px-4 sm:px-6">
-            {/* Bespoke Stepper Navigation Header */}
+            
             <div className="w-full max-w-3xl mx-auto mb-8">
               <div className="flex items-center justify-between gap-2 relative">
-                {/* Connector Track */}
+                
                 <div className="absolute left-6 right-6 top-1/2 -translate-y-1/2 h-1 bg-[#E8E1DD] -z-0" />
 
-                {/* Step 1: Concept & Details (Completed) */}
+                
                 <div className="relative z-10 flex flex-col items-center">
                   <div className="w-9 h-9 rounded-full bg-[#E8E1DD] text-[#71594D] flex items-center justify-center shadow-xs">
                     <Icon name="check" className="text-[18px] text-[#2D6A4F] font-bold" />
@@ -3432,7 +3392,7 @@ export default function StudioView() {
                   </span>
                 </div>
 
-                {/* Step 2: Confirm Specs (Completed) */}
+                
                 <div className="relative z-10 flex flex-col items-center">
                   <div className="w-9 h-9 rounded-full bg-[#E8E1DD] text-[#71594D] flex items-center justify-center shadow-xs">
                     <Icon name="check" className="text-[18px] text-[#2D6A4F] font-bold" />
@@ -3442,7 +3402,7 @@ export default function StudioView() {
                   </span>
                 </div>
 
-                {/* Step 3: 2D Sketch Drafts (Active) */}
+                
                 <div className="relative z-10 flex flex-col items-center">
                   <div className="px-4 py-1.5 rounded-full bg-[#4C0816] text-[#FFF8F4] flex items-center gap-1.5 shadow-md">
                     <Icon
@@ -3456,7 +3416,7 @@ export default function StudioView() {
                   </span>
                 </div>
 
-                {/* Step 4: Decorating Canvas (Pending) */}
+                
                 <div className="relative z-10 flex flex-col items-center">
                   <div className="w-9 h-9 rounded-full bg-[#F9F2EE] text-[#877273] flex items-center justify-center border border-[#7A3E2D]/15">
                     <span className="text-xs font-bold text-[#544243]">4</span>
@@ -3468,22 +3428,22 @@ export default function StudioView() {
               </div>
             </div>
 
-            {/* Main Stage Container: Pure White Elevated Card */}
+            
             <div className="w-full max-w-lg mx-auto bg-white p-6 sm:p-10 text-center rounded-3xl shadow-xl border border-[#7A3E2D]/15 relative overflow-hidden">
-              {/* Oven Light Glow Ambiance */}
+              
               <div className="absolute -top-12 left-1/2 -translate-x-1/2 w-64 h-64 bg-[#C9A45C]/15 rounded-full blur-3xl pointer-events-none" />
 
-              {/* 1. Illustrated Bakery Vintage Oven & Rising 2D Cake Mascot */}
+              
               <div className="relative w-56 h-48 mx-auto flex items-center justify-center mb-4">
 
-                {/* Vintage Oven SVG Illustration with Rising Cake Animation */}
+                
                 <svg
                   className="w-full h-full drop-shadow-md"
                   fill="none"
                   viewBox="0 0 240 200"
                   xmlns="http://www.w3.org/2000/svg"
                 >
-                  {/* Oven Outer Body */}
+                  
                   <rect
                     fill="#F3EDE9"
                     height="156"
@@ -3494,7 +3454,7 @@ export default function StudioView() {
                     x="20"
                     y="24"
                   />
-                  {/* Top Vent Grill Slots */}
+                  
                   <line
                     stroke="#7A3E2D"
                     strokeLinecap="round"
@@ -3513,7 +3473,7 @@ export default function StudioView() {
                     y1="36"
                     y2="36"
                   />
-                  {/* Cute Dial Clock with Warm Gold Hand */}
+                  
                   <circle cx="185" cy="38" fill="#FFF8F4" r="10" stroke="#7A3E2D" strokeWidth="2" />
                   <circle cx="185" cy="38" fill="#4C0816" r="2.5" />
                   <line
@@ -3534,11 +3494,11 @@ export default function StudioView() {
                     y1="38"
                     y2="38"
                   />
-                  {/* Oven Glass Window Chamber */}
+                  
                   <rect fill="#280006" height="106" rx="14" width="156" x="42" y="58" />
-                  {/* Warm Oven Inner Heat Glow */}
+                  
                   <rect fill="url(#ovenWarmth)" height="100" rx="11" width="150" x="45" y="61" />
-                  {/* Oven Internal Wire Rack */}
+                  
                   <line
                     stroke="#EDCDBE"
                     strokeOpacity="0.4"
@@ -3548,12 +3508,12 @@ export default function StudioView() {
                     y1="138"
                     y2="138"
                   />
-                  {/* Rising 2D Cake Sketch with Gentle Bobbing / Rising Motion */}
+                  
                   <g
                     className="animate-bounce"
                     style={{ animationDuration: "2.8s", transformOrigin: "center bottom" }}
                   >
-                    {/* Cake Stand */}
+                    
                     <path
                       d="M102 142H138L124 150H116L102 142Z"
                       fill="#FFF8F4"
@@ -3569,35 +3529,35 @@ export default function StudioView() {
                       stroke="#7A3E2D"
                       strokeWidth="1.5"
                     />
-                    {/* Tier 1 Base Sponge */}
+                    
                     <path
                       d="M92 116H148V139C148 141.5 142 143.5 120 143.5C98 143.5 92 141.5 92 139V116Z"
                       fill="#EDCDBE"
                       stroke="#7A3E2D"
                       strokeWidth="2"
                     />
-                    {/* Cream Frills on Base Tier */}
+                    
                     <path
                       d="M92 124C96 126 100 126 104 124C108 126 112 126 116 124C120 126 124 126 128 124C132 126 136 126 140 124C144 126 148 124 148 124"
                       stroke="#FFF8F4"
                       strokeLinecap="round"
                       strokeWidth="2"
                     />
-                    {/* Tier 2 Mini Sponge */}
+                    
                     <path
                       d="M100 98H140V116C140 118 134 119.5 120 119.5C106 119.5 100 118 100 116V98Z"
                       fill="#FFF8F4"
                       stroke="#7A3E2D"
                       strokeWidth="2"
                     />
-                    {/* Strawberry / Gold Star Topper */}
+                    
                     <path
                       d="M120 84L123 91H130L124.5 95L126.5 102L120 98L113.5 102L115.5 95L110 91H117L120 84Z"
                       fill="#C9A45C"
                       stroke="#7A3E2D"
                       strokeWidth="1.2"
                     />
-                    {/* Birthday Sparkle Candle Wick */}
+                    
                     <line
                       stroke="#BA1A1A"
                       strokeLinecap="round"
@@ -3609,12 +3569,12 @@ export default function StudioView() {
                     />
                     <circle cx="120" cy="75" fill="#FFDEA4" r="2.5" />
                   </g>
-                  {/* Oven Window Glass Glare Reflection */}
+                  
                   <path d="M50 64L105 64L62 154H46L50 64Z" fill="#FFF8F4" fillOpacity="0.12" />
-                  {/* Oven Feet */}
+                  
                   <rect fill="#7A3E2D" height="8" rx="3" width="18" x="36" y="180" />
                   <rect fill="#7A3E2D" height="8" rx="3" width="18" x="186" y="180" />
-                  {/* Oven Shading Gradients */}
+                  
                   <defs>
                     <radialGradient cx="50%" cy="65%" id="ovenWarmth" r="60%">
                       <stop offset="0%" stopColor="#FFDEA4" stopOpacity="0.95" />
@@ -3625,7 +3585,7 @@ export default function StudioView() {
                 </svg>
               </div>
 
-              {/* 2. Main Status Headline & Context Description */}
+              
               <h2 className="font-headline text-2xl font-bold text-[#4C0816] tracking-tight">
                 Sketching Your Sweet Idea...
               </h2>
@@ -3633,18 +3593,18 @@ export default function StudioView() {
                 Our digital bakery team is preparing 3 custom 2D concept drafts for your celebration.
               </p>
 
-              {/* 3. Smooth Tactile Progress Bar */}
+              
               <div className="w-[280px] h-2.5 rounded-full mx-auto my-4 bg-[#fddccc] overflow-hidden relative shadow-inner">
                 <div
                   className="h-full bg-[#4C0816] rounded-full relative transition-all duration-700 ease-out"
                   style={{ width: `${loadingProgress}%` }}
                 >
-                  {/* Shimmering Warm Gold leading glow pulse */}
+                  
                   <span className="absolute right-0 top-0 bottom-0 w-4 bg-[#C9A45C]/90 blur-[1px] animate-pulse" />
                 </div>
               </div>
 
-              {/* Dynamic Baking Status Ticker */}
+              
               <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#f3ede9] text-[#1D1B19] shadow-xs mb-4">
                 <Icon
                   name="skillet"
@@ -3656,7 +3616,7 @@ export default function StudioView() {
                 </span>
               </div>
 
-              {/* 4. Parameter Summary Pill */}
+              
               <div className="bg-[#FFF8F4] rounded-xl p-3.5 mx-auto max-w-md border border-[#7A3E2D]/15 shadow-xs mb-4">
                 <div className="flex items-center justify-center gap-2 flex-wrap text-xs">
                   <span className="text-[#4C0816] font-bold">{selectedColor.name} Theme</span>
@@ -3669,7 +3629,7 @@ export default function StudioView() {
                 </div>
               </div>
 
-              {/* 5. Edit Safety Action Link */}
+              
               <div className="pt-1">
                 <button
                   type="button"
@@ -3682,7 +3642,7 @@ export default function StudioView() {
               </div>
             </div>
 
-            {/* 6. Atelier Trust Footnote */}
+            
             <div className="w-full max-w-lg mx-auto mt-4 mb-6">
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-6 text-xs text-[#544243] text-center">
                 <div className="flex items-center gap-1">
@@ -3705,15 +3665,11 @@ export default function StudioView() {
     );
   }
 
-  // ===========================================================================
-  // VIEW 4: [GD-13] Choose Your 2D Cake Concept (3 Clean Drafts)
-  // Screen ID: a1e3eb3aa3d142649dab11c959d9242a
-  // ===========================================================================
   if (stage === "CHOOSE_CONCEPT") {
     return (
       <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
         {renderLightboxModal()}
-        {/* Floating Selection Notification Toast */}
+        
         {toastNotification && (
           <div className="fixed bottom-6 right-6 max-w-sm bg-[#4C0816] text-[#FFF8F4] p-4 rounded-2xl shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-3 duration-300 flex items-start gap-3">
             <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center shrink-0">
@@ -3727,7 +3683,7 @@ export default function StudioView() {
         )}
 
         <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col items-center">
-          {/* Breadcrumbs Navigation */}
+          
           <nav aria-label="Breadcrumb" className="w-full mb-4">
             <ol className="flex items-center gap-2 text-xs font-semibold text-[#71594D]">
               <li>
@@ -3751,10 +3707,10 @@ export default function StudioView() {
             </ol>
           </nav>
 
-          {/* 4-Step Progress Indicator Bar */}
+          
           <div className="w-full mb-8">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
-              {/* Step 1: Checked */}
+              
               <div className="flex items-center gap-2 px-3 py-2 rounded-full bg-[#f3ede9] text-[#544243]">
                 <div className="w-5 h-5 rounded-full bg-[#D8F3DC] text-[#2D6A4F] flex items-center justify-center shrink-0">
                   <Icon name="check" className="text-[14px] font-bold" />
@@ -3762,7 +3718,7 @@ export default function StudioView() {
                 <span className="text-xs font-medium truncate">1. Concept &amp; Details</span>
               </div>
 
-              {/* Step 2: Checked */}
+              
               <div className="flex items-center gap-2 px-3 py-2 rounded-full bg-[#f3ede9] text-[#544243]">
                 <div className="w-5 h-5 rounded-full bg-[#D8F3DC] text-[#2D6A4F] flex items-center justify-center shrink-0">
                   <Icon name="check" className="text-[14px] font-bold" />
@@ -3770,7 +3726,7 @@ export default function StudioView() {
                 <span className="text-xs font-medium truncate">2. Confirm Specs</span>
               </div>
 
-              {/* Step 3: Active */}
+              
               <div className="flex items-center gap-2 px-3 py-2 rounded-full bg-[#4C0816] text-[#FFF8F4] shadow-sm">
                 <div className="w-5 h-5 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center shrink-0">
                   <Icon name="palette" className="text-[14px]" />
@@ -3778,7 +3734,7 @@ export default function StudioView() {
                 <span className="text-xs font-bold truncate">3. Choose 2D Sketch</span>
               </div>
 
-              {/* Step 4: Pending */}
+              
               <div className="flex items-center gap-2 px-3 py-2 rounded-full bg-[#f3ede9]/60 text-[#71594D] opacity-60">
                 <div className="w-5 h-5 rounded-full bg-[#dfd9d5] text-[#71594D] flex items-center justify-center shrink-0 text-[11px] font-bold">
                   4
@@ -3788,7 +3744,7 @@ export default function StudioView() {
             </div>
           </div>
 
-          {/* Header Section */}
+          
           <header className="flex flex-col items-center text-center max-w-3xl mx-auto mb-6">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#fddccc] text-[#4C0816] text-xs font-bold mb-2">
               <Icon name="palette" className="text-[15px] text-[#C9A45C]" />
@@ -3810,7 +3766,7 @@ export default function StudioView() {
               </div>
             )}
 
-            {/* Selected Parameters Tag */}
+            
             <div className="inline-flex flex-wrap items-center justify-center gap-2 px-4 py-1.5 bg-[#f3ede9] rounded-full text-[#544243] text-xs">
               <span className="flex items-center gap-1 text-[#4C0816] font-semibold">
                 <Icon name="palette" className="text-[16px] text-[#C9A45C]" />
@@ -3829,11 +3785,11 @@ export default function StudioView() {
             </div>
           </header>
 
-          {/* Masterpiece Single Concept Card */}
+          
           {concepts.length === 1 ? (
             <div className="w-full max-w-4xl bg-white rounded-3xl border-2 border-[#C9A45C] shadow-2xl overflow-hidden my-6 group animate-in zoom-in-95 duration-300">
               <div className="grid grid-cols-1 md:grid-cols-2 items-stretch">
-                {/* Left col: High-Res Master Image with Click-to-Zoom */}
+                
                 <div
                   onClick={() => openLightbox(concepts[0].imgUrl, concepts[0].title)}
                   className="relative min-w-0 w-full aspect-square bg-[#FFF8F4] p-4 sm:p-6 flex items-center justify-center overflow-hidden border-b md:border-b-0 md:border-r border-[#7A3E2D]/15 cursor-zoom-in group/zoomimg"
@@ -3855,7 +3811,7 @@ export default function StudioView() {
                   </div>
                 </div>
 
-                {/* Right col: Masterpiece Specifications & Ordering Action */}
+                
                 <div className="min-w-0 p-6 sm:p-8 flex flex-col justify-between space-y-6">
                   <div className="space-y-4">
                     <div className="flex items-center justify-between">
@@ -3903,7 +3859,7 @@ export default function StudioView() {
                     </ul>
                   </div>
 
-                  {/* Pricing Breakdown & Direct CTA */}
+                  
                   <div className="pt-4 border-t border-[#7A3E2D]/15 space-y-4">
                     <div className="bg-[#F9F2EE] p-4 rounded-2xl flex items-baseline justify-between border border-[#7A3E2D]/10">
                       <div>
@@ -3928,7 +3884,7 @@ export default function StudioView() {
               </div>
             </div>
           ) : (
-          /* Multi-Column Concept Cards Grid Fallback */
+          
           <div className="w-full grid grid-cols-1 md:grid-cols-3 gap-6 my-6">
             {concepts.map((concept, idx) => {
               const isRecommended = idx === 0;
@@ -3943,7 +3899,7 @@ export default function StudioView() {
                       : "0 4px 20px -2px rgba(76, 8, 22, 0.06)",
                   }}
                 >
-                  {/* Recommended Badge Overlay */}
+                  
                   {isRecommended && (
                     <div className="absolute top-4 right-4 z-10">
                       <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#C9A45C] text-white text-[11px] font-bold whitespace-nowrap shadow-sm">
@@ -3952,7 +3908,7 @@ export default function StudioView() {
                     </div>
                   )}
 
-                  {/* 2D Architectural Concept Sketch Display with Click-to-Zoom */}
+                  
                   <div
                     onClick={() => openLightbox(concept.imgUrl, concept.title)}
                     className="relative w-full aspect-square bg-[#FFF8F4] overflow-hidden flex items-center justify-center p-3 cursor-zoom-in group/cardzoom"
@@ -3971,14 +3927,14 @@ export default function StudioView() {
                     </div>
                   </div>
 
-                  {/* Content Area */}
+                  
                   <div className="flex flex-col flex-1 p-5 sm:p-6 bg-white justify-between">
                     <div className="space-y-3">
                       <h2 className="font-headline font-bold text-base sm:text-lg text-[#280006]">
                         {concept.title}
                       </h2>
 
-                      {/* Specs List */}
+                      
                       <ul className="flex flex-col gap-2 text-xs text-[#544243]">
                         <li className="flex items-start gap-2">
                           <Icon name="cake" className="text-[18px] text-[#71594D] shrink-0 mt-0.5" />
@@ -4001,7 +3957,7 @@ export default function StudioView() {
                       </ul>
                     </div>
 
-                    {/* Price Engine Display & Button */}
+                    
                     <div className="pt-4 mt-4 border-t border-[#7A3E2D]/15 space-y-3">
                       <div className="bg-[#F9F2EE] p-3 rounded-xl flex items-baseline justify-between">
                         <span className="text-xs font-semibold text-[#71594D]">Atelier Base Cake</span>
@@ -4010,7 +3966,7 @@ export default function StudioView() {
                         </span>
                       </div>
 
-                      {/* Primary CTA Button -> Proceed to Sizing & Pricing */}
+                      
                       <button
                         type="button"
                         onClick={() => handleSelectAndDecorate(concept)}
@@ -4027,10 +3983,10 @@ export default function StudioView() {
           </div>
           )}
 
-          {/* Bottom Utility & Navigation Links */}
+          
           <div className="flex flex-col items-center justify-center gap-4 mt-4 mb-10 w-full">
             <div className="flex flex-col sm:flex-row items-center gap-4">
-              {/* Regenerate Variations Action */}
+              
               <button
                 type="button"
                 onClick={handleRegenerateVariations}
@@ -4044,7 +4000,7 @@ export default function StudioView() {
                 <span>Generate 3 New Variations</span>
               </button>
 
-              {/* Back to Specifications */}
+              
               <button
                 type="button"
                 onClick={() => setStage("CONFIRM_SPECS")}
@@ -4055,7 +4011,7 @@ export default function StudioView() {
               </button>
             </div>
 
-            {/* Atelier Feasibility Reassurance Strip */}
+            
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2 text-[#71594D] text-xs">
               <div className="flex items-center gap-1.5 bg-[#f3ede9] px-3 py-1.5 rounded-full whitespace-nowrap">
                 <Icon name="verified" className="text-[#2D6A4F] text-[16px]" />
@@ -4076,10 +4032,6 @@ export default function StudioView() {
     );
   }
 
-  // ===========================================================================
-  // VIEW 5: [GD-14] 2D Cake Decorating Studio & In-Stock Accessories
-  // Screen ID: 3f60afe1d3d840ada24019aacd2a7e20
-  // ===========================================================================
   const filteredAccessories =
     activeAccessoryCategory === "All"
       ? ACCESSORY_CATALOG
@@ -4088,7 +4040,7 @@ export default function StudioView() {
   if (stage === "DECORATING_CANVAS") {
     return (
     <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
-      {/* Floating Selection Notification Toast */}
+      
       {toastNotification && (
         <div className="fixed bottom-6 right-6 max-w-sm bg-[#4C0816] text-[#FFF8F4] p-4 rounded-2xl shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-3 duration-300 flex items-start gap-3">
           <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center shrink-0">
@@ -4102,10 +4054,10 @@ export default function StudioView() {
       )}
 
       <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-6">
-        {/* Stepper Navigation Bar */}
+        
         <div className="w-full bg-[#f3ede9] rounded-2xl p-3 sm:p-4 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            {/* Breadcrumb */}
+            
             <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs font-semibold text-[#71594D]">
               <Link href="/home" className="hover:text-[#4C0816] transition-colors">
                 Home
@@ -4122,23 +4074,23 @@ export default function StudioView() {
               <span className="text-[#4C0816] font-bold">2. Choose Concept</span>
             </nav>
 
-            {/* 4-Step Progress Indicator */}
+            
             <div className="flex items-center gap-2 sm:gap-3">
-              {/* Step 1 */}
+              
               <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#eee7e3] text-[#1D1B19]">
                 <span className="w-4 h-4 rounded-full bg-[#2D6A4F] text-white flex items-center justify-center text-[10px] font-bold">
                   ✓
                 </span>
                 <span className="text-xs font-semibold hidden sm:inline text-[#544243]">1. Concept</span>
               </div>
-              {/* Step 2 */}
+              
               <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#eee7e3] text-[#1D1B19]">
                 <span className="w-4 h-4 rounded-full bg-[#2D6A4F] text-white flex items-center justify-center text-[10px] font-bold">
                   ✓
                 </span>
                 <span className="text-xs font-semibold hidden sm:inline text-[#544243]">2. Specs</span>
               </div>
-              {/* Step 3 */}
+              
               <button
                 type="button"
                 onClick={() => setStage("CHOOSE_CONCEPT")}
@@ -4149,7 +4101,7 @@ export default function StudioView() {
                 </span>
                 <span className="text-xs font-semibold hidden sm:inline text-[#544243]">3. 2D Sketch</span>
               </button>
-              {/* Step 4: Active */}
+              
               <div className="flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#4C0816] text-[#FFF8F4] shadow-sm">
                 <Icon name="palette" className="text-[15px] text-[#C9A45C]" />
                 <span className="text-xs font-bold tracking-wide">2. Choose Concept</span>
@@ -4158,7 +4110,7 @@ export default function StudioView() {
           </div>
         </div>
 
-        {/* Editorial Header Section */}
+        
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 bg-white p-6 sm:p-8 rounded-3xl border border-[#7A3E2D]/15 shadow-sm">
           <div className="flex flex-col gap-1.5 max-w-2xl">
             <div className="flex items-center gap-2">
@@ -4176,9 +4128,9 @@ export default function StudioView() {
           </div>
         </div>
 
-        {/* Main 3-Panel Studio Layout */}
+        
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* LEFT SIDEBAR: In-Stock Bakery Accessories (Col 1-3) */}
+          
           <aside className="lg:col-span-3 flex flex-col gap-4 bg-white rounded-3xl p-4 sm:p-5 border border-[#7A3E2D]/15 shadow-sm">
             <div className="flex flex-col gap-1 pb-2 bg-[#F9F2EE] p-3 rounded-2xl">
               <div className="flex items-center justify-between">
@@ -4190,7 +4142,7 @@ export default function StudioView() {
               <p className="text-[11px] text-[#71594D]">Physical atelier accessories &amp; toppings ready for attachment.</p>
             </div>
 
-            {/* Category Horizontal Filter Pills */}
+            
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 scrollbar-thin">
               {([
                 "All",
@@ -4217,7 +4169,7 @@ export default function StudioView() {
               ))}
             </div>
 
-            {/* Accessory Items List */}
+            
             <div className="flex flex-col gap-2.5 max-h-[560px] overflow-y-auto pr-1 scrollbar-thin">
               {filteredAccessories.map((item) => {
                 const isPlaced = attachedAccessories.includes(item.id);
@@ -4272,7 +4224,7 @@ export default function StudioView() {
                       </button>
                     </div>
 
-                    {/* Ribbon Color Picker (if Ribbons category) */}
+                    
                     {item.category === "Ribbons" && (
                       <div className="pt-2 border-t border-[#7A3E2D]/15 flex flex-col gap-1.5 w-full">
                         <div className="flex items-center justify-between text-[11px]">
@@ -4306,7 +4258,7 @@ export default function StudioView() {
               })}
             </div>
 
-            {/* Atelier Laser-Cut Notice */}
+            
             <div className="p-3 bg-[#F9F2EE] rounded-2xl flex items-start gap-2 mt-2 border border-[#7A3E2D]/15">
               <Icon name="construction" className="text-[#71594D] text-[18px] shrink-0 mt-0.5" />
               <p className="text-[11px] text-[#71594D] leading-snug">
@@ -4315,9 +4267,9 @@ export default function StudioView() {
             </div>
           </aside>
 
-          {/* CENTER STAGE: 2D Interactive Canvas (Col 4-8) */}
+          
           <section className="lg:col-span-5 flex flex-col gap-3 bg-white rounded-3xl p-4 sm:p-5 border border-[#7A3E2D]/15 shadow-sm relative min-h-[580px]">
-            {/* Canvas Floating Controls Toolbar */}
+            
             <div className="w-full flex flex-wrap items-center justify-between gap-2 bg-[#f3ede9] p-1.5 rounded-2xl shadow-xs">
               <div className="flex items-center gap-1">
                 <button
@@ -4366,7 +4318,7 @@ export default function StudioView() {
                   <Icon name="filter_center_focus" className="text-[18px]" />
                 </button>
 
-                {/* Hand-Drawn Pastel Sketch & Pencil Studio Button */}
+                
                 <button
                   type="button"
                   onClick={() => {
@@ -4398,7 +4350,7 @@ export default function StudioView() {
                   <Icon name="delete" className="text-[18px]" />
                 </button>
                 <div className="w-px h-5 bg-[#7A3E2D]/20 mx-1" />
-                {/* View Mode Switch */}
+                
                 <div className="flex bg-[#eee7e3] p-0.5 rounded-xl">
                   <button
                     type="button"
@@ -4426,10 +4378,10 @@ export default function StudioView() {
               </div>
             </div>
 
-            {/* Interactive Pastel Pencil & Palette Sub-Bar (Active when isDrawMode is true) */}
+            
             {isDrawMode && (
               <div className="w-full bg-white rounded-2xl p-3 border-2 border-[#C9A45C]/60 shadow-md flex flex-col gap-2.5 animate-in fade-in slide-in-from-top-2 duration-200">
-                {/* Top Row: Tool selector, brush size, eraser, clear strokes */}
+                
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#7A3E2D]/10">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-bold text-[#4C0816] flex items-center gap-1.5 uppercase tracking-wider font-headline">
@@ -4442,7 +4394,7 @@ export default function StudioView() {
                   </div>
 
                   <div className="flex items-center gap-1.5">
-                    {/* Pencil Tool */}
+                    
                     <button
                       type="button"
                       onClick={() => setDrawTool("pencil")}
@@ -4456,7 +4408,7 @@ export default function StudioView() {
                       <span>Pencil</span>
                     </button>
 
-                    {/* Eraser Tool */}
+                    
                     <button
                       type="button"
                       onClick={() => setDrawTool("eraser")}
@@ -4472,7 +4424,7 @@ export default function StudioView() {
 
                     <div className="w-px h-4 bg-[#7A3E2D]/20 mx-1" />
 
-                    {/* Stroke Size Selector */}
+                    
                     <div className="flex items-center gap-1 bg-[#F9F2EE] p-0.5 rounded-lg">
                       <button
                         type="button"
@@ -4508,7 +4460,7 @@ export default function StudioView() {
 
                     <div className="w-px h-4 bg-[#7A3E2D]/20 mx-1" />
 
-                    {/* Clear Drawing Strokes */}
+                    
                     <button
                       type="button"
                       onClick={handleClearDrawings}
@@ -4519,7 +4471,7 @@ export default function StudioView() {
                       <span className="hidden sm:inline">Clear Lines</span>
                     </button>
 
-                    {/* Close/Done button */}
+                    
                     <button
                       type="button"
                       onClick={() => setIsDrawMode(false)}
@@ -4531,7 +4483,7 @@ export default function StudioView() {
                   </div>
                 </div>
 
-                {/* Bottom Row: Curated Pastel Palette Swatches */}
+                
                 <div className="flex items-center gap-2 overflow-x-auto py-1 scrollbar-thin">
                   <span className="text-[11px] font-bold text-[#71594D] uppercase tracking-wider shrink-0 mr-1 flex items-center gap-1">
                     <Icon name="palette" className="text-[14px]" />
@@ -4581,7 +4533,7 @@ export default function StudioView() {
               </div>
             )}
 
-            {/* Blueprint / Drafting Canvas Grid Area */}
+            
             <div
               className="relative w-full flex-1 rounded-2xl bg-[#FFF8F4] overflow-hidden flex flex-col items-center justify-center p-6 min-h-[460px] shadow-inner select-none border border-[#7A3E2D]/10"
               style={{
@@ -4589,7 +4541,7 @@ export default function StudioView() {
                 backgroundSize: "16px 16px",
               }}
             >
-              {/* Vertical Elevation Measurement Guide (Left) */}
+              
               <div className="absolute left-4 top-20 bottom-24 flex flex-col items-center justify-between text-[#71594D]">
                 <div className="w-2 h-0.5 bg-[#7A3E2D]/30" />
                 <span className="[writing-mode:vertical-rl] text-[10px] font-mono font-bold tracking-wider opacity-75">
@@ -4598,12 +4550,12 @@ export default function StudioView() {
                 <div className="w-2 h-0.5 bg-[#7A3E2D]/30" />
               </div>
 
-              {/* Interactive Cake Assembler Stage */}
+              
               <div
                 className="relative w-full max-w-[420px] flex flex-col items-center justify-center mt-4 transition-transform duration-200"
                 style={{ transform: `scale(${zoomLevel / 100})` }}
               >
-                {/* Active Drawing Hint Badge */}
+                
                 {isDrawMode && (
                   <div className="absolute -top-10 left-1/2 -translate-x-1/2 z-40 bg-[#4C0816]/90 backdrop-blur-md text-white text-[11px] font-bold px-3.5 py-1 rounded-full shadow-lg flex items-center gap-1.5 pointer-events-none border border-[#C9A45C]/50 whitespace-nowrap animate-pulse">
                     <div
@@ -4618,7 +4570,7 @@ export default function StudioView() {
                   </div>
                 )}
 
-                {/* Freehand Pencil & Pastel Drawing Canvas Layer */}
+                
                 <canvas
                   ref={drawingCanvasRef}
                   width={480}
@@ -4633,21 +4585,21 @@ export default function StudioView() {
                 />
                 {canvasViewMode === "Front" ? (
                   <>
-                    {/* Dynamic Toppers Container Layer */}
+                    
                     <div className="relative w-72 h-36 flex items-end justify-center pointer-events-none z-20 -mb-4">
-                      {/* Topper 1: Gold Acrylic Script (Active Bounding Box) */}
+                      
                       {attachedAccessories.includes("acc-gold-script") && (
                         <div
                           className="absolute left-14 bottom-2 cursor-move pointer-events-auto group"
                           id="acrylic-topper"
                         >
                           <div className="relative p-2 rounded-lg border border-dashed border-[#C9A45C] bg-white/70 backdrop-blur-xs shadow-xs">
-                            {/* Resize Corner Handles */}
+                            
                             <div className="absolute -top-1 -left-1 w-2 h-2 bg-[#C9A45C] rounded-full shadow" />
                             <div className="absolute -top-1 -right-1 w-2 h-2 bg-[#C9A45C] rounded-full shadow" />
                             <div className="absolute -bottom-1 -left-1 w-2 h-2 bg-[#C9A45C] rounded-full shadow" />
                             <div className="absolute -bottom-1 -right-1 w-2 h-2 bg-[#C9A45C] rounded-full shadow" />
-                            {/* Graphic Asset: Gold Acrylic Topper */}
+                            
                             <div className="flex flex-col items-center">
                               <span
                                 className="font-headline text-sm font-extrabold tracking-tight text-[#91681E] drop-shadow-xs select-none"
@@ -4661,31 +4613,31 @@ export default function StudioView() {
                         </div>
                       )}
 
-                      {/* Tiara Crown Topper */}
+                      
                       {attachedAccessories.includes("acc-tiara-crown") && (
                         <div className="absolute left-20 bottom-8 pointer-events-auto filter drop-shadow">
                           <span className="text-3xl animate-pulse">👑</span>
                         </div>
                       )}
 
-                      {/* Bespoke Laser Plaque */}
+                      
                       {attachedAccessories.includes("acc-laser-plaque") && (
                         <div className="absolute right-20 bottom-6 pointer-events-auto p-1.5 rounded-lg bg-white/90 border border-[#C9A45C] text-[10px] font-bold text-[#91681E] shadow-xs select-none">
                           ✧ Atelier Bespoke ✧
                         </div>
                       )}
 
-                      {/* Topper 2: Number 5 Candle with Glowing Flame */}
+                      
                       {attachedAccessories.includes("acc-candle-5") && (
                         <div
                           className="absolute right-14 bottom-2 cursor-move pointer-events-auto"
                           id="candle-topper"
                         >
                           <div className="relative flex flex-col items-center group">
-                            {/* Flame Animation */}
+                            
                             <div className="w-3 h-5 rounded-full bg-gradient-to-t from-amber-400 via-yellow-200 to-white shadow-[0_0_12px_#F59E0B] animate-pulse" />
                             <div className="w-0.5 h-1.5 bg-neutral-800" />
-                            {/* Candle Body */}
+                            
                             <div className="w-7 h-10 bg-[#fddccc] rounded-t-md flex items-center justify-center shadow-md border border-[#7A3E2D]/20">
                               <span className="font-headline font-extrabold text-sm text-[#4C0816]">5</span>
                             </div>
@@ -4694,7 +4646,7 @@ export default function StudioView() {
                         </div>
                       )}
 
-                      {/* Tall Spiral Candles */}
+                      
                       {attachedAccessories.includes("acc-spiral-candles") && (
                         <div className="absolute right-24 bottom-3 flex items-center gap-1 pointer-events-auto">
                           <span className="text-xl filter drop-shadow">🕯️</span>
@@ -4702,14 +4654,13 @@ export default function StudioView() {
                         </div>
                       )}
 
-                      {/* Mini Sparkler */}
                       {attachedAccessories.includes("acc-sparkler") && (
                         <div className="absolute left-28 bottom-4 pointer-events-auto animate-bounce">
-                          <span className="text-lg">✨</span>
+                          <span className="text-lg">🕯️</span>
                         </div>
                       )}
 
-                      {/* Fresh Fruits (Strawberries, Blueberries, Kiwi) */}
+                      
                       {attachedAccessories.includes("acc-strawberries") && (
                         <div className="absolute left-6 bottom-1 flex items-center gap-1 pointer-events-auto">
                           <span className="text-xl filter drop-shadow">🍓</span>
@@ -4730,7 +4681,7 @@ export default function StudioView() {
                         </div>
                       )}
 
-                      {/* Jams & Raisins (Golden Raisins, Wild Berry Jam, Candied Citrus) */}
+                      
                       {attachedAccessories.includes("acc-golden-raisins") && (
                         <div className="absolute right-20 bottom-1 flex items-center gap-0.5 pointer-events-auto">
                           <span className="text-xs filter drop-shadow">🍇</span>
@@ -4750,7 +4701,7 @@ export default function StudioView() {
                         </div>
                       )}
 
-                      {/* Candies & Sweets (Macarons, Gold Chocolates, Marshmallows) */}
+                      
                       {attachedAccessories.includes("acc-macarons") && (
                         <div className="absolute right-14 bottom-1 flex items-center gap-0.5 pointer-events-auto">
                           <span className="text-sm filter drop-shadow">🧁</span>
@@ -4771,7 +4722,7 @@ export default function StudioView() {
                         </div>
                       )}
 
-                      {/* Stickers (Butterflies, Gold Decals, Kawaii Stickers) */}
+                      
                       {attachedAccessories.includes("acc-wafer-butterflies") && (
                         <div className="absolute right-4 bottom-8 pointer-events-auto animate-pulse">
                           <span className="text-lg filter drop-shadow">🦋</span>
@@ -4790,7 +4741,7 @@ export default function StudioView() {
                         </div>
                       )}
 
-                      {/* Double Silk Bow with Customer-Selected Ribbon Color */}
+                      
                       {attachedAccessories.includes("acc-silk-bow") && (
                         <div
                           className="absolute right-6 bottom-1 pointer-events-auto filter drop-shadow-md"
@@ -4807,23 +4758,23 @@ export default function StudioView() {
                       )}
                     </div>
 
-                    {/* Cake Tier Structure: 20cm Chiffon Body */}
+                    
                     <div className="relative z-10 flex flex-col items-center">
-                      {/* Top Cream Rim Scallop Piping */}
+                      
                       <div className="w-64 h-5 bg-[#FBD7CE] rounded-t-2xl shadow-inner flex items-center justify-around px-2 border-t border-x border-[#7A3E2D]/15">
                         {[...Array(8)].map((_, i) => (
                           <div key={i} className="w-3 h-3 rounded-full bg-[#FFF1EB] shadow-xs" />
                         ))}
                       </div>
 
-                      {/* Main Cylinder Cake Body with selected color tint */}
+                      
                       <div
                         className="w-64 h-32 shadow-lg flex flex-col justify-center items-center relative overflow-hidden border-x border-[#7A3E2D]/20"
                         style={{
                           background: `linear-gradient(to bottom, ${selectedColor.hex}dd, ${selectedColor.hex}, #E9A797)`,
                         }}
                       >
-                        {/* Fluffy Cream Texture Layer */}
+                        
                         <div className="absolute inset-0 opacity-20 bg-[radial-gradient(circle_at_50%_50%,#ffffff_2px,transparent_3px)] bg-[length:12px_12px]" />
                         <div className="text-center z-10 px-4">
                           <span className="text-[10px] uppercase tracking-widest text-[#7A3E2D]/80 font-bold block">
@@ -4835,7 +4786,7 @@ export default function StudioView() {
                         </div>
                       </div>
 
-                      {/* Bottom Scalloped Border */}
+                      
                       <div className="w-68 h-4 bg-[#E29888] rounded-b-md shadow flex items-center justify-around px-4 -mt-0.5 border-b border-x border-[#7A3E2D]/20">
                         {[...Array(6)].map((_, i) => (
                           <div key={i} className="w-2.5 h-2.5 rounded-full bg-[#FFF1EB]/80 shadow-xs" />
@@ -4843,14 +4794,14 @@ export default function StudioView() {
                       </div>
                     </div>
 
-                    {/* Hand-piped Chocolate Board Lettering */}
+                    
                     <div className="relative w-80 bg-[#eee7e3] rounded-full py-2 px-6 shadow-md flex items-center justify-center mt-1 border border-[#7A3E2D]/15">
                       <span className="font-headline text-xs sm:text-sm text-[#4C0816] tracking-wider font-bold italic">
                         &ldquo;{letteringText}&rdquo;
                       </span>
                     </div>
 
-                    {/* Speckled Ceramic Pedestal Stand */}
+                    
                     <div className="flex flex-col items-center">
                       <div className="w-84 h-3 bg-[#E5DCD6] rounded-full shadow-md" />
                       <div className="w-20 h-8 bg-gradient-to-b from-[#D9CCC4] to-[#C9B9AF] rounded-b-lg shadow-inner" />
@@ -4858,7 +4809,7 @@ export default function StudioView() {
                     </div>
                   </>
                 ) : (
-                  /* Bird's-Eye View Top-Down */
+                  
                   <div className="relative w-64 h-64 rounded-full bg-[#FAD2C7] border-4 border-[#E29888] shadow-2xl flex items-center justify-center p-4">
                     <div className="absolute inset-2 rounded-full border border-dashed border-[#4C0816]/30" />
                     <div className="text-center z-10 space-y-1">
@@ -4877,7 +4828,7 @@ export default function StudioView() {
                   </div>
                 )}
 
-                {/* Horizontal Width Measurement Tick Marks */}
+                
                 <div className="w-64 flex items-center justify-between text-[#71594D] mt-3">
                   <div className="h-2 w-0.5 bg-[#7A3E2D]/30" />
                   <div className="h-px bg-[#7A3E2D]/30 flex-1 mx-2 relative flex items-center justify-center">
@@ -4889,7 +4840,7 @@ export default function StudioView() {
                 </div>
               </div>
 
-              {/* Bottom Micro-Helper Technical Tag */}
+              
               <div className="absolute bottom-2 inset-x-0 flex justify-center pointer-events-none">
                 <span className="text-[10px] bg-white/90 backdrop-blur-md px-4 py-1 rounded-full text-[#71594D] shadow-xs border border-[#7A3E2D]/10">
                   Interactive 2D Canvas • Click toppers to attach or detach • Live real-time pricing
@@ -4898,9 +4849,9 @@ export default function StudioView() {
             </div>
           </section>
 
-          {/* RIGHT SIDEBAR: Cake Ledger & Live Price Calculator (Col 9-12) */}
+          
           <aside className="lg:col-span-4 flex flex-col gap-4 bg-white rounded-3xl p-5 sm:p-6 border border-[#7A3E2D]/15 shadow-sm">
-            {/* Active Base Specifications Card */}
+            
             <div className="flex flex-col gap-2 bg-[#F9F2EE] p-4 rounded-2xl border border-[#7A3E2D]/10">
               <div className="flex items-center justify-between pb-1">
                 <span className="font-headline font-bold text-base text-[#4C0816]">Selected Specifications</span>
@@ -4928,7 +4879,7 @@ export default function StudioView() {
               </div>
             </div>
 
-            {/* Attached Accessories Ledger */}
+            
             <div className="flex flex-col gap-2">
               <span className="text-[11px] uppercase tracking-wider text-[#71594D] font-bold">
                 Attached Accessories ({attachedItemsList.length})
@@ -4969,7 +4920,7 @@ export default function StudioView() {
               </div>
             </div>
 
-            {/* Live Price Breakdown Engine */}
+            
             <div className="pt-2 flex flex-col gap-2 border-t border-[#7A3E2D]/15">
               <span className="text-[11px] uppercase tracking-wider text-[#71594D] font-bold">
                 Live Atelier Calculation
@@ -4986,7 +4937,7 @@ export default function StudioView() {
                   +{decorationsTotal.toLocaleString("vi-VN")} VND
                 </span>
               </div>
-              {/* Bakery Product Total */}
+              
               <div className="flex justify-between items-center py-2 px-3 rounded-xl bg-[#f3ede9] text-xs">
                 <span className="font-bold text-[#4C0816]">Bakery Product Total:</span>
                 <span className="font-headline font-extrabold text-sm text-[#4C0816]">
@@ -4994,7 +4945,7 @@ export default function StudioView() {
                 </span>
               </div>
 
-              {/* Grand Total Settlement Card */}
+              
               <div className="mt-2 p-4 rounded-2xl bg-[#4C0816] text-[#FFF8F4] flex flex-col gap-1.5 shadow-md">
                 <div className="flex justify-between items-baseline">
                   <span className="text-xs uppercase tracking-wider opacity-85 font-semibold">Checkout Total</span>
@@ -5011,7 +4962,7 @@ export default function StudioView() {
           </aside>
         </div>
 
-        {/* Bottom Action Ribbon */}
+        
         <div className="w-full bg-white rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row items-center justify-between gap-4 border border-[#7A3E2D]/15 shadow-sm">
           <div className="flex flex-wrap items-center gap-4 sm:gap-6">
             <Link
@@ -5048,15 +4999,11 @@ export default function StudioView() {
     );
   }
 
-  // ===========================================================================
-  // VIEW 6: [GD-16] Size Check & Transparent Price Breakdown
-  // Screen ID: a89f3ad0df204cba94cd143b0c46e994
-  // ===========================================================================
   if (stage === "SIZE_CHECK_PRICING") {
     return (
       <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
         {renderLightboxModal()}
-        {/* Floating Toast Notification */}
+        
         {toastNotification && (
           <div className="fixed bottom-6 right-6 max-w-sm bg-[#4C0816] text-[#FFF8F4] p-4 rounded-2xl shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-3 duration-300 flex items-start gap-3">
             <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center shrink-0">
@@ -5070,7 +5017,7 @@ export default function StudioView() {
         )}
 
         <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-6">
-          {/* BREADCRUMB & STUDIO RETURN LINK */}
+          
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#7a3e2d]/15 pb-3">
             <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#71594D] flex-wrap">
               <Link href="/home" className="hover:text-[#4C0816] transition-colors">
@@ -5108,42 +5055,42 @@ export default function StudioView() {
             </button>
           </div>
 
-          {/* PRE-CHECKOUT STEPPER PIPELINE */}
+          
           <div className="w-full bg-[#f3ede9] rounded-2xl p-4 shadow-xs border border-[#7a3e2d]/20 overflow-x-auto">
             <div className="min-w-[640px] flex items-center justify-between relative px-6">
-              {/* Connecting line track */}
+              
               <div className="absolute left-10 right-10 top-1/2 -translate-y-1/2 h-[2px] bg-[#dac1c1] z-0" />
               <div className="absolute left-10 w-[75%] top-1/2 -translate-y-1/2 h-[2px] bg-[#4C0816] z-0" />
 
-              {/* Step 1 */}
+              
               <div className="relative z-10 flex flex-col items-center gap-1">
                 <div className="w-9 h-9 rounded-full bg-[#4C0816] text-[#FFF8F4] flex items-center justify-center font-bold text-xs shadow-sm">
                   <Icon name="check" className="text-[18px]" />
                 </div>
                 <span className="text-xs text-[#4C0816] font-bold whitespace-nowrap">1. Concept</span>
               </div>
-              {/* Step 2 */}
+              
               <div className="relative z-10 flex flex-col items-center gap-1">
                 <div className="w-9 h-9 rounded-full bg-[#4C0816] text-[#FFF8F4] flex items-center justify-center font-bold text-xs shadow-sm">
                   <Icon name="check" className="text-[18px]" />
                 </div>
                 <span className="text-xs text-[#4C0816] font-bold whitespace-nowrap">2. Confirm Specs</span>
               </div>
-              {/* Step 3 */}
+              
               <div className="relative z-10 flex flex-col items-center gap-1">
                 <div className="w-9 h-9 rounded-full bg-[#4C0816] text-[#FFF8F4] flex items-center justify-center font-bold text-xs shadow-sm">
                   <Icon name="check" className="text-[18px]" />
                 </div>
                 <span className="text-xs text-[#4C0816] font-bold whitespace-nowrap">3. 2D Sketch</span>
               </div>
-              {/* Step 4 (Current) */}
+              
               <div className="relative z-10 flex flex-col items-center gap-1">
                 <div className="w-9 h-9 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center font-bold text-xs border-2 border-[#4C0816] shadow-sm ring-4 ring-[#fddccc]/40">
                   <Icon name="straighten" className="text-[18px]" />
                 </div>
                 <span className="text-xs text-[#4C0816] font-bold whitespace-nowrap">4. Size &amp; Pricing</span>
               </div>
-              {/* Step 5 (Upcoming) */}
+              
               <div className="relative z-10 flex flex-col items-center gap-1">
                 <div className="w-9 h-9 rounded-full bg-[#e8e1dd] text-[#544243] flex items-center justify-center font-bold text-xs border border-[#7a3e2d]/20">
                   <Icon name="verified" className="text-[18px]" />
@@ -5153,7 +5100,7 @@ export default function StudioView() {
             </div>
           </div>
 
-          {/* PAGE HERO HEADLINE SECTION */}
+          
           <div className="flex flex-col gap-1">
             <h1 className="font-headline text-2xl sm:text-3xl font-bold text-[#4C0816] tracking-tight">
               Review Your Custom Cake Design
@@ -5163,13 +5110,13 @@ export default function StudioView() {
             </p>
           </div>
 
-          {/* 2-COLUMN MASTER INSPECTION LAYOUT */}
+          
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* LEFT COLUMN: DESIGN SUMMARY & 2D TECHNICAL SNAPSHOT (7 COLUMNS) */}
+            
             <section className="lg:col-span-7 flex flex-col gap-6">
-              {/* Blueprint Container Card */}
+              
               <div className="w-full bg-white rounded-3xl border border-[#7a3e2d]/25 shadow-sm p-5 sm:p-6 flex flex-col gap-5">
-                {/* Blueprint Card Header */}
+                
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#7a3e2d]/15">
                   <div className="flex flex-col">
                     <span className="text-[11px] uppercase tracking-wider text-[#71594D] font-bold">Atelier Spec ID</span>
@@ -5193,7 +5140,7 @@ export default function StudioView() {
                   </div>
                 </div>
 
-                {/* AI Concept Visual Showcase & Proportions */}
+                
                 <div className="w-full flex flex-col gap-4">
                   <div
                     onClick={() => openLightbox(chosenConcept.imgUrl, chosenConcept.title)}
@@ -5205,18 +5152,18 @@ export default function StudioView() {
                       alt={chosenConcept.title}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />
-                    {/* Top badges overlay */}
+                    
                     <div className="absolute top-3 left-3 flex items-center gap-2 pointer-events-none">
                       <span className="px-3 py-1 rounded-full bg-[#4C0816]/90 backdrop-blur-md text-[#FFDEA4] text-xs font-bold shadow-md">
                         {selectedTiers === 1 ? "Single Tier" : "Double Tier"} • {selectedSizeCm}cm
                       </span>
                     </div>
-                    {/* Zoom indicator on top right */}
+                    
                     <div className="absolute top-3 right-3 bg-black/75 backdrop-blur-xs text-white text-[11px] font-bold px-3 py-1.5 rounded-full flex items-center gap-1.5 shadow-md pointer-events-none group-hover:bg-black/90 transition-all">
                       <Icon name="zoom_in" className="text-[16px] text-[#FFDEA4]" />
                       <span>Click to Zoom</span>
                     </div>
-                    {/* Bottom caption overlay */}
+                    
                     <div className="absolute bottom-0 inset-x-0 p-4 bg-gradient-to-t from-black/80 via-black/40 to-transparent text-white">
                       <h3 className="font-headline font-bold text-base sm:text-lg text-white drop-shadow-sm">
                         {chosenConcept.title}
@@ -5229,7 +5176,7 @@ export default function StudioView() {
                     </div>
                   </div>
 
-                  {/* Proportion & Standard Metrics */}
+                  
                   <div className="grid grid-cols-2 gap-3 w-full">
                     <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7a3e2d]/15 flex items-center gap-3">
                       <div className="w-9 h-9 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center shrink-0">
@@ -5256,7 +5203,7 @@ export default function StudioView() {
                   </div>
                 </div>
 
-                {/* Blueprint Technical Specifications Details */}
+                
                 <div className="flex flex-col gap-3">
                   <h3 className="font-headline text-base text-[#4C0816] font-bold flex items-center gap-2">
                     <Icon name="tune" className="text-[#71594D] text-[18px]" />
@@ -5295,7 +5242,7 @@ export default function StudioView() {
                     </div>
                   </div>
 
-                  {/* Installed Add-ons Summary Row */}
+                  
                   <div className="p-3 rounded-xl bg-[#f3ede9] border border-[#7a3e2d]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <Icon name="extension" className="text-[#71594D] text-[18px]" />
@@ -5312,7 +5259,7 @@ export default function StudioView() {
                   </div>
                 </div>
 
-                {/* Edit Blueprint Back Button */}
+                
                 <div className="pt-1">
                   <button
                     type="button"
@@ -5329,9 +5276,9 @@ export default function StudioView() {
               </div>
             </section>
 
-            {/* RIGHT COLUMN: TRANSPARENT PRICE BREAKDOWN (5 COLUMNS) */}
+            
             <section className="lg:col-span-5 flex flex-col gap-6 lg:sticky lg:top-24">
-              {/* Transparent Cost Itemization Table Ledger */}
+              
               <div className="w-full bg-white rounded-3xl border border-[#7a3e2d]/25 shadow-md p-5 sm:p-6 flex flex-col gap-4">
                 <div className="flex items-center justify-between border-b border-[#7a3e2d]/15 pb-3">
                   <div>
@@ -5343,7 +5290,7 @@ export default function StudioView() {
                   </span>
                 </div>
 
-                {/* Table Container */}
+                
                 <div className="w-full overflow-x-auto min-w-0">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
@@ -5354,7 +5301,7 @@ export default function StudioView() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#7a3e2d]/10">
-                      {/* Item 1: Base Cake */}
+                      
                       <tr>
                         <td className="py-3 pr-3">
                           <span className="font-semibold text-[#1d1b19] block">
@@ -5370,7 +5317,7 @@ export default function StudioView() {
                         </td>
                       </tr>
 
-                      {/* Attached Accessories */}
+                      
                       {attachedItemsList.map((item) => (
                         <tr key={item.id}>
                           <td className="py-3 pr-3">
@@ -5388,14 +5335,14 @@ export default function StudioView() {
                         </tr>
                       ))}
 
-                      {/* Delivery Dispatch Preview */}
+                      
                       <tr>
                         <td className="py-3 pr-3">
                           <span className="font-semibold text-[#1d1b19] block">
-                            Refrigerated Express Dispatch
+                            Atelier Metro Express Delivery
                           </span>
                           <span className="text-[11px] text-[#71594D] block">
-                            Da Nang Metro: Hai Chau / Son Tra cold-chain
+                            Da Nang Metro: Hai Chau / Son Tra handover courier
                           </span>
                         </td>
                         <td className="py-3 px-2 text-center text-[#544243] font-mono">1</td>
@@ -5404,7 +5351,7 @@ export default function StudioView() {
                         </td>
                       </tr>
 
-                      {/* Board Calligraphy */}
+                      
                       <tr>
                         <td className="py-3 pr-3">
                           <span className="font-semibold text-[#1d1b19] block">
@@ -5423,7 +5370,7 @@ export default function StudioView() {
                   </table>
                 </div>
 
-                {/* Subtotal Divider */}
+                
                 <div className="p-3 rounded-xl bg-[#f3ede9] flex items-center justify-between border border-[#7a3e2d]/15">
                   <span className="text-xs font-bold text-[#4C0816]">Subtotal Culinary Confection:</span>
                   <span className="text-sm font-bold text-[#4C0816] whitespace-nowrap font-mono">
@@ -5431,7 +5378,7 @@ export default function StudioView() {
                   </span>
                 </div>
 
-                {/* Hero Total Amount Due Card */}
+                
                 <div className="rounded-2xl p-4 sm:p-5 bg-[#4C0816] text-[#FFF8F4] flex flex-col gap-2 shadow-lg">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] tracking-wider uppercase text-[#dac1c1] font-semibold">
@@ -5455,13 +5402,13 @@ export default function StudioView() {
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span>Refrigerated Courier Dispatch:</span>
+                      <span>Atelier Metro Dispatch:</span>
                       <span className="font-mono text-white">25,000 VND</span>
                     </div>
                   </div>
                 </div>
 
-                {/* Checkout Navigation Trigger */}
+                
                 <div className="flex flex-col gap-3 pt-1">
                   <button
                     type="button"
@@ -5480,15 +5427,11 @@ export default function StudioView() {
     );
   }
 
-  // ===========================================================================
-  // VIEW 7: [GD-18] Delivery Details & Order Confirmation
-  // Screen ID: 77296c7d4d084c30b3fe69ae09a593a1
-  // ===========================================================================
   if (stage === "DELIVERY_ORDER_CONFIRM") {
     return (
       <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
         <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-6">
-          {/* 1. Breadcrumbs & Security Bar */}
+          
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-[#7a3e2d]/15 pb-3">
             <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#71594D] overflow-x-auto whitespace-nowrap">
               <Link href="/home" className="hover:text-[#4C0816] transition-colors">
@@ -5519,14 +5462,14 @@ export default function StudioView() {
             </div>
           </div>
 
-          {/* 2. Pre-checkout 5-Stage Stepper */}
+          
           <div className="w-full bg-[#f8f2ee] border border-[#ecd8ce] rounded-2xl shadow-xs px-4 sm:px-10 py-5">
             <div className="relative w-full max-w-[1200px] mx-auto">
               <div className="absolute top-5 left-[5%] right-[5%] h-[2.5px] -translate-y-1/2 z-0 pointer-events-none">
                 <div className="absolute left-0 top-0 h-full w-full bg-[#4C0816]" />
               </div>
               <div className="relative z-10 grid grid-cols-5 text-center">
-                {/* Step 1 */}
+                
                 <div className="flex flex-col items-center">
                   <div className="w-10 h-10 rounded-full bg-[#4C0816] text-white flex items-center justify-center shadow-sm ring-4 ring-[#f8f2ee]">
                     <Icon name="check" className="text-[19px] font-bold" />
@@ -5535,7 +5478,7 @@ export default function StudioView() {
                     1. Concept
                   </span>
                 </div>
-                {/* Step 2 */}
+                
                 <div className="flex flex-col items-center">
                   <div className="w-10 h-10 rounded-full bg-[#4C0816] text-white flex items-center justify-center shadow-sm ring-4 ring-[#f8f2ee]">
                     <Icon name="check" className="text-[19px] font-bold" />
@@ -5544,7 +5487,7 @@ export default function StudioView() {
                     2. Confirm Specs
                   </span>
                 </div>
-                {/* Step 3 */}
+                
                 <div className="flex flex-col items-center">
                   <div className="w-10 h-10 rounded-full bg-[#4C0816] text-white flex items-center justify-center shadow-sm ring-4 ring-[#f8f2ee]">
                     <Icon name="check" className="text-[19px] font-bold" />
@@ -5553,7 +5496,7 @@ export default function StudioView() {
                     3. 2D Sketch
                   </span>
                 </div>
-                {/* Step 4 */}
+                
                 <div className="flex flex-col items-center">
                   <div className="w-10 h-10 rounded-full bg-[#4C0816] text-white flex items-center justify-center shadow-sm ring-4 ring-[#f8f2ee]">
                     <Icon name="check" className="text-[19px] font-bold" />
@@ -5562,7 +5505,7 @@ export default function StudioView() {
                     4. Size &amp; Pricing
                   </span>
                 </div>
-                {/* Step 5 (Active) */}
+                
                 <div className="flex flex-col items-center">
                   <div className="w-10 h-10 rounded-full bg-[#fde8e1] border-[1.5px] border-[#4C0816] text-[#4C0816] flex items-center justify-center shadow-sm ring-4 ring-[#f8f2ee]">
                     <Icon name="verified" className="text-[20px]" />
@@ -5575,7 +5518,7 @@ export default function StudioView() {
             </div>
           </div>
 
-          {/* 3. Fresh Daily Bake Kitchen Note */}
+          
           <div className="w-full bg-[#ffeed9] border border-[#f5c79e] rounded-2xl p-3.5 sm:p-4 flex items-center gap-3 shadow-xs">
             <div className="w-8 h-8 rounded-full bg-[#8f4900]/10 flex items-center justify-center shrink-0 text-[#8f4900]">
               <Icon name="oven_gen" className="text-[20px]" />
@@ -5585,9 +5528,9 @@ export default function StudioView() {
             </p>
           </div>
 
-          {/* 4. Dual-Column Checkout Workbench (Left 58% / Right 42%) */}
+          
           <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* LEFT COLUMN: Fulfillment Method & Recipient Form */}
+            
             <div className="lg:col-span-7 flex flex-col gap-6">
               <div className="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-[#7a3e2d]/20 flex flex-col gap-5">
                 <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#f3ede9]">
@@ -5602,9 +5545,9 @@ export default function StudioView() {
                   </div>
                 </div>
 
-                {/* Fulfillment Selector Cards */}
+                
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Home Delivery Card */}
+                  
                   <label
                     onClick={() => setFulfillmentType("delivery")}
                     className={`relative flex flex-col justify-between p-4 rounded-2xl cursor-pointer shadow-xs transition-all border-2 ${
@@ -5641,7 +5584,7 @@ export default function StudioView() {
                     </div>
                   </label>
 
-                  {/* Self Pickup Card */}
+                  
                   <label
                     onClick={() => setFulfillmentType("pickup")}
                     className={`relative flex flex-col justify-between p-4 rounded-2xl cursor-pointer shadow-xs transition-all border-2 ${
@@ -5679,7 +5622,7 @@ export default function StudioView() {
                   </label>
                 </div>
 
-                {/* Recipient Contact Inputs */}
+                
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="flex flex-col">
                     <label className="text-xs font-semibold text-[#1d1b19] mb-1.5 flex items-center justify-between">
@@ -5709,7 +5652,7 @@ export default function StudioView() {
                   </div>
                 </div>
 
-                {/* Email Address Input */}
+                
                 <div className="flex flex-col">
                   <label className="text-xs font-semibold text-[#1d1b19] mb-1.5 flex items-center justify-between">
                     <span>Email Address <span className="text-[#ba1a1a]">*</span></span>
@@ -5730,7 +5673,7 @@ export default function StudioView() {
                   </span>
                 </div>
 
-                {/* Delivery Street Address & District if Home Delivery */}
+                
                 {fulfillmentType === "delivery" ? (
                   <div className="flex flex-col gap-4">
                     <div className="flex flex-col">
@@ -5773,7 +5716,7 @@ export default function StudioView() {
                       </div>
                     </div>
 
-                    {/* Live Distance Calculation Banner */}
+                    
                     <div className="rounded-2xl p-4 bg-[#f3ede9] border border-[#dac1c1]/40 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="flex items-start gap-3">
                         <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center shrink-0 mt-0.5">
@@ -5803,7 +5746,7 @@ export default function StudioView() {
                     </div>
                   </div>
                 ) : (
-                  /* Pickup Instructions Box */
+                  
                   <div className="rounded-2xl p-4 bg-[#f3ede9] border border-[#dac1c1]/40 shadow-xs">
                     <div className="flex items-start gap-3">
                       <Icon name="storefront" className="text-[22px] text-[#4C0816] shrink-0 mt-0.5" />
@@ -5823,7 +5766,7 @@ export default function StudioView() {
                   </div>
                 )}
 
-                {/* Schedule Pickers */}
+                
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="flex flex-col">
                     <label className="text-xs font-semibold text-[#1d1b19] mb-1.5 flex items-center justify-between">
@@ -5847,23 +5790,58 @@ export default function StudioView() {
                       <span className="text-[#71594D] font-normal text-[11px]">Cold-chain guarantee</span>
                     </label>
                     <div className="relative">
-                      <select
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFF8F4] text-xs sm:text-sm text-[#1d1b19] border border-[#dac1c1]/60 focus:outline-none appearance-none pr-10 cursor-pointer"
-                        value={deliveryTimeSlot}
-                        onChange={(e) => setDeliveryTimeSlot(e.target.value)}
-                      >
-                        <option>09:00 - 10:30 (Morning Batch)</option>
-                        <option>10:30 - 12:00 (Lunch Celebrations)</option>
-                        <option>14:00 - 15:00 (Afternoon Celebration)</option>
-                        <option>16:00 - 17:30 (Tea &amp; Gathering)</option>
-                        <option>18:00 - 19:30 (Evening Dinner)</option>
-                      </select>
+                      {(() => {
+                        const nowParts = new Intl.DateTimeFormat("en-CA", {
+                          timeZone: "Asia/Ho_Chi_Minh",
+                          year: "numeric",
+                          month: "2-digit",
+                          day: "2-digit",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          hour12: false,
+                        }).formatToParts(new Date());
+                        const mp: Record<string, string> = {};
+                        for (const p of nowParts) if (p.type !== "literal") mp[p.type] = p.value;
+                        const todayIso = `${mp.year}-${mp.month}-${mp.day}`;
+                        const todayDmy = `${mp.day}/${mp.month}/${mp.year}`;
+                        const todayDot = `${mp.day}.${mp.month}.${mp.year}`;
+                        const curMins = Number(mp.hour === "24" ? 0 : mp.hour || 0) * 60 + Number(mp.minute || 0);
+                        const dLow = (deliveryDate || "").toLowerCase();
+                        const isStudioToday =
+                          dLow.includes("today") ||
+                          deliveryDate.includes(todayIso) ||
+                          deliveryDate.includes(todayDmy) ||
+                          deliveryDate.includes(todayDot);
+                        const slotOpts = [
+                          { label: "09:00 - 10:30 (Morning Batch)", mins: 9 * 60 },
+                          { label: "10:30 - 12:00 (Lunch Celebrations)", mins: 10 * 60 + 30 },
+                          { label: "14:00 - 15:00 (Afternoon Celebration)", mins: 14 * 60 },
+                          { label: "16:00 - 17:30 (Tea & Gathering)", mins: 16 * 60 },
+                          { label: "18:00 - 19:30 (Evening Dinner)", mins: 18 * 60 },
+                        ];
+                        return (
+                          <select
+                            className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFF8F4] text-xs sm:text-sm text-[#1d1b19] border border-[#dac1c1]/60 focus:outline-none appearance-none pr-10 cursor-pointer"
+                            value={deliveryTimeSlot}
+                            onChange={(e) => setDeliveryTimeSlot(e.target.value)}
+                          >
+                            {slotOpts.map((opt) => {
+                              const isPast = isStudioToday && opt.mins < curMins;
+                              return (
+                                <option key={opt.label} value={opt.label} disabled={isPast}>
+                                  {opt.label}{isPast ? " (Passed)" : ""}
+                                </option>
+                              );
+                            })}
+                          </select>
+                        );
+                      })()}
                       <Icon name="schedule" className="text-[20px] text-[#71594D] absolute right-3 top-2.5 pointer-events-none" />
                     </div>
                   </div>
                 </div>
 
-                {/* Special Delivery Notes */}
+                
                 <div className="flex flex-col">
                   <label className="text-xs font-semibold text-[#1d1b19] mb-1.5">
                     Special Delivery Notes (Optional)
@@ -5877,7 +5855,7 @@ export default function StudioView() {
                   />
                 </div>
 
-                {/* Privileges Checkboxes */}
+                
                 <div className="space-y-2 pt-1">
                   <label className="flex items-start gap-3 p-3 rounded-2xl bg-[#FFF8F4] border border-[#dac1c1]/30 cursor-pointer select-none">
                     <input
@@ -5904,19 +5882,11 @@ export default function StudioView() {
                   </label>
                 </div>
 
-                {/* Culinary Fulfilment Guarantee */}
-                <div className="p-3.5 rounded-2xl bg-[#f3ede9] border border-[#dac1c1]/40 flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-[#4C0816]/10 flex items-center justify-center text-[#4C0816] shrink-0">
-                    <Icon name="verified" className="text-[18px]" />
-                  </div>
-                  <p className="text-xs text-[#544243] leading-snug">
-                    <strong className="text-[#1d1b19] font-semibold">100% Culinary Fulfilment Guarantee:</strong> If our kitchen cannot fulfill your custom design after atelier review, 100% is refunded to your account within the day.
-                  </p>
-                </div>
+                
               </div>
             </div>
 
-            {/* RIGHT COLUMN: Order Review & Transparent Ledger */}
+            
             <div className="lg:col-span-5 flex flex-col gap-6 lg:sticky lg:top-24">
               <div className="bg-white rounded-3xl p-5 sm:p-6 shadow-md border border-[#7a3e2d]/20 flex flex-col gap-4">
                 <div className="flex items-center justify-between gap-3 pb-2 border-b border-[#f3ede9]">
@@ -5929,7 +5899,7 @@ export default function StudioView() {
                   </span>
                 </div>
 
-                {/* Cake Preview Card */}
+                
                 <div className="p-3.5 rounded-2xl bg-[#FFF8F4] border border-[#dac1c1]/30 flex gap-3.5 items-start">
                   <div className="relative w-20 h-20 rounded-xl overflow-hidden shrink-0 shadow-xs bg-[#f3ede9]">
                     <img
@@ -5964,7 +5934,7 @@ export default function StudioView() {
                   </div>
                 </div>
 
-                {/* Promotion Voucher Applied Block */}
+                
                 <div className="p-3.5 rounded-2xl bg-[#f9f2ee] border border-[#dac1c1]/40 flex flex-col gap-1.5">
                   <div className="flex items-center gap-2">
                     <div className="relative flex-1">
@@ -5996,7 +5966,7 @@ export default function StudioView() {
                   )}
                 </div>
 
-                {/* Itemized Transparent Atelier Ledger */}
+                
                 <div className="space-y-2 py-2 text-xs text-[#1d1b19] border-t border-b border-[#f3ede9]">
                   <div className="flex items-center justify-between text-[#544243]">
                     <span>Size {selectedSizeCm}cm Vanilla Chiffon Cake</span>
@@ -6028,7 +5998,7 @@ export default function StudioView() {
 
                   <div className="flex items-center justify-between text-[#544243]">
                     <span className="flex items-center gap-1">
-                      {fulfillmentType === "delivery" ? "Refrigerated Van Delivery (4.5 km)" : "Self Pickup at Atelier"}
+                      {fulfillmentType === "delivery" ? "Atelier Courier Delivery (4.5 km)" : "Self Pickup at Atelier"}
                     </span>
                     <span className={`font-semibold font-mono ${deliveryFee === 0 ? "text-[#2D6A4F]" : "text-[#1d1b19]"}`}>
                       {deliveryFee === 0 ? "0 VND (Free Pickup)" : `+${deliveryFee.toLocaleString("vi-VN")} VND`}
@@ -6036,7 +6006,7 @@ export default function StudioView() {
                   </div>
                 </div>
 
-                {/* Highlight Total Box: Velvet Burgundy Container */}
+                
                 <div className="p-4 rounded-2xl bg-[#4C0816] text-white shadow-md flex items-center justify-between">
                   <div>
                     <span className="text-[11px] uppercase tracking-wider text-[#ffdadb] opacity-90 block">
@@ -6054,11 +6024,11 @@ export default function StudioView() {
                   </div>
                 </div>
 
-                {/* Payment Gateway Selection (Strictly VietQR & Cash Only) */}
+                
                 <div className="space-y-3">
                   <span className="text-xs font-bold text-[#4C0816] block">Payment Method</span>
 
-                  {/* Option 1: VietQR Bank Transfer */}
+                  
                   <label
                     onClick={() => setPaymentMethod("VIETQR")}
                     className={`p-3.5 rounded-2xl flex flex-col gap-2 cursor-pointer shadow-xs transition-all border-2 ${
@@ -6093,7 +6063,7 @@ export default function StudioView() {
                     </div>
                   </label>
 
-                  {/* Option 2: Cash on Delivery / Counter Pickup (COD) */}
+                  
                   <label
                     onClick={() => setPaymentMethod("COD")}
                     className={`p-3.5 rounded-2xl flex flex-col gap-2 cursor-pointer shadow-xs transition-all border-2 ${
@@ -6122,7 +6092,7 @@ export default function StudioView() {
                   </label>
                 </div>
 
-                {/* Primary CTA Button */}
+                
                 <button
                   type="button"
                   onClick={handleProceedToCheckout}
@@ -6132,18 +6102,7 @@ export default function StudioView() {
                   <Icon name="arrow_forward" className="text-[20px] group-hover:translate-x-1 transition-transform" />
                 </button>
 
-                {/* Micro Security Guarantees Footer */}
-                <div className="pt-2 text-center">
-                  <p className="text-[11px] text-[#71594D] flex items-center justify-center gap-2 flex-wrap">
-                    <span className="flex items-center gap-1">
-                      <Icon name="lock" className="text-[14px] text-[#2D6A4F]" /> 256-Bit TLS Bank Encryption
-                    </span>
-                    <span>•</span>
-                    <span>Zero Hidden Fees</span>
-                    <span>•</span>
-                    <span>Direct Cold-Chain Dispatch</span>
-                  </p>
-                </div>
+                
               </div>
             </div>
           </div>
@@ -6152,10 +6111,6 @@ export default function StudioView() {
     );
   }
 
-  // ===========================================================================
-  // VIEW 8: [GD-19] Dynamic VietQR Bank Transfer Payment
-  // Screen ID: f218bd48f44e43bba0f1a06cbab806ef
-  // ===========================================================================
   if (stage === "VIETQR_PAYMENT") {
     const displayCode = createdOrderCode || "#CC-2610-881";
     const cleanMemo = vietQrInfo?.clean_memo || displayCode.replace(/#/g, "").replace(/-/g, "");
@@ -6166,7 +6121,7 @@ export default function StudioView() {
 
     return (
       <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
-        {/* Floating Toast Notification */}
+        
         {toastNotification && (
           <div className="fixed bottom-6 right-6 max-w-sm bg-[#4C0816] text-[#FFF8F4] p-4 rounded-2xl shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-3 duration-300 flex items-start gap-3">
             <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center shrink-0">
@@ -6179,7 +6134,7 @@ export default function StudioView() {
           </div>
         )}
 
-        {/* Breadcrumb & Security Verification Bar */}
+        
         <section className="w-full bg-[#F9F2EE] py-3.5 border-b border-[#7A3E2D]/10 px-4 sm:px-6 lg:px-12 mb-6">
           <div className="max-w-5xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="flex items-center flex-wrap gap-2 text-xs font-medium text-[#71594D]">
@@ -6205,7 +6160,7 @@ export default function StudioView() {
         </section>
 
         <div className="w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-6">
-          {/* Top Order Digest Header */}
+          
           <div className="w-full text-center mb-2">
             <div className="inline-flex items-center gap-2 bg-[#F3EDE9] px-4 py-1.5 rounded-full mb-3 border border-[#7A3E2D]/20">
               <span className="text-xs font-bold text-[#71594D] tracking-wider uppercase">
@@ -6232,9 +6187,9 @@ export default function StudioView() {
             </p>
           </div>
 
-          {/* Main Payment Card */}
+          
           <div className="w-full bg-white rounded-2xl p-6 sm:p-8 shadow-[0_12px_32px_-4px_rgba(76,8,22,0.08)] relative overflow-hidden border-[1.5px] border-[#7A3E2D] space-y-6">
-            {/* Supported Bank Network Logos Ribbon */}
+            
             <div className="w-full bg-[#F9F2EE] rounded-xl px-4 py-2.5 flex items-center justify-between overflow-x-auto gap-4 border border-[#7A3E2D]/15">
               <div className="flex items-center gap-2 shrink-0">
                 <span className="text-xs font-bold text-[#4C0816] tracking-wider">VietQR</span>
@@ -6250,7 +6205,7 @@ export default function StudioView() {
               </div>
             </div>
 
-            {/* Dynamic VietQR Centerpiece */}
+            
             <div className="flex flex-col items-center justify-center">
               <div className="relative p-5 bg-white rounded-2xl shadow-md border-[2px] border-[#7A3E2D]/30 group">
                 <div className="w-64 h-64 sm:w-72 sm:h-72 bg-white rounded-xl flex items-center justify-center relative p-2">
@@ -6261,7 +6216,7 @@ export default function StudioView() {
                   />
                 </div>
 
-                {/* Quick Action Buttons Below QR */}
+                
                 <div className="flex items-center justify-center gap-3 mt-3 pt-2 border-t border-[#7A3E2D]/10">
                   <a
                     href={qrDisplayUrl}
@@ -6284,7 +6239,7 @@ export default function StudioView() {
                 </div>
               </div>
 
-              {/* Live Dynamic Countdown Pill */}
+              
               <div className="mt-4 flex flex-col items-center text-center space-y-1.5">
                 <div className="inline-flex items-center gap-2 bg-[#FEF3C7] text-[#B45309] px-4 py-1.5 rounded-full text-xs font-bold shadow-xs border border-[#B45309]/20">
                   <span className="w-2 h-2 rounded-full bg-[#B45309] animate-ping"></span>
@@ -6297,7 +6252,7 @@ export default function StudioView() {
               </div>
             </div>
 
-            {/* Manual Bank Transfer Details Table */}
+            
             <div className="bg-[#F9F2EE] rounded-xl p-4 border-[1.5px] border-[#7A3E2D] space-y-3">
               <div className="flex items-center justify-between pb-2 border-b border-[#7A3E2D]/15">
                 <span className="font-headline font-bold text-sm text-[#4C0816]">Manual Transfer Details</span>
@@ -6348,7 +6303,7 @@ export default function StudioView() {
                 </div>
               </div>
 
-              {/* Red note banner */}
+              
               <div className="p-3 bg-[#FFDAD6]/40 rounded-lg flex items-start gap-2 border border-[#BA1A1A]/20">
                 <Icon name="error" className="text-[18px] text-[#BA1A1A] shrink-0 mt-0.5" />
                 <p className="text-xs text-[#544243] leading-relaxed">
@@ -6357,7 +6312,7 @@ export default function StudioView() {
               </div>
             </div>
 
-            {/* Automated Payment Verification status card */}
+            
             <div className="w-full bg-[#F4FBF7] border-[1.5px] border-[#2D6A4F] rounded-2xl p-5 flex flex-col items-center justify-center text-center shadow-xs relative overflow-hidden space-y-3">
               {isWebhookVerified ? (
                 <div className="p-4 bg-[#D8F3DC] border border-[#2D6A4F] rounded-xl text-center text-[#2D6A4F] w-full animate-in fade-in">
@@ -6391,7 +6346,7 @@ export default function StudioView() {
               )}
             </div>
 
-            {/* Action Buttons */}
+            
             <div className="flex flex-col gap-2 pt-2">
               <button
                 type="button"
@@ -6411,15 +6366,11 @@ export default function StudioView() {
     );
   }
 
-  // ===========================================================================
-  // VIEW 9:  Order Payment Success & Electronic Receipt
-  // Screen ID: fe0a4bd569bb4fe39de9ede0e54beef1
-  // ===========================================================================
   if (stage === "PAYMENT_SUCCESS") {
     return (
       <main className="w-full pt-8 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
         <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 flex flex-col gap-6 items-center text-center">
-          {/* Success Check Icon */}
+          
           <div className="w-20 h-20 rounded-full bg-[#D8F3DC] border-4 border-[#2D6A4F] text-[#2D6A4F] flex items-center justify-center shadow-lg animate-in zoom-in-75 duration-300">
             <Icon name="check" className="text-[44px] font-bold" />
           </div>
@@ -6436,7 +6387,7 @@ export default function StudioView() {
             </p>
           </div>
 
-          {/* Order Details Card */}
+          
           <div className="w-full bg-white rounded-3xl p-6 border border-[#7a3e2d]/20 shadow-md text-left flex flex-col gap-5">
             <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#f3ede9]">
               <div>
@@ -6450,7 +6401,7 @@ export default function StudioView() {
               </div>
             </div>
 
-            {/* Recipient & Logistics Summary */}
+            
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div className="p-3.5 rounded-2xl bg-[#FFF8F4] border border-[#7a3e2d]/10 flex flex-col gap-1">
                 <span className="text-[11px] text-[#71594D] font-bold">Recipient &amp; Contact:</span>
@@ -6478,7 +6429,7 @@ export default function StudioView() {
               )}
             </div>
 
-            {/* Cake Summary Row */}
+            
             <div className="p-3.5 rounded-2xl bg-[#f3ede9] flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="relative w-14 h-14 rounded-xl overflow-hidden shrink-0 bg-white shadow-xs">
@@ -6506,7 +6457,7 @@ export default function StudioView() {
             </div>
           </div>
 
-          {/* Action CTAs */}
+          
           <div className="flex flex-wrap items-center justify-center gap-3 w-full">
             <Link
               href="/track"

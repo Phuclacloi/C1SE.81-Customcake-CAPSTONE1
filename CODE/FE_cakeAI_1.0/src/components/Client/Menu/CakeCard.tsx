@@ -3,8 +3,10 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import Icon from "@/components/Common/Icon";
 import { MenuCakeItem } from "./types";
+import { useCartStore } from "@/stores/cartStore";
 
 export interface CakeCardProps {
   readonly cake: MenuCakeItem;
@@ -15,7 +17,37 @@ const FALLBACK_CAKE_IMAGE =
   "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=1000&auto=format&fit=crop&q=80";
 
 export default function CakeCard({ cake, onOrderClick }: CakeCardProps) {
+  const router = useRouter();
+  const startExpressCheckout = useCartStore((s) => s.startExpressCheckout);
   const [imgSrc, setImgSrc] = useState(cake.img);
+
+  const handleInstantBuyNow = () => {
+    const isRte = cake.fulfillmentType === "READY_TO_EAT";
+    startExpressCheckout({
+      id: `${cake.id}-16-${Date.now()}`,
+      cakeId: cake.id,
+      category: cake.mainCategory,
+      cakeName:
+        cake.mainCategory === "Snacks" || cake.mainCategory === "Snacks & Beverages" || isRte
+          ? cake.name
+          : `${cake.name} (Standard 16cm)`,
+      cakeImage: cake.img,
+      price: cake.price,
+      quantity: 1,
+      fulfillmentType: cake.fulfillmentType,
+      customization: {
+        size: 16,
+        tiers: cake.mainCategory === "Wedding Cakes" ? 2 : 1,
+        spongeFlavor: "Signature Atelier Sponge",
+        frostingColor: "Natural Cream",
+        letteringText: "",
+        letteringColor: "#4C0816",
+        toppers: [],
+        accessories: [],
+      },
+    });
+    router.push("/checkout?mode=express");
+  };
 
   useEffect(() => {
     setImgSrc(cake.img);
@@ -53,11 +85,27 @@ export default function CakeCard({ cake, onOrderClick }: CakeCardProps) {
           </span>
         </div>
 
-        {/* Optional Bestseller Badge (Top Right) */}
-        {cake.isBestseller && (
-          <div className="absolute top-3 right-3">
-            <span className="px-2.5 py-0.5 rounded-full bg-[#fddccc] text-[#785f53] font-bold text-[10px] uppercase tracking-wider shadow-sm border border-[#7A3E2D]/20">
-              Popular
+        {/* Floating Stock / Fulfillment Track Badge (Top Right) */}
+        {cake.fulfillmentType === "READY_TO_EAT" ? (
+          (cake.dailyStock ?? 0) > 0 ? (
+            <div className="absolute top-3 right-3">
+              <span className="px-2.5 py-1 rounded-full bg-[#FFF8F4]/95 backdrop-blur-xs text-[#4C0816] font-bold text-[10px] uppercase tracking-wider shadow-sm border border-[#7A3E2D]/30 flex items-center gap-1">
+                <Icon name="bakery_dining" className="text-[12px] text-[#C9A45C]" />
+                <span>Ready to Eat • {cake.dailyStock} Left</span>
+              </span>
+            </div>
+          ) : (
+            <div className="absolute top-3 right-3">
+              <span className="px-2.5 py-1 rounded-full bg-rose-50/95 backdrop-blur-xs text-rose-800 font-bold text-[10px] uppercase tracking-wider shadow-sm border border-rose-300">
+                Sold Out Today
+              </span>
+            </div>
+          )
+        ) : (
+          <div className="absolute top-3 right-3 flex items-center gap-1">
+            <span className="px-2.5 py-1 rounded-full bg-[#FFF8F4]/95 backdrop-blur-xs text-[#7A3E2D] font-bold text-[10px] uppercase tracking-wider shadow-sm border border-[#7A3E2D]/30 flex items-center gap-1">
+              <Icon name="schedule" className="text-[12px] text-[#C9A45C]" />
+              <span>Pre-order (4–24h)</span>
             </span>
           </div>
         )}
@@ -82,18 +130,42 @@ export default function CakeCard({ cake, onOrderClick }: CakeCardProps) {
         </div>
 
         <div className="pt-2">
-          {/* Main Action: Open Quick Order Modal */}
-          <button
-            type="button"
-            onClick={() => onOrderClick?.(cake)}
-            className="w-full h-11 px-4 rounded-full bg-[#4C0816] text-white font-bold text-xs sm:text-sm shadow-[0_2px_0_#280006] hover:bg-[#280006] active:translate-y-0.5 transition-all flex items-center justify-center gap-2 group/btn cursor-pointer"
-          >
-            <span>Choose Size &amp; Order Now</span>
-            <Icon
-              name="arrow_forward"
-              className="text-[18px] group-hover/btn:translate-x-1 transition-transform"
-            />
-          </button>
+          {/* Main Actions: Quick Configure / Add + Express Buy Now */}
+          {cake.fulfillmentType === "READY_TO_EAT" && (cake.dailyStock ?? 0) <= 0 ? (
+            <button
+              type="button"
+              disabled
+              className="w-full h-11 px-4 rounded-full bg-[#E0E0E0] text-[#757575] font-bold text-xs sm:text-sm cursor-not-allowed flex items-center justify-center gap-2"
+            >
+              <span>Sold Out Today</span>
+              <Icon name="block" className="text-[18px]" />
+            </button>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => onOrderClick?.(cake)}
+                className="h-11 px-3 rounded-full bg-[#FFF8F4] border-[1.5px] border-[#4C0816]/30 text-[#4C0816] font-bold text-xs hover:bg-[#F3EDE9] active:translate-y-0.5 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                title={
+                  cake.fulfillmentType === "READY_TO_EAT"
+                    ? `Add showcase item (${cake.dailyStock ?? 0} available)`
+                    : "Choose size, lettering & add to cart"
+                }
+              >
+                <Icon name="shopping_cart" className="text-[16px] shrink-0" />
+                <span className="truncate">
+                  {cake.fulfillmentType === "READY_TO_EAT" ? `Add (${cake.dailyStock ?? 0})` : "Add to Cart"}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={handleInstantBuyNow}
+                className="h-11 px-3 rounded-full bg-[#4C0816] text-white font-bold text-xs shadow-[0_2px_0_#280006] hover:bg-[#280006] active:translate-y-0.5 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <span>Buy Now</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </article>

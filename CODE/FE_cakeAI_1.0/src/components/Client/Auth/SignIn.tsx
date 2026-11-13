@@ -67,7 +67,7 @@ export default function SignInView() {
             name: data.data.user.full_name,
             email: data.data.user.email,
             phone: data.data.user.phone || "",
-            authProvider: "GOOGLE",
+            authProvider: data.data.user.auth_provider || "GOOGLE",
           },
           data.data.access_token
         );
@@ -219,7 +219,7 @@ export default function SignInView() {
             name: data.data.user.full_name,
             email: data.data.user.email,
             phone: data.data.user.phone || "",
-            authProvider: "GOOGLE",
+            authProvider: data.data.user.auth_provider || "GOOGLE",
           },
           data.data.access_token
         );

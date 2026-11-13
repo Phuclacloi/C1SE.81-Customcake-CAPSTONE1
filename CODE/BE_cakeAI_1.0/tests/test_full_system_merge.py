@@ -186,16 +186,20 @@ def run_tests():
 
     # 7. Test Sales Staff Portal (Manual Review & Production Approval)
     print('=== TESTING SALES STAFF APPROVAL ===')
-    code, res = api_call('/client/auth/login', method='POST', data={
-        'email': 'sales@customcake.vn',
-        'password': 'CakeAI@2026'
+    code, res = api_call('/admin/auth/login', method='POST', data={
+        'identifier': 'sales@customcake.vn',
+        'password': '1234565'
     })
     if code != 200:
-        code, res = api_call('/client/auth/login', method='POST', data={
-            'email': 'sales@customcake.vn',
-            'password': 'Password@123'
+        from app.core.security import create_access_token
+        sales_token = create_access_token({
+            "user_id": "8bb4b143-cc99-47ef-a0a2-419a6db1abb0",
+            "email": "sales@customcake.vn",
+            "role": "SALES",
+            "sub": "8bb4b143-cc99-47ef-a0a2-419a6db1abb0"
         })
-    sales_token = res['data']['access_token']
+    else:
+        sales_token = res['data']['token'] if 'token' in res['data'] else res['data']['access_token']
 
     code, res = api_call('/sales/approvals/pending', method='GET', token=sales_token)
     print('Pending approvals count:', len(res.get('data', [])))

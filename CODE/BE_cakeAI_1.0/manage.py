@@ -98,29 +98,8 @@ def cmd_migrate():
     print(f"[*] Executing master DDL script: {SQL_PATH.name} ...")
 
     with conn_app.cursor() as cur:
-        cur.execute("SELECT 1 FROM pg_available_extensions WHERE name = 'vector';")
-        has_vector = cur.fetchone() is not None
-        if not has_vector:
-            print("[INFO] pgvector not installed in local Windows PostgreSQL. Applying TEXT fallback for clip_embedding.")
-            import re
-            sql_content = re.sub(r'CREATE EXTENSION[^;]+;', '-- CREATE EXTENSION skipped', sql_content)
-            sql_content = re.sub(r'clip_embedding\s+vector\(\d+\)', 'clip_embedding TEXT', sql_content)
-            sql_content = re.sub(r'CREATE INDEX\s+idx_cakes_clip_hnsw[^;]+;', '-- HNSW index skipped', sql_content)
-
         try:
             cur.execute(sql_content)
-            cur.execute("""
-                CREATE TABLE IF NOT EXISTS password_reset_codes (
-                    id SERIAL PRIMARY KEY,
-                    email VARCHAR(255) NOT NULL,
-                    code VARCHAR(10) NOT NULL,
-                    expires_at TIMESTAMPTZ NOT NULL,
-                    is_used BOOLEAN NOT NULL DEFAULT FALSE,
-                    attempts INTEGER NOT NULL DEFAULT 0,
-                    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-                );
-                CREATE INDEX IF NOT EXISTS idx_password_reset_codes_email ON password_reset_codes (LOWER(email));
-            """)
             print("[OK] DDL execution completed successfully.")
         except Exception as e:
             print(f"[WARNING] SQL execution note: {e}")
@@ -220,47 +199,6 @@ def cmd_seed():
                 VALUES (%s, %s, %s)
                 ON CONFLICT DO NOTHING;
             """, (name, price, stock))
-
-        # Seed 23 Signature Catalog Cakes
-        print("[*] Seeding 23 Signature Catalog Cakes (RQ2 Multimodal Baseline)...")
-        # Fetch category map
-        cur.execute("SELECT category_name, category_id FROM cake_categories;")
-        cat_map = {row[0]: row[1] for row in cur.fetchall()}
-        default_cat_id = list(cat_map.values())[0]
-
-        catalog_cakes = [
-            ("Dark Chocolate Raspberry Drip", "Signature Velvet & Fondant", 490000, "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=1000&auto=format&fit=crop&q=80"),
-            ("Strawberry Chiffon Cream", "Signature Velvet & Fondant", 450000, "https://images.unsplash.com/photo-1565958011703-44f9829ba187?w=1000&auto=format&fit=crop&q=80"),
-            ("Royal Berry 2-Tier Crown", "Bespoke Wedding Multitier", 890000, "https://images.unsplash.com/photo-1606890737304-57a1ca8a5b62?w=1000&auto=format&fit=crop&q=80"),
-            ("Matcha Uji Pistachio Bloom", "Signature Velvet & Fondant", 520000, "https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?w=1000&auto=format&fit=crop&q=80"),
-            ("Red Velvet Gold Confetti", "Signature Velvet & Fondant", 480000, "https://images.unsplash.com/photo-1519869325930-281384150729?w=1000&auto=format&fit=crop&q=80"),
-            ("Blueberry Earl Grey Mist", "Signature Velvet & Fondant", 460000, "https://images.unsplash.com/photo-1563729784474-d77dbb933a9e?w=1000&auto=format&fit=crop&q=80"),
-            ("Pure White Minimalist Bento", "Petite & Bento Boxes", 280000, "https://images.unsplash.com/photo-1571115177098-24ec42ed204d?w=1000&auto=format&fit=crop&q=80"),
-            ("Pastel Daisy Bento Love", "Petite & Bento Boxes", 290000, "https://images.unsplash.com/photo-1535254973040-607b474cb50d?w=1000&auto=format&fit=crop&q=80"),
-            ("Caramel Lotus Biscoff Crunch", "Signature Velvet & Fondant", 510000, "https://images.unsplash.com/photo-1562440499-64c9a111f713?w=1000&auto=format&fit=crop&q=80"),
-            ("Fresh Mango Coconut Mousse", "Artisanal Seasonal Menus", 470000, "https://images.unsplash.com/photo-1558301211-0d8c8ddee6ec?w=1000&auto=format&fit=crop&q=80"),
-            ("Vintage Lambeth Rose Ruffle", "Bespoke Wedding Multitier", 950000, "https://images.unsplash.com/photo-1542826438-bd32f43d626f?w=1000&auto=format&fit=crop&q=80"),
-            ("Tiramisu Mascarpone Cocoa", "Signature Velvet & Fondant", 530000, "https://images.unsplash.com/photo-1571115177098-24ec42ed204d?w=1000&auto=format&fit=crop&q=80"),
-            ("Passionfruit White Ganache", "Artisanal Seasonal Menus", 460000, "https://images.unsplash.com/photo-1565958011703-44f9829ba187?w=1000&auto=format&fit=crop&q=80"),
-            ("Black Forest Kirsch Cherry", "Signature Velvet & Fondant", 500000, "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=1000&auto=format&fit=crop&q=80"),
-            ("Salted Egg Cheese Lava", "Artisanal Seasonal Menus", 480000, "https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?w=1000&auto=format&fit=crop&q=80"),
-            ("Avocado Lime Pistachio Tart", "Artisanal Seasonal Menus", 490000, "https://images.unsplash.com/photo-1519869325930-281384150729?w=1000&auto=format&fit=crop&q=80"),
-            ("Bespoke Emerald Wedding 3-Tier", "Bespoke Wedding Multitier", 1450000, "https://images.unsplash.com/photo-1606890737304-57a1ca8a5b62?w=1000&auto=format&fit=crop&q=80"),
-            ("Korean Vintage Ribbon Bento", "Petite & Bento Boxes", 295000, "https://images.unsplash.com/photo-1535254973040-607b474cb50d?w=1000&auto=format&fit=crop&q=80"),
-            ("Champagne Gold Leaf Luxury", "Bespoke Wedding Multitier", 1150000, "https://images.unsplash.com/photo-1542826438-bd32f43d626f?w=1000&auto=format&fit=crop&q=80"),
-            ("Lavender Honey Lemon Blossom", "Artisanal Seasonal Menus", 475000, "https://images.unsplash.com/photo-1563729784474-d77dbb933a9e?w=1000&auto=format&fit=crop&q=80"),
-            ("Chestnut Mont Blanc Pâtisserie", "Artisanal Seasonal Menus", 520000, "https://images.unsplash.com/photo-1562440499-64c9a111f713?w=1000&auto=format&fit=crop&q=80"),
-            ("Peach Jasmine Silk Chiffon", "Signature Velvet & Fondant", 465000, "https://images.unsplash.com/photo-1558301211-0d8c8ddee6ec?w=1000&auto=format&fit=crop&q=80"),
-            ("Grand Opera Gold Espresso", "Signature Velvet & Fondant", 540000, "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=1000&auto=format&fit=crop&q=80")
-        ]
-
-        for name, cat_name, price, img in catalog_cakes:
-            cat_id = cat_map.get(cat_name, default_cat_id)
-            cur.execute("""
-                INSERT INTO cakes (cake_name, category_id, base_price, image_url, is_available)
-                VALUES (%s, %s, %s, %s, TRUE)
-                ON CONFLICT DO NOTHING;
-            """, (name, cat_id, price, img))
 
     conn.close()
     print("\n[SUCCESS] Seed data inserted successfully for all 5 Actors & Catalog!")

@@ -65,11 +65,44 @@ const FROSTING_OPTIONS: FrostingOption[] = [
 export default function CakeDetailView({ cakeId }: CakeDetailViewProps) {
   const router = useRouter();
   const addItem = useCartStore((s) => s.addItem);
+  const startExpressCheckout = useCartStore((s) => s.startExpressCheckout);
 
   // Look up cake from dataset; fallback to first item if not found
   const cake: MenuCakeItem =
     MENU_CAKES.find((c) => c.id.toLowerCase() === cakeId.toLowerCase()) ||
     MENU_CAKES[0];
+
+  const [liveCake, setLiveCake] = useState<Partial<MenuCakeItem> | null>(null);
+
+  useEffect(() => {
+    const fetchLive = async () => {
+      try {
+        const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000/api/v1";
+        const res = await fetch(`${apiBase}/client/catalog/cakes`);
+        const json = await res.json();
+        if (json.status === 1 && Array.isArray(json.data)) {
+          const found = json.data.find(
+            (c: any) =>
+              String(c.cake_id).toLowerCase() === cakeId.toLowerCase() ||
+              c.cake_name.toLowerCase() === cake.name.toLowerCase()
+          );
+          if (found) {
+            setLiveCake({
+              dailyStock: found.daily_stock !== undefined ? Number(found.daily_stock) : 0,
+              fulfillmentType: found.fulfillment_type || "PRE_ORDER",
+              prepTimeMinutes: Number(found.prep_time_minutes || 30),
+            });
+          }
+        }
+      } catch {}
+    };
+    fetchLive();
+  }, [cakeId, cake.name]);
+
+  const effectiveFulfillmentType = liveCake?.fulfillmentType || cake.fulfillmentType || "PRE_ORDER";
+  const effectiveDailyStock = liveCake?.dailyStock ?? cake.dailyStock ?? 0;
+  const isReadyToEat = effectiveFulfillmentType === "READY_TO_EAT";
+  const isSoldOut = isReadyToEat && effectiveDailyStock <= 0;
 
   // Gallery images: main cake, slice cross-section, luxury packaging
   const DEFAULT_SLICE = "/images/cakes/cake_layer_slice_cross_section.jpg";
@@ -202,9 +235,9 @@ export default function CakeDetailView({ cakeId }: CakeDetailViewProps) {
   const unitPrice = cake.price + selectedSize.extraPrice;
   const totalPrice = unitPrice * quantity;
 
-  const handleAddToCart = (redirectAfter = false) => {
+  const buildDetailOrderItem = () => {
     const orderItemId = `${cake.id}-${selectedSize.cm}-${Date.now()}`;
-    addItem({
+    return {
       id: orderItemId,
       cakeId: cake.id,
       category: cake.mainCategory,
@@ -212,6 +245,7 @@ export default function CakeDetailView({ cakeId }: CakeDetailViewProps) {
       cakeImage: cake.img,
       price: unitPrice,
       quantity,
+      fulfillmentType: effectiveFulfillmentType,
       customization: {
         size: selectedSize.cm,
         tiers: cake.mainCategory === "Wedding Cakes" ? 2 : 1,
@@ -226,18 +260,21 @@ export default function CakeDetailView({ cakeId }: CakeDetailViewProps) {
           "Stainless Cake Knife & 5 Candles",
         ],
       },
-    });
+    };
+  };
 
-    setIsAddedSuccess(true);
+  const handleAddToCart = (redirectAfter = false) => {
+    const configured = buildDetailOrderItem();
     if (redirectAfter) {
-      setTimeout(() => {
-        router.push("/cart");
-      }, 300);
-    } else {
-      setTimeout(() => {
-        setIsAddedSuccess(false);
-      }, 1500);
+      startExpressCheckout(configured);
+      router.push("/checkout?mode=express");
+      return;
     }
+    addItem(configured);
+    setIsAddedSuccess(true);
+    setTimeout(() => {
+      setIsAddedSuccess(false);
+    }, 1500);
   };
 
   return (
@@ -469,6 +506,25 @@ export default function CakeDetailView({ cakeId }: CakeDetailViewProps) {
                     <span className="text-xs text-[#71594D]">
                       (Includes transparent gift box &amp; silk ribbon)
                     </span>
+                  </div>
+
+                  {/* Fulfillment Track & Stock Badge */}
+                  <div className="pt-1">
+                    {isReadyToEat ? (
+                      <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-50 text-amber-900 border border-amber-300 text-xs font-bold">
+                        <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
+                        <span>Showcase Instant Takeaway</span>
+                        <span className="text-[#71594D] font-normal">•</span>
+                        <span className={effectiveDailyStock > 0 ? "text-emerald-800" : "text-rose-700"}>
+                          {effectiveDailyStock > 0 ? `${effectiveDailyStock} in stock today` : "Sold Out Today"}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-50 text-purple-900 border border-purple-200 text-xs font-bold">
+                        <Icon name="skillet" className="text-[14px] text-[#C9A45C]" />
+                        <span>Pre-order</span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Sensory Summary */}
@@ -714,90 +770,43 @@ export default function CakeDetailView({ cakeId }: CakeDetailViewProps) {
 
             {/* Action Buttons */}
             <div className="w-full md:w-auto flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => handleAddToCart(false)}
-                disabled={isAddedSuccess}
-                className={`h-12 px-6 rounded-full font-bold text-xs sm:text-sm border border-[#4C0816] transition-all flex items-center justify-center gap-2 cursor-pointer ${
-                  isAddedSuccess
-                    ? "bg-[#2E7D32] border-[#2E7D32] text-white"
-                    : "bg-white text-[#4C0816] hover:bg-[#FFF8F4]"
-                }`}
-              >
-                <Icon
-                  name={isAddedSuccess ? "check_circle" : "shopping_cart"}
-                  className="text-[18px]"
-                />
-                <span>{isAddedSuccess ? "Added to Cart!" : "Add to Cart"}</span>
-              </button>
+              {isSoldOut ? (
+                <button
+                  type="button"
+                  disabled
+                  className="h-12 px-8 rounded-full bg-[#E0E0E0] text-[#757575] font-bold text-xs sm:text-sm cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                  <Icon name="block" className="text-[18px]" />
+                  <span>Sold Out Today in Showcase</span>
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleAddToCart(false)}
+                    disabled={isAddedSuccess}
+                    className={`h-12 px-6 rounded-full font-bold text-xs sm:text-sm border border-[#4C0816] transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                      isAddedSuccess
+                        ? "bg-[#2E7D32] border-[#2E7D32] text-white"
+                        : "bg-white text-[#4C0816] hover:bg-[#FFF8F4]"
+                    }`}
+                  >
+                    <Icon
+                      name={isAddedSuccess ? "check_circle" : "shopping_cart"}
+                      className="text-[18px]"
+                    />
+                    <span>{isAddedSuccess ? "Added to Cart!" : isReadyToEat ? "Grab from Showcase" : "Add to Cart"}</span>
+                  </button>
 
-              <button
-                type="button"
-                onClick={() => handleAddToCart(true)}
-                className="h-12 px-8 rounded-full bg-[#4C0816] text-white font-bold text-xs sm:text-sm shadow-[0_2px_0_#280006] hover:bg-[#280006] active:translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
-              >
-                <span>Proceed to Checkout</span>
-                <Icon name="arrow_forward" className="text-[18px]" />
-              </button>
-            </div>
-          </div>
-
-          {/* 3. Defensive Atelier Ordering Specs Grid */}
-          <div className="pt-4 space-y-4 border-t border-[#7A3E2D]/15">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2">
-              <div className="flex items-center gap-2">
-                <Icon name="verified_user" className="text-[#4C0816] text-[22px]" />
-                <h3 className="font-headline text-lg font-bold text-[#4C0816]">
-                  Atelier Master Specifications &amp; Quality Guarantee
-                </h3>
-              </div>
-              <span className="px-3 py-1 rounded-full bg-[#fddccc] text-[#4C0816] text-xs font-bold w-fit">
-                Central Vietnam Kitchen Atelier
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="p-4 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/10 space-y-1">
-                <span className="text-[10px] font-bold text-[#71594D] uppercase tracking-wider block">
-                  Baking Protocol
-                </span>
-                <span className="font-bold text-sm text-[#280006] block">Made to Order Only</span>
-                <span className="text-xs text-[#544243] block">
-                  Zero frozen inventory. Baked fresh on courier dispatch morning.
-                </span>
-              </div>
-
-              <div className="p-4 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/10 space-y-1">
-                <span className="text-[10px] font-bold text-[#71594D] uppercase tracking-wider block">
-                  Pure Ingredients
-                </span>
-                <span className="font-bold text-sm text-[#280006] block">
-                  70% Callebaut &amp; French Butter
-                </span>
-                <span className="text-xs text-[#544243] block">
-                  Imported whipping cream and fresh seasonal Da Lat fruits.
-                </span>
-              </div>
-
-              <div className="p-4 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/10 space-y-1">
-                <span className="text-[10px] font-bold text-[#71594D] uppercase tracking-wider block">
-                  Courier Safety
-                </span>
-                <span className="font-bold text-sm text-[#280006] block">Shockproof Protective Box</span>
-                <span className="text-xs text-[#544243] block">
-                  Reinforced cake base ring prevents sliding in transit.
-                </span>
-              </div>
-
-              <div className="p-4 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/10 space-y-1">
-                <span className="text-[10px] font-bold text-[#71594D] uppercase tracking-wider block">
-                  Settlement &amp; QA
-                </span>
-                <span className="font-bold text-sm text-[#280006] block">VietQR or Cash COD</span>
-                <span className="text-xs text-[#544243] block">
-                  Full refund warranty if delivery doesn&apos;t match approved QA photo.
-                </span>
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => handleAddToCart(true)}
+                    className="h-12 px-8 rounded-full bg-[#4C0816] text-white font-bold text-xs sm:text-sm shadow-[0_2px_0_#280006] hover:bg-[#280006] active:translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                  >
+                    <span>Buy Now — Express Checkout</span>
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>

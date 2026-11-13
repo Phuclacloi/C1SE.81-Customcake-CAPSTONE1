@@ -29,8 +29,9 @@ api_router.include_router(admin.router, prefix="/admin", tags=["Admin (ADMIN)"])
 # Subsystem: Studio Voice & Audio Processing Pipeline (/api/v1/voice)
 api_router.include_router(voice.router, prefix="/voice", tags=["Voice & Audio Pipeline"])
 
-# External: SePay Banking Webhook (/api/v1/webhook)
+# External: SePay Banking Webhook (/api/v1/webhook and plural alias /api/v1/webhooks)
 api_router.include_router(webhook.router, prefix="/webhook", tags=["Payments & Webhook"])
+api_router.include_router(webhook.router, prefix="/webhooks", tags=["Payments & Webhook"], include_in_schema=False)
 
 # Subsystem: Kitchen & Feasibility Engine (Thông - RQ3)
 api_router.include_router(feasibility_production.router, tags=["Kitchen & Feasibility Engine (Thông - RQ3)"])

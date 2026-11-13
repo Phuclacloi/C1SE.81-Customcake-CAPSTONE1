@@ -62,3 +62,14 @@ def get_orm_db():
         raise
     finally:
         db.close()
+
+
+def ensure_order_email_columns() -> None:
+    """Idempotently ensure orders table has notification_email and send_email_updates columns."""
+    try:
+        with get_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS notification_email VARCHAR(255);")
+                cur.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS send_email_updates BOOLEAN NOT NULL DEFAULT TRUE;")
+    except Exception as exc:
+        print(f"[DB INIT WARN] ensure_order_email_columns skipped: {exc}")

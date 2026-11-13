@@ -162,6 +162,11 @@ def run_full_actor_lifecycle_test():
             "email": "sales@customcake.vn",
             "password": "Password@123"
         })
+    if r.status_code != 200 or r.json().get("status") != 1:
+        r = client.post("/api/v1/client/auth/login", json={
+            "email": "sales@customcake.vn",
+            "password": "1234565"
+        })
     assert r.status_code == 200 and r.json().get("status") == 1, f"Sales login failed: {r.text}"
     sales_token = r.json()["data"]["access_token"]
     sales_headers = {"Authorization": f"Bearer {sales_token}"}

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status, Request
 from app.core.database import get_db
 from app.core.security import decode_token, require_role
 from app.services.feasibility_service import FeasibilityRuleEngine
+from app.services.mail_service import MailService
 from app.schemas.response_envelope import ApiResponse
 from app.schemas.task_schema import (
     FeasibilityValidateRequest,
@@ -113,8 +114,16 @@ def claim_production_task(
             cur.execute("""
                 UPDATE orders
                 SET order_status = %s, updated_at = CURRENT_TIMESTAMP
-                WHERE order_id = %s;
+                WHERE order_id = %s
+                RETURNING order_code;
             """, (next_order_status, task["order_id"]))
+            o_upd = cur.fetchone()
+
+    if o_upd and o_upd.get("order_code"):
+        MailService.dispatch_order_email_async(
+            order_code=o_upd["order_code"],
+            stage_key="BAKING" if station_type == "KITCHEN" else "DECORATING_STARTED",
+        )
 
     updated_task["production_task_id"] = str(updated_task["production_task_id"])
     updated_task["order_id"] = str(updated_task["order_id"])
@@ -192,8 +201,17 @@ def record_qa_inspection(
             cur.execute("""
                 UPDATE orders
                 SET order_status = 'READY_FOR_HANDOFF', updated_at = CURRENT_TIMESTAMP
-                WHERE order_id = %s;
+                WHERE order_id = %s
+                RETURNING order_code;
             """, (task["order_id"],))
+            o_qa = cur.fetchone()
+
+    if o_qa and o_qa.get("order_code"):
+        MailService.dispatch_order_email_async(
+            order_code=o_qa["order_code"],
+            stage_key="READY_FOR_HANDOFF",
+            extra_photos=[cake_pic, box_pic],
+        )
 
     inspection_record["inspection_id"] = str(inspection_record["inspection_id"])
     inspection_record["production_task_id"] = str(inspection_record["production_task_id"])

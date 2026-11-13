@@ -13,9 +13,10 @@ import jwt
 import random
 import string
 import re
+from decimal import Decimal
 from datetime import datetime, timedelta, timezone
 from typing import Optional, List
-from fastapi import APIRouter, Depends, Query, Request, status, Body
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status, Body
 from fastapi.responses import HTMLResponse
 
 from app.core.config import settings
@@ -42,7 +43,7 @@ from app.schemas import (
 )
 from app.core.config import settings
 from app.services.mail_service import MailService
-from app.services.pricing_service import PricingCalculationService
+from app.services.pricing_service import PricingCalculationService, log_system_audit, VN_TZ
 from app.services.feasibility_service import FeasibilityRuleEngine
 from app.services.sepay_service import SepayPaymentService
 import uuid
@@ -54,9 +55,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-# ==============================================================================
-# TOKEN GENERATORS FOR ACTIVATION & RECOVERY
-# ==============================================================================
+
 
 def generate_activation_token(user_id: str, email: str) -> str:
     """Generate a 24-hour cryptographically signed account activation token."""
@@ -74,9 +73,6 @@ def generate_otp_code() -> str:
     return "".join(random.choices(string.digits, k=6))
 
 
-# ==============================================================================
-# AUTHENTICATION & ACCOUNT ACTIVATION ENDPOINTS (US #9)
-# ==============================================================================
 
 @router.post("/auth/register", response_model=ApiResponse)
 def register(req: UserRegisterRequest):
@@ -88,15 +84,12 @@ def register(req: UserRegisterRequest):
     """
     with get_db() as conn:
         with conn.cursor() as cur:
-            # 1. Check for existing email address
             cur.execute("SELECT user_id FROM users WHERE email = %s", (req.email,))
             if cur.fetchone():
                 return ApiResponse.error(message="Email address is already registered.")
 
-            # 2. Hash password with bcrypt directly
             pwd_hash = hash_password(req.password)
 
-            # 3. Insert user with is_active = FALSE explicitly
             cur.execute("""
                 INSERT INTO users (full_name, email, password_hash, phone, role, auth_provider, is_active)
                 VALUES (%s, %s, %s, %s, 'CUSTOMER', 'LOCAL', FALSE)
@@ -104,14 +97,11 @@ def register(req: UserRegisterRequest):
             """, (req.full_name, req.email, pwd_hash, req.phone))
             user = cur.fetchone()
 
-    # 4. Generate 24-hour Activation Token
     user_id_str = str(user["user_id"])
     activation_token = generate_activation_token(user_id_str, user["email"])
 
-    # 5. Build Activation URL (Points to Backend activation endpoint or Frontend wrapper)
     activation_url = f"{settings.APP_URL}/api/v1/client/auth/activate?token={activation_token}"
 
-    # 6. Send branded activation email via SMTP Mail
     MailService.send_activation_link(
         to_email=user["email"],
         activation_url=activation_url,
@@ -203,7 +193,6 @@ def activate_account(
                 return ApiResponse.error(message="User account not found.")
 
             if not user["is_active"]:
-                # Update is_active to TRUE
                 cur.execute("""
                     UPDATE users
                     SET is_active = TRUE, updated_at = CURRENT_TIMESTAMP
@@ -258,7 +247,6 @@ def login(req: UserLoginRequest):
             """, (identifier, identifier))
             user = cur.fetchone()
 
-            # Helpful UX guidance for Google OAuth users without local password
             if user and not user["password_hash"] and user.get("auth_provider") == "GOOGLE":
                 return ApiResponse.error(
                     message="This account was registered using Google. Please click 'Continue with Google' to sign in."
@@ -267,7 +255,6 @@ def login(req: UserLoginRequest):
             if not user or not user["password_hash"] or not verify_password(req.password, user["password_hash"]):
                 return ApiResponse.error(message="Invalid email address/phone number or password.")
 
-            # Strict activation check
             if not user["is_active"]:
                 return ApiResponse.error(
                     message="Account has not been activated. Please check your email to activate your account before signing in."
@@ -297,9 +284,6 @@ def login(req: UserLoginRequest):
     )
 
 
-# ==============================================================================
-# GOOGLE OAUTH 2.0 SIGN-IN / REGISTER (US #9 — Social Auth Extension)
-# ==============================================================================
 
 @router.post("/auth/google", response_model=ApiResponse)
 def google_auth(req: GoogleAuthRequest):
@@ -323,7 +307,6 @@ def google_auth(req: GoogleAuthRequest):
       marks it as `LOCAL_GOOGLE` (both auth methods allowed).
     - Returns a CustomCakeAI JWT access token identical to the email/password login response.
     """
-    # ── STEP 1: Determine dev vs production mode ──────────────────────────────
     _client_id = (settings.GOOGLE_CLIENT_ID or "").strip()
     _is_production = (
         bool(_client_id)
@@ -338,7 +321,6 @@ def google_auth(req: GoogleAuthRequest):
     google_picture: str | None = None
 
     if _is_production and not is_dev_token:
-        # ── Production path: verify token with google-auth ────────────────────
         try:
             from google.oauth2 import id_token as google_id_token
             from google.auth.transport import requests as google_requests
@@ -368,7 +350,6 @@ def google_auth(req: GoogleAuthRequest):
                 message="Could not extract email from Google token. Please try again."
             )
     else:
-        # ── Dev/Test path: use request body fields directly ───────────────────
         google_email = (req.email or "").lower().strip()
         google_name = (req.full_name or "Google Customer").strip()
         google_picture = None
@@ -378,30 +359,27 @@ def google_auth(req: GoogleAuthRequest):
                 message="[DEV MODE] Please provide 'email' and 'full_name' fields in the request body to simulate Google sign-in."
             )
 
-    # ── STEP 2: Upsert user in PostgreSQL ────────────────────────────────────
     with get_db() as conn:
         with conn.cursor() as cur:
-            # Check if email already registered
             cur.execute(
                 """
-                SELECT user_id, full_name, email, role, is_active, auth_provider
+                SELECT user_id, full_name, email, phone, role, is_active, auth_provider
                 FROM users
-                WHERE email = %s
+                WHERE LOWER(email) = %s
                 """,
                 (google_email,)
             )
             existing = cur.fetchone()
 
             if existing:
-                # Existing account: ensure active and keep original auth_provider
-                # (DB constraint only allows 'LOCAL' or 'GOOGLE' — no composite values)
                 cur.execute(
                     """
                     UPDATE users
-                    SET is_active  = TRUE,
-                        updated_at = CURRENT_TIMESTAMP
+                    SET is_active     = TRUE,
+                        auth_provider = CASE WHEN auth_provider = 'LOCAL' THEN 'LOCAL_GOOGLE' ELSE auth_provider END,
+                        updated_at    = CURRENT_TIMESTAMP
                     WHERE user_id = %s
-                    RETURNING user_id, full_name, email, role, is_active, auth_provider;
+                    RETURNING user_id, full_name, email, phone, role, is_active, auth_provider;
                     """,
                     (existing["user_id"],)
                 )
@@ -409,16 +387,16 @@ def google_auth(req: GoogleAuthRequest):
                 user_id   = str(updated["user_id"])
                 full_name = updated["full_name"]
                 email_out = updated["email"]
+                phone_out = updated.get("phone") or ""
                 role      = updated["role"]
                 provider  = updated["auth_provider"]
                 is_new    = False
             else:
-                # New customer: create with Google provider
                 cur.execute(
                     """
                     INSERT INTO users (full_name, email, password_hash, role, auth_provider, is_active)
                     VALUES (%s, %s, NULL, 'CUSTOMER', 'GOOGLE', TRUE)
-                    RETURNING user_id, full_name, email, role, is_active, auth_provider;
+                    RETURNING user_id, full_name, email, phone, role, is_active, auth_provider;
                     """,
                     (google_name, google_email)
                 )
@@ -426,11 +404,11 @@ def google_auth(req: GoogleAuthRequest):
                 user_id   = str(new_user["user_id"])
                 full_name = new_user["full_name"]
                 email_out = new_user["email"]
+                phone_out = new_user.get("phone") or ""
                 role      = new_user["role"]
                 provider  = new_user["auth_provider"]
                 is_new    = True
 
-    # ── STEP 3: Issue CustomCakeAI JWT access token ───────────────────────────
     access_token = create_access_token({
         "sub":   user_id,
         "email": email_out,
@@ -446,6 +424,7 @@ def google_auth(req: GoogleAuthRequest):
                 "user_id":       user_id,
                 "full_name":     full_name,
                 "email":         email_out,
+                "phone":         phone_out,
                 "role":          role,
                 "is_active":     True,
                 "auth_provider": provider,
@@ -476,7 +455,6 @@ def forgot_password(req: UserForgotPasswordRequest):
             )
             user = cur.fetchone()
 
-    # Google-only accounts do not have a password to recover
     if user and not user.get("password_hash") and user.get("auth_provider") == "GOOGLE":
         return ApiResponse.error(
             message="This account is registered via Google Sign-In and does not use a password. Please sign in with Google directly."
@@ -488,12 +466,10 @@ def forgot_password(req: UserForgotPasswordRequest):
 
         with get_db() as conn:
             with conn.cursor() as cur:
-                # Invalidate any previous unused OTP codes for this email
                 cur.execute(
                     "UPDATE password_reset_codes SET is_used = TRUE WHERE LOWER(email) = %s AND is_used = FALSE",
                     (cleaned_email,)
                 )
-                # Insert new OTP record
                 cur.execute(
                     """INSERT INTO password_reset_codes (email, code, expires_at, is_used, attempts)
                        VALUES (%s, %s, %s, FALSE, 0)""",
@@ -530,7 +506,6 @@ def reset_password(req: UserResetPasswordRequest):
 
     with get_db() as conn:
         with conn.cursor() as cur:
-            # Fetch the latest unused, non-expired OTP for this email
             cur.execute(
                 """SELECT id, code, expires_at, attempts
                    FROM password_reset_codes
@@ -546,7 +521,6 @@ def reset_password(req: UserResetPasswordRequest):
             message="No active verification code found for this email. Please request a new code."
         )
 
-    # Check expiry
     now_utc = datetime.now(timezone.utc)
     expires_at = otp_record["expires_at"]
     if expires_at.tzinfo is None:
@@ -561,13 +535,11 @@ def reset_password(req: UserResetPasswordRequest):
             message="Your verification code has expired (valid for 15 minutes). Please request a new code."
         )
 
-    # Check max attempts (anti-brute-force)
     if otp_record["attempts"] >= 5:
         return ApiResponse.error(
             message="Too many incorrect attempts. Please request a new 6-digit verification code."
         )
 
-    # Verify OTP
     if req.otp_code.strip() != otp_record["code"]:
         with get_db() as conn:
             with conn.cursor() as cur:
@@ -580,19 +552,16 @@ def reset_password(req: UserResetPasswordRequest):
             message=f"Incorrect verification code. You have {remaining} attempt(s) remaining."
         )
 
-    # OTP valid — update password and mark code as used
     new_pwd_hash = hash_password(req.new_password)
 
     with get_db() as conn:
         with conn.cursor() as cur:
-            # Find user by email and update password
             cur.execute(
                 """UPDATE users
                    SET password_hash = %s, updated_at = CURRENT_TIMESTAMP
                    WHERE LOWER(email) = %s""",
                 (new_pwd_hash, cleaned_email)
             )
-            # Mark OTP as used
             cur.execute(
                 "UPDATE password_reset_codes SET is_used = TRUE WHERE id = %s",
                 (otp_record["id"],)
@@ -610,9 +579,6 @@ def get_profile(user: dict = Depends(get_current_user)):
     return ApiResponse.success(data=user, message="User profile retrieved.")
 
 
-# ==============================================================================
-# CATALOG PUBLIC ENDPOINTS
-# ==============================================================================
 
 @router.get("/catalog/categories", response_model=ApiResponse)
 def get_categories():
@@ -631,12 +597,23 @@ def get_cakes():
     """Retrieve catalog ready-made cakes."""
     with get_db() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT cake_id, category_id, cake_name, image_url, base_price, is_available FROM cakes ORDER BY cake_name;")
+            cur.execute("""
+                SELECT c.cake_id, c.category_id, cat.category_name, c.cake_name, c.image_url, c.base_price, c.is_available,
+                       c.daily_stock, c.fulfillment_type, c.prep_time_minutes
+                FROM cakes c
+                LEFT JOIN cake_categories cat ON c.category_id = cat.category_id
+                WHERE c.is_available = TRUE
+                ORDER BY c.cake_name;
+            """)
             rows = cur.fetchall()
             for r in rows:
                 r["cake_id"] = str(r["cake_id"])
-                r["category_id"] = str(r["category_id"])
+                r["category_id"] = str(r["category_id"]) if r.get("category_id") else None
+                r["category_name"] = r.get("category_name")
                 r["base_price"] = float(r["base_price"])
+                r["daily_stock"] = int(r.get("daily_stock") or 0)
+                r["fulfillment_type"] = str(r.get("fulfillment_type") or "PRE_ORDER")
+                r["prep_time_minutes"] = int(r.get("prep_time_minutes") or 30)
     return ApiResponse.success(data=rows)
 
 
@@ -653,9 +630,6 @@ def get_accessories():
     return ApiResponse.success(data=rows)
 
 
-# ==============================================================================
-# STUDIO CALCULATION & FEASIBILITY ENDPOINTS
-# ==============================================================================
 
 @router.post("/studio/estimate-price", response_model=ApiResponse)
 def estimate_price(req: PriceEstimateRequest):
@@ -729,7 +703,6 @@ async def extract_studio_specs(req: ExtractSpecsRequest = Body(default_factory=E
     except Exception as e:
         logger.warning(f"[EXTRACT SPECS WARNING] {e}")
 
-    # Fallback heuristic domain mapper
     t = text_to_extract.lower()
     if any(k in t for k in ["nhà giáo", "nha giao", "thầy cô", "thay co", "thầy", "cô giáo", "20/11", "20-11", "tri ân", "tri an", "teacher"]):
         specs = {
@@ -827,10 +800,8 @@ async def generate_form_concept(req: FormConceptRequest, user: Optional[dict] = 
     effective_diameter = feasibility.get("base_diameter_cm", req.diameter_cm)
     primary_img_url = concepts[0]["concept_img_url"] if concepts else None
 
-    # Persist in PostgreSQL 16 3NF
     with get_db() as conn:
         with conn.cursor() as cur:
-            # 1. Resolve customer identity (Authenticated or Guest checkout)
             recipient_phone_clean = (req.recipient_phone or "").strip()
             recipient_email_clean = (req.recipient_email or "").strip().lower()
             recipient_name_clean = (req.recipient_name or "").strip()
@@ -858,14 +829,12 @@ async def generate_form_concept(req: FormConceptRequest, user: Optional[dict] = 
                     default_user = cur.fetchone()
                     user_id = default_user["user_id"] if default_user else None
 
-            # 2. Insert into ai_design_sessions
             cur.execute("""
                 INSERT INTO ai_design_sessions (session_id, user_id, prompt_text, concept_img_url)
                 VALUES (%s, %s, %s, %s)
                 ON CONFLICT (session_id) DO UPDATE SET concept_img_url = EXCLUDED.concept_img_url;
             """, (session_id, user_id, req.prompt_text or req.occasion, primary_img_url))
 
-            # 3. Insert into design_blueprints
             cur.execute("""
                 INSERT INTO design_blueprints (
                     session_id, diameter_cm, tiers, sponge_flavor, frosting_color, canvas_data
@@ -886,63 +855,305 @@ async def generate_form_concept(req: FormConceptRequest, user: Optional[dict] = 
     return ApiResponse.success(data=ai_data, message="AI cake concept generated successfully!")
 
 
-# --- ORDER TRACKING & PAYMENT ---
+@router.get("/pricing-config", response_model=ApiResponse)
+def get_client_pricing_config():
+    return ApiResponse.success(
+        data=PricingCalculationService.get_catalog_pricing_matrix(),
+        message="Live pricing configuration retrieved",
+    )
+
+
+@router.get("/capacity", response_model=ApiResponse)
+def get_client_capacity(target_date: Optional[str] = Query(None)):
+    from datetime import date as dt_date
+    parsed_date = None
+    if target_date:
+        try:
+            parsed_date = dt_date.fromisoformat(target_date[:10])
+        except Exception:
+            parsed_date = None
+    cap = PricingCalculationService.check_workshop_capacity(parsed_date)
+    return ApiResponse.success(data=cap, message=cap["message"])
+
+
+@router.get("/vouchers/validate", response_model=ApiResponse)
+def validate_client_voucher(
+    code: str = Query(...),
+    subtotal: float = Query(200000.0),
+):
+    clean_code = code.strip().upper()
+    if not clean_code:
+        return ApiResponse.error(message="Please enter a voucher code.")
+
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT voucher_id, code, discount_pct,
+                       COALESCE(discount_type, 'PERCENT') as discount_type,
+                       COALESCE(discount_value, discount_pct) as discount_value,
+                       COALESCE(min_order_value, 0) as min_order_value,
+                       COALESCE(max_discount_amount, 0) as max_discount_amount,
+                       COALESCE(usage_limit, 100) as usage_limit,
+                       COALESCE(used_count, 0) as used_count,
+                       valid_until, is_active, COALESCE(description, '') as description
+                FROM vouchers
+                WHERE UPPER(code) = %s
+                LIMIT 1;
+                """,
+                (clean_code,),
+            )
+            v = cur.fetchone()
+
+    if not v:
+        return ApiResponse.error(message=f"Voucher code '{clean_code}' is invalid.")
+    if not v["is_active"]:
+        return ApiResponse.error(message=f"Voucher code '{clean_code}' is currently paused.")
+    now_vn = datetime.now(VN_TZ)
+    if v["valid_until"] and v["valid_until"] < now_vn:
+        return ApiResponse.error(message=f"Voucher code '{clean_code}' has expired.")
+    if int(v["used_count"]) >= int(v["usage_limit"]):
+        return ApiResponse.error(message=f"Voucher code '{clean_code}' has reached its usage limit.")
+
+    min_ord = float(v["min_order_value"] or 0)
+    if subtotal < min_ord:
+        return ApiResponse.error(
+            message=f"Minimum cake subtotal of {min_ord:,.0f} VND required to use '{clean_code}'."
+        )
+
+    dtype = str(v["discount_type"]).upper()
+    dval = float(v["discount_value"])
+    max_disc = float(v["max_discount_amount"] or 0)
+    if dtype == "FIXED":
+        disc_amount = min(dval, subtotal)
+    else:
+        raw_disc = round((subtotal * dval) / 100.0)
+        disc_amount = min(raw_disc, max_disc) if max_disc > 0 else raw_disc
+
+    desc = v["description"] or (
+        f"{int(dval)}% off cake order" if dtype == "PERCENT" else f"{int(dval):,} VND off cake order"
+    )
+    return ApiResponse.success(
+        data={
+            "voucher_id": str(v["voucher_id"]),
+            "code": v["code"],
+            "type": "FIXED" if dtype == "FIXED" else "PERCENT",
+            "value": dval,
+            "min_order_value": min_ord,
+            "max_discount_amount": max_disc,
+            "discount_amount": disc_amount,
+            "final_subtotal": max(0, round(subtotal - disc_amount)),
+            "description": desc,
+        },
+        message=f"Voucher applied: {desc} (-{disc_amount:,.0f} VND)",
+    )
+
+
+@router.get("/notifications", response_model=ApiResponse)
+def get_client_notifications(user: Optional[dict] = Depends(get_optional_current_user)):
+    user_id = user.get("sub") if user else None
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            if user_id and _is_valid_uuid(str(user_id)):
+                cur.execute(
+                    """
+                    SELECT notification_id, user_id, title, message, type, link_url, created_at
+                    FROM notifications
+                    WHERE (user_id = %s::uuid OR (user_id IS NULL AND type != 'SYSTEM'))
+                      AND title NOT ILIKE '%Swagger%' AND message NOT ILIKE '%test suite%'
+                    ORDER BY created_at DESC
+                    LIMIT 30;
+                    """,
+                    (str(user_id),),
+                )
+            else:
+                cur.execute(
+                    """
+                    SELECT notification_id, user_id, title, message, type, link_url, created_at
+                    FROM notifications
+                    WHERE user_id IS NULL AND type != 'SYSTEM'
+                      AND title NOT ILIKE '%Swagger%' AND message NOT ILIKE '%test suite%'
+                    ORDER BY created_at DESC
+                    LIMIT 25;
+                    """
+                )
+            rows = cur.fetchall()
+            out = []
+            for r in rows:
+                out.append(
+                    {
+                        "id": str(r["notification_id"]),
+                        "notification_id": str(r["notification_id"]),
+                        "user_id": str(r["user_id"]) if r.get("user_id") else None,
+                        "title": r["title"],
+                        "message": r["message"],
+                        "type": r["type"] or "SYSTEM",
+                        "linkUrl": r["link_url"] or "/home",
+                        "createdAt": r["created_at"].isoformat() if r.get("created_at") else datetime.now(VN_TZ).isoformat(),
+                    }
+                )
+    return ApiResponse.success(data=out, message="Notifications loaded")
+
+
 @router.post("/orders", response_model=ApiResponse)
 def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_optional_current_user)):
-    """
-    Create a new order (Custom cake blueprint or catalog cake line items).
-    Computes immutable accounting snapshots and returns dynamic VietQR details.
-    """
     user_id = user["sub"] if user else None
-    order_code = f"CAKE-{datetime.now().strftime('%Y%m%d')}-{uuid.uuid4().hex[:4].upper()}"
+    now_vn = datetime.now(VN_TZ)
+    target_due_dt = req.due_time
+    if target_due_dt:
+        if target_due_dt.tzinfo is not None:
+            target_due_vn = target_due_dt.astimezone(VN_TZ)
+        else:
+            target_due_vn = target_due_dt.replace(tzinfo=VN_TZ)
+        target_date = target_due_vn.date()
+        target_due_dt = target_due_vn
+        if target_due_vn < (now_vn - timedelta(minutes=2)):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Cannot schedule an order in the past ({target_due_vn.strftime('%Y-%m-%d %H:%M UTC+7')}). Current atelier time is {now_vn.strftime('%H:%M UTC+7')}.",
+            )
+    else:
+        target_date = now_vn.date()
+        target_due_dt = now_vn + timedelta(hours=4)
+
+    # Determine Order Flow Type:
+    # 1. READY_TO_EAT_ONLY: purely showcase chilled cakes (e.g. Tiramisu, Cheesecake slices)
+    # 2. BESPOKE_PREORDER: purely bespoke / pre-order celebration cakes (hearth oven + decor)
+    # 3. MIXED_CONSOLIDATED: cart has both bespoke/pre-order cakes and ready-to-eat treats (single delivery trip)
+    has_blueprint = bool(req.blueprint_id)
+    ready_to_eat_count = 0
+    bespoke_preorder_count = 0
+    requested_oven_cakes = 0
+    if has_blueprint:
+        bespoke_preorder_count += 1
+
+    if req.items and len(req.items) > 0:
+        with get_db() as conn:
+            with conn.cursor() as cur:
+                for it in req.items:
+                    target_c = None
+                    if it.cake_id and _is_valid_uuid(it.cake_id):
+                        cur.execute("SELECT fulfillment_type, daily_stock, cake_name FROM cakes WHERE cake_id = %s;", (str(it.cake_id),))
+                        target_c = cur.fetchone()
+                    if not target_c and it.cake_name:
+                        cur.execute("SELECT fulfillment_type, daily_stock, cake_name FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_name}%",))
+                        target_c = cur.fetchone()
+                    if not target_c and it.cake_id:
+                        cur.execute("SELECT fulfillment_type, daily_stock, cake_name FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_id}%",))
+                        target_c = cur.fetchone()
+
+                    c_type = target_c.get("fulfillment_type") if target_c else "PRE_ORDER"
+                    c_stock = int(target_c.get("daily_stock") or 0) if target_c else 0
+                    c_name = target_c.get("cake_name") if target_c else (it.cake_name or "Showcase Cake")
+                    item_qty = max(1, int(getattr(it, "quantity", 1) or 1))
+
+                    if c_type == "READY_TO_EAT":
+                        ready_to_eat_count += 1
+                        if c_stock < item_qty:
+                            raise HTTPException(
+                                status_code=400,
+                                detail=f"Showcase cake '{c_name}' only has {c_stock} item(s) available in the chilled display today. Please adjust quantity or choose another delicacy."
+                            )
+                    else:
+                        bespoke_preorder_count += 1
+                        requested_oven_cakes += item_qty
+
+    if ready_to_eat_count > 0 and bespoke_preorder_count > 0:
+        order_flow_type = "MIXED_CONSOLIDATED"
+    elif ready_to_eat_count > 0 and bespoke_preorder_count == 0:
+        order_flow_type = "READY_TO_EAT_ONLY"
+    else:
+        order_flow_type = "BESPOKE_PREORDER"
+
+    requires_oven = (order_flow_type != "READY_TO_EAT_ONLY")
+    if requires_oven and requested_oven_cakes <= 0:
+        requested_oven_cakes = 1
+
+    cap_check = PricingCalculationService.check_workshop_capacity(target_date)
+    remaining_slots = int(cap_check.get("remaining_slots", 0) or 0)
+    if cap_check.get("emergency_pause") or cap_check.get("is_closed") or (requires_oven and (not cap_check["is_available"] or requested_oven_cakes > remaining_slots)):
+        block_msg = (
+            cap_check["message"]
+            if (cap_check.get("emergency_pause") or cap_check.get("is_closed") or not cap_check["is_available"])
+            else f"Only {remaining_slots}/{cap_check['max_capacity']} baking slot(s) remaining for {cap_check['target_date']} (requested {requested_oven_cakes} cakes). Please adjust quantity or select another date."
+        )
+        log_system_audit(
+            actor_name=req.recipient_name or "Customer",
+            actor_role="CUSTOMER",
+            action_category="CAPACITY_GATE",
+            action_title="Order Blocked by Capacity Gate (UTC+7)",
+            target_ref=f"Date {cap_check['target_date']}",
+            details=f"Order attempt blocked for {cap_check['target_date']}: {block_msg}",
+            severity="WARNING",
+        )
+        raise HTTPException(status_code=429, detail=block_msg)
+
+    order_code = f"CAKE-{now_vn.strftime('%Y%m%d')}-{uuid.uuid4().hex[:4].upper()}"
     fulfillment_norm = "PICKUP" if "PICKUP" in req.fulfillment_type.upper() else "DELIVERY"
     recipient_phone_clean = (req.recipient_phone or "").strip()
     recipient_email_clean = (req.recipient_email or "").strip().lower()
     recipient_name_clean = (req.recipient_name or "").strip()
+    resolved_notification_email: Optional[str] = recipient_email_clean or None
 
     with get_db() as conn:
         with conn.cursor() as cur:
-            # 1. Resolve customer identity (Authenticated or Guest checkout)
             if user_id:
+                cur.execute("SELECT email, phone FROM users WHERE user_id = %s;", (user_id,))
+                auth_user_row = cur.fetchone()
+                if auth_user_row and auth_user_row.get("email"):
+                    if not resolved_notification_email or "@" not in resolved_notification_email:
+                        resolved_notification_email = str(auth_user_row["email"]).strip().lower()
                 if recipient_name_clean:
                     cur.execute("UPDATE users SET full_name = %s WHERE user_id = %s;", (recipient_name_clean, user_id))
                 if recipient_phone_clean:
                     cur.execute("UPDATE users SET phone = %s WHERE user_id = %s;", (recipient_phone_clean, user_id))
             else:
                 if recipient_email_clean:
-                    cur.execute("SELECT user_id FROM users WHERE email = %s;", (recipient_email_clean,))
+                    cur.execute("SELECT user_id, email, phone FROM users WHERE LOWER(email) = %s;", (recipient_email_clean,))
                     existing = cur.fetchone()
                     if existing:
                         user_id = existing["user_id"]
-                        if recipient_phone_clean:
+                        resolved_notification_email = recipient_email_clean or str(existing.get("email") or "").strip().lower() or None
+                        if recipient_phone_clean and not existing.get("phone"):
                             cur.execute("UPDATE users SET phone = %s WHERE user_id = %s;", (recipient_phone_clean, user_id))
                     else:
-                        cur.execute("""
+                        cur.execute(
+                            """
                             INSERT INTO users (full_name, email, phone, role, auth_provider, is_active)
                             VALUES (%s, %s, %s, 'CUSTOMER', 'LOCAL', TRUE)
                             RETURNING user_id;
-                        """, (recipient_name_clean or "Valued Guest Patron", recipient_email_clean, recipient_phone_clean))
+                            """,
+                            (recipient_name_clean or "Valued Guest Patron", recipient_email_clean, recipient_phone_clean),
+                        )
                         user_id = cur.fetchone()["user_id"]
+                        resolved_notification_email = recipient_email_clean
                 else:
                     cur.execute("SELECT user_id FROM users WHERE role = 'CUSTOMER' ORDER BY created_at ASC LIMIT 1;")
                     default_user = cur.fetchone()
                     user_id = default_user["user_id"] if default_user else None
+                    resolved_notification_email = None
 
-            # 2. Check Voucher
             voucher_id = None
-            discount_pct = 0.0
-            if req.voucher_code:
-                cur.execute("""
-                    SELECT voucher_id, discount_pct 
+            voucher_row = None
+            if req.voucher_code and req.voucher_code.strip():
+                cur.execute(
+                    """
+                    SELECT voucher_id, code, discount_pct,
+                           COALESCE(discount_type, 'PERCENT') as discount_type,
+                           COALESCE(discount_value, discount_pct) as discount_value,
+                           COALESCE(min_order_value, 0) as min_order_value,
+                           COALESCE(max_discount_amount, 0) as max_discount_amount,
+                           COALESCE(usage_limit, 100) as usage_limit,
+                           COALESCE(used_count, 0) as used_count
                     FROM vouchers 
                     WHERE UPPER(code) = UPPER(%s) AND is_active = TRUE AND valid_until > CURRENT_TIMESTAMP;
-                """, (req.voucher_code,))
+                    """,
+                    (req.voucher_code.strip(),),
+                )
                 v = cur.fetchone()
-                if v:
-                    voucher_id = v["voucher_id"]
-                    discount_pct = float(v["discount_pct"])
+                if v and int(v["used_count"]) < int(v["usage_limit"]):
+                    voucher_row = v
 
-            # 3. Calculate financial totals
             if req.test_amount is not None and req.test_amount > 0:
                 cake_revenue = float(req.test_amount)
                 discount_amount = 0.0
@@ -950,12 +1161,14 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                 grand_total = float(req.test_amount)
             else:
                 cake_revenue = 0.0
-                # If custom cake blueprint
                 if req.blueprint_id:
-                    cur.execute("""
+                    cur.execute(
+                        """
                         SELECT diameter_cm, tiers, sponge_flavor, frosting_color
                         FROM design_blueprints WHERE blueprint_id = %s;
-                    """, (req.blueprint_id,))
+                        """,
+                        (req.blueprint_id,),
+                    )
                     bp = cur.fetchone()
                     if bp:
                         calc = PricingCalculationService.calculate_custom_cake(
@@ -963,12 +1176,12 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                             tiers=bp["tiers"],
                             flavor=bp["sponge_flavor"],
                             frosting_color=bp["frosting_color"],
-                            discount_pct=discount_pct,
-                            fulfillment_type=fulfillment_norm
+                            voucher_code=req.voucher_code,
+                            fulfillment_type=fulfillment_norm,
                         )
                         cake_revenue = calc["cake_revenue"]
                     else:
-                        cake_revenue = 350000.0
+                        cake_revenue = 160000.0
                 elif req.items:
                     for it in req.items:
                         target_cake = None
@@ -985,76 +1198,174 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                             cur.execute("SELECT cake_id, base_price FROM cakes LIMIT 1;")
                             target_cake = cur.fetchone()
 
-                        price = float(target_cake["base_price"]) if target_cake else 250000.0
-                        cake_revenue += price * it.quantity
+                        base_cat_price = Decimal(str(target_cake["base_price"])) if target_cake else Decimal("150000")
+                        item_calc = PricingCalculationService.calculate_item_unit_price(
+                            size_cm=float(it.selected_size_cm or 20.0),
+                            tiers=1,
+                            sponge_flavor="Vanille de Madagascar",
+                            frosting_color=it.frosting_color or "Butter Cream",
+                            base_catalog_price=base_cat_price,
+                        )
+                        cake_revenue += float(item_calc["unit_price"]) * it.quantity
                 else:
-                    cake_revenue = 250000.0
+                    cake_revenue = 160000.0
 
-                discount_amount = cake_revenue * (discount_pct / 100.0)
-                shipping_fee = 0.0 if fulfillment_norm == "PICKUP" else 15000.0
+                discount_amount = 0.0
+                if voucher_row and cake_revenue >= float(voucher_row["min_order_value"] or 0):
+                    voucher_id = voucher_row["voucher_id"]
+                    dtype = str(voucher_row["discount_type"]).upper()
+                    dval = float(voucher_row["discount_value"])
+                    max_disc = float(voucher_row["max_discount_amount"] or 0)
+                    if dtype == "FIXED":
+                        discount_amount = min(dval, cake_revenue)
+                    else:
+                        raw_disc = round(cake_revenue * (dval / 100.0))
+                        discount_amount = min(raw_disc, max_disc) if max_disc > 0 else raw_disc
+                    cur.execute(
+                        "UPDATE vouchers SET used_count = COALESCE(used_count, 0) + 1 WHERE voucher_id = %s;",
+                        (voucher_id,),
+                    )
+
+                shipping_fee = 0.0 if fulfillment_norm == "PICKUP" or cake_revenue >= 500000.0 else 15000.0
                 grand_total = max(0.0, cake_revenue - discount_amount) + shipping_fee
 
-            # 4. Insert into orders table (Strict Historical Accounting Snapshots)
-            cur.execute("""
+            # Deduplicate any repeated segments in delivery_address
+            clean_addr_str = req.delivery_address or ""
+            addr_segments = [seg.strip() for seg in clean_addr_str.split(",") if seg.strip()]
+            deduped_segments = []
+            for seg in addr_segments:
+                if not deduped_segments or seg.lower() != deduped_segments[-1].lower():
+                    deduped_segments.append(seg)
+            clean_addr_str = ", ".join(deduped_segments) if deduped_segments else clean_addr_str
+
+            cur.execute(
+                """
                 INSERT INTO orders (
-                    user_id, blueprint_id, voucher_id, order_code, fulfillment_type,
+                    user_id, blueprint_id, voucher_id, order_code, fulfillment_type, order_flow_type,
                     delivery_address_snapshot, cake_revenue, shipping_fee, discount_amount,
-                    grand_total, due_time, order_status
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'SUBMITTED')
-                RETURNING order_id, order_code, grand_total, order_status;
-            """, (
-                user_id,
-                req.blueprint_id,
-                voucher_id,
-                order_code,
-                fulfillment_norm,
-                (f"{recipient_name_clean} - {req.delivery_address} (Phone: {recipient_phone_clean})" if recipient_name_clean else (f"{req.delivery_address} (Phone: {recipient_phone_clean})" if recipient_phone_clean and recipient_phone_clean not in (req.delivery_address or "") else req.delivery_address)),
-                cake_revenue,
-                shipping_fee,
-                discount_amount,
-                grand_total,
-                req.due_time
-            ))
+                    grand_total, due_time, order_status, notification_email, send_email_updates
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'SUBMITTED', %s, %s)
+                RETURNING order_id, order_code, grand_total, order_status, order_flow_type;
+                """,
+                (
+                    user_id,
+                    req.blueprint_id,
+                    voucher_id,
+                    order_code,
+                    fulfillment_norm,
+                    order_flow_type,
+                    (
+                        f"{recipient_name_clean} - {clean_addr_str} (Phone: {recipient_phone_clean})"
+                        if recipient_name_clean
+                        else (
+                            f"{clean_addr_str} (Phone: {recipient_phone_clean})"
+                            if recipient_phone_clean and recipient_phone_clean not in (clean_addr_str or "")
+                            else clean_addr_str
+                        )
+                    ),
+                    cake_revenue,
+                    shipping_fee,
+                    discount_amount,
+                    grand_total,
+                    target_due_dt,
+                    resolved_notification_email,
+                    bool(req.send_email_updates),
+                ),
+            )
             new_order = cur.fetchone()
             order_id = new_order["order_id"]
 
-            # 5. Insert order line items if any
             if req.items:
                 for it in req.items:
                     target_cake = None
                     if it.cake_id and _is_valid_uuid(it.cake_id):
-                        cur.execute("SELECT cake_id, base_price FROM cakes WHERE cake_id = %s;", (str(it.cake_id),))
+                        cur.execute("SELECT cake_id, base_price, cake_name, daily_stock, fulfillment_type FROM cakes WHERE cake_id = %s FOR UPDATE;", (str(it.cake_id),))
                         target_cake = cur.fetchone()
                     if not target_cake and it.cake_name:
-                        cur.execute("SELECT cake_id, base_price FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_name}%",))
+                        cur.execute("SELECT cake_id, base_price, cake_name, daily_stock, fulfillment_type FROM cakes WHERE cake_name ILIKE %s LIMIT 1 FOR UPDATE;", (f"%{it.cake_name}%",))
                         target_cake = cur.fetchone()
                     if not target_cake and it.cake_id:
-                        cur.execute("SELECT cake_id, base_price FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_id}%",))
+                        cur.execute("SELECT cake_id, base_price, cake_name, daily_stock, fulfillment_type FROM cakes WHERE cake_name ILIKE %s LIMIT 1 FOR UPDATE;", (f"%{it.cake_id}%",))
                         target_cake = cur.fetchone()
                     if not target_cake:
-                        cur.execute("SELECT cake_id, base_price FROM cakes ORDER BY created_at ASC LIMIT 1;")
+                        cur.execute("SELECT cake_id, base_price, cake_name, daily_stock, fulfillment_type FROM cakes ORDER BY created_at ASC LIMIT 1 FOR UPDATE;")
                         target_cake = cur.fetchone()
 
-                    item_price = float(target_cake["base_price"]) if target_cake else 250000.0
+                    c_name = target_cake["cake_name"] if target_cake else "Artisanal Cake"
+                    c_stock = int(target_cake.get("daily_stock") or 0) if target_cake else 0
+                    c_type = target_cake.get("fulfillment_type") or "PRE_ORDER" if target_cake else "PRE_ORDER"
+
+                    if c_type == "READY_TO_EAT":
+                        if c_stock < it.quantity:
+                            raise HTTPException(
+                                status_code=400,
+                                detail=f"Showcase cake '{c_name}' only has {c_stock} item(s) available in the chilled display today. Please adjust quantity or choose another delicacy."
+                            )
+                        cur.execute(
+                            "UPDATE cakes SET daily_stock = GREATEST(0, daily_stock - %s) WHERE cake_id = %s;",
+                            (it.quantity, target_cake["cake_id"]),
+                        )
+
+                    base_cat_price = Decimal(str(target_cake["base_price"])) if target_cake else Decimal("150000")
+                    item_calc = PricingCalculationService.calculate_item_unit_price(
+                        size_cm=float(it.selected_size_cm or 20.0),
+                        tiers=1,
+                        sponge_flavor="Vanille de Madagascar",
+                        frosting_color=it.frosting_color or "Butter Cream",
+                        base_catalog_price=base_cat_price,
+                    )
+                    item_price = float(item_calc["unit_price"])
                     resolved_cake_id = target_cake["cake_id"] if target_cake else None
 
                     if resolved_cake_id:
-                        cur.execute("""
+                        cur.execute(
+                            """
                             INSERT INTO order_items (
                                 order_id, cake_id, quantity, price_at_purchase,
-                                selected_size_cm, frosting_color, lettering_text
-                            ) VALUES (%s, %s, %s, %s, %s, %s, %s);
-                        """, (
-                            order_id,
-                            resolved_cake_id,
-                            it.quantity,
-                            item_price,
-                            it.selected_size_cm or 16.0,
-                            it.frosting_color,
-                            it.lettering_text
-                        ))
+                                selected_size_cm, frosting_color, lettering_text, item_fulfillment_type
+                            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s);
+                            """,
+                            (
+                                order_id,
+                                resolved_cake_id,
+                                it.quantity,
+                                item_price,
+                                it.selected_size_cm or 20.0,
+                                it.frosting_color,
+                                it.lettering_text,
+                                c_type,
+                            ),
+                        )
 
-    # 6. Generate VietQR payment info
+            pay_m = (req.payment_method or "VIETQR").upper()
+            if pay_m == "COD":
+                cur.execute(
+                    """
+                    INSERT INTO payments (order_id, pay_method, amount, pay_status)
+                    VALUES (%s, 'COD', %s, 'PENDING')
+                    ON CONFLICT DO NOTHING;
+                    """,
+                    (order_id, grand_total),
+                )
+
+    log_system_audit(
+        actor_name=recipient_name_clean or "Customer",
+        actor_role="CUSTOMER",
+        action_category="ORDER_LIFECYCLE",
+        action_title="Order Created & Awaiting Payment",
+        target_ref=f"Order #{order_code}",
+        details=f"Customer placed Order #{order_code} (Cake Revenue: {cake_revenue:,.0f} VND, Discount: -{discount_amount:,.0f} VND, Grand Total: {grand_total:,.0f} VND, Due: {target_date.isoformat()}).",
+        severity="INFO",
+    )
+
+    if bool(req.send_email_updates) and resolved_notification_email:
+        MailService.dispatch_order_email_async(
+            order_code=order_code,
+            stage_key="SUBMITTED",
+            to_email=resolved_notification_email,
+            actor_name="Atelier Concierge",
+        )
+
     vietqr_info = SepayPaymentService.generate_vietqr_info(order_code, grand_total)
 
     return ApiResponse.success(
@@ -1066,10 +1377,14 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
             "shipping_fee": shipping_fee,
             "discount_amount": discount_amount,
             "order_status": "SUBMITTED",
-            "payment_vietqr": vietqr_info
+            "order_flow_type": order_flow_type,
+            "notification_email": resolved_notification_email,
+            "send_email_updates": bool(req.send_email_updates),
+            "payment_vietqr": vietqr_info,
         },
-        message="Order submitted successfully! Please scan the VietQR code to complete your payment."
+        message="Order submitted successfully! Please scan the VietQR code to complete your payment.",
     )
+
 
 
 @router.get("/payments/vietqr/{order_code}", response_model=ApiResponse)
@@ -1094,14 +1409,12 @@ def get_order_vietqr(order_code: str):
     return ApiResponse.success(data=vietqr_info, message="VietQR payment details generated successfully.")
 
 
-# ==============================================================================
-# ORDER TRACKING
-# ==============================================================================
 
 def _build_tracking_payload(cur, order):
     order_id = order["order_id"]
     order_code = order["order_code"]
     order_status = order["order_status"] or "SUBMITTED"
+    order_flow_type = order.get("order_flow_type") or "BESPOKE_PREORDER"
     created_at = order["created_at"]
     due_time = order["due_time"]
     fulfillment_type = order["fulfillment_type"]
@@ -1113,7 +1426,6 @@ def _build_tracking_payload(cur, order):
     phone_raw = order["customer_phone"] or ""
     delivery_address = order["delivery_address_snapshot"] or ""
 
-    # Mask phone for privacy: e.g. 077****612
     masked_phone = phone_raw
     digits = re.sub(r"\D", "", phone_raw)
     if len(digits) >= 10:
@@ -1122,65 +1434,24 @@ def _build_tracking_payload(cur, order):
     is_paid = order_status in [
         "PAID_PENDING_APPROVAL", "APPROVED_FOR_PRODUCTION",
         "BAKING", "DECORATING", "COMPLETED_QA",
-        "READY_FOR_HANDOFF", "OUT_FOR_DELIVERY", "DELIVERED"
+        "READY_FOR_HANDOFF", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "DELIVERED", "COMPLETED"
     ]
     is_approved = order_status in [
         "APPROVED_FOR_PRODUCTION", "BAKING", "DECORATING",
-        "COMPLETED_QA", "READY_FOR_HANDOFF", "OUT_FOR_DELIVERY", "DELIVERED"
+        "COMPLETED_QA", "READY_FOR_HANDOFF", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "DELIVERED", "COMPLETED"
     ]
     is_baked = order_status in [
-        "DECORATING", "COMPLETED_QA", "READY_FOR_HANDOFF", "OUT_FOR_DELIVERY", "DELIVERED"
+        "DECORATING", "COMPLETED_QA", "READY_FOR_HANDOFF", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "DELIVERED", "COMPLETED"
     ]
     is_qa_done = order_status in [
-        "COMPLETED_QA", "READY_FOR_HANDOFF", "OUT_FOR_DELIVERY", "DELIVERED"
+        "COMPLETED_QA", "READY_FOR_HANDOFF", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "DELIVERED", "COMPLETED"
     ]
-    is_delivered = order_status == "DELIVERED"
+    is_delivered = order_status in ["DELIVERED", "COMPLETED"]
 
-    step = 1
-    status_text = "Waiting for VietQR Payment"
-    status_badge = "bg-[#FFF8F4] text-[#E65100] border-[#E65100]/30"
-
-    if order_status == "PAID_PENDING_APPROVAL":
-        step = 2
-        status_text = "Paid via VietQR • Pending Sales Staff (NV-BH) Review"
-        status_badge = "bg-[#E8F5E9] text-[#2E7D32] border-[#2E7D32]/30"
-    elif order_status == "APPROVED_FOR_PRODUCTION":
-        step = 3
-        status_text = "Bakery Approved • Queued for Hearth Oven Baking"
-        status_badge = "bg-[#E3F2FD] text-[#1565C0] border-[#1565C0]/30"
-    elif order_status == "BAKING":
-        step = 3
-        status_text = "Baking in Hearth Deck Oven"
-        status_badge = "bg-[#FFF3E0] text-[#E65100] border-[#E65100]/30"
-    elif order_status == "DECORATING":
-        step = 4
-        status_text = "Artisan Frosting & Decoration in Progress"
-        status_badge = "bg-[#F3E5F5] text-[#7B1FA2] border-[#7B1FA2]/30"
-    elif order_status == "COMPLETED_QA":
-        step = 4
-        status_text = "QA Photographic Inspection Completed & Verified"
-        status_badge = "bg-[#E8F5E9] text-[#2E7D32] border-[#2E7D32]/30"
-    elif order_status == "READY_FOR_HANDOFF":
-        step = 5
-        status_text = "Ready for Atelier Counter Pickup" if fulfillment_type == "PICKUP" else "Packaged & Awaiting Courier Dispatch"
-        status_badge = "bg-[#E0F2F1] text-[#00695C] border-[#00695C]/30"
-    elif order_status == "OUT_FOR_DELIVERY":
-        step = 5
-        status_text = "Out for Courier Delivery to Doorstep"
-        status_badge = "bg-[#E8EAF6] text-[#283593] border-[#283593]/30"
-    elif order_status == "DELIVERED":
-        step = 5
-        status_text = "Delivered & Safely Handed Over to Patron"
-        status_badge = "bg-[#D8F3DC] text-[#2D6A4F] border-[#2D6A4F]/30"
-    elif order_status == "CANCELLED":
-        step = 1
-        status_text = "Order Cancelled"
-        status_badge = "bg-[#FFEBEE] text-[#C62828] border-[#C62828]/30"
-
-    # Fetch line items
     cur.execute("""
         SELECT oi.quantity, oi.price_at_purchase, oi.selected_size_cm, oi.frosting_color, oi.lettering_text,
-               c.cake_name, c.image_url
+               oi.item_fulfillment_type,
+               c.cake_name, c.image_url, c.fulfillment_type as cake_fulfillment_type
         FROM order_items oi
         JOIN cakes c ON oi.cake_id = c.cake_id
         WHERE oi.order_id = %s;
@@ -1208,6 +1479,7 @@ def _build_tracking_payload(cur, order):
             custom_message_primary = first["lettering_text"]
 
         for it in raw_items:
+            f_type = it.get("cake_fulfillment_type") or it.get("item_fulfillment_type") or "PRE_ORDER"
             items.append({
                 "cake_name": it["cake_name"],
                 "quantity": it["quantity"],
@@ -1215,10 +1487,11 @@ def _build_tracking_payload(cur, order):
                 "size_cm": float(it["selected_size_cm"]) if it.get("selected_size_cm") else None,
                 "frosting_color": it.get("frosting_color"),
                 "lettering_text": it.get("lettering_text"),
-                "image_url": it.get("image_url")
+                "image_url": it.get("image_url"),
+                "fulfillment_type": f_type,
+                "is_chilled": (f_type == "READY_TO_EAT"),
             })
 
-    # Check blueprint if custom AI cake
     if order.get("blueprint_id"):
         cur.execute("""
             SELECT b.diameter_cm, b.tiers, b.sponge_flavor, b.frosting_color, b.canvas_data,
@@ -1238,7 +1511,6 @@ def _build_tracking_payload(cur, order):
             flavor_primary = bp.get("sponge_flavor") or flavor_primary
             color_palette_primary = bp.get("frosting_color") or color_palette_primary
 
-    # QA Photos query (Strictly exposed only when Decorator completed QA inspection)
     qa_photos = None
     if is_qa_done:
         cur.execute("""
@@ -1262,68 +1534,189 @@ def _build_tracking_payload(cur, order):
     created_str = created_at.strftime("%b %d, %I:%M %p") if created_at else "Placed"
     due_str = due_time.strftime("%A, %b %d • %I:%M %p") if due_time else "To be scheduled"
 
-    timeline = [
-        {
-            "step": 1,
-            "title": "1. Order Placed & Payment Settled",
-            "subtitle": "VietQR bank transfer verified via SePay webhook. Master order ticket recorded in atelier ledger." if is_paid else "Order ticket created. Awaiting VietQR bank transfer settlement.",
-            "actor": "System Automation",
-            "time": created_str,
-            "done": is_paid,
-            "current": order_status == "SUBMITTED",
-            "detail_badge": "VietQR Settled" if is_paid else "Pending Payment"
-        },
-        {
-            "step": 2,
-            "title": "2. Bakery Capacity & Sales Approved",
-            "subtitle": "Reviewed and approved by Sales Staff (NV-BH) for structural feasibility and ingredients balance." if is_approved else "Sales Staff (NV-BH) reviewing structural specifications and oven capacity.",
-            "actor": "Sales Staff (NV-BH)",
-            "time": "Approved" if is_approved else ("In Queue" if is_paid else "Pending"),
-            "done": is_approved,
-            "current": order_status == "PAID_PENDING_APPROVAL",
-            "detail_badge": "Approved by NV-BH" if is_approved else "Awaiting Review"
-        },
-        {
-            "step": 3,
-            "title": "3. Kitchen Hearth Oven Baking",
-            "subtitle": "Artisanal sponge layers baked in deck hearth oven and cooled naturally at calibrated temperature." if is_baked else ("Currently baking in deck hearth oven..." if order_status == "BAKING" else "Scheduled for hearth deck oven dispatch."),
-            "actor": "Kitchen Baker (NV-BEP)",
-            "time": "Completed" if is_baked else ("Baking Now" if order_status == "BAKING" else "Upcoming"),
-            "done": is_baked,
-            "current": order_status in ["APPROVED_FOR_PRODUCTION", "BAKING"],
-            "detail_badge": "Hearth Deck Oven No. 2"
-        },
-        {
-            "step": 4,
-            "title": "4. Decorating & QA Inspection",
-            "subtitle": "Handcrafted frosting, bespoke piped inscriptions, and dual photographic QA inspection verified." if is_qa_done else ("Artisan decorating and piping inscription in progress..." if order_status == "DECORATING" else "Artisan decoration and QA photo inspection scheduled."),
-            "actor": "Decorator (NV-DECOR)",
-            "time": "QA Verified" if is_qa_done else ("In Progress" if order_status == "DECORATING" else "Upcoming"),
-            "done": is_qa_done,
-            "current": order_status == "DECORATING",
-            "detail_badge": "Dual QA Photo Logged" if is_qa_done else "Artisan Finishing"
-        },
-        {
-            "step": 5,
-            "title": "5. Handover / Courier Delivery",
-            "subtitle": "Handed over safely to patron at destination." if is_delivered else ("Courier in transit to destination..." if order_status == "OUT_FOR_DELIVERY" else ("Ready for pickup at atelier counter." if fulfillment_type == "PICKUP" else "Packaged in presentation case and staged for courier handover.")),
-            "actor": "Atelier Logistics",
-            "time": "Delivered" if is_delivered else ("In Transit" if order_status == "OUT_FOR_DELIVERY" else ("Ready for Pickup" if order_status == "READY_FOR_HANDOFF" else f"Due: {due_str}")),
-            "done": is_delivered,
-            "current": order_status in ["COMPLETED_QA", "READY_FOR_HANDOFF", "OUT_FOR_DELIVERY"],
-            "detail_badge": "Final Fulfillment"
+    if order_flow_type == "READY_TO_EAT_ONLY":
+        is_step1_done = is_paid
+        is_step2_done = order_status in ["READY_FOR_HANDOFF", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "DELIVERED", "COMPLETED"]
+        is_step3_done = is_delivered
+
+        step = 1
+        status_text = "Waiting for VietQR Payment"
+        status_badge = "bg-[#FFF8F4] text-[#E65100] border-[#E65100]/30"
+
+        if order_status == "PAID_PENDING_APPROVAL":
+            step = 2
+            status_text = "Paid via VietQR • Pending Sales Staff (NV-BH) Review & Packaging"
+            status_badge = "bg-[#E8F5E9] text-[#2E7D32] border-[#2E7D32]/30"
+        elif order_status in ["READY_FOR_HANDOFF", "READY_FOR_PICKUP"]:
+            step = 3
+            status_text = "Ready for Atelier Counter Pickup" if fulfillment_type == "PICKUP" else "Packaged in Insulated Box • Awaiting Courier Dispatch"
+            status_badge = "bg-[#E0F2F1] text-[#00695C] border-[#00695C]/30"
+        elif order_status == "OUT_FOR_DELIVERY":
+            step = 3
+            status_text = "Out for Courier Delivery to Doorstep"
+            status_badge = "bg-[#E8EAF6] text-[#283593] border-[#283593]/30"
+        elif order_status in ["DELIVERED", "COMPLETED"]:
+            step = 3
+            status_text = "Delivered & Safely Handed Over to Patron"
+            status_badge = "bg-[#D8F3DC] text-[#2D6A4F] border-[#2D6A4F]/30"
+        elif order_status == "CANCELLED":
+            step = 1
+            status_text = "Order Cancelled"
+            status_badge = "bg-[#FFEBEE] text-[#C62828] border-[#C62828]/30"
+
+        timeline = [
+            {
+                "step": 1,
+                "title": "1. Order Placed & Payment Settled",
+                "subtitle": "VietQR bank transfer verified via SePay webhook. Showcase order ticket recorded in atelier ledger." if is_paid else "Showcase order placed. Awaiting VietQR bank transfer settlement.",
+                "actor": "System Automation",
+                "time": created_str,
+                "done": is_step1_done,
+                "current": order_status in ["SUBMITTED", "PENDING_PAYMENT"],
+                "detail_badge": "VietQR Settled" if is_paid else "Pending Payment"
+            },
+            {
+                "step": 2,
+                "title": "2. Showcase Packaging",
+                "subtitle": "Showcase items retrieved from daily display and packaged in luxury atelier boxes." if is_step2_done else ("Sales Staff (NV-BH) verifying showcase stock and presentation packaging." if is_paid else "Showcase stock allocated. Pending order settlement."),
+                "actor": "Sales Staff (NV-BH)",
+                "time": "Packaged" if is_step2_done else ("In Queue" if is_paid else "Pending"),
+                "done": is_step2_done,
+                "current": order_status == "PAID_PENDING_APPROVAL",
+                "detail_badge": "Showcase Packaging Ready" if is_step2_done else "Display Stock Reserved"
+            },
+            {
+                "step": 3,
+                "title": "3. Out for Delivery / Counter Pickup",
+                "subtitle": "Handed over safely to patron at destination." if is_step3_done else ("Courier in transit with presentation carrier..." if order_status == "OUT_FOR_DELIVERY" else ("Ready for pickup at atelier counter." if fulfillment_type == "PICKUP" else "Packaged in presentation box and staged for courier handover.")),
+                "actor": "Atelier Logistics",
+                "time": "Delivered" if is_step3_done else ("In Transit" if order_status == "OUT_FOR_DELIVERY" else ("Ready for Pickup" if order_status in ["READY_FOR_HANDOFF", "READY_FOR_PICKUP"] else f"Due: {due_str}")),
+                "done": is_step3_done,
+                "current": order_status in ["READY_FOR_HANDOFF", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY"],
+                "detail_badge": "Final Fulfillment"
+            }
+        ]
+    else:
+        # BESPOKE_PREORDER or MIXED_CONSOLIDATED
+        step = 1
+        status_text = "Waiting for VietQR Payment"
+        status_badge = "bg-[#FFF8F4] text-[#E65100] border-[#E65100]/30"
+
+        if order_status == "PAID_PENDING_APPROVAL":
+            step = 2
+            status_text = "Paid via VietQR • Pending Sales Staff (NV-BH) Review"
+            status_badge = "bg-[#E8F5E9] text-[#2E7D32] border-[#2E7D32]/30"
+        elif order_status == "APPROVED_FOR_PRODUCTION":
+            step = 3
+            status_text = "Bakery Approved • Queued for Hearth Oven Baking"
+            status_badge = "bg-[#E3F2FD] text-[#1565C0] border-[#1565C0]/30"
+        elif order_status == "BAKING":
+            step = 3
+            status_text = "Baking in Hearth Deck Oven"
+            status_badge = "bg-[#FFF3E0] text-[#E65100] border-[#E65100]/30"
+        elif order_status == "DECORATING":
+            step = 4
+            status_text = "Artisan Frosting & Decoration in Progress"
+            status_badge = "bg-[#F3E5F5] text-[#7B1FA2] border-[#7B1FA2]/30"
+        elif order_status == "COMPLETED_QA":
+            step = 4
+            status_text = "QA Photographic Inspection Completed & Verified"
+            status_badge = "bg-[#E8F5E9] text-[#2E7D32] border-[#2E7D32]/30"
+        elif order_status in ["READY_FOR_HANDOFF", "READY_FOR_PICKUP"]:
+            step = 5
+            status_text = "Ready for Atelier Counter Pickup" if fulfillment_type == "PICKUP" else "Packaged & Awaiting Courier Dispatch"
+            status_badge = "bg-[#E0F2F1] text-[#00695C] border-[#00695C]/30"
+        elif order_status == "OUT_FOR_DELIVERY":
+            step = 5
+            status_text = "Out for Courier Delivery to Doorstep"
+            status_badge = "bg-[#E8EAF6] text-[#283593] border-[#283593]/30"
+        elif order_status in ["DELIVERED", "COMPLETED"]:
+            step = 5
+            status_text = "Delivered & Safely Handed Over to Patron"
+            status_badge = "bg-[#D8F3DC] text-[#2D6A4F] border-[#2D6A4F]/30"
+        elif order_status == "CANCELLED":
+            step = 1
+            status_text = "Order Cancelled"
+            status_badge = "bg-[#FFEBEE] text-[#C62828] border-[#C62828]/30"
+
+        timeline = [
+            {
+                "step": 1,
+                "title": "1. Order Placed & Payment Settled",
+                "subtitle": "VietQR bank transfer verified via SePay webhook. Master order ticket recorded in atelier ledger." if is_paid else "Order ticket created. Awaiting VietQR bank transfer settlement.",
+                "actor": "System Automation",
+                "time": created_str,
+                "done": is_paid,
+                "current": order_status in ["SUBMITTED", "PENDING_PAYMENT"],
+                "detail_badge": "VietQR Settled" if is_paid else "Pending Payment"
+            },
+            {
+                "step": 2,
+                "title": "2. Bakery Capacity & Sales Approved",
+                "subtitle": "Reviewed and approved by Sales Staff (NV-BH) for structural feasibility and ingredients balance." if is_approved else "Sales Staff (NV-BH) reviewing structural specifications and oven capacity.",
+                "actor": "Sales Staff (NV-BH)",
+                "time": "Approved" if is_approved else ("In Queue" if is_paid else "Pending"),
+                "done": is_approved,
+                "current": order_status == "PAID_PENDING_APPROVAL",
+                "detail_badge": "Approved by NV-BH" if is_approved else "Awaiting Review"
+            },
+            {
+                "step": 3,
+                "title": "3. Kitchen Hearth Oven Baking",
+                "subtitle": "Artisanal sponge layers baked in deck hearth oven and cooled naturally at calibrated temperature." if is_baked else ("Currently baking in deck hearth oven..." if order_status == "BAKING" else "Scheduled for hearth deck oven dispatch."),
+                "actor": "Kitchen Baker (NV-BEP)",
+                "time": "Completed" if is_baked else ("Baking Now" if order_status == "BAKING" else "Upcoming"),
+                "done": is_baked,
+                "current": order_status in ["APPROVED_FOR_PRODUCTION", "BAKING"],
+                "detail_badge": "Hearth Deck Oven No. 2"
+            },
+            {
+                "step": 4,
+                "title": "4. Decorating & QA Inspection",
+                "subtitle": "Handcrafted frosting, bespoke piped inscriptions, and dual photographic QA inspection verified." if is_qa_done else ("Artisan decorating and piping inscription in progress..." if order_status == "DECORATING" else "Artisan decoration and QA photo inspection scheduled."),
+                "actor": "Decorator (NV-DECOR)",
+                "time": "QA Verified" if is_qa_done else ("In Progress" if order_status == "DECORATING" else "Upcoming"),
+                "done": is_qa_done,
+                "current": order_status == "DECORATING",
+                "detail_badge": "Dual QA Photo Logged" if is_qa_done else "Artisan Finishing"
+            },
+            {
+                "step": 5,
+                "title": "5. Handover / Courier Delivery",
+                "subtitle": "Handed over safely to patron at destination." if is_delivered else ("Courier in transit to destination..." if order_status == "OUT_FOR_DELIVERY" else ("Ready for pickup at atelier counter." if fulfillment_type == "PICKUP" else "Packaged in presentation case and staged for courier handover.")),
+                "actor": "Atelier Logistics",
+                "time": "Delivered" if is_delivered else ("In Transit" if order_status == "OUT_FOR_DELIVERY" else ("Ready for Pickup" if order_status in ["READY_FOR_HANDOFF", "READY_FOR_PICKUP"] else f"Due: {due_str}")),
+                "done": is_delivered,
+                "current": order_status in ["COMPLETED_QA", "READY_FOR_HANDOFF", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY"],
+                "detail_badge": "Final Fulfillment"
+            }
+        ]
+
+    consolidated_notice = None
+    if order_flow_type == "MIXED_CONSOLIDATED":
+        chilled_items = [
+            {"cake_name": it["cake_name"], "quantity": it["quantity"]}
+            for it in items
+            if it.get("is_chilled")
+        ]
+        consolidated_notice = {
+            "is_consolidated": True,
+            "badge_text": "Consolidated Handover • 1 Single Trip",
+            "notice_title": "Consolidated Handover Notice",
+            "notice_message": "This order combines your celebration cake with ready-to-eat showcase pastries. All items are staged and handed over together in 1 single trip on your scheduled slot.",
+            "chilled_items_status": "Reserved in Atelier Showcase",
+            "chilled_items": chilled_items,
         }
-    ]
 
     return {
         "order_id": str(order_id),
         "code": order_code,
         "order_code": order_code,
         "order_status": order_status,
+        "order_flow_type": order_flow_type,
         "current_step": step,
         "status_text": status_text,
         "status_badge": status_badge,
-        # Lifecycle boolean flags for frontend progress indicators
         "is_paid": is_paid,
         "is_approved": is_approved,
         "is_baked": is_baked,
@@ -1352,14 +1745,238 @@ def _build_tracking_payload(cur, order):
         "grand_total": grand_total,
         "items": items,
         "timeline": timeline,
-        "qa_photos": qa_photos
+        "qa_photos": qa_photos,
+        "consolidated_delivery_notice": consolidated_notice,
     }
 
 
-@router.get("/orders/track/{order_code}", response_model=ApiResponse)
-def track_order(order_code: str, phone: Optional[str] = Query(None)):
+@router.get("/orders/history", response_model=ApiResponse)
+def get_order_history(
+    phone: Optional[str] = Query(None),
+    codes: Optional[str] = Query(None),
+    user: Optional[dict] = Depends(get_optional_current_user),
+):
     """
-    Public order progress tracking via Order Code + 10-digit Phone Number.
+    Retrieve real PostgreSQL order history (both in-progress & completed orders)
+    for the signed-in patron (Google Auth or Email) and/or matching 10-digit guest phone
+    or browser-placed order codes. Never returns arbitrary unrelated users' orders.
+    """
+    user_id = str(user.get("sub")) if user and user.get("sub") else None
+    user_email = str(user.get("email") or "").strip().lower() if user else ""
+    clean_phone = re.sub(r"\D", "", phone or "")
+    code_list = [
+        c.strip().upper().replace("#", "")
+        for c in (codes or "").split(",")
+        if c.strip()
+    ][:25]
+
+    where_clauses = []
+    params: list = []
+
+    if user_id and _is_valid_uuid(user_id):
+        where_clauses.append("o.user_id = %s::uuid")
+        params.append(user_id)
+        if not user_email:
+            with get_db() as conn_u:
+                with conn_u.cursor() as cur_u:
+                    cur_u.execute("SELECT email FROM users WHERE user_id = %s::uuid LIMIT 1;", (user_id,))
+                    u_row = cur_u.fetchone()
+                    if u_row and u_row.get("email"):
+                        user_email = str(u_row["email"]).strip().lower()
+
+    if user_email:
+        where_clauses.append("(LOWER(COALESCE(o.notification_email, '')) = %s OR LOWER(COALESCE(u.email, '')) = %s)")
+        params.extend([user_email, user_email])
+
+    if clean_phone and len(clean_phone) >= 9:
+        tail9 = clean_phone[-9:]
+        where_clauses.append(
+            "(RIGHT(REGEXP_REPLACE(COALESCE(u.phone, ''), '\\D', '', 'g'), 9) = %s OR COALESCE(o.delivery_address_snapshot, '') LIKE %s)"
+        )
+        params.extend([tail9, f"%{clean_phone}%"])
+
+    if code_list:
+        where_clauses.append("UPPER(REPLACE(o.order_code, '#', '')) = ANY(%s)")
+        params.append(code_list)
+
+    if not where_clauses:
+        return ApiResponse.success(data=[], message="No account or phone criteria provided.")
+
+    where_sql = " OR ".join(where_clauses)
+
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"""
+                SELECT o.order_id, o.order_code, o.order_status, o.order_flow_type,
+                       o.fulfillment_type, o.delivery_address_snapshot,
+                       o.grand_total, o.cake_revenue, o.shipping_fee, o.discount_amount,
+                       o.due_time, o.created_at, o.blueprint_id,
+                       u.full_name as customer_name, u.phone as customer_phone,
+                       p.pay_method, p.pay_status,
+                       b.diameter_cm, b.sponge_flavor, b.frosting_color,
+                       COALESCE(s.concept_img_url, c_lead.image_url) as lead_image,
+                       COALESCE(s.prompt_text, c_lead.cake_name) as lead_name
+                FROM orders o
+                JOIN users u ON o.user_id = u.user_id
+                LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
+                LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
+                LEFT JOIN LATERAL (
+                    SELECT p1.pay_method, p1.pay_status
+                    FROM payments p1
+                    WHERE p1.order_id = o.order_id
+                    ORDER BY p1.created_at DESC
+                    LIMIT 1
+                ) p ON true
+                LEFT JOIN LATERAL (
+                    SELECT oi1.cake_id
+                    FROM order_items oi1
+                    WHERE oi1.order_id = o.order_id
+                    ORDER BY CASE WHEN oi1.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi1.order_item_id ASC
+                    LIMIT 1
+                ) oi_lead ON true
+                LEFT JOIN cakes c_lead ON oi_lead.cake_id = c_lead.cake_id
+                WHERE {where_sql}
+                ORDER BY o.created_at DESC
+                LIMIT 50;
+                """,
+                tuple(params),
+            )
+            orders = cur.fetchall()
+
+            items_map: dict = {}
+            if orders:
+                order_ids = [str(r["order_id"]) for r in orders]
+                cur.execute(
+                    """
+                    SELECT oi.order_id::text as order_id, oi.quantity, oi.price_at_purchase,
+                           oi.selected_size_cm, oi.frosting_color, oi.lettering_text,
+                           oi.item_fulfillment_type,
+                           COALESCE(c.cake_name, 'Artisanal Cake') as cake_name,
+                           c.image_url
+                    FROM order_items oi
+                    LEFT JOIN cakes c ON oi.cake_id = c.cake_id
+                    WHERE oi.order_id = ANY(%s::uuid[])
+                    ORDER BY CASE WHEN oi.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi.order_item_id ASC;
+                    """,
+                    (order_ids,),
+                )
+                for it in cur.fetchall():
+                    oid_k = it["order_id"]
+                    items_map.setdefault(oid_k, []).append(
+                        {
+                            "cake_name": it["cake_name"],
+                            "quantity": int(it["quantity"] or 1),
+                            "price": float(it["price_at_purchase"] or 0),
+                            "size_cm": float(it["selected_size_cm"]) if it.get("selected_size_cm") is not None else None,
+                            "frosting_color": it.get("frosting_color"),
+                            "lettering_text": it.get("lettering_text"),
+                            "item_fulfillment_type": it.get("item_fulfillment_type") or "PRE_ORDER",
+                            "image_url": it.get("image_url"),
+                        }
+                    )
+
+            history_out = []
+            for r in orders:
+                oid_s = str(r["order_id"])
+                status_raw = (r.get("order_status") or "SUBMITTED").upper()
+                flow_raw = (r.get("order_flow_type") or "BESPOKE_PREORDER").upper()
+                is_rte = flow_raw == "READY_TO_EAT_ONLY"
+                total_steps = 3 if is_rte else 5
+
+                if status_raw in ("SUBMITTED", "PENDING_PAYMENT"):
+                    cur_step = 1
+                    st_text = "COD Submitted • Awaiting Review" if (r.get("pay_method") == "COD") else "Awaiting Payment"
+                elif status_raw == "PAID_PENDING_APPROVAL":
+                    cur_step = 2
+                    st_text = "Paid • Pending Sales Review"
+                elif status_raw == "APPROVED_FOR_PRODUCTION":
+                    cur_step = 2 if is_rte else 3
+                    st_text = "Showcase Packaging" if is_rte else "Approved for Kitchen"
+                elif status_raw == "BAKING":
+                    cur_step = 3
+                    st_text = "Baking in Deck Oven"
+                elif status_raw in ("DECORATING", "COMPLETED_QA"):
+                    cur_step = 4
+                    st_text = "Decorating & QA Check"
+                elif status_raw in ("READY_FOR_HANDOFF", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY"):
+                    cur_step = total_steps
+                    st_text = "Ready for Pickup" if r.get("fulfillment_type") == "PICKUP" else "Out for Delivery"
+                elif status_raw in ("DELIVERED", "COMPLETED"):
+                    cur_step = total_steps
+                    st_text = "Delivered & Completed"
+                elif status_raw in ("CANCELLED", "REJECTED"):
+                    cur_step = 1
+                    st_text = "Cancelled" if status_raw == "CANCELLED" else "Rejected"
+                else:
+                    cur_step = 2
+                    st_text = status_raw.replace("_", " ").title()
+
+                is_completed = status_raw in ("DELIVERED", "COMPLETED")
+                is_cancelled = status_raw in ("CANCELLED", "REJECTED")
+                is_active = not is_completed and not is_cancelled
+
+                row_items = items_map.get(oid_s, [])
+                primary_name = (
+                    row_items[0]["cake_name"]
+                    if row_items
+                    else (r.get("lead_name") or "Artisanal Celebration Cake")
+                )
+                primary_img = (
+                    (row_items[0].get("image_url") if row_items else None)
+                    or r.get("lead_image")
+                    or "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600"
+                )
+                total_units = sum(it["quantity"] for it in row_items) if row_items else 1
+                addr_raw = r.get("delivery_address_snapshot") or ""
+                phone_match = re.search(r"Phone:\s*(\d{9,11})", addr_raw)
+                extracted_phone = (
+                    phone_match.group(1)
+                    if phone_match
+                    else re.sub(r"\D", "", r.get("customer_phone") or "")
+                )
+
+                history_out.append(
+                    {
+                        "order_id": oid_s,
+                        "order_code": r["order_code"],
+                        "order_status": status_raw,
+                        "order_flow_type": flow_raw,
+                        "fulfillment_type": (r.get("fulfillment_type") or "DELIVERY").lower(),
+                        "grand_total": float(r["grand_total"] or 0),
+                        "created_at": r["created_at"].astimezone(VN_TZ).strftime("%b %d, %Y • %I:%M %p") if r.get("created_at") else "",
+                        "created_at_iso": r["created_at"].isoformat() if r.get("created_at") else "",
+                        "due_time": r["due_time"].astimezone(VN_TZ).strftime("%b %d • %I:%M %p") if r.get("due_time") else "",
+                        "pay_method": r.get("pay_method") or "COD",
+                        "pay_status": r.get("pay_status") or "PENDING",
+                        "primary_item_name": primary_name,
+                        "primary_item_image": primary_img,
+                        "total_items_count": len(row_items) or 1,
+                        "total_units": total_units,
+                        "items_preview": row_items,
+                        "current_step": cur_step,
+                        "total_steps": total_steps,
+                        "status_text": st_text,
+                        "is_active": is_active,
+                        "is_completed": is_completed,
+                        "is_cancelled": is_cancelled,
+                        "customer_name": r.get("customer_name") or "Valued Patron",
+                        "tracking_phone": extracted_phone,
+                    }
+                )
+
+    return ApiResponse.success(data=history_out, message="Order history retrieved successfully.")
+
+
+@router.get("/orders/track/{order_code}", response_model=ApiResponse)
+def track_order(
+    order_code: str,
+    phone: Optional[str] = Query(None),
+    user: Optional[dict] = Depends(get_optional_current_user),
+):
+    """
+    Public order progress tracking via Order Code + 10-digit Phone Number,
+    or direct one-click tracking when requested by the authenticated owner.
     Strictly queries PostgreSQL 16 3NF tables without mock data.
     """
     clean_code = order_code.strip().upper().replace("#", "")
@@ -1371,7 +1988,7 @@ def track_order(order_code: str, phone: Optional[str] = Query(None)):
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute("""
-                SELECT o.order_id, o.order_code, o.fulfillment_type, o.delivery_address_snapshot,
+                SELECT o.order_id, o.user_id, o.notification_email, o.order_code, o.fulfillment_type, o.order_flow_type, o.delivery_address_snapshot,
                        o.cake_revenue, o.shipping_fee, o.discount_amount, o.grand_total,
                        o.due_time, o.created_at, o.order_status, o.blueprint_id,
                        u.full_name as customer_name, u.email as customer_email, u.phone as customer_phone
@@ -1387,8 +2004,19 @@ def track_order(order_code: str, phone: Optional[str] = Query(None)):
             if not order:
                 return ApiResponse.error(message="Order code not found in our records. Please verify your tracking code.")
 
-            # Phone verification: If phone is provided, strictly verify 10 digits
-            if phone:
+            is_owner = False
+            if user and user.get("sub"):
+                u_sub = str(user.get("sub"))
+                u_email = str(user.get("email") or "").strip().lower()
+                if u_sub == str(order.get("user_id")):
+                    is_owner = True
+                elif u_email and u_email in (
+                    str(order.get("customer_email") or "").strip().lower(),
+                    str(order.get("notification_email") or "").strip().lower(),
+                ):
+                    is_owner = True
+
+            if phone and not is_owner:
                 if len(clean_phone) != 10:
                     return ApiResponse.error(message="Phone number must be exactly 10 digits (e.g. 0774568612).")
 
@@ -1406,9 +2034,12 @@ def track_order(order_code: str, phone: Optional[str] = Query(None)):
 
 
 @router.post("/orders/track", response_model=ApiResponse)
-def track_order_post(req: OrderTrackQueryRequest):
+def track_order_post(
+    req: OrderTrackQueryRequest,
+    user: Optional[dict] = Depends(get_optional_current_user),
+):
     """Public order tracking via POST body (Order Code + Phone Number)."""
-    return track_order(order_code=req.order_code, phone=req.phone)
+    return track_order(order_code=req.order_code, phone=req.phone, user=user)
 
 
 @router.post("/orders/{order_code}/simulate-payment", response_model=ApiResponse)
@@ -1455,13 +2086,15 @@ def simulate_order_payment(order_code: str):
 def resend_order_email(order_code: str, phone: Optional[str] = Query(None)):
     """
     On-demand email receipt resend for tracked orders.
-    Verifies phone match and triggers MailService.send_order_confirmation via real Google SMTP.
+    Verifies phone match and triggers Cinema-Ticket Invoice/Stage email via Google SMTP.
     """
     clean_code = order_code.strip().upper().replace("#", "")
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute("""
-                SELECT o.order_id, o.order_code, o.grand_total, u.email as customer_email, u.phone as customer_phone, o.delivery_address_snapshot
+                SELECT o.order_id, o.order_code, o.grand_total,
+                       COALESCE(NULLIF(o.notification_email, ''), u.email) as customer_email,
+                       u.phone as customer_phone, o.delivery_address_snapshot
                 FROM orders o
                 JOIN users u ON o.user_id = u.user_id
                 WHERE REPLACE(UPPER(o.order_code), '-', '') = REPLACE(%s, '-', '')
@@ -1480,12 +2113,11 @@ def resend_order_email(order_code: str, phone: Optional[str] = Query(None)):
                     return ApiResponse.error(message="Phone number does not match this order.")
             
             dest_email = order.get("customer_email") or settings.MAIL_USERNAME
-            grand_total = float(order.get("grand_total") or 0.0)
 
-    sent = MailService.send_order_confirmation(
-        to_email=dest_email,
+    sent = MailService.dispatch_order_email(
         order_code=order["order_code"],
-        grand_total=grand_total
+        to_email=dest_email,
+        force_send=True,
     )
 
     if sent:

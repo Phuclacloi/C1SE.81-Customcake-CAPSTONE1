@@ -35,6 +35,15 @@ export interface BackendDecoratorTask {
   cake_pic?: string | null;
   box_pic?: string | null;
   inspected_at?: string | null;
+  order_items?: Array<{
+    cake_name: string;
+    quantity: number;
+    selected_size_cm?: number | null;
+    frosting_color?: string | null;
+    lettering_text?: string | null;
+    item_fulfillment_type?: string;
+  }>;
+  item_count?: number;
 }
 
 export interface CakeTask {
@@ -95,6 +104,15 @@ export interface CakeDetailData {
   cake_pic?: string | null;
   box_pic?: string | null;
   inspected_at?: string | null;
+  order_items?: Array<{
+    cake_name: string;
+    quantity: number;
+    selected_size_cm?: number | null;
+    frosting_color?: string | null;
+    lettering_text?: string | null;
+    item_fulfillment_type?: string;
+  }>;
+  item_count?: number;
 }
 
 const getApiBaseUrl = (): string => {
@@ -158,7 +176,7 @@ export const mapBackendTaskToCakeTask = (t: BackendDecoratorTask): CakeTask => {
 
   const tierCount = t.tiers || 1;
   const baseDiameter = t.diameter_cm || 20;
-  const flavor = t.sponge_flavor || "Vanilla";
+  const flavor = (t.sponge_flavor || "").trim();
 
   const tiers: Array<{ tierNumber: number; panDiameterCm: number; flavor?: string; layersCount?: number }> = [];
   for (let i = 1; i <= tierCount; i++) {
@@ -166,20 +184,25 @@ export const mapBackendTaskToCakeTask = (t: BackendDecoratorTask): CakeTask => {
     tiers.push({
       tierNumber: i,
       panDiameterCm: dia,
-      flavor: flavor,
+      flavor: flavor || undefined,
     });
   }
 
   const tiersStr = tiers.map((tier) => `T${tier.tierNumber} ${tier.panDiameterCm}cm`).join(" + ");
+  const itemList = t.order_items || [];
   const rawCakeName = t.cake_name || (t.prompt_text ? t.prompt_text.replace(/^\[TEST\]\s*/i, "").trim() : "");
-  const cakeName = rawCakeName || `${tierCount}-Tier Artisanal (${flavor})`;
+  const cakeName = rawCakeName || `${tierCount}-Tier Artisanal`;
 
+  const flavorSuffix = flavor ? ` (${flavor})` : "";
   const specs: string[] = [
     tierCount > 1
-      ? `${tierCount} Tiers: ${tiersStr} (${flavor})`
-      : `Single Tier: ${baseDiameter}cm (${flavor})`,
+      ? `${tierCount} Tiers: ${tiersStr}${flavorSuffix}`
+      : `Single Tier: ${baseDiameter}cm${flavorSuffix}`,
     `${t.frosting_color || "Pastel Buttercream"} Finish`,
   ];
+  if (itemList.length > 1) {
+    specs.push(`Full Order (${itemList.length}): ${itemList.map((it) => `${it.quantity}x ${it.cake_name}`).join(" + ")}`);
+  }
 
   let turntable = undefined;
   if (status === "in_progress") {
@@ -226,7 +249,7 @@ export const mapBackendTaskToCakeTask = (t: BackendDecoratorTask): CakeTask => {
     spongeFlavor: flavor,
     tiers,
     boardLettering,
-    accents: "Gold Acrylic Topper • Custom Plating",
+    accents: "Atelier Artisanal Finish",
     turntable,
     qaPhotos,
     rawTask: t,

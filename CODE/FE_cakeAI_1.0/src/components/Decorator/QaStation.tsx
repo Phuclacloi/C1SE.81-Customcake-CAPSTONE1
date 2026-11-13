@@ -21,7 +21,6 @@ import {
   ArrowRight,
   Package,
   Layers,
-  Sparkles,
   Warehouse,
   User,
 } from "lucide-react";
@@ -58,7 +57,7 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
   );
   const [issueDescription, setIssueDescription] = useState("");
   const [handoverNote, setHandoverNote] = useState(
-    "Topper secured with food-safe dowel; handle upright. Cold-chain chilled at 4°C ready for dispatch."
+    "Topper secured with food-safe dowel; handle upright. Presentation box sealed for handover."
   );
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 

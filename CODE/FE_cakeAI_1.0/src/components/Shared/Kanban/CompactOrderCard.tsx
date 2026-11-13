@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useRef } from "react";
-import { GripVertical, Sparkles, Clock, Flame, User } from "lucide-react";
+import { GripVertical, FileText, Clock, Flame, User } from "lucide-react";
 import { normalizeNFC, formatDueTime, removeVietnameseTones, formatEnglishCakeTitle } from "./types";
 import DueBadge from "./DueBadge";
 
@@ -15,6 +15,7 @@ export interface CompactOrderCardProps {
   specChip: string;
   fullSpecsTooltip?: string;
   customerNote?: string;
+  imageUrl?: string;
   isDragging?: boolean;
   onDragStart?: (e: React.DragEvent) => void;
   onDragEnd?: (e: React.DragEvent) => void;
@@ -39,6 +40,7 @@ export default function CompactOrderCard({
   specChip,
   fullSpecsTooltip,
   customerNote,
+  imageUrl,
   isDragging = false,
   onDragStart,
   onDragEnd,
@@ -131,17 +133,31 @@ export default function CompactOrderCard({
         )}
       </div>
 
-      {/* Hàng 2: Title (line-clamp-2, có title attribute, giữ font-size) */}
-      <div className="min-w-0 py-0.5">
-        <h3
-          className="font-headline text-[13px] font-bold text-[#280006] leading-snug min-w-0 line-clamp-2"
-          title={normalizedTitle}
-        >
-          {normalizedTitle}
-        </h3>
+      {/* Hàng 2: Title & optional thumbnail */}
+      <div className="flex items-center gap-2 py-0.5 min-w-0">
+        {imageUrl && (
+          <div className="relative w-10 h-10 rounded-lg overflow-hidden shrink-0 border border-[#7A3E2D]/20 bg-[#F3EDE9]">
+            <img
+              src={imageUrl}
+              alt={normalizedTitle}
+              onError={(e) => {
+                e.currentTarget.src = "/images/cakes/cake_001_15789855.jpg";
+              }}
+              className="w-full h-full object-cover"
+            />
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <h3
+            className="font-headline text-[13px] font-bold text-[#280006] leading-snug min-w-0 line-clamp-2"
+            title={normalizedTitle}
+          >
+            {normalizedTitle}
+          </h3>
+        </div>
       </div>
 
-      {/* Hàng 3: Trái: customer (icon + tên, muted) + chips + sparkle (cạnh chips). Phải: Action button shrink-0 ml-auto */}
+      {/* Hàng 3: Trái: customer (icon + tên, muted) + chips + note. Phải: Action button shrink-0 ml-auto */}
       <div className="flex items-center flex-wrap gap-1.5 pt-1 border-t border-[#7A3E2D]/10 shrink-0 text-xs">
         {/* Customer: icon user nhỏ + tên, muted */}
         <span
@@ -152,7 +168,7 @@ export default function CompactOrderCard({
           <span className="text-[#280006] font-medium">{normalizedCustomer}</span>
         </span>
 
-        {/* Chips + Sparkle (cạnh chips): hiển thị đủ nội dung, không truncate, wrap tự nhiên */}
+        {/* Chips + Note icon (cạnh chips): hiển thị đủ nội dung, không truncate, wrap tự nhiên */}
         <div className="inline-flex items-center gap-1 shrink-0">
           <span
             className="inline-block text-[12px] bg-[#FFF8F4] hover:bg-[#FBEFE9] border border-[#7A3E2D]/20 text-[#5C4033] px-2 py-0.5 rounded font-mono font-semibold cursor-default transition-colors whitespace-normal"
@@ -161,7 +177,7 @@ export default function CompactOrderCard({
             {specChip}
           </span>
 
-          {/* Sparkle icon (cạnh chips) */}
+          {/* Customer Note icon (cạnh chips) */}
           {customerNote && (
             <span
               className="text-[#B45309] bg-amber-50 border border-amber-200 p-0.5 rounded cursor-help shrink-0"
@@ -172,7 +188,7 @@ export default function CompactOrderCard({
                 onClickCard();
               }}
             >
-              <Sparkles className="w-3.5 h-3.5 text-[#C9A45C]" aria-hidden="true" />
+              <FileText className="w-3.5 h-3.5 text-[#B45309]" aria-hidden="true" />
             </span>
           )}
         </div>

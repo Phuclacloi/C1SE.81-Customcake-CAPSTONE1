@@ -5,8 +5,85 @@ import React, { useState, useRef, useEffect } from "react";
 interface TimePickerProps {
   selectedTime: string;
   onChange: (timeStr: string) => void;
+  selectedDateIso?: string;
   label?: string;
   required?: boolean;
+}
+
+export function getVnNowClock(): {
+  dateIso: string;
+  hour: number;
+  minute: number;
+  totalMinutes: number;
+} {
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).formatToParts(new Date());
+    const map: Record<string, string> = {};
+    for (const p of parts) {
+      if (p.type !== "literal") map[p.type] = p.value;
+    }
+    const hour = Number(map.hour === "24" ? 0 : map.hour || 0);
+    const minute = Number(map.minute || 0);
+    return {
+      dateIso: `${map.year}-${map.month}-${map.day}`,
+      hour,
+      minute,
+      totalMinutes: hour * 60 + minute,
+    };
+  } catch {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return {
+      dateIso: `${y}-${m}-${day}`,
+      hour: d.getHours(),
+      minute: d.getMinutes(),
+      totalMinutes: d.getHours() * 60 + d.getMinutes(),
+    };
+  }
+}
+
+export function parseTimeSlotTo24h(slotStr: string): string {
+  const m12 = /(\d{1,2}):(\d{2})\s*(AM|PM)/i.exec(slotStr || "");
+  if (m12) {
+    let h = parseInt(m12[1], 10);
+    const mins = parseInt(m12[2], 10);
+    const mer = m12[3].toUpperCase();
+    if (mer === "PM" && h < 12) h += 12;
+    if (mer === "AM" && h === 12) h = 0;
+    return `${String(h).padStart(2, "0")}:${String(mins).padStart(2, "0")}`;
+  }
+  const m24 = /(\d{2}):(\d{2})/.exec(slotStr || "");
+  if (m24) return `${m24[1]}:${m24[2]}`;
+  return "14:00";
+}
+
+export function findNextValidMinutesToday(nowMinutes: number): number | null {
+  const morningStart = 7 * 60 + 30;
+  const morningEnd = 12 * 60;
+  const afternoonStart = 13 * 60;
+  const afternoonEnd = 19 * 60;
+
+  let candidate = Math.ceil(nowMinutes / 15) * 15;
+  if (candidate < morningStart) candidate = morningStart;
+  if (candidate > morningEnd && candidate < afternoonStart) candidate = afternoonStart;
+  if (candidate > afternoonEnd) return null;
+  return candidate;
+}
+
+export function minutesTo24h(totalMins: number): string {
+  const h = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
 function Icon({ name, className = "" }: { name: string; className?: string }) {
@@ -18,7 +95,7 @@ function Icon({ name, className = "" }: { name: string; className?: string }) {
 }
 
 // Helper to format 24h "HH:MM" to readable 12h English format
-function formatTimeToEnglish(timeStr: string): string {
+export function formatTimeToEnglish(timeStr: string): string {
   const [hStr, mStr] = timeStr.split(":");
   const h = parseInt(hStr, 10);
   const m = parseInt(mStr || "0", 10);
@@ -34,14 +111,46 @@ function formatTimeToEnglish(timeStr: string): string {
 export default function TimePicker({
   selectedTime,
   onChange,
+  selectedDateIso,
   label = "Time",
   required = true,
 }: TimePickerProps) {
   const [isOpen, setIsOpen] = useState(false);
-  // Default to 09:30 AM
-  const [inputTime, setInputTime] = useState("09:30");
+  const [inputTime, setInputTime] = useState(() => parseTimeSlotTo24h(selectedTime));
   const [errorMessage, setErrorMessage] = useState("");
+  const [vnNow, setVnNow] = useState(() => getVnNowClock());
   const containerRef = useRef<HTMLDivElement>(null);
+
+  const isTodaySelected = Boolean(selectedDateIso && selectedDateIso === vnNow.dateIso);
+  const minAllowedTodayMins = isTodaySelected ? Math.max(7 * 60 + 30, vnNow.totalMinutes) : 7 * 60 + 30;
+  const isTodayWindowClosed = isTodaySelected && vnNow.totalMinutes > 19 * 60;
+  const minTimeInputStr = isTodaySelected ? minutesTo24h(Math.min(19 * 60, minAllowedTodayMins)) : "07:30";
+
+  useEffect(() => {
+    const syncClock = () => setVnNow(getVnNowClock());
+    syncClock();
+    const timer = setInterval(syncClock, 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const parsed24 = parseTimeSlotTo24h(selectedTime);
+    setInputTime(parsed24);
+  }, [selectedTime]);
+
+  useEffect(() => {
+    if (!isTodaySelected || isTodayWindowClosed) return;
+    const [hStr, mStr] = parseTimeSlotTo24h(selectedTime).split(":");
+    const selMins = Number(hStr) * 60 + Number(mStr);
+    if (!isNaN(selMins) && selMins < vnNow.totalMinutes) {
+      const nextMins = findNextValidMinutesToday(vnNow.totalMinutes);
+      if (nextMins !== null) {
+        const next24 = minutesTo24h(nextMins);
+        setInputTime(next24);
+        onChange(formatTimeToEnglish(next24));
+      }
+    }
+  }, [isTodaySelected, isTodayWindowClosed, vnNow.totalMinutes, selectedTime, onChange]);
 
   // Close when clicking outside
   useEffect(() => {
@@ -54,7 +163,7 @@ export default function TimePicker({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Validation function enforcing 07:30 - 12:00 & 13:00 - 19:00
+  // Validation function enforcing 07:30 - 12:00 & 13:00 - 19:00 and real-time cutoff on Today
   const validateTime = (time24h: string): string | null => {
     if (!time24h) return "Please enter an exact time";
 
@@ -78,6 +187,15 @@ export default function TimePicker({
     if (totalMins > afternoonEnd) {
       return "Bakery delivery service concludes at 07:00 PM (19:00)";
     }
+    if (isTodaySelected) {
+      const liveNow = getVnNowClock();
+      if (liveNow.totalMinutes > afternoonEnd) {
+        return "Today's delivery window (07:30 – 19:00) has ended. Please select another date.";
+      }
+      if (totalMins < liveNow.totalMinutes) {
+        return `Cannot select a past time for today (current time: ${minutesTo24h(liveNow.totalMinutes)} UTC+7).`;
+      }
+    }
     return null;
   };
 
@@ -96,9 +214,11 @@ export default function TimePicker({
 
   // Step adjust helper (-15m / +15m)
   const handleStepAdjust = (stepMins: number) => {
+    const liveNow = getVnNowClock();
+    const minFloor = isTodaySelected ? Math.max(7 * 60 + 30, liveNow.totalMinutes) : 7 * 60 + 30;
     const [hStr, mStr] = inputTime.split(":");
     let total = parseInt(hStr, 10) * 60 + parseInt(mStr || "0", 10) + stepMins;
-    if (total < 7 * 60 + 30) total = 7 * 60 + 30;
+    if (total < minFloor) total = Math.min(19 * 60, minFloor);
     if (total > 19 * 60) total = 19 * 60;
 
     const newH = Math.floor(total / 60);
@@ -174,8 +294,12 @@ export default function TimePicker({
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                disabled={isTodayWindowClosed || (isTodaySelected && (() => {
+                  const [hs, ms] = inputTime.split(":");
+                  return Number(hs) * 60 + Number(ms) - 15 < vnNow.totalMinutes;
+                })())}
                 onClick={() => handleStepAdjust(-15)}
-                className="w-8 h-10 rounded-xl bg-[#FFF8F4] hover:bg-[#fddccc] text-[#4C0816] font-bold text-xs border border-[#7A3E2D]/20 flex items-center justify-center transition-colors cursor-pointer"
+                className="w-8 h-10 rounded-xl bg-[#FFF8F4] hover:bg-[#fddccc] disabled:opacity-40 disabled:cursor-not-allowed text-[#4C0816] font-bold text-xs border border-[#7A3E2D]/20 flex items-center justify-center transition-colors cursor-pointer"
                 title="Subtract 15 minutes"
               >
                 -15m
@@ -184,19 +308,23 @@ export default function TimePicker({
               <div className="relative flex-1">
                 <input
                   type="time"
+                  min={minTimeInputStr}
+                  max="19:00"
+                  disabled={isTodayWindowClosed}
                   value={inputTime}
                   onChange={(e) => {
                     setInputTime(e.target.value);
                     setErrorMessage("");
                   }}
-                  className="w-full h-10 px-3 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-2 focus:ring-[#4C0816]/15 text-sm font-bold text-[#1D1B19] outline-none text-center bg-white"
+                  className="w-full h-10 px-3 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-2 focus:ring-[#4C0816]/15 disabled:bg-stone-100 disabled:text-stone-400 text-sm font-bold text-[#1D1B19] outline-none text-center bg-white"
                 />
               </div>
 
               <button
                 type="button"
+                disabled={isTodayWindowClosed}
                 onClick={() => handleStepAdjust(15)}
-                className="w-8 h-10 rounded-xl bg-[#FFF8F4] hover:bg-[#fddccc] text-[#4C0816] font-bold text-xs border border-[#7A3E2D]/20 flex items-center justify-center transition-colors cursor-pointer"
+                className="w-8 h-10 rounded-xl bg-[#FFF8F4] hover:bg-[#fddccc] disabled:opacity-40 disabled:cursor-not-allowed text-[#4C0816] font-bold text-xs border border-[#7A3E2D]/20 flex items-center justify-center transition-colors cursor-pointer"
                 title="Add 15 minutes"
               >
                 +15m
@@ -205,24 +333,42 @@ export default function TimePicker({
 
             {/* Quick Time Pick Chips */}
             <div className="flex items-center gap-1.5 overflow-x-auto pt-1 pb-0.5 scrollbar-none">
-              {["08:00", "09:30", "11:00", "14:00", "16:30", "18:00"].map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => {
-                    setInputTime(t);
-                    setErrorMessage("");
-                  }}
-                  className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-colors cursor-pointer shrink-0 border ${
-                    inputTime === t
-                      ? "bg-[#4C0816] text-white border-[#4C0816]"
-                      : "bg-[#FFF8F4] text-[#71594D] border-[#7A3E2D]/15 hover:text-[#4C0816]"
-                  }`}
-                >
-                  {t}
-                </button>
-              ))}
+              {["08:00", "09:30", "11:00", "14:00", "16:30", "18:00"].map((t) => {
+                const [ch, cm] = t.split(":");
+                const chipMins = Number(ch) * 60 + Number(cm);
+                const isPastSlot = isTodaySelected && chipMins < vnNow.totalMinutes;
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    disabled={isPastSlot}
+                    title={isPastSlot ? `Slot ${t} has already passed today (UTC+7)` : `Select ${t}`}
+                    onClick={() => {
+                      if (isPastSlot) return;
+                      setInputTime(t);
+                      setErrorMessage("");
+                    }}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-colors shrink-0 border ${
+                      isPastSlot
+                        ? "bg-stone-100 text-stone-400 border-stone-200 cursor-not-allowed opacity-60 line-through"
+                        : inputTime === t
+                        ? "bg-[#4C0816] text-white border-[#4C0816] cursor-pointer"
+                        : "bg-[#FFF8F4] text-[#71594D] border-[#7A3E2D]/15 hover:text-[#4C0816] cursor-pointer"
+                    }`}
+                  >
+                    {t}
+                  </button>
+                );
+              })}
             </div>
+
+            {isTodaySelected && (
+              <p className="text-[10px] text-[#71594D] font-medium">
+                {isTodayWindowClosed
+                  ? "Today's service hours (07:30 – 19:00 UTC+7) have ended. Please choose tomorrow or a later date."
+                  : `Real-time cutoff active: slots before ${minutesTo24h(vnNow.totalMinutes)} (UTC+7) are locked.`}
+              </p>
+            )}
 
             {/* Error Message */}
             {errorMessage && (
@@ -245,8 +391,9 @@ export default function TimePicker({
 
             <button
               type="button"
+              disabled={isTodayWindowClosed}
               onClick={() => handleApplyTime()}
-              className="px-4 py-2 rounded-xl bg-[#4C0816] hover:bg-[#280006] text-white text-xs font-bold transition-all shadow-sm flex items-center gap-1 cursor-pointer active:scale-95"
+              className="px-4 py-2 rounded-xl bg-[#4C0816] hover:bg-[#280006] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold transition-all shadow-sm flex items-center gap-1 cursor-pointer active:scale-95"
             >
               <Icon name="check" className="text-[16px]" />
               <span>Confirm Time</span>

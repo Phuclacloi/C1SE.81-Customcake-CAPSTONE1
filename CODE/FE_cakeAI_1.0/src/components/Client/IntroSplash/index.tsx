@@ -60,9 +60,16 @@ export default function IntroSplashView() {
 
   return (
     <div
-      className={`min-h-screen w-full relative overflow-x-hidden bg-[#FFF8F4] text-[#1D1B19] font-sans flex flex-col justify-between selection:bg-[#EDCDBE] selection:text-[#4C0816] antialiased transition-opacity duration-300 ${
-        isFadingOut ? "opacity-40" : "opacity-100"
+      className={`fixed inset-0 w-screen h-screen overflow-hidden bg-[#FFF8F4] text-[#1D1B19] font-sans flex flex-col justify-between selection:bg-[#EDCDBE] selection:text-[#4C0816] antialiased select-none z-50 transition-opacity duration-300 ${
+        isFadingOut ? "opacity-30" : "opacity-100"
       }`}
+      style={{
+        backgroundColor: "#FFF8F4",
+        color: "#1D1B19",
+        height: "100vh",
+        width: "100vw",
+        overflow: "hidden",
+      }}
     >
       {/* Animation Styles from Stitch GD-00 */}
       <style
@@ -146,8 +153,14 @@ export default function IntroSplashView() {
         }}
       />
 
-      {/* 1. Ambient Luxury Glow Backdrop */}
-      <div className="fixed inset-0 pointer-events-none overflow-hidden flex items-center justify-center z-0">
+      {/* 1. Ambient Luxury Glow Backdrop (Radial Studio Glow) */}
+      <div
+        className="fixed inset-0 pointer-events-none overflow-hidden flex items-center justify-center z-0"
+        style={{
+          background:
+            "radial-gradient(circle at 50% 45%, rgba(201, 164, 92, 0.15) 0%, rgba(237, 205, 190, 0.22) 35%, transparent 70%)",
+        }}
+      >
         <div className="w-[600px] h-[600px] rounded-full bg-gradient-to-tr from-[#EDCDBE]/30 via-[#C9A45C]/15 to-transparent blur-3xl"></div>
       </div>
 
@@ -161,10 +174,16 @@ export default function IntroSplashView() {
       </div>
 
       {/* 3. Top Utility Bar */}
-      <header className="relative z-10 w-full px-6 sm:px-12 pt-6 flex justify-between items-center max-w-7xl mx-auto">
+      <header className="relative z-10 w-full px-6 sm:px-12 pt-6 flex justify-between items-center max-w-5xl mx-auto">
         {/* Subtle Atelier Location Pill */}
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/70 border border-[#7A3E2D]/20 text-[11px] uppercase tracking-widest text-[#4C0816]/80 font-semibold shadow-sm backdrop-blur-sm">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#C9A45C] animate-ping"></span>
+        <div
+          className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/80 border border-[#7A3E2D]/20 text-[11px] uppercase tracking-widest text-[#4C0816] font-semibold shadow-sm backdrop-blur-sm"
+          style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
+        >
+          <span
+            className="w-1.5 h-1.5 rounded-full bg-[#C9A45C] animate-ping"
+            style={{ backgroundColor: "#C9A45C" }}
+          ></span>
           Da Nang Atelier • Est. 2026
         </div>
 
@@ -172,25 +191,39 @@ export default function IntroSplashView() {
         <Link
           href="/home"
           onClick={handleSkip}
-          className="group inline-flex items-center gap-1.5 text-[13px] font-medium text-[#4C0816]/70 hover:text-[#4C0816] transition-colors py-1.5 px-3 rounded-full hover:bg-white/60 cursor-pointer"
+          className="group inline-flex items-center gap-1.5 text-xs font-semibold text-[#4C0816]/80 hover:text-[#4C0816] transition-all py-1.5 px-4 rounded-full bg-white/60 hover:bg-white border border-[#7A3E2D]/15 shadow-sm cursor-pointer"
+          style={{ textDecoration: "none" }}
         >
           <span>Skip</span>
           <span className="group-hover:translate-x-0.5 transition-transform duration-200">›</span>
         </Link>
       </header>
 
-      {/* 4. Main Center Stage: Pure Centering with Generous Negative Space (Per Stitch GD-00) */}
-      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 py-8 text-center max-w-2xl mx-auto my-auto">
+      {/* 3. Main Center Stage: Pure Centering with Generous Negative Space (Per Stitch GD-00) */}
+      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 py-4 text-center max-w-xl mx-auto my-auto">
         {/* Artisan Cake Emblem with Soft Ambient Aura */}
-        <div className="relative mb-7 flex items-center justify-center animate-breathe">
+        <div className="relative mb-6 flex items-center justify-center animate-breathe">
           {/* Ambient Golden Halo */}
-          <div className="absolute w-36 h-36 rounded-full bg-[#C9A45C]/20 blur-xl"></div>
+          <div
+            className="absolute rounded-full blur-xl"
+            style={{
+              width: "140px",
+              height: "140px",
+              backgroundColor: "rgba(201, 164, 92, 0.25)",
+            }}
+          ></div>
 
-          {/* 2D Minimalist Handcrafted Birthday Cake SVG Icon */}
-          <div className="relative w-28 h-28 sm:w-32 sm:h-32 flex items-center justify-center p-2">
+          {/* 2D Minimalist Handcrafted Birthday Cake SVG Icon (Strictly bounded) */}
+          <div
+            className="relative flex items-center justify-center p-2"
+            style={{ width: "128px", height: "128px" }}
+          >
             <svg
+              width="120"
+              height="120"
               viewBox="0 0 120 120"
-              className="w-full h-full drop-shadow-md overflow-visible select-none"
+              className="drop-shadow-md overflow-visible select-none"
+              style={{ width: "120px", height: "120px", display: "block" }}
               fill="none"
               xmlns="http://www.w3.org/2000/svg"
             >
@@ -261,7 +294,7 @@ export default function IntroSplashView() {
                 />
               </g>
 
-              {/* Golden Sparkle Stars Around Cake */}
+              {/* Golden Accent Accoutrements Around Cake */}
               <path d="M20 54 Q20 58 16 58 Q20 58 20 62 Q20 58 24 58 Q20 58 20 54 Z" fill="#C9A45C" />
               <path d="M98 48 Q98 51 95 51 Q98 51 98 54 Q98 51 101 51 Q98 51 98 48 Z" fill="#C9A45C" />
             </svg>
@@ -279,9 +312,12 @@ export default function IntroSplashView() {
         </div>
 
         {/* Rotating Clock & Status Ticker with Indicator Dots (Per Stitch GD-00) */}
-        <div className="flex flex-col items-center justify-center gap-4">
+        <div className="flex flex-col items-center justify-center gap-3">
           {/* Delicate Circular Bakery Clock / Rotating Whisk Loader (36px) */}
-          <div className="relative w-9 h-9 rounded-full bg-white border-[1.5px] border-[#C9A45C] shadow-sm flex items-center justify-center">
+          <div
+            className="relative rounded-full bg-white border-[1.5px] border-[#C9A45C] shadow-sm flex items-center justify-center"
+            style={{ width: "36px", height: "36px" }}
+          >
             {/* Clock Face Ticks */}
             <div className="absolute inset-0 flex items-start justify-center pt-0.5">
               <div className="w-0.5 h-1 bg-[#C9A45C]/60 rounded-full"></div>
@@ -297,22 +333,25 @@ export default function IntroSplashView() {
             </div>
 
             {/* Center Pivot Dot */}
-            <div className="w-1.5 h-1.5 rounded-full bg-[#4C0816] z-10"></div>
+            <div className="w-1.5 h-1.5 rounded-full bg-[#4C0816] z-10" style={{ backgroundColor: "#4C0816" }}></div>
 
             {/* Clock Minute Hand (Smooth Rotating) */}
             <div className="absolute w-full h-full flex items-center justify-center animate-spin-fast pointer-events-none">
-              <div className="w-0.5 h-3 bg-[#4C0816] rounded-full -translate-y-1.5"></div>
+              <div className="w-0.5 h-3 bg-[#4C0816] rounded-full -translate-y-1.5" style={{ backgroundColor: "#4C0816" }}></div>
             </div>
 
             {/* Clock Hour Hand */}
             <div className="absolute w-full h-full flex items-center justify-center animate-spin-clock pointer-events-none">
-              <div className="w-[1px] h-2 bg-[#C9A45C] rounded-full -translate-y-1"></div>
+              <div className="w-[1px] h-2 bg-[#C9A45C] rounded-full -translate-y-1" style={{ backgroundColor: "#C9A45C" }}></div>
             </div>
           </div>
 
           {/* Friendly Bakery Status Texts Cycling Smoothly */}
-          <div className="h-7 flex items-center justify-center">
-            <p className="font-sans text-xs sm:text-[13px] font-semibold text-[#7A3E2D] tracking-wide transition-all duration-300">
+          <div className="h-6 flex items-center justify-center">
+            <p
+              className="font-sans text-xs sm:text-[13px] font-semibold text-[#7A3E2D] tracking-wide transition-all duration-300"
+              style={{ color: "#7A3E2D", fontFamily: "'Plus Jakarta Sans', sans-serif" }}
+            >
               {BAKING_STATUSES[statusIndex]}
             </p>
           </div>
@@ -327,6 +366,12 @@ export default function IntroSplashView() {
                     ? "w-2.5 h-1.5 bg-[#4C0816]"
                     : "w-1.5 h-1.5 bg-[#EDCDBE]"
                 }`}
+                style={{
+                  backgroundColor: idx === statusIndex ? "#4C0816" : "#EDCDBE",
+                  width: idx === statusIndex ? "10px" : "6px",
+                  height: "6px",
+                  display: "inline-block",
+                }}
               />
             ))}
           </div>

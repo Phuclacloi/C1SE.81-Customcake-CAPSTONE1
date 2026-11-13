@@ -12,7 +12,7 @@ import {
   Phone,
   User,
   MapPin,
-  Sparkles,
+  FileText,
   Info,
   Layers,
   Cake,
@@ -148,6 +148,9 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
                 <img
                   src={task.blueprintImageUrl}
                   alt={formatEnglishCakeTitle(task.cakeTitle)}
+                  onError={(e) => {
+                    e.currentTarget.src = "/images/cakes/cake_001_15789855.jpg";
+                  }}
                   className="w-full h-full object-cover"
                 />
               ) : (
@@ -214,7 +217,7 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
 
             {/* Special Customer Taste Request Box */}
             <div className="bg-[#FFDEA4]/40 p-3.5 rounded-xl border border-[#C9A45C]/40 flex items-start gap-2.5">
-              <Sparkles className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
+              <FileText className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
               <div className="text-xs">
                 <span className="font-bold text-[#B45309] uppercase text-[10px] block">
                   Special Customer Taste Request:

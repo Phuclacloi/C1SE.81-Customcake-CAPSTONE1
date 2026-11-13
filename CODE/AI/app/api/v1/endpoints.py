@@ -19,7 +19,6 @@ gemini_service = GeminiSynthesisService()
 minio_service = MinioMediaService()
 
 
-# --- REQUEST & RESPONSE SCHEMAS ---
 class ScopeCheckRequest(BaseModel):
     text: str = Field(..., description="Customer prompt or voice text to inspect for policy violations")
 
@@ -67,7 +66,6 @@ class ExtractSpecsRequest(BaseModel):
     prompt_text: Optional[str] = Field(None, description="Alternative key for customer prompt")
 
 
-# --- ENDPOINTS ---
 @router.post("/intercept-scope")
 def intercept_scope(req: ScopeCheckRequest):
     """
@@ -126,7 +124,6 @@ async def generate_form_concept(req: FormConceptGenerationRequest):
     """
     full_text = f"{req.prompt_text} {req.lettering_text}".strip()
 
-    # 1. Police Chief Scope Gate (Zero Cash-Pull Invariant)
     violation = okf_engine.intercept_prohibited_scope(full_text)
     if violation:
         logger.warning(f"[OKF INTERCEPTED] Token: {violation.get('matched_token')} in prompt: '{req.prompt_text}'")
@@ -135,40 +132,30 @@ async def generate_form_concept(req: FormConceptGenerationRequest):
             detail=violation["message_vi"]
         )
 
-    # 2. NLP Intent Extraction (Auto-detect Lettering, Tiers, Sponge, and Dimensions from natural language)
     full_text = f"{req.prompt_text} {req.lettering_text}".strip()
     text_lower = full_text.lower()
 
-    # 2. NLP Intent Extraction & Specification Respect
-    # Priority: Explicit parameters chosen/confirmed by customer in Step 2 are honored.
-    # Theme text is preserved as dominant visual motif without flavor conflict.
     effective_lettering = (req.lettering_text or "").strip()
     if "happy 5th birthday an" in effective_lettering.lower():
         effective_lettering = ""
-    # Extract explicit inscription if requested in prompt e.g. "ghi chữ ..."
     explicit_lettering = gemini_service._extract_explicit_lettering(req.prompt_text or "")
     if explicit_lettering:
         effective_lettering = explicit_lettering
     elif not effective_lettering and any(k in text_lower for k in ["nhà giáo", "thầy", "cô giáo", "20/11", "20-11", "teacher"]):
         effective_lettering = "Tri Ân Thầy Cô 20/11"
 
-    # 2.2 Tiers: respect confirmed req.tiers (max 2 tiers per bakery standards)
     effective_tiers = req.tiers if req.tiers in [1, 2] else 1
     if re.search(r"\b(2|hai)\s*t[aầ]ng\b|double\s*tier|2-tier", text_lower):
         effective_tiers = 2
 
-    # 2.3 Diameter: respect confirmed req.diameter_cm
     effective_diameter = req.diameter_cm if req.diameter_cm in [16.0, 20.0, 24.0, 28.0] else 20.0
     if effective_tiers == 2 and effective_diameter < 20.0:
         effective_diameter = 20.0
 
-    # 2.4 Outer Frosting Tone: Customer selection is the exterior coat
     effective_frosting = req.frosting_color or "Butter Cream"
 
-    # 2.5 Sponge Flavor: Customer selection is the internal structural crumb
     effective_sponge = req.sponge_flavor or "Vanille de Madagascar"
 
-    # 3. Physics Feasibility Gate (RQ3)
     feasibility = okf_engine.validate_physics(
         tiers=effective_tiers,
         diameter_cm=effective_diameter,
@@ -184,7 +171,6 @@ async def generate_form_concept(req: FormConceptGenerationRequest):
             }
         )
 
-    # 4. Synthesize Single Master Concept via Gemini 3.8 Flash High
     raw_concepts = await gemini_service.generate_concepts(
         occasion=req.occasion,
         tiers=effective_tiers,
@@ -197,8 +183,6 @@ async def generate_form_concept(req: FormConceptGenerationRequest):
 
     session_id = str(uuid.uuid4())
 
-    # Calculate 5-part pricing estimate strictly aligned with 3NF matrix (100k - 200k bracket)
-    # 16cm: 120k, 20cm: 160k, 24cm: 200k, 28cm: 250k
     if effective_diameter <= 16.0:
         base_price = 120000.0
         servings = "4–6 servings"
@@ -220,7 +204,6 @@ async def generate_form_concept(req: FormConceptGenerationRequest):
     )
     clean_price = base_price + tier_extra + sponge_extra
 
-    # Build structure string strictly in 100% English with exact servings formula
     if effective_tiers == 1:
         structure_str = f"1 Tier ({effective_diameter:.0f}cm) • {servings} • {effective_sponge}"
     else:
@@ -230,10 +213,8 @@ async def generate_form_concept(req: FormConceptGenerationRequest):
     output_concepts: List[ConceptResponseItem] = []
     c = raw_concepts[0] if raw_concepts else {}
 
-    # Anchored confectionery image prompt ensuring unmistakably real edible cake and exact color
     raw_img_prompt = c.get("image_prompt", "")
 
-    # Strict color and stand contrast alignment to avoid diffusion color bleeding
     if effective_frosting == "Soft Ganache" or "đen" in text_lower or "black" in text_lower:
         stand_prop = "a dark slate presentation turntable"
         color_prop = "completely covered in smooth jet-black dark chocolate ganache frosting, pitch-black outer cylinder exterior"
@@ -274,7 +255,6 @@ async def generate_form_concept(req: FormConceptGenerationRequest):
     else:
         theme_desc = req.prompt_text or req.occasion or "bespoke celebration"
 
-    # High-precision, concise prompt tailored for ag/gemini-3.1-flash-image fast synthesis (<15s)
     if any(k in p_low for k in ["doraemon", "doremon", "đoremon"]):
         clean_img_prompt = f"A photorealistic round birthday cake decorated with cute Doraemon anime theme, smooth {effective_frosting} frosting, cute edible 3D sugar Doraemon figurine topper, edible plaque inscribed '{effective_lettering or 'Happy Birthday'}', professional bakery photo"
     elif any(k in p_low for k in ["spiderman", "spider-man", "người nhện"]):
@@ -293,19 +273,21 @@ async def generate_form_concept(req: FormConceptGenerationRequest):
         clean_theme = req.prompt_text.strip() if req.prompt_text else req.occasion or "Celebration"
         clean_img_prompt = f"A photorealistic round celebration cake for {clean_theme}, smooth {effective_frosting} frosting, delicate piped borders, edible plaque inscribed '{effective_lettering or 'Happy Birthday'}', professional bakery photography"
 
-    # High-fidelity Generative AI synthesis via Google DeepMind (ag/gemini-3.1-flash-image)
     final_img_url = None
     last_err_detail = None
     try:
         import httpx
         import base64
-        # Ultra-responsive 9Router generation client (generates within 12-20s):
         async with httpx.AsyncClient(timeout=httpx.Timeout(40.0, connect=2.0)) as client:
+            live_proxy = getattr(gemini_service, "proxy_url", "http://127.0.0.1:20128/v1").rstrip("/")
+            live_key = getattr(gemini_service, "api_key", "sk-9router-atelier-live")
+            live_img_model = getattr(gemini_service, "image_model", "ag/gemini-3.1-flash-image")
             img_req = {
-                "model": "ag/gemini-3.1-flash-image",
+                "model": live_img_model,
                 "prompt": clean_img_prompt
             }
-            img_resp = await client.post("http://127.0.0.1:20128/v1/images/generations", json=img_req)
+            img_headers = {"Authorization": f"Bearer {live_key}", "Content-Type": "application/json"}
+            img_resp = await client.post(f"{live_proxy}/images/generations", json=img_req, headers=img_headers)
             if img_resp.status_code == 200:
                 resp_json = img_resp.json()
                 data_list = resp_json.get("data", [])
@@ -332,10 +314,6 @@ async def generate_form_concept(req: FormConceptGenerationRequest):
         logger.info(f"[GEMINI IMAGE SERVICE OFFLINE OR UNREACHABLE] {e}")
         last_err_detail = str(e)
 
-    # 100% Robust Grounded Fallback: If 9Router/Gemini proxy is offline or returned an error,
-    # supply high-fidelity artisanal confectionery concept image strictly preserving customer theme.
-    # CRITICAL: Theme (Teachers' Day, wedding, Doraemon, etc.) DOMINATES over internal sponge flavor!
-    # And ALWAYS PERSIST INTO MINIO with this session_id so every session is durable in MinIO!
     if not final_img_url:
         logger.info(f"[ATELIER CONCEPT GROUNDED FALLBACK] Serving theme-dominant atelier reference image. (Reason: {last_err_detail})")
         floral_keys = ["hoa hồng", "hoa hong", "rose", "hoa", "floral", "flower", "phụ nữ", "phu nu", "women", "8/3", "20/10", "mẹ", "botanical"]
@@ -404,3 +382,47 @@ async def generate_form_concept(req: FormConceptGenerationRequest):
         feasibility=feasibility,
         concepts=output_concepts
     )
+
+
+class AiConfigUpdateRequest(BaseModel):
+    proxy_url: str = "http://127.0.0.1:20128/v1"
+    api_key: str = "sk-9router-atelier-live"
+    llm_model: str = "ag/gemini-3.8-flash-high"
+    image_model: str = "ag/gemini-3.1-flash-image"
+    fallback_llm_model: str = "gpt-4o-mini"
+
+
+@router.get("/ai-config")
+def get_ai_service_config():
+    return {
+        "status": 1,
+        "config": {
+            "proxy_url": getattr(gemini_service, "proxy_url", "http://127.0.0.1:20128/v1"),
+            "api_key": getattr(gemini_service, "api_key", "sk-9router-atelier-live"),
+            "llm_model": getattr(gemini_service, "llm_model", getattr(gemini_service, "model_name", "ag/gemini-3.8-flash-high")),
+            "image_model": getattr(gemini_service, "image_model", "ag/gemini-3.1-flash-image"),
+            "fallback_llm_model": getattr(gemini_service, "fallback_llm_model", "gpt-4o-mini"),
+        },
+    }
+
+
+@router.put("/ai-config")
+def update_ai_service_config(req: AiConfigUpdateRequest):
+    gemini_service.proxy_url = req.proxy_url.strip().rstrip("/")
+    gemini_service.api_key = req.api_key.strip()
+    gemini_service.llm_model = req.llm_model.strip()
+    gemini_service.model_name = req.llm_model.strip()
+    gemini_service.image_model = req.image_model.strip()
+    gemini_service.fallback_llm_model = req.fallback_llm_model.strip()
+    return {
+        "status": 1,
+        "message": "AI Microservice 9Router configuration updated in runtime memory",
+        "config": {
+            "proxy_url": gemini_service.proxy_url,
+            "api_key": gemini_service.api_key,
+            "llm_model": gemini_service.llm_model,
+            "image_model": gemini_service.image_model,
+            "fallback_llm_model": gemini_service.fallback_llm_model,
+        },
+    }
+

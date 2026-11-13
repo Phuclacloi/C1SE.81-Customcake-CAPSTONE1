@@ -30,6 +30,17 @@ export interface BackendKitchenTask {
   canvas_data?: any;
   concept_img_url?: string | null;
   prompt_text?: string | null;
+  catalog_cake_name?: string | null;
+  order_items?: Array<{
+    cake_name: string;
+    quantity: number;
+    selected_size_cm?: number | null;
+    frosting_color?: string | null;
+    lettering_text?: string | null;
+    item_fulfillment_type?: string;
+  }>;
+  items_summary?: string;
+  item_count?: number;
   created_at?: string | null;
   updated_at?: string | null;
 }
@@ -90,6 +101,23 @@ export const mapBackendTaskToKitchenTask = (t: BackendKitchenTask): KitchenTask 
   }
 
   const code = t.order_code.startsWith("#") ? t.order_code : `#${t.order_code}`;
+  const itemList = t.order_items || [];
+  const rawTitle =
+    t.catalog_cake_name ||
+    (t.prompt_text ? t.prompt_text.replace(/^\[TEST\]\s*/i, "").trim() : `${tierCount}-Tier Artisanal (${flavor})`);
+  const formattedBase = formatEnglishCakeTitle(rawTitle, tierCount, flavor);
+  const cakeTitle =
+    itemList.length > 1
+      ? `${formattedBase} (+${itemList.length - 1} more)`
+      : formattedBase;
+
+  const noteParts: string[] = [];
+  if (t.frosting_color) noteParts.push(`Frosting: ${t.frosting_color}`);
+  if (itemList.length > 1) {
+    noteParts.push(
+      `All Items (${itemList.length}): ${itemList.map((it) => `${it.quantity}x ${it.cake_name}`).join(" + ")}`
+    );
+  }
 
   return {
     id: t.production_task_id || t.order_id,
@@ -98,13 +126,9 @@ export const mapBackendTaskToKitchenTask = (t: BackendKitchenTask): KitchenTask 
     customerPhone: t.customer_phone || "0905 123 456",
     dueTime: t.due_time || "",
     targetHandover: t.due_time || "",
-    cakeTitle: formatEnglishCakeTitle(
-      t.prompt_text ? t.prompt_text.replace(/^\[TEST\]\s*/i, "").trim() : `${tierCount}-Tier Artisanal (${flavor})`,
-      tierCount,
-      flavor
-    ),
+    cakeTitle,
     tiers,
-    customerNote: t.frosting_color ? `Frosting: ${t.frosting_color}` : undefined,
+    customerNote: noteParts.length > 0 ? noteParts.join(" • ") : undefined,
     frontDeskNote: "Approved by Sales Staff (NV-BH) for deck oven baking",
     status,
     ovenChamber: status === "IN_OVEN" ? "Deck Oven 02" : undefined,

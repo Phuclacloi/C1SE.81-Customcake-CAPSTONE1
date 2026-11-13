@@ -10,7 +10,6 @@ import {
   AlertTriangle,
   Eye,
   ArrowRight,
-  Sparkles,
   X,
   FileText,
   Printer,

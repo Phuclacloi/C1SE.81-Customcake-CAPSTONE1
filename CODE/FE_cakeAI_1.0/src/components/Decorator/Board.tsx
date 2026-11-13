@@ -954,6 +954,9 @@ export default function DecorBoardView() {
                     <img
                       src={task.qaPhotos.turntableUrl}
                       alt="Turntable QA"
+                      onError={(e) => {
+                        e.currentTarget.src = "/images/cakes/cake_001_15789855.jpg";
+                      }}
                       className="w-full h-full object-cover"
                     />
                     <div className="absolute inset-0 bg-black/20 opacity-0 group-hover/thumb:opacity-100 transition-opacity flex items-center justify-center">
@@ -978,6 +981,9 @@ export default function DecorBoardView() {
                     <img
                       src={task.qaPhotos.boxUrl}
                       alt="Box QA"
+                      onError={(e) => {
+                        e.currentTarget.src = "/images/cakes/cake_001_15789855.jpg";
+                      }}
                       className="w-full h-full object-cover"
                     />
                     <div className="absolute inset-0 bg-black/20 opacity-0 group-hover/thumb:opacity-100 transition-opacity flex items-center justify-center">

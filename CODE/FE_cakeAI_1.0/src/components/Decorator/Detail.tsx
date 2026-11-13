@@ -27,7 +27,9 @@ import {
   Phone,
   MapPin,
   Calendar,
-  Sparkles,
+  Eye,
+  CheckCircle2,
+  FileText,
   DollarSign,
   AlertCircle,
   ShieldCheck,
@@ -91,7 +93,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
     : "{displayTotal}";
   const displayTiers = cakeDetail?.tiers || 2;
   const displayDiameter = cakeDetail?.diameter_cm || 20;
-  const displaySponge = cakeDetail?.sponge_flavor || "Valrhona Chocolate 70%";
+  const displaySponge = cakeDetail?.sponge_flavor || "Standard Sponge";
   const displayFrosting = cakeDetail?.frosting_color || "Pastel Blush Pink";
 
   const showToast = (msg: string) => {
@@ -227,7 +229,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
             <div className="bg-[#FFFFFF] rounded-2xl p-5 border border-[#7A3E2D]/20 shadow-sm flex flex-col gap-4">
               <div className="flex items-center justify-between gap-2 border-b border-[#7A3E2D]/15 pb-3">
                 <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-[#C9A45C]" />
+                  <Eye className="w-4 h-4 text-[#7A3E2D]" />
                   <h2 className="text-xs uppercase font-bold text-[#71594D] tracking-widest">
                     Approved 2D Design Blueprint
                   </h2>
@@ -265,6 +267,9 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
                 <img
                   src={displayConceptImg}
                   alt="2-tier custom luxury cake blueprint render"
+                  onError={(e) => {
+                    e.currentTarget.src = "/images/cakes/cake_001_15789855.jpg";
+                  }}
                   style={{ transform: `scale(${zoomLevel})` }}
                   className="w-full h-full object-cover transition-transform duration-300"
                 />
@@ -373,7 +378,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
 
               {/* Script Style Instructions */}
               <div className="text-xs text-[#544243] font-medium leading-relaxed bg-[#F9F2EE] p-3.5 rounded-lg border border-[#7A3E2D]/10 flex items-center gap-2.5">
-                <Sparkles className="w-4 h-4 text-[#C9A45C] shrink-0" />
+                <FileText className="w-4 h-4 text-[#7A3E2D] shrink-0" />
                 <span>
                   Piping Style: Pure White Whipped Buttercream cursive script • Centered along the
                   front curve of the cake board.
@@ -426,7 +431,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
               {/* Item 1: Gold Topper */}
               <div className="bg-[#F9F2EE] p-3.5 rounded-xl border border-[#7A3E2D]/15 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
                 <div className="flex items-start gap-3">
-                  <Sparkles className="w-5 h-5 text-[#C9A45C] mt-0.5 shrink-0" />
+                  <CheckCircle2 className="w-5 h-5 text-[#7A3E2D] mt-0.5 shrink-0" />
                   <div className="flex flex-col">
                     <span className="font-bold text-xs text-[#280006]">
                       1x Gold Acrylic ‘Happy Birthday’ Topper

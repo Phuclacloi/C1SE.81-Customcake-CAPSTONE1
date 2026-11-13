@@ -301,7 +301,7 @@ export default function ProfileView() {
 
         {/* TAB 1: PERSONAL PROFILE */}
         {activeTab === "profile" && (
-          <div className="bg-white rounded-2xl p-6 sm:p-8 border border-[#7A3E2D]/20 shadow-sm space-y-6 animate-in fade-in duration-200">
+          <div key="tab-profile" className="bg-white rounded-2xl p-6 sm:p-8 border border-[#7A3E2D]/20 shadow-sm space-y-6 client-tab-panel">
             <div>
               <h3 className="font-headline text-xl font-bold text-[#4C0816]">
                 Personal Profile Details
@@ -421,7 +421,7 @@ export default function ProfileView() {
 
         {/* TAB 2: FIXED DELIVERY ADDRESS */}
         {activeTab === "address" && (
-          <div className="bg-white rounded-2xl p-6 sm:p-8 border border-[#7A3E2D]/20 shadow-sm space-y-6 animate-in fade-in duration-200">
+          <div key="tab-address" className="bg-white rounded-2xl p-6 sm:p-8 border border-[#7A3E2D]/20 shadow-sm space-y-6 client-tab-panel">
             <div>
               <h3 className="font-headline text-xl font-bold text-[#4C0816]">
                 Fixed Delivery Address (Da Nang City)

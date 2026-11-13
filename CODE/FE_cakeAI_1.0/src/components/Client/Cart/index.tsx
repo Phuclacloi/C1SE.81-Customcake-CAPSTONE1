@@ -18,6 +18,7 @@ export default function CartView() {
     removeItem,
     clearCart,
     applyVoucher,
+    applyVoucherAsync,
     removeVoucher,
     getCakeSubtotal,
     getDiscountAmount,
@@ -36,19 +37,16 @@ export default function CartView() {
     message: string;
   } | null>(null);
 
-  // Google Maps Places API Address state for Cart
   const [addressSearchQuery, setAddressSearchQuery] = useState(deliveryInfo.streetAddress);
   const [isAutocompleteOpen, setIsAutocompleteOpen] = useState(false);
   const [placesList, setPlacesList] = useState<PlaceSuggestion[]>([]);
   const [isLoadingPlaces, setIsLoadingPlaces] = useState(false);
   const autocompleteRef = useRef<HTMLDivElement>(null);
 
-  // Sync address input when deliveryInfo changes from external sources
   useEffect(() => {
     setAddressSearchQuery(deliveryInfo.streetAddress);
   }, [deliveryInfo.streetAddress]);
 
-  // Click outside listener for Google Maps autocomplete dropdown
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       if (
@@ -62,7 +60,6 @@ export default function CartView() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Fetch places from Next.js Places API route /api/places?q=...
   useEffect(() => {
     let active = true;
     const fetchPlaces = async () => {
@@ -122,11 +119,11 @@ export default function CartView() {
   const isDelivery = deliveryInfo.fulfillmentType === "delivery";
   const isOver10Km = isDelivery && deliveryInfo.distanceKm > 10.0;
 
-  const handleApplyVoucher = (e: React.FormEvent) => {
+  const handleApplyVoucher = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!voucherInput.trim()) return;
 
-    const res = applyVoucher(voucherInput);
+    const res = await applyVoucherAsync(voucherInput);
     if (res.success) {
       setVoucherFeedback({ type: "success", message: res.message });
       setVoucherInput("");
@@ -143,15 +140,12 @@ export default function CartView() {
   return (
     <div className="w-full bg-[#FFF8F4] min-h-screen py-8 sm:py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-4xl mx-auto space-y-8">
-        {/* Page Header */}
+        
         <div className="pb-4 border-b border-[#7A3E2D]/20 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <h1 className="font-headline text-2xl sm:text-3xl font-extrabold text-[#4C0816]">
               Your Atelier Shopping Cart
             </h1>
-            <p className="text-xs sm:text-sm text-[#71594D] mt-1">
-              Review your customized celebration cakes and transparent pricing breakdown.
-            </p>
           </div>
           {items.length > 0 && (
             <button
@@ -166,7 +160,7 @@ export default function CartView() {
         </div>
 
         {items.length === 0 ? (
-          /* Empty State */
+          
           <div className="bg-white rounded-3xl p-10 sm:p-14 text-center border-[1.5px] border-[#7A3E2D]/20 shadow-sm space-y-5">
             <div className="w-16 h-16 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center mx-auto text-3xl">
               <Icon name="shopping_cart" className="text-3xl" />
@@ -175,9 +169,6 @@ export default function CartView() {
               <h2 className="font-headline text-xl font-bold text-[#4C0816]">
                 Your cart is currently empty
               </h2>
-              <p className="text-xs sm:text-sm text-[#71594D] max-w-sm mx-auto">
-                Explore our ready-made signature catalog or design your dream cake in 2D Studio AI.
-              </p>
             </div>
             <div className="flex flex-wrap justify-center gap-4 pt-2">
               <Link
@@ -196,7 +187,7 @@ export default function CartView() {
           </div>
         ) : (
           <div className="space-y-6">
-            {/* Free Shipping 500K Progress Banner */}
+            
             <div
               className={`p-4 sm:p-5 rounded-2xl border-[1.5px] transition-all shadow-sm ${
                 isFreeShip
@@ -243,7 +234,7 @@ export default function CartView() {
                 )}
               </div>
 
-              {/* Progress bar */}
+              
               <div className="w-full bg-[#E5D5CB]/40 rounded-full h-2 overflow-hidden">
                 <div
                   className={`h-full transition-all duration-500 rounded-full ${
@@ -254,7 +245,7 @@ export default function CartView() {
               </div>
             </div>
 
-            {/* Artisan Snacks Delivery Policy Alert (if under 100K minimum) */}
+            
             {snackStatus.isUnderMinimum && (
               <div className="p-4 sm:p-5 rounded-2xl bg-[#FFF3E0] border-[1.5px] border-[#E65100]/50 shadow-sm flex items-start gap-3.5">
                 <div className="w-9 h-9 rounded-full bg-[#E65100] text-white flex items-center justify-center shrink-0 mt-0.5">
@@ -285,7 +276,7 @@ export default function CartView() {
               </div>
             )}
 
-            {/* 1. Stacked Cart Item Cards */}
+            
             <div className="space-y-4">
               {items.map((item) => {
                 const lineItemTotal = item.price * item.quantity;
@@ -295,7 +286,7 @@ export default function CartView() {
                     key={item.id}
                     className="bg-white rounded-2xl p-4 sm:p-5 border-[1.5px] border-[#7A3E2D]/20 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 transition-all hover:border-[#7A3E2D]/40"
                   >
-                    {/* Left: Thumbnail & Specs */}
+                    
                     <div className="flex items-start sm:items-center gap-4 w-full sm:w-auto">
                       <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-[#F3EDE9] overflow-hidden flex-shrink-0 border border-[#7A3E2D]/15">
                         <Image
@@ -311,7 +302,7 @@ export default function CartView() {
                           {item.cakeName}
                         </h3>
 
-                        {/* Configuration badges */}
+                        
                         <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#71594D]">
                           {item.customization?.size && (
                             <span className="px-2 py-0.5 rounded-md bg-[#FFF8F4] border border-[#7A3E2D]/20 font-semibold">
@@ -328,7 +319,7 @@ export default function CartView() {
                           </span>
                         </div>
 
-                        {/* Lettering on cake */}
+                        
                         {item.customization?.letteringText && (
                           <div className="text-[11px] text-[#544243] flex items-center gap-1 pt-0.5">
                             <Icon name="edit_note" className="text-[14px] text-[#C9A45C]" />
@@ -340,9 +331,9 @@ export default function CartView() {
                       </div>
                     </div>
 
-                    {/* Right: Quantity Stepper & Line Price */}
+                    
                     <div className="flex items-center justify-between sm:justify-end gap-5 w-full sm:w-auto pt-2 sm:pt-0 border-t sm:border-t-0 border-[#7A3E2D]/10">
-                      {/* Quantity Stepper with 'x' count */}
+                      
                       <div className="inline-flex items-center border border-[#7A3E2D]/30 rounded-full bg-[#FFF8F4]">
                         <button
                           type="button"
@@ -365,7 +356,7 @@ export default function CartView() {
                         </button>
                       </div>
 
-                      {/* Total line item price */}
+                      
                       <div className="text-right min-w-[110px]">
                         <span className="font-headline font-bold text-sm sm:text-base text-[#4C0816] tabular-nums block">
                           {lineItemTotal.toLocaleString("vi-VN")} ₫
@@ -384,7 +375,7 @@ export default function CartView() {
               })}
             </div>
 
-            {/* 2. Atelier Voucher Code Box */}
+            
             <div className="bg-white rounded-2xl p-5 border-[1.5px] border-[#7A3E2D]/20 shadow-sm space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -400,7 +391,7 @@ export default function CartView() {
               </div>
 
               {appliedVoucher ? (
-                /* Applied state */
+                
                 <div className="p-3 rounded-xl bg-[#2E7D32]/10 border border-[#2E7D32]/30 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Icon name="check_circle" className="text-[#2E7D32] text-[18px]" />
@@ -422,7 +413,7 @@ export default function CartView() {
                   </button>
                 </div>
               ) : (
-                /* Input form */
+                
                 <form onSubmit={handleApplyVoucher} className="flex gap-2">
                   <input
                     type="text"
@@ -453,7 +444,7 @@ export default function CartView() {
               )}
             </div>
 
-            {/* 2.5 Da Nang Metro Delivery & Google Maps GPS Estimator */}
+            
             <div className="bg-white rounded-2xl p-5 sm:p-6 border-[1.5px] border-[#7A3E2D]/20 shadow-sm space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-[#7A3E2D]/15 gap-2">
                 <div className="flex items-center gap-2.5">
@@ -474,7 +465,7 @@ export default function CartView() {
                 </span>
               </div>
 
-              {/* Fulfillment Type Selector */}
+              
               <div className="grid grid-cols-2 gap-3">
                 <button
                   type="button"
@@ -490,7 +481,7 @@ export default function CartView() {
                   </div>
                   <div>
                     <span className="font-bold text-xs text-[#1D1B19] block">Doorstep Delivery</span>
-                    <span className="text-[10px] text-[#71594D]">Refrigerated Van • &le; 10 km</span>
+                    <span className="text-[10px] text-[#71594D]">Atelier Courier • &le; 10 km</span>
                   </div>
                 </button>
 
@@ -513,10 +504,10 @@ export default function CartView() {
                 </button>
               </div>
 
-              {/* If Delivery: Google Maps Search and Info Card */}
+              
               {isDelivery && (
                 <div className="space-y-3 pt-1">
-                  {/* Autocomplete Input */}
+                  
                   <div className="relative" ref={autocompleteRef}>
                     <div className="relative flex items-center">
                       <Icon name="search" className="absolute left-3.5 text-[18px] text-[#71594D] pointer-events-none" />
@@ -539,7 +530,7 @@ export default function CartView() {
                       )}
                     </div>
 
-                    {/* Suggestions Dropdown */}
+                    
                     {isAutocompleteOpen && placesList.length > 0 && (
                       <div className="absolute left-0 right-0 top-full mt-1.5 bg-white rounded-xl shadow-xl border border-[#7A3E2D]/20 z-50 overflow-hidden divide-y divide-[#7A3E2D]/10 max-h-64 overflow-y-auto">
                         {placesList.map((place) => (
@@ -593,7 +584,7 @@ export default function CartView() {
                     )}
                   </div>
 
-                  {/* Selected Location Card */}
+                  
                   <div className="p-3.5 rounded-xl bg-[#F9F2EE] border border-[#7A3E2D]/15 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                     <div className="space-y-1">
                       <div className="flex items-center gap-1.5 font-bold text-[#4C0816]">
@@ -651,14 +642,14 @@ export default function CartView() {
               )}
             </div>
 
-            {/* 3. Transparent Price Summary with 10% VAT */}
+            
             <div className="bg-white rounded-2xl p-6 border-[1.5px] border-[#7A3E2D]/20 shadow-sm space-y-4">
               <h2 className="font-headline text-sm font-bold text-[#4C0816] uppercase tracking-wider">
                 Transparent Price Summary
               </h2>
 
               <div className="space-y-2 text-xs divide-y divide-[#7A3E2D]/10">
-                {/* Net Bakery Subtotal */}
+                
                 <div className="flex justify-between py-1.5 text-[#1D1B19]">
                   <span>Net Bakery Cake Subtotal</span>
                   <span className="font-bold tabular-nums">
@@ -666,7 +657,7 @@ export default function CartView() {
                   </span>
                 </div>
 
-                {/* Voucher Discount */}
+                
                 {discountAmount > 0 && (
                   <div className="flex justify-between py-1.5 text-[#2E7D32]">
                     <span className="flex items-center gap-1">
@@ -679,7 +670,7 @@ export default function CartView() {
                   </div>
                 )}
 
-                {/* Taxable Base (if discount was applied) */}
+                
                 {discountAmount > 0 && (
                   <div className="flex justify-between py-1.5 text-[#544243]">
                     <span>Taxable Base Subtotal</span>
@@ -689,7 +680,7 @@ export default function CartView() {
                   </div>
                 )}
 
-                {/* 10% VAT */}
+                
                 <div className="flex justify-between py-1.5 text-[#4C0816]">
                   <span className="flex items-center gap-1 font-semibold">
                     <Icon name="receipt_long" className="text-[14px]" />
@@ -700,7 +691,7 @@ export default function CartView() {
                   </span>
                 </div>
 
-                {/* Shipping Fee */}
+                
                 <div className="flex justify-between py-1.5 text-[#1D1B19]">
                   <div className="flex flex-col">
                     <span className="font-semibold flex items-center gap-1">
@@ -746,7 +737,7 @@ export default function CartView() {
                   </span>
                 </div>
 
-                {/* Grand Total */}
+                
                 <div className="flex justify-between py-3 text-base sm:text-lg font-extrabold text-[#4C0816]">
                   <span>Total Payment via VietQR</span>
                   <span className="font-headline tabular-nums">
@@ -755,7 +746,7 @@ export default function CartView() {
                 </div>
               </div>
 
-              {/* Checkout CTA */}
+              
               {isOver10Km ? (
                 <button
                   type="button"

@@ -1,10 +1,14 @@
 import { create } from "zustand";
 import { OrderItem } from "@/types/order";
 
+const API_BASE = "http://localhost:8000/api/v1";
+
 export interface Voucher {
   code: string;
   type: "PERCENT" | "FIXED";
   value: number;
+  minOrderValue?: number;
+  maxDiscountAmount?: number;
   description: string;
 }
 
@@ -35,6 +39,33 @@ const AVAILABLE_VOUCHERS: Record<string, Voucher> = {
   },
 };
 
+const syncVouchersFromBackend = async () => {
+  if (typeof window === "undefined") return;
+  try {
+    const res = await fetch(`${API_BASE}/admin/vouchers`, { cache: "no-store" });
+    const json = await res.json();
+    if (json.status === 1 && Array.isArray(json.data)) {
+      for (const v of json.data) {
+        if (v.status === "ACTIVE" && v.code) {
+          const clean = String(v.code).trim().toUpperCase();
+          AVAILABLE_VOUCHERS[clean] = {
+            code: clean,
+            type: v.discountType === "FIXED" ? "FIXED" : "PERCENT",
+            value: Number(v.discountValue || 10),
+            minOrderValue: Number(v.minOrderValue || 0),
+            maxDiscountAmount: Number(v.maxDiscountAmount || 500000),
+            description: v.description || `${v.discountValue}% promotional discount`,
+          };
+        }
+      }
+    }
+  } catch {}
+};
+
+if (typeof window !== "undefined") {
+  syncVouchersFromBackend();
+}
+
 export const isItemSnackOrBeverage = (item: OrderItem): boolean => {
   if (item.category === "Snacks" || item.category === "Snacks & Beverages") return true;
   if (item.cakeId && item.cakeId.startsWith("SB-")) return true;
@@ -45,7 +76,7 @@ export const isItemSnackOrBeverage = (item: OrderItem): boolean => {
     name.includes("cookie") ||
     name.includes("sable") ||
     name.includes("snack") ||
-    name.toLowerCase().includes("snack") || name.toLowerCase().includes("bites")
+    name.includes("bites")
   );
 };
 
@@ -82,22 +113,38 @@ export const DEFAULT_DELIVERY_INFO: DeliveryInfo = {
   placeId: "",
 };
 
+const EXPRESS_STORAGE_KEY = "customcakeai_express_checkout_item";
+
+const readSessionExpressItem = (): OrderItem | null => {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(EXPRESS_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as OrderItem) : null;
+  } catch {
+    return null;
+  }
+};
+
 interface CartState {
   items: OrderItem[];
+  expressItem: OrderItem | null;
   appliedVoucher: Voucher | null;
   deliveryInfo: DeliveryInfo;
   setDeliveryInfo: (info: Partial<DeliveryInfo>) => void;
   setFulfillmentType: (type: "delivery" | "pickup") => void;
   addItem: (item: OrderItem) => void;
+  startExpressCheckout: (item: OrderItem) => void;
+  clearExpressItem: () => void;
   updateQuantity: (id: string, delta: number) => void;
   removeItem: (id: string) => void;
   clearCart: () => void;
   applyVoucher: (code: string) => { success: boolean; message: string };
+  applyVoucherAsync: (code: string) => Promise<{ success: boolean; message: string }>;
   removeVoucher: () => void;
   getCakeSubtotal: () => number;
-  getCakeTotal: () => number; // backward compatibility alias
+  getCakeTotal: () => number;
   getDiscountAmount: () => number;
-  getTaxAmount: () => number; // 10% VAT
+  getTaxAmount: () => number;
   getShippingFee: () => number;
   getGrandTotal: () => number;
   isFreeShippingEligible: () => boolean;
@@ -108,8 +155,27 @@ interface CartState {
 
 export const useCartStore = create<CartState>((set, get) => ({
   items: [],
+  expressItem: readSessionExpressItem(),
   appliedVoucher: null,
   deliveryInfo: DEFAULT_DELIVERY_INFO,
+
+  startExpressCheckout: (item) => {
+    if (typeof window !== "undefined") {
+      try {
+        sessionStorage.setItem(EXPRESS_STORAGE_KEY, JSON.stringify(item));
+      } catch {}
+    }
+    set({ expressItem: item });
+  },
+
+  clearExpressItem: () => {
+    if (typeof window !== "undefined") {
+      try {
+        sessionStorage.removeItem(EXPRESS_STORAGE_KEY);
+      } catch {}
+    }
+    set({ expressItem: null });
+  },
 
   setDeliveryInfo: (info) =>
     set((state) => ({
@@ -123,7 +189,6 @@ export const useCartStore = create<CartState>((set, get) => ({
 
   addItem: (item) =>
     set((state) => {
-      // Find matching item by cake identification and configuration specs
       const matchIndex = state.items.findIndex((existing) => {
         const sameCake =
           (item.cakeId && existing.cakeId && item.cakeId === existing.cakeId) ||
@@ -141,7 +206,6 @@ export const useCartStore = create<CartState>((set, get) => ({
       });
 
       if (matchIndex > -1) {
-        // Stacking quantities for duplicate configuration
         const updated = [...state.items];
         updated[matchIndex] = {
           ...updated[matchIndex],
@@ -150,7 +214,6 @@ export const useCartStore = create<CartState>((set, get) => ({
         return { items: updated };
       }
 
-      // Non-duplicate item
       return { items: [...state.items, item] };
     }),
 
@@ -182,6 +245,13 @@ export const useCartStore = create<CartState>((set, get) => ({
 
     const found = AVAILABLE_VOUCHERS[cleanCode];
     if (found) {
+      const subtotal = get().getCakeSubtotal();
+      if (found.minOrderValue && subtotal > 0 && subtotal < found.minOrderValue) {
+        return {
+          success: false,
+          message: `Minimum order of ${found.minOrderValue.toLocaleString("vi-VN")} VND required for ${cleanCode}`,
+        };
+      }
       set({ appliedVoucher: found });
       return {
         success: true,
@@ -189,10 +259,47 @@ export const useCartStore = create<CartState>((set, get) => ({
       };
     }
 
+    get().applyVoucherAsync(cleanCode);
     return {
       success: false,
-      message: "Invalid or expired voucher code. Try ATELIER10 or SWEETAI",
+      message: "Checking voucher in database... Please click Apply again if newly created.",
     };
+  },
+
+  applyVoucherAsync: async (rawCode) => {
+    const cleanCode = rawCode.trim().toUpperCase();
+    if (!cleanCode) {
+      return { success: false, message: "Please enter a voucher code" };
+    }
+    try {
+      const subtotal = get().getCakeSubtotal() || 200000;
+      const res = await fetch(
+        `${API_BASE}/client/vouchers/validate?code=${encodeURIComponent(cleanCode)}&subtotal=${subtotal}`,
+        { cache: "no-store" }
+      );
+      const json = await res.json();
+      if (res.ok && json.status === 1 && json.data?.valid) {
+        const d = json.data;
+        const v: Voucher = {
+          code: d.code,
+          type: d.discountType === "FIXED" ? "FIXED" : "PERCENT",
+          value: Number(d.discountValue),
+          minOrderValue: Number(d.minOrderValue || 0),
+          maxDiscountAmount: Number(d.maxDiscountAmount || 500000),
+          description: d.description || `${d.discountValue}% discount`,
+        };
+        AVAILABLE_VOUCHERS[cleanCode] = v;
+        set({ appliedVoucher: v });
+        return { success: true, message: `Voucher applied: ${v.description}` };
+      }
+      const errMsg =
+        typeof json.detail === "string"
+          ? json.detail
+          : (typeof json.message === "string" ? json.message : "Invalid or expired voucher code.");
+      return { success: false, message: errMsg };
+    } catch {
+      return { success: false, message: "Unable to validate voucher code right now." };
+    }
   },
 
   removeVoucher: () => set({ appliedVoucher: null }),
@@ -209,8 +316,10 @@ export const useCartStore = create<CartState>((set, get) => ({
     const subtotal = get().getCakeSubtotal();
     const v = get().appliedVoucher;
     if (!v || subtotal <= 0) return 0;
+    if (v.minOrderValue && subtotal < v.minOrderValue) return 0;
     if (v.type === "PERCENT") {
-      return Math.round((subtotal * v.value) / 100);
+      const raw = Math.round((subtotal * v.value) / 100);
+      return v.maxDiscountAmount ? Math.min(raw, v.maxDiscountAmount) : raw;
     }
     return Math.min(v.value, subtotal);
   },
@@ -219,7 +328,7 @@ export const useCartStore = create<CartState>((set, get) => ({
     const subtotal = get().getCakeSubtotal();
     const discount = get().getDiscountAmount();
     const taxableBase = Math.max(0, subtotal - discount);
-    return Math.round(taxableBase * 0.1); // 10% VAT on taxable bakery operating revenue
+    return Math.round(taxableBase * 0.1);
   },
 
   getShippingFee: () => {
@@ -228,17 +337,14 @@ export const useCartStore = create<CartState>((set, get) => ({
     if (subtotal === 0) return 0;
     if (deliveryInfo.fulfillmentType === "pickup") return 0;
 
-    // Free shipping on orders >= 500K within 10 km
     if (subtotal >= 500000 && deliveryInfo.distanceKm <= 10.0) {
       return 0;
     }
 
-    // Over 10km courier delivery blocked
     if (deliveryInfo.distanceKm > 10.0) {
       return 0;
     }
 
-    // Standard distance rule: <= 2.0 km is FREE; > 2.0 km: (distance - 2.0) * 10,000 VND
     if (deliveryInfo.distanceKm <= 2.0) {
       return 0;
     }
@@ -249,7 +355,7 @@ export const useCartStore = create<CartState>((set, get) => ({
     const subtotal = get().getCakeSubtotal();
     const discount = get().getDiscountAmount();
     const taxableBase = Math.max(0, subtotal - discount);
-    const tax = Math.round(taxableBase * 0.1); // 10% VAT
+    const tax = Math.round(taxableBase * 0.1);
     const shipping = get().getShippingFee();
     return taxableBase + tax + shipping;
   },
