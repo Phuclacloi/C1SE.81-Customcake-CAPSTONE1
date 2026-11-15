@@ -8,9 +8,13 @@ import Icon from "@/components/Common/Icon";
 import { MenuCakeItem } from "./types";
 import { MENU_CAKES } from "./menuData";
 import { useCartStore } from "@/stores/cartStore";
+import CakeRecommendation from "./CakeRecommendation";
+import { useCakeRecommendation } from "@/hooks/useCakeRecommendation";
 
 export interface CakeDetailViewProps {
   readonly cakeId: string;
+  readonly initialCake?: MenuCakeItem | null;
+  readonly initialCatalog?: MenuCakeItem[];
 }
 
 interface SizeOption {
@@ -62,16 +66,30 @@ const FROSTING_OPTIONS: FrostingOption[] = [
   { name: "Rich Chocolate Ganache", label: "Rich Ganache", hex: "#3B1E12", textColor: "#ffffff" },
 ];
 
-export default function CakeDetailView({ cakeId }: CakeDetailViewProps) {
+export default function CakeDetailView({
+  cakeId,
+  initialCake,
+  initialCatalog,
+}: CakeDetailViewProps) {
   const router = useRouter();
   const addItem = useCartStore((s) => s.addItem);
   const startExpressCheckout = useCartStore((s) => s.startExpressCheckout);
 
-  // Look up cake from dataset; fallback to first item if not found
-  const cake: MenuCakeItem =
-    MENU_CAKES.find((c) => c.id.toLowerCase() === cakeId.toLowerCase()) ||
-    MENU_CAKES[0];
+  // Maintain full catalog including backend live database cakes
+  const [allCakesList, setAllCakesList] = useState<MenuCakeItem[]>(
+    initialCatalog && initialCatalog.length > 0 ? initialCatalog : MENU_CAKES
+  );
+  const [currentCake, setCurrentCake] = useState<MenuCakeItem>(() => {
+    if (initialCake) return initialCake;
+    const pool = initialCatalog && initialCatalog.length > 0 ? initialCatalog : MENU_CAKES;
+    return (
+      pool.find((c) => c.id.toLowerCase() === cakeId.toLowerCase()) ||
+      MENU_CAKES.find((c) => c.id.toLowerCase() === cakeId.toLowerCase()) ||
+      MENU_CAKES[0]
+    );
+  });
 
+  const { recommendations } = useCakeRecommendation(allCakesList, undefined, currentCake.id);
   const [liveCake, setLiveCake] = useState<Partial<MenuCakeItem> | null>(null);
 
   useEffect(() => {
@@ -80,24 +98,65 @@ export default function CakeDetailView({ cakeId }: CakeDetailViewProps) {
         const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000/api/v1";
         const res = await fetch(`${apiBase}/client/catalog/cakes`);
         const json = await res.json();
-        if (json.status === 1 && Array.isArray(json.data)) {
-          const found = json.data.find(
-            (c: any) =>
-              String(c.cake_id).toLowerCase() === cakeId.toLowerCase() ||
-              c.cake_name.toLowerCase() === cake.name.toLowerCase()
+        if (json.status === 1 && Array.isArray(json.data) && json.data.length > 0) {
+          const liveCakes: MenuCakeItem[] = json.data
+            .filter((c: any) => c.is_available && c.cake_name !== "PHUC" && c.cake_name !== "QA Artisanal Pistachio Royale")
+            .map((c: any) => {
+              const matchedStatic = MENU_CAKES.find(
+                (m) => m.name.toLowerCase() === c.cake_name.toLowerCase()
+              );
+              const isRte = ((c.fulfillment_type || c.fulfillmentType || matchedStatic?.fulfillmentType || "PRE_ORDER") === "READY_TO_EAT");
+              return {
+                id: c.cake_id,
+                name: c.cake_name,
+                price: c.base_price,
+                priceFormatted: `From ${Math.round(c.base_price).toLocaleString("vi-VN")} VND`,
+                size: matchedStatic?.size || (isRte ? "Portion / Box" : "Size 16cm (4–6 servings)"),
+                desc: matchedStatic?.desc || "Artisanal atelier recipe baked fresh daily with premium ingredients.",
+                mainCategory: matchedStatic?.mainCategory || (isRte ? "Snacks" : "Birthday Cakes"),
+                subCategory: matchedStatic?.subCategory || (isRte ? "Artisan Showcase Delicacies" : "Celebration Cake"),
+                sizes: matchedStatic?.sizes || ["16cm / 4–6 pax", "20cm / 8–10 pax"],
+                img: c.image_url || matchedStatic?.img || "/images/cakes/vanilla_bean_fresh_cream.jpg",
+                alt: c.cake_name,
+                isBestseller: matchedStatic?.isBestseller || false,
+                isNew: matchedStatic?.isNew || false,
+                dailyStock: c.daily_stock !== undefined ? Number(c.daily_stock) : 0,
+                fulfillmentType: isRte ? "READY_TO_EAT" : "PRE_ORDER",
+                prepTimeMinutes: Number(c.prep_time_minutes || 30),
+              };
+            });
+
+          const combined = [
+            ...liveCakes,
+            ...MENU_CAKES.filter(
+              (m) => !liveCakes.some((l) => l.name.toLowerCase() === m.name.toLowerCase())
+            ),
+          ];
+          setAllCakesList(combined);
+
+          // Find exact match from combined catalog
+          const found = combined.find(
+            (c) =>
+              c.id.toLowerCase() === cakeId.toLowerCase() ||
+              c.name.toLowerCase() === cakeId.toLowerCase()
           );
           if (found) {
+            setCurrentCake(found);
             setLiveCake({
-              dailyStock: found.daily_stock !== undefined ? Number(found.daily_stock) : 0,
-              fulfillmentType: found.fulfillment_type || "PRE_ORDER",
-              prepTimeMinutes: Number(found.prep_time_minutes || 30),
+              dailyStock: found.dailyStock,
+              fulfillmentType: found.fulfillmentType,
+              prepTimeMinutes: found.prepTimeMinutes,
             });
           }
         }
-      } catch {}
+      } catch (err) {
+        console.warn("Failed to fetch live cake details:", err);
+      }
     };
     fetchLive();
-  }, [cakeId, cake.name]);
+  }, [cakeId]);
+
+  const cake = currentCake;
 
   const effectiveFulfillmentType = liveCake?.fulfillmentType || cake.fulfillmentType || "PRE_ORDER";
   const effectiveDailyStock = liveCake?.dailyStock ?? cake.dailyStock ?? 0;
@@ -810,6 +869,15 @@ export default function CakeDetailView({ cakeId }: CakeDetailViewProps) {
             </div>
           </div>
         </div>
+
+        {/* Shopee-style "You May Also Like" Recommendation Strip */}
+        <CakeRecommendation
+          selectedCake={cake}
+          recommendations={recommendations}
+          title="You May Also Like"
+          subtitle={`Similar cakes inspired by "${cake.name}"`}
+          onSelectCake={(selected) => router.push(`/menu/${selected.id}`)}
+        />
       </div>
     </div>
   );

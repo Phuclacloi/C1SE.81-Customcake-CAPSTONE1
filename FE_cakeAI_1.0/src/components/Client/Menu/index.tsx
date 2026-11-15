@@ -7,6 +7,8 @@ import CakeCard from "./CakeCard";
 import FilterDrawer from "./FilterDrawer";
 import QuickOrderModal from "./QuickOrderModal";
 import StudioTeaserBanner from "./StudioTeaserBanner";
+import CakeRecommendation from "./CakeRecommendation";
+import { useCakeRecommendation } from "@/hooks/useCakeRecommendation";
 import {
   MainCategoryType,
   MenuCakeItem,
@@ -35,6 +37,10 @@ export default function MenuView() {
   });
 
   const [cakesList, setCakesList] = useState<MenuCakeItem[]>(MENU_CAKES);
+  const { selectedCakeId, selectCake, recommendations, isComputing } = useCakeRecommendation(
+    cakesList,
+    searchQuery
+  );
 
   // Synchronize with backend PostgreSQL cakes published by Sales
   useEffect(() => {
@@ -486,6 +492,16 @@ export default function MenuView() {
             </button>
           </div>
         )}
+
+        {/* 4.5. Shopee-style Keyword & Attribute Recommendation Strip (Top 5) */}
+        <CakeRecommendation
+          selectedCake={cakesList.find((c) => c.id === selectedCakeId)}
+          recommendations={recommendations}
+          isComputing={isComputing}
+          onSelectCake={(cake) => selectCake(cake.id)}
+          onOrderCake={(cake) => setSelectedCakeForOrder(cake)}
+          title={searchQuery.trim() ? `Recommended for "${searchQuery}"` : "You May Also Like"}
+        />
 
         {/* 5. Custom 2D Studio Teaser Callout Banner */}
         <StudioTeaserBanner />

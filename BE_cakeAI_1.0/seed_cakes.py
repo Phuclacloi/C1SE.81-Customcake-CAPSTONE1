@@ -1,13 +1,16 @@
 import json
 import re
 import os
+from pathlib import Path
 import psycopg
 from dotenv import load_dotenv
 
-load_dotenv("c:/CAPSTONE1_THACHHOAITRANG/CODE/BE_cakeAI_1.0/.env")
+BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(BASE_DIR / ".env")
 
 # 1. Parse mockCakes.ts
-with open("c:/CAPSTONE1_THACHHOAITRANG/CODE/FE_cakeAI_1.0/src/data/mockCakes.ts", "r", encoding="utf-8") as f:
+mock_cakes_path = BASE_DIR.parent / "FE_cakeAI_1.0" / "src" / "data" / "mockCakes.ts"
+with open(mock_cakes_path, "r", encoding="utf-8") as f:
     content = f.read()
 
 cakes = []
