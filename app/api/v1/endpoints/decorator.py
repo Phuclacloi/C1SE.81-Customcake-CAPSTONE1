@@ -34,9 +34,9 @@ def get_decorator_tasks(user: Optional[dict] = Depends(optional_decorator_guard)
                        o.delivery_address_snapshot,
                        COALESCE(u.full_name, 'Valued Client') as customer_name,
                        COALESCE(u.phone, '0905 123 456') as customer_phone,
-                       COALESCE(s.concept_img_url, c.image_url) as concept_img_url,
-                       COALESCE(s.prompt_text, c.cake_name) as prompt_text,
-                       c.cake_name as catalog_cake_name,
+                       COALESCE(oi.image_url, s.concept_img_url, c.image_url) as concept_img_url,
+                       COALESCE(oi.cake_name, s.prompt_text, c.cake_name) as prompt_text,
+                       COALESCE(oi.cake_name, c.cake_name) as catalog_cake_name,
                        COALESCE(b.diameter_cm, oi.selected_size_cm) as diameter_cm,
                        b.tiers, b.sponge_flavor,
                        COALESCE(b.frosting_color, oi.frosting_color) as frosting_color,
@@ -49,7 +49,7 @@ def get_decorator_tasks(user: Optional[dict] = Depends(optional_decorator_guard)
                 LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
                 LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
                 LEFT JOIN LATERAL (
-                    SELECT oi1.cake_id, oi1.lettering_text, oi1.selected_size_cm, oi1.frosting_color
+                    SELECT oi1.cake_id, oi1.cake_name, oi1.image_url, oi1.lettering_text, oi1.selected_size_cm, oi1.frosting_color
                     FROM order_items oi1
                     WHERE oi1.order_id = o.order_id
                     ORDER BY CASE WHEN oi1.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi1.order_item_id ASC
@@ -75,8 +75,12 @@ def get_decorator_tasks(user: Optional[dict] = Depends(optional_decorator_guard)
                     """
                     SELECT oi.order_id::text as order_id, oi.quantity, oi.selected_size_cm,
                            oi.frosting_color, oi.lettering_text, oi.item_fulfillment_type,
-                           COALESCE(c.cake_name, 'Artisan Cake') as cake_name
+                           COALESCE(oi.cake_name, s.prompt_text, c.cake_name, 'Artisan Cake') as cake_name,
+                           COALESCE(oi.image_url, s.concept_img_url, c.image_url) as image_url
                     FROM order_items oi
+                    JOIN orders o ON o.order_id = oi.order_id
+                    LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
+                    LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
                     LEFT JOIN cakes c ON oi.cake_id = c.cake_id
                     WHERE oi.order_id = ANY(%s::uuid[])
                     ORDER BY CASE WHEN oi.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi.order_item_id ASC;
@@ -92,6 +96,7 @@ def get_decorator_tasks(user: Optional[dict] = Depends(optional_decorator_guard)
                         "frosting_color": it.get("frosting_color"),
                         "lettering_text": it.get("lettering_text"),
                         "item_fulfillment_type": it.get("item_fulfillment_type") or "PRE_ORDER",
+                        "image_url": it.get("image_url"),
                     })
 
             formatted_tasks: List[Dict[str, Any]] = []
@@ -165,9 +170,9 @@ def get_decorator_cake_detail(identifier: str):
                        o.delivery_address_snapshot, o.order_status,
                        COALESCE(u.full_name, 'Valued Client') as customer_name,
                        COALESCE(u.phone, '0905 123 456') as customer_phone,
-                       COALESCE(s.concept_img_url, c.image_url) as concept_img_url,
-                       COALESCE(s.prompt_text, c.cake_name) as prompt_text,
-                       c.cake_name as catalog_cake_name,
+                       COALESCE(oi.image_url, s.concept_img_url, c.image_url) as concept_img_url,
+                       COALESCE(oi.cake_name, s.prompt_text, c.cake_name) as prompt_text,
+                       COALESCE(oi.cake_name, c.cake_name) as catalog_cake_name,
                        COALESCE(b.diameter_cm, oi.selected_size_cm) as diameter_cm,
                        b.tiers, b.sponge_flavor,
                        COALESCE(b.frosting_color, oi.frosting_color) as frosting_color,
@@ -180,7 +185,7 @@ def get_decorator_cake_detail(identifier: str):
                 LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
                 LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
                 LEFT JOIN LATERAL (
-                    SELECT oi1.cake_id, oi1.lettering_text, oi1.selected_size_cm, oi1.frosting_color
+                    SELECT oi1.cake_id, oi1.cake_name, oi1.image_url, oi1.lettering_text, oi1.selected_size_cm, oi1.frosting_color
                     FROM order_items oi1
                     WHERE oi1.order_id = o.order_id
                     ORDER BY CASE WHEN oi1.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi1.order_item_id ASC
@@ -205,9 +210,9 @@ def get_decorator_cake_detail(identifier: str):
                            o.delivery_address_snapshot, o.order_status,
                            COALESCE(u.full_name, 'Valued Client') as customer_name,
                            COALESCE(u.phone, '0905 123 456') as customer_phone,
-                           COALESCE(s.concept_img_url, c.image_url) as concept_img_url,
-                           COALESCE(s.prompt_text, c.cake_name) as prompt_text,
-                           c.cake_name as catalog_cake_name,
+                           COALESCE(oi.image_url, s.concept_img_url, c.image_url) as concept_img_url,
+                           COALESCE(oi.cake_name, s.prompt_text, c.cake_name) as prompt_text,
+                           COALESCE(oi.cake_name, c.cake_name) as catalog_cake_name,
                            COALESCE(b.diameter_cm, oi.selected_size_cm) as diameter_cm,
                            b.tiers, b.sponge_flavor,
                            COALESCE(b.frosting_color, oi.frosting_color) as frosting_color,
@@ -218,7 +223,7 @@ def get_decorator_cake_detail(identifier: str):
                     LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
                     LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
                     LEFT JOIN LATERAL (
-                        SELECT oi1.cake_id, oi1.lettering_text, oi1.selected_size_cm, oi1.frosting_color
+                        SELECT oi1.cake_id, oi1.cake_name, oi1.image_url, oi1.lettering_text, oi1.selected_size_cm, oi1.frosting_color
                         FROM order_items oi1
                         WHERE oi1.order_id = o.order_id
                         ORDER BY CASE WHEN oi1.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi1.order_item_id ASC
@@ -250,8 +255,13 @@ def get_decorator_cake_detail(identifier: str):
             cur.execute(
                 """
                 SELECT oi.quantity, oi.selected_size_cm, oi.frosting_color, oi.lettering_text,
-                       oi.item_fulfillment_type, COALESCE(c.cake_name, 'Artisan Cake') as cake_name
+                       oi.item_fulfillment_type,
+                       COALESCE(oi.cake_name, s.prompt_text, c.cake_name, 'Artisan Cake') as cake_name,
+                       COALESCE(oi.image_url, s.concept_img_url, c.image_url) as image_url
                 FROM order_items oi
+                JOIN orders o ON o.order_id = oi.order_id
+                LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
+                LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
                 LEFT JOIN cakes c ON oi.cake_id = c.cake_id
                 WHERE oi.order_id = %s::uuid
                 ORDER BY CASE WHEN oi.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi.order_item_id ASC;
@@ -266,6 +276,7 @@ def get_decorator_cake_detail(identifier: str):
                     "frosting_color": it.get("frosting_color"),
                     "lettering_text": it.get("lettering_text"),
                     "item_fulfillment_type": it.get("item_fulfillment_type") or "PRE_ORDER",
+                    "image_url": it.get("image_url"),
                 }
                 for it in cur.fetchall()
             ]

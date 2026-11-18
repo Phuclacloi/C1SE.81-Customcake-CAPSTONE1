@@ -37,16 +37,16 @@ def get_kitchen_tasks(user: Optional[dict] = Depends(optional_kitchen_guard)):
                        COALESCE(b.frosting_color, oi.frosting_color) as frosting_color,
                        b.canvas_data,
                        oi.lettering_text as item_lettering,
-                       COALESCE(s.concept_img_url, c.image_url) as concept_img_url,
-                       COALESCE(s.prompt_text, c.cake_name) as prompt_text,
-                       c.cake_name as catalog_cake_name
+                       COALESCE(oi.image_url, s.concept_img_url, c.image_url) as concept_img_url,
+                       COALESCE(oi.cake_name, s.prompt_text, c.cake_name) as prompt_text,
+                       COALESCE(oi.cake_name, c.cake_name) as catalog_cake_name
                 FROM production_tasks pt
                 JOIN orders o ON pt.order_id = o.order_id
                 LEFT JOIN users u ON o.user_id = u.user_id
                 LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
                 LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
                 LEFT JOIN LATERAL (
-                    SELECT oi1.cake_id, oi1.selected_size_cm, oi1.frosting_color, oi1.lettering_text
+                    SELECT oi1.cake_id, oi1.cake_name, oi1.image_url, oi1.selected_size_cm, oi1.frosting_color, oi1.lettering_text
                     FROM order_items oi1
                     WHERE oi1.order_id = o.order_id
                     ORDER BY CASE WHEN oi1.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi1.order_item_id ASC
@@ -65,8 +65,12 @@ def get_kitchen_tasks(user: Optional[dict] = Depends(optional_kitchen_guard)):
                     """
                     SELECT oi.order_id::text as order_id, oi.quantity, oi.selected_size_cm,
                            oi.frosting_color, oi.lettering_text, oi.item_fulfillment_type,
-                           COALESCE(c.cake_name, 'Artisan Cake') as cake_name
+                           COALESCE(oi.cake_name, s.prompt_text, c.cake_name, 'Artisan Cake') as cake_name,
+                           COALESCE(oi.image_url, s.concept_img_url, c.image_url) as image_url
                     FROM order_items oi
+                    JOIN orders o ON o.order_id = oi.order_id
+                    LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
+                    LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
                     LEFT JOIN cakes c ON oi.cake_id = c.cake_id
                     WHERE oi.order_id = ANY(%s::uuid[])
                     ORDER BY CASE WHEN oi.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi.order_item_id ASC;
@@ -82,6 +86,7 @@ def get_kitchen_tasks(user: Optional[dict] = Depends(optional_kitchen_guard)):
                         "frosting_color": it.get("frosting_color"),
                         "lettering_text": it.get("lettering_text"),
                         "item_fulfillment_type": it.get("item_fulfillment_type") or "PRE_ORDER",
+                        "image_url": it.get("image_url"),
                     })
             for r in rows:
                 r["production_task_id"] = str(r["production_task_id"])

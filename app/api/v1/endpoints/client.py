@@ -48,6 +48,7 @@ from app.services.mail_service import MailService
 from app.services.pricing_service import PricingCalculationService, log_system_audit, VN_TZ
 from app.services.feasibility_service import FeasibilityRuleEngine
 from app.services.sepay_service import SepayPaymentService
+from app.services.spec_extractor import extract_specs as extract_specs_deterministic
 import uuid
 import httpx
 import logging
@@ -625,7 +626,7 @@ def get_cakes():
                 r["category_name"] = r.get("category_name")
                 r["category_icon"] = r.get("category_icon")
                 r["base_price"] = float(r["base_price"])
-                r["flavor"] = r.get("flavor") or "Artisanal Sponge & Chiffon"
+                r["flavor"] = r.get("flavor") or "Vanilla"
                 r["description"] = r.get("description") or "Artisanal atelier recipe baked fresh daily with premium ingredients."
                 r["daily_stock"] = int(r.get("daily_stock") or 0)
                 r["fulfillment_type"] = str(r.get("fulfillment_type") or "PRE_ORDER")
@@ -874,55 +875,26 @@ async def extract_studio_specs(req: ExtractSpecsRequest = Body(default_factory=E
             if resp.status_code == 200:
                 data = resp.json()
                 if data.get("status") == 1 and "specs" in data:
-                    return ApiResponse.success(data=data["specs"], message="Specifications extracted successfully.")
+                    specs = data["specs"]
+                    payload = {
+                        **specs,
+                        "specs": specs,
+                        "sources": data.get("sources") or {},
+                        "prompt_hints": data.get("prompt_hints") or {},
+                    }
+                    return ApiResponse.success(data=payload, message="Specifications extracted successfully.")
     except Exception as e:
         logger.warning(f"[EXTRACT SPECS WARNING] {e}")
 
-    t = text_to_extract.lower()
-    if any(k in t for k in ["nhà giáo", "nha giao", "thầy cô", "thay co", "thầy", "cô giáo", "20/11", "20-11", "tri ân", "tri an", "teacher"]):
-        specs = {
-            "occasion": "Teachers' Day Celebration",
-            "occasion_explanation": "National educator tribute celebration honoring mentors and teachers with deep gratitude",
-            "lettering_text": "Tri Ân Thầy Cô 20/11",
-            "lettering_explanation": "Suggested educator appreciation tribute banner",
-            "frosting_color": "Pastel Lemon",
-            "frosting_explanation": "Warm academic pastel tone expressing gratitude and honor",
-            "sponge_flavor": "Earl Grey Lavender Infusion",
-            "sponge_explanation": "Aromatic bergamot black tea crumb favored for educator gatherings",
-            "tiers": 1,
-            "diameter_cm": 20,
-            "architecture_explanation": "Standard 1 Tier (20cm, 8–10 servings) ideal for gifting teachers"
-        }
-    elif any(k in t for k in ["sinh nhật", "sinh nhat", "birthday"]):
-        is_rose = any(k in t for k in ["hoa hồng", "hoa hong", "rose", "phụ nữ", "phu nu", "nữ", "hồng", "pink", "floral"])
-        specs = {
-            "occasion": "Birthday",
-            "occasion_explanation": "Joyful milestone celebration tailored for family and friends",
-            "lettering_text": "Happy Birthday",
-            "lettering_explanation": "Celebratory birthday greeting",
-            "frosting_color": "Pastel Rose" if is_rose else "Butter Cream",
-            "frosting_explanation": "Soft romantic rose palette with delicate piped petal accents" if is_rose else "Warm celebration palette",
-            "sponge_flavor": "Vanille de Madagascar",
-            "sponge_explanation": "Standard airy vanilla chiffon base",
-            "tiers": 1,
-            "diameter_cm": 20,
-            "architecture_explanation": "Standard celebration sizing (8–10 servings)"
-        }
-    else:
-        specs = {
-            "occasion": "Celebration & Party",
-            "occasion_explanation": "Versatile celebratory concept tailored to your custom occasion",
-            "lettering_text": "",
-            "lettering_explanation": "Optional inscription on presentation board",
-            "frosting_color": "Butter Cream",
-            "frosting_explanation": "Matched to theme & natural palette",
-            "sponge_flavor": "Vanille de Madagascar",
-            "sponge_explanation": "Standard airy chiffon base",
-            "tiers": 1,
-            "diameter_cm": 20,
-            "architecture_explanation": "Standard celebration sizing (8–10 servings)"
-        }
-    return ApiResponse.success(data=specs, message="Specifications extracted via domain rules.")
+    extracted = extract_specs_deterministic(text_to_extract)
+    specs = extracted["specs"]
+    payload = {
+        **specs,
+        "specs": specs,
+        "sources": extracted["sources"],
+        "prompt_hints": extracted["prompt_hints"],
+    }
+    return ApiResponse.success(data=payload, message="Specifications extracted via domain rules.")
 
 
 @router.post("/studio/generate-form-concept", response_model=ApiResponse)
@@ -1070,6 +1042,21 @@ async def generate_form_concept(req: FormConceptRequest, user: Optional[dict] = 
             blueprint_id = str(bp["blueprint_id"]) if bp else None
 
     ai_data["blueprint_id"] = blueprint_id
+    ai_data.setdefault(
+        "applied_spec",
+        {
+            "occasion": req.occasion,
+            "tiers": effective_tiers,
+            "diameter_cm": effective_diameter,
+            "sponge_flavor": req.sponge_flavor,
+            "frosting_color": req.frosting_color,
+            "lettering_text": req.lettering_text or "",
+        },
+    )
+    ai_data.setdefault(
+        "prompt_hints",
+        extract_specs_deterministic(req.prompt_text or "").get("prompt_hints", {}),
+    )
     return ApiResponse.success(data=ai_data, message="AI cake concept generated successfully!")
 
 
@@ -1707,26 +1694,63 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
             order_id = new_order["order_id"]
 
             if req.items:
+                # Fetch blueprint details if order has blueprint_id
+                blueprint_info = None
+                if req.blueprint_id:
+                    cur.execute(
+                        """
+                        SELECT b.blueprint_id, s.prompt_text, s.concept_img_url
+                        FROM design_blueprints b
+                        LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
+                        WHERE b.blueprint_id = %s;
+                        """,
+                        (str(req.blueprint_id),),
+                    )
+                    blueprint_info = cur.fetchone()
+
                 for it in req.items:
                     target_cake = None
+                    is_custom_item = (
+                        bool(req.blueprint_id)
+                        or str(it.cake_id or "").strip().lower() in ("custom", "bespoke", "ai_custom")
+                        or (order_flow_type == "BESPOKE_PREORDER" and bool(req.blueprint_id))
+                    )
+
                     if it.cake_id and _is_valid_uuid(it.cake_id):
-                        cur.execute("SELECT cake_id, base_price, cake_name, daily_stock, fulfillment_type FROM cakes WHERE cake_id = %s FOR UPDATE;", (str(it.cake_id),))
+                        cur.execute("SELECT cake_id, base_price, cake_name, daily_stock, fulfillment_type, image_url FROM cakes WHERE cake_id = %s FOR UPDATE;", (str(it.cake_id),))
                         target_cake = cur.fetchone()
                     if not target_cake and it.cake_name:
-                        cur.execute("SELECT cake_id, base_price, cake_name, daily_stock, fulfillment_type FROM cakes WHERE cake_name ILIKE %s LIMIT 1 FOR UPDATE;", (f"%{it.cake_name}%",))
+                        cur.execute("SELECT cake_id, base_price, cake_name, daily_stock, fulfillment_type, image_url FROM cakes WHERE cake_name ILIKE %s LIMIT 1 FOR UPDATE;", (f"%{it.cake_name}%",))
                         target_cake = cur.fetchone()
                     if not target_cake and it.cake_id:
-                        cur.execute("SELECT cake_id, base_price, cake_name, daily_stock, fulfillment_type FROM cakes WHERE cake_name ILIKE %s LIMIT 1 FOR UPDATE;", (f"%{it.cake_id}%",))
+                        cur.execute("SELECT cake_id, base_price, cake_name, daily_stock, fulfillment_type, image_url FROM cakes WHERE cake_name ILIKE %s LIMIT 1 FOR UPDATE;", (f"%{it.cake_id}%",))
                         target_cake = cur.fetchone()
                     if not target_cake:
-                        cur.execute("SELECT cake_id, base_price, cake_name, daily_stock, fulfillment_type FROM cakes ORDER BY created_at ASC LIMIT 1 FOR UPDATE;")
+                        cur.execute("SELECT cake_id, base_price, cake_name, daily_stock, fulfillment_type, image_url FROM cakes ORDER BY created_at ASC LIMIT 1 FOR UPDATE;")
                         target_cake = cur.fetchone()
 
-                    c_name = target_cake["cake_name"] if target_cake else "Artisanal Cake"
                     c_stock = int(target_cake.get("daily_stock") or 0) if target_cake else 0
                     c_type = target_cake.get("fulfillment_type") or "PRE_ORDER" if target_cake else "PRE_ORDER"
 
-                    if c_type == "READY_TO_EAT":
+                    if is_custom_item:
+                        # Bespoke item: do not let it assign a catalog cake name like Botanical Floral Garden Anniversary Cake
+                        if it.cake_name and it.cake_name.strip():
+                            item_cake_name = it.cake_name.strip()
+                        elif blueprint_info and blueprint_info.get("prompt_text"):
+                            item_cake_name = blueprint_info["prompt_text"].strip()
+                        else:
+                            item_cake_name = "Bespoke Custom Cake"
+
+                        item_image_url = getattr(it, "image_url", None)
+                        if not item_image_url and blueprint_info and blueprint_info.get("concept_img_url"):
+                            item_image_url = blueprint_info["concept_img_url"]
+                        c_name = item_cake_name
+                    else:
+                        item_cake_name = it.cake_name.strip() if it.cake_name else (target_cake["cake_name"] if target_cake else "Artisanal Cake")
+                        item_image_url = getattr(it, "image_url", None) or (target_cake.get("image_url") if target_cake else None)
+                        c_name = item_cake_name
+
+                    if c_type == "READY_TO_EAT" and not is_custom_item:
                         if c_stock < it.quantity:
                             raise HTTPException(
                                 status_code=400,
@@ -1754,8 +1778,9 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                             """
                             INSERT INTO order_items (
                                 order_id, cake_id, quantity, price_at_purchase,
-                                selected_size_cm, frosting_color, lettering_text, item_fulfillment_type
-                            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s);
+                                selected_size_cm, frosting_color, lettering_text, item_fulfillment_type,
+                                cake_name, image_url
+                            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s);
                             """,
                             (
                                 order_id,
@@ -1766,6 +1791,8 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                                 clean_frosting or None,
                                 it.lettering_text,
                                 c_type,
+                                item_cake_name,
+                                item_image_url,
                             ),
                         )
 
@@ -1883,8 +1910,13 @@ def _build_tracking_payload(cur, order):
     cur.execute("""
         SELECT oi.quantity, oi.price_at_purchase, oi.selected_size_cm, oi.frosting_color, oi.lettering_text,
                oi.item_fulfillment_type,
-               c.cake_name, c.image_url, c.fulfillment_type as cake_fulfillment_type
+               COALESCE(oi.cake_name, s.prompt_text, c.cake_name, 'Artisan Pastry') as cake_name,
+               COALESCE(oi.image_url, s.concept_img_url, c.image_url) as image_url,
+               c.fulfillment_type as cake_fulfillment_type
         FROM order_items oi
+        JOIN orders o ON o.order_id = oi.order_id
+        LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
+        LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
         JOIN cakes c ON oi.cake_id = c.cake_id
         WHERE oi.order_id = %s;
     """, (order_id,))
@@ -2247,8 +2279,8 @@ def get_order_history(
                        u.full_name as customer_name, u.phone as customer_phone,
                        p.pay_method, p.pay_status,
                        b.diameter_cm, b.sponge_flavor, b.frosting_color,
-                       COALESCE(s.concept_img_url, c_lead.image_url) as lead_image,
-                       COALESCE(s.prompt_text, c_lead.cake_name) as lead_name
+                       COALESCE(oi_lead.image_url, s.concept_img_url, c_lead.image_url) as lead_image,
+                       COALESCE(oi_lead.cake_name, s.prompt_text, c_lead.cake_name) as lead_name
                 FROM orders o
                 JOIN users u ON o.user_id = u.user_id
                 LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
@@ -2261,7 +2293,7 @@ def get_order_history(
                     LIMIT 1
                 ) p ON true
                 LEFT JOIN LATERAL (
-                    SELECT oi1.cake_id
+                    SELECT oi1.cake_id, oi1.cake_name, oi1.image_url
                     FROM order_items oi1
                     WHERE oi1.order_id = o.order_id
                     ORDER BY CASE WHEN oi1.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi1.order_item_id ASC
@@ -2284,9 +2316,12 @@ def get_order_history(
                     SELECT oi.order_id::text as order_id, oi.quantity, oi.price_at_purchase,
                            oi.selected_size_cm, oi.frosting_color, oi.lettering_text,
                            oi.item_fulfillment_type,
-                           COALESCE(c.cake_name, 'Artisanal Cake') as cake_name,
-                           c.image_url
+                           COALESCE(oi.cake_name, s.prompt_text, c.cake_name, 'Artisanal Cake') as cake_name,
+                           COALESCE(oi.image_url, s.concept_img_url, c.image_url) as image_url
                     FROM order_items oi
+                    JOIN orders o ON o.order_id = oi.order_id
+                    LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
+                    LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
                     LEFT JOIN cakes c ON oi.cake_id = c.cake_id
                     WHERE oi.order_id = ANY(%s::uuid[])
                     ORDER BY CASE WHEN oi.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi.order_item_id ASC;

@@ -1,5 +1,5 @@
 import uuid
-from sqlalchemy import Column, String, Integer, Numeric, DateTime, ForeignKey
+from sqlalchemy import Column, String, Integer, Numeric, DateTime, ForeignKey, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
@@ -13,6 +13,8 @@ class OrderItem(Base):
     order_item_id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     order_id = Column(UUID(as_uuid=True), ForeignKey("orders.order_id", ondelete="CASCADE"), nullable=False, index=True)
     cake_id = Column(UUID(as_uuid=True), ForeignKey("cakes.cake_id", ondelete="RESTRICT"), nullable=False)
+    cake_name = Column(String(255), nullable=True)
+    image_url = Column(Text, nullable=True)
     quantity = Column(Integer, nullable=False, default=1)
     price_at_purchase = Column(Numeric(12, 2), nullable=False)
     selected_size_cm = Column(Numeric(4, 1), nullable=False)

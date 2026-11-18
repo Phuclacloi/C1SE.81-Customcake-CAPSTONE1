@@ -159,9 +159,9 @@ def get_sales_dashboard_overview():
                        COALESCE(u.phone, '0905 123 456') as customer_phone,
                        COALESCE(b.sponge_flavor, 'Artisan Vanilla') as flavor,
                        COALESCE(b.frosting_color, 'Pastel Cream') as frosting_color,
-                       COALESCE(s.concept_img_url, c.image_url) as concept_img_url,
-                       COALESCE(s.concept_img_url, c.image_url) as image_url,
-                       COALESCE(s.prompt_text, c.cake_name, 'Personalized Artisanal Cake') as ai_prompt,
+                       COALESCE(oi.image_url, s.concept_img_url, c.image_url) as concept_img_url,
+                       COALESCE(oi.image_url, s.concept_img_url, c.image_url) as image_url,
+                       COALESCE(oi.cake_name, s.prompt_text, c.cake_name, 'Personalized Artisanal Cake') as ai_prompt,
                        b.canvas_data,
                        p.pay_method, p.pay_status
                 FROM orders o
@@ -169,7 +169,7 @@ def get_sales_dashboard_overview():
                 LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
                 LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
                 LEFT JOIN LATERAL (
-                    SELECT oi1.cake_id
+                    SELECT oi1.cake_id, oi1.cake_name, oi1.image_url
                     FROM order_items oi1
                     WHERE oi1.order_id = o.order_id
                     ORDER BY oi1.order_item_id ASC
@@ -311,10 +311,11 @@ def get_pending_approvals(user: dict = Depends(sales_guard)):
                        b.diameter_cm, b.tiers, b.sponge_flavor,
                        COALESCE(b.frosting_color, oi.frosting_color) as frosting_color,
                        b.canvas_data,
-                       COALESCE(s.concept_img_url, c.image_url) as concept_img_url,
-                       COALESCE(s.concept_img_url, c.image_url) as image_url,
-                       COALESCE(s.prompt_text, c.cake_name, 'Personalized Artisanal Cake') as ai_prompt,
-                       c.cake_name as catalog_cake_name,
+                       COALESCE(oi.image_url, s.concept_img_url, c.image_url) as concept_img_url,
+                       COALESCE(oi.image_url, s.concept_img_url, c.image_url) as image_url,
+                       COALESCE(oi.cake_name, s.prompt_text, c.cake_name, 'Personalized Artisanal Cake') as ai_prompt,
+                       COALESCE(oi.cake_name, s.prompt_text, c.cake_name, 'Personalized Artisanal Cake') as cake_name,
+                       COALESCE(oi.cake_name, c.cake_name) as catalog_cake_name,
                        c.fulfillment_type as cake_fulfillment_type,
                        oi.quantity as item_quantity,
                        oi.selected_size_cm,
@@ -324,7 +325,7 @@ def get_pending_approvals(user: dict = Depends(sales_guard)):
                 LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
                 LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
                 LEFT JOIN LATERAL (
-                    SELECT oi1.cake_id, oi1.quantity, oi1.selected_size_cm, oi1.frosting_color, oi1.lettering_text
+                    SELECT oi1.cake_id, oi1.cake_name, oi1.image_url, oi1.quantity, oi1.selected_size_cm, oi1.frosting_color, oi1.lettering_text
                     FROM order_items oi1
                     WHERE oi1.order_id = o.order_id
                     ORDER BY CASE WHEN oi1.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi1.order_item_id ASC
@@ -349,9 +350,13 @@ def get_pending_approvals(user: dict = Depends(sales_guard)):
                     SELECT oi.order_id::text as order_id, oi.cake_id, oi.quantity, oi.price_at_purchase,
                            oi.selected_size_cm, oi.frosting_color, oi.lettering_text,
                            oi.item_fulfillment_type,
-                           COALESCE(c.cake_name, 'Artisan Pastry') as cake_name,
-                           c.image_url, c.fulfillment_type as cake_fulfillment_type
+                           COALESCE(oi.cake_name, s.prompt_text, c.cake_name, 'Artisan Pastry') as cake_name,
+                           COALESCE(oi.image_url, s.concept_img_url, c.image_url) as image_url,
+                           c.fulfillment_type as cake_fulfillment_type
                     FROM order_items oi
+                    JOIN orders o ON o.order_id = oi.order_id
+                    LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
+                    LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
                     LEFT JOIN cakes c ON oi.cake_id = c.cake_id
                     WHERE oi.order_id = ANY(%s::uuid[])
                     ORDER BY CASE WHEN oi.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi.order_item_id ASC;
@@ -540,9 +545,9 @@ def get_order_detail(order_id: str, user: Optional[dict] = Depends(get_optional_
                        COALESCE(b.sponge_flavor, 'Vanille de Madagascar') as sponge_flavor,
                        COALESCE(b.frosting_color, oi.frosting_color) as frosting_color,
                        b.canvas_data,
-                       COALESCE(s.concept_img_url, c.image_url) as concept_img_url,
-                       COALESCE(s.concept_img_url, c.image_url) as image_url,
-                       COALESCE(s.prompt_text, c.cake_name, 'Bespoke Custom Cake') as cake_name,
+                       COALESCE(oi.image_url, s.concept_img_url, c.image_url) as concept_img_url,
+                       COALESCE(oi.image_url, s.concept_img_url, c.image_url) as image_url,
+                       COALESCE(oi.cake_name, s.prompt_text, c.cake_name, 'Bespoke Custom Cake') as cake_name,
                        s.prompt_text as ai_prompt,
                        oi.lettering_text,
                        p.pay_method, p.pay_status, p.sepay_tx_id
@@ -551,7 +556,7 @@ def get_order_detail(order_id: str, user: Optional[dict] = Depends(get_optional_
                 LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
                 LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
                 LEFT JOIN LATERAL (
-                    SELECT oi1.cake_id, oi1.selected_size_cm, oi1.frosting_color, oi1.lettering_text
+                    SELECT oi1.cake_id, oi1.cake_name, oi1.image_url, oi1.selected_size_cm, oi1.frosting_color, oi1.lettering_text
                     FROM order_items oi1
                     WHERE oi1.order_id = o.order_id
                     ORDER BY CASE WHEN oi1.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi1.order_item_id ASC
@@ -592,9 +597,13 @@ def get_order_detail(order_id: str, user: Optional[dict] = Depends(get_optional_
                 SELECT oi.order_item_id, oi.cake_id, oi.quantity, oi.price_at_purchase,
                        oi.selected_size_cm, oi.frosting_color, oi.lettering_text,
                        oi.item_fulfillment_type,
-                       COALESCE(c.cake_name, 'Artisan Pastry') as cake_name,
-                       c.image_url, c.fulfillment_type
+                       COALESCE(oi.cake_name, s.prompt_text, c.cake_name, 'Artisan Pastry') as cake_name,
+                       COALESCE(oi.image_url, s.concept_img_url, c.image_url) as image_url,
+                       c.fulfillment_type
                 FROM order_items oi
+                JOIN orders o ON o.order_id = oi.order_id
+                LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
+                LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
                 LEFT JOIN cakes c ON oi.cake_id = c.cake_id
                 WHERE oi.order_id = %s::uuid
                 ORDER BY CASE WHEN oi.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi.order_item_id ASC;
@@ -650,11 +659,11 @@ def get_order_detail(order_id: str, user: Optional[dict] = Depends(get_optional_
                     order["cake_name"] = ", ".join([f"{it['quantity']}x {it['cake_name']}" for it in order_items_list])
             else:
                 # Bespoke custom or catalog pre-order cake
-                if order_items_list and order_items_list[0].get("image_url") and not order.get("image_url"):
+                if order_items_list and order_items_list[0].get("image_url"):
                     order["image_url"] = order_items_list[0]["image_url"]
                     order["concept_img_url"] = order_items_list[0]["image_url"]
-                if order_items_list and not order.get("cake_name"):
-                    order["cake_name"] = order_items_list[0].get("cake_name") or "Artisanal Cake"
+                if order_items_list and order_items_list[0].get("cake_name"):
+                    order["cake_name"] = order_items_list[0]["cake_name"]
     return ApiResponse.success(data=order, message="Order details retrieved")
 
 
@@ -1667,7 +1676,7 @@ def get_remittance_queue(
                 LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
                 LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
                 LEFT JOIN LATERAL (
-                    SELECT oi1.lettering_text, c1.cake_name, c1.image_url
+                    SELECT oi1.lettering_text, COALESCE(oi1.cake_name, c1.cake_name) as cake_name, COALESCE(oi1.image_url, c1.image_url) as image_url
                     FROM order_items oi1
                     LEFT JOIN cakes c1 ON oi1.cake_id = c1.cake_id
                     WHERE oi1.order_id = o.order_id
@@ -2362,7 +2371,7 @@ def get_sales_catalog_cakes():
                 "cake_id": cid,
                 "name": r["cake_name"],
                 "description": r.get("description") or "Artisanal atelier recipe baked fresh daily with premium ingredients.",
-                "flavor": r.get("flavor") or "Artisanal Sponge & Chiffon",
+                "flavor": r.get("flavor") or "Vanilla",
                 "sku": f"ATEL-{cid[:4].upper()}",
                 "category": cat_id,
                 "categoryLabel": cat_name,
@@ -2416,7 +2425,7 @@ def create_sales_catalog_cake(req: CreateCakeModelRequest, background_tasks: Bac
             f_stock = req.daily_stock if req.daily_stock is not None else (req.dailyStock if req.dailyStock is not None else 0)
             f_type = req.fulfillment_type or req.fulfillmentType or "PRE_ORDER"
             f_prep = req.prep_time_minutes if req.prep_time_minutes is not None else (req.prepTimeMinutes if req.prepTimeMinutes is not None else 30)
-            final_flavor = req.flavor.strip() if (req.flavor and req.flavor.strip()) else "Artisanal Sponge & Chiffon"
+            final_flavor = req.flavor.strip() if (req.flavor and req.flavor.strip()) else "Vanilla"
             final_desc = req.description.strip() if (req.description and req.description.strip()) else "Artisanal atelier recipe baked fresh daily with premium ingredients."
 
             cur.execute(
@@ -2519,7 +2528,7 @@ def update_sales_catalog_cake(cake_id: str, req: UpdateCakeModelRequest, backgro
             new_stock = req.daily_stock if req.daily_stock is not None else (req.dailyStock if req.dailyStock is not None else existing.get("daily_stock", 0))
             new_type = req.fulfillment_type or req.fulfillmentType or existing.get("fulfillment_type", "PRE_ORDER")
             new_prep = req.prep_time_minutes if req.prep_time_minutes is not None else (req.prepTimeMinutes if req.prepTimeMinutes is not None else existing.get("prep_time_minutes", 30))
-            new_flavor = req.flavor.strip() if (req.flavor and req.flavor.strip()) else (existing.get("flavor") or "Artisanal Sponge & Chiffon")
+            new_flavor = req.flavor.strip() if (req.flavor and req.flavor.strip()) else (existing.get("flavor") or "Vanilla")
             new_desc = req.description.strip() if (req.description and req.description.strip()) else existing.get("description", "Artisanal atelier recipe baked fresh daily with premium ingredients.")
 
             cur.execute(
@@ -2897,7 +2906,7 @@ def get_sales_revenue_overview(time_range: Optional[str] = "TODAY"):
                 LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
                 LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
                 LEFT JOIN LATERAL (
-                    SELECT c1.cake_name
+                    SELECT COALESCE(oi1.cake_name, c1.cake_name) as cake_name
                     FROM order_items oi1
                     LEFT JOIN cakes c1 ON oi1.cake_id = c1.cake_id
                     WHERE oi1.order_id = o.order_id

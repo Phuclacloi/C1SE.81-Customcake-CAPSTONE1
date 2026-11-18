@@ -495,3 +495,83 @@ def test_catalog_categories_dynamic_sync_and_category_icon():
         with get_db() as conn:
             with conn.cursor() as cur:
                 cur.execute("DELETE FROM cake_categories WHERE category_id = %s;", (temp_cat_id,))
+
+
+def test_custom_cake_name_and_image_linkage_e2e():
+    """Verify custom order item data linkage: custom cake_name and image_url are preserved and not overwritten with catalog names."""
+    client = TestClient(app)
+    sales_headers = {"Authorization": f"Bearer {create_access_token({'sub': str(uuid.uuid4()), 'role': 'SALES', 'email': 'sales@customcakeai.com'})}"}
+
+    # 1. Verify target order 1e46ed88-82b9-4e3a-bb57-40b6a1066ec4
+    target_order_id = "1e46ed88-82b9-4e3a-bb57-40b6a1066ec4"
+    resp = client.get(f"/api/v1/sales/orders/{target_order_id}", headers=sales_headers)
+    assert resp.status_code == 200, resp.text
+    order_data = resp.json()["data"]
+    assert order_data["order_code"] == "CAKE-20261118-E1A5"
+    assert order_data["cake_name"] == "Nobita Doraemon Celebration Cake (Personalized 2D Canvas)"
+    assert order_data["image_url"] == "http://127.0.0.1:9000/customcakeai-media/concepts/163678d4-3c73-4495-a071-f6ead00d06fe.jpg"
+    assert len(order_data["order_items"]) > 0
+    item0 = order_data["order_items"][0]
+    assert item0["cake_name"] == "Nobita Doraemon Celebration Cake (Personalized 2D Canvas)"
+    assert item0["image_url"] == "http://127.0.0.1:9000/customcakeai-media/concepts/163678d4-3c73-4495-a071-f6ead00d06fe.jpg"
+
+    # 2. Verify creation of new bespoke order preserves custom cake_name without catalog fallback
+    session_id = str(uuid.uuid4())
+    blueprint_id = str(uuid.uuid4())
+    test_cake_name = "Sonic The Hedgehog High-Speed Blue Cake"
+    test_concept_img = "http://127.0.0.1:9000/customcakeai-media/concepts/sonic-test.jpg"
+
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                INSERT INTO ai_design_sessions (session_id, prompt_text, concept_img_url)
+                VALUES (%s, %s, %s);
+            """, (session_id, test_cake_name, test_concept_img))
+            cur.execute("""
+                INSERT INTO design_blueprints (blueprint_id, session_id, diameter_cm, tiers, sponge_flavor, frosting_color)
+                VALUES (%s, %s, 18.0, 1, 'Vanille de Madagascar', '#BEE1E6');
+            """, (blueprint_id, session_id))
+
+    new_order_id = None
+    try:
+        order_payload = {
+            "blueprint_id": blueprint_id,
+            "fulfillment_type": "HOME_DELIVERY",
+            "delivery_address": "123 Nguyen Van Linh, Da Nang",
+            "items": [
+                {
+                    "cake_id": "custom",
+                    "cake_name": test_cake_name,
+                    "image_url": test_concept_img,
+                    "quantity": 1,
+                    "selected_size_cm": 18.0,
+                    "frosting_color": "#BEE1E6",
+                    "lettering_text": "Happy Birthday Sonic"
+                }
+            ]
+        }
+        create_resp = client.post("/api/v1/client/orders", json=order_payload)
+        assert create_resp.status_code == 200, create_resp.text
+        created_order = create_resp.json()["data"]
+        new_order_id = created_order["order_id"]
+
+        # Fetch sales detail and assert bespoke cake name and image
+        sales_detail = client.get(f"/api/v1/sales/orders/{new_order_id}", headers=sales_headers).json()["data"]
+        assert sales_detail["cake_name"] == test_cake_name
+        assert sales_detail["image_url"] == test_concept_img
+        assert sales_detail["order_items"][0]["cake_name"] == test_cake_name
+        assert sales_detail["order_items"][0]["image_url"] == test_concept_img
+        assert "Botanical" not in sales_detail["cake_name"]
+        assert "Botanical" not in sales_detail["order_items"][0]["cake_name"]
+    finally:
+        if new_order_id:
+            with get_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("DELETE FROM payments WHERE order_id = %s::uuid;", (new_order_id,))
+                    cur.execute("DELETE FROM order_items WHERE order_id = %s::uuid;", (new_order_id,))
+                    cur.execute("DELETE FROM orders WHERE order_id = %s::uuid;", (new_order_id,))
+        with get_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM design_blueprints WHERE blueprint_id = %s::uuid;", (blueprint_id,))
+                cur.execute("DELETE FROM ai_design_sessions WHERE session_id = %s::uuid;", (session_id,))
+

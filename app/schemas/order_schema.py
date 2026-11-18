@@ -24,6 +24,7 @@ class PriceEstimateResponse(BaseModel):
 class OrderItemCreate(BaseModel):
     cake_id: Optional[Union[UUID, str]] = None
     cake_name: Optional[str] = None
+    image_url: Optional[str] = None
     quantity: int = Field(1, ge=1)
     selected_size_cm: Optional[float] = 16.0
     frosting_color: Optional[str] = None
