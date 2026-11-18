@@ -33,6 +33,13 @@ def run():
             cur.execute("""
                 ALTER TABLE order_items ADD COLUMN IF NOT EXISTS item_fulfillment_type VARCHAR(30) DEFAULT 'PRE_ORDER';
             """)
+            # 5. cakes.description
+            cur.execute("""
+                ALTER TABLE cakes ADD COLUMN IF NOT EXISTS description TEXT DEFAULT 'Artisanal atelier recipe baked fresh daily with premium ingredients.';
+            """)
+            cur.execute("""
+                UPDATE cakes SET description = 'Artisanal atelier recipe baked fresh daily with premium ingredients.' WHERE description IS NULL;
+            """)
             conn.commit()
             print("Successfully updated cakes and order_items columns!")
 

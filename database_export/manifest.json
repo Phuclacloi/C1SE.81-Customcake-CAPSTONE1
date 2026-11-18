@@ -1,5 +1,5 @@
 {
-  "exported_at": "2026-11-18T07:10:30.452931+00:00",
+  "exported_at": "2026-11-18T07:34:23.901076+00:00",
   "pg_version": "PostgreSQL 16.12 on x86_64-windows, compiled by msvc-19.51.36260, 64-bit",
   "extensions": [
     "vector"
@@ -27,13 +27,13 @@
   ],
   "row_counts": {
     "accessories": 8,
-    "audit_logs": 1143,
+    "audit_logs": 1154,
     "cake_categories": 7,
-    "password_reset_codes": 31,
+    "password_reset_codes": 32,
     "system_settings": 5,
-    "users": 48,
-    "vouchers": 29,
-    "ai_design_sessions": 316,
+    "users": 49,
+    "vouchers": 30,
+    "ai_design_sessions": 317,
     "cakes": 104,
     "customer_addresses": 0,
     "notifications": 176,
@@ -49,5 +49,5 @@
   "views": [
     "cake_designs"
   ],
-  "total_rows": 2578
+  "total_rows": 2593
 }

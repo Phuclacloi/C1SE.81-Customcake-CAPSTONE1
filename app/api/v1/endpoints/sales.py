@@ -2415,7 +2415,7 @@ def create_sales_catalog_cake(req: CreateCakeModelRequest, background_tasks: Bac
             f_stock = req.daily_stock if req.daily_stock is not None else (req.dailyStock if req.dailyStock is not None else 0)
             f_type = req.fulfillment_type or req.fulfillmentType or "PRE_ORDER"
             f_prep = req.prep_time_minutes if req.prep_time_minutes is not None else (req.prepTimeMinutes if req.prepTimeMinutes is not None else 30)
-            final_desc = req.description.strip() if req.description else "Artisanal atelier recipe baked fresh daily with premium ingredients."
+            final_desc = req.description.strip() if (req.description and req.description.strip()) else "Artisanal atelier recipe baked fresh daily with premium ingredients."
 
             cur.execute(
                 """
@@ -2517,7 +2517,7 @@ def update_sales_catalog_cake(cake_id: str, req: UpdateCakeModelRequest, backgro
             new_stock = req.daily_stock if req.daily_stock is not None else (req.dailyStock if req.dailyStock is not None else existing.get("daily_stock", 0))
             new_type = req.fulfillment_type or req.fulfillmentType or existing.get("fulfillment_type", "PRE_ORDER")
             new_prep = req.prep_time_minutes if req.prep_time_minutes is not None else (req.prepTimeMinutes if req.prepTimeMinutes is not None else existing.get("prep_time_minutes", 30))
-            new_desc = req.description.strip() if req.description is not None else existing.get("description", "Artisanal atelier recipe baked fresh daily with premium ingredients.")
+            new_desc = req.description.strip() if (req.description and req.description.strip()) else existing.get("description", "Artisanal atelier recipe baked fresh daily with premium ingredients.")
 
             cur.execute(
                 """
