@@ -22,6 +22,9 @@ export interface CakeItem {
   description?: string;
   tags?: string[];
   isCustomizable?: boolean;
+  dailyStock?: number;
+  fulfillmentType?: "READY_TO_EAT" | "PRE_ORDER";
+  prepTimeMinutes?: number;
 }
 
 export interface CakeCustomizationSpec {
@@ -35,6 +38,7 @@ export interface CakeCustomizationSpec {
   accessories: string[];
   customConceptImageUrl?: string;
   canvasJson?: any;
+  blueprintId?: string;
 }
 
 export type CakeShape = "ROUND" | "HEART" | "SQUARE" | "MULTI_TIER";
@@ -82,4 +86,7 @@ export interface CatalogCakeItem {
   defaultShape: CakeShape;
   defaultDiameterCm: number;
   isPopular?: boolean;
+  dailyStock?: number;
+  fulfillmentType?: "READY_TO_EAT" | "PRE_ORDER";
+  prepTimeMinutes?: number;
 }

@@ -18,6 +18,7 @@ class OrderItem(Base):
     selected_size_cm = Column(Numeric(4, 1), nullable=False)
     frosting_color = Column(String(50), nullable=True)
     lettering_text = Column(String(100), nullable=True)
+    item_fulfillment_type = Column(String(30), nullable=False, default="PRE_ORDER")
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     # Relationships

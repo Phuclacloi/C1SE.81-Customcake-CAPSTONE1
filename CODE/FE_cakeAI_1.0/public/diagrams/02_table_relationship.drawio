@@ -303,7 +303,7 @@
           <mxGeometry y="76" width="230" height="24" as="geometry" />
         </mxCell>
         <mxCell id="table_cakes" value="&lt;b&gt;cakes&lt;/b&gt;" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#4C0816;fontColor=#FFF8F4;strokeColor=#7A3E2D;strokeWidth=1.5;rounded=1;arcSize=6;" vertex="1" parent="1">
-          <mxGeometry x="1050" y="230" width="230" height="172" as="geometry" />
+          <mxGeometry x="1050" y="230" width="230" height="196" as="geometry" />
         </mxCell>
         <mxCell id="table_cakes_row_0" value="&lt;b&gt;&lt;font color=&quot;#B45309&quot;&gt;[PK]&lt;/font&gt;&lt;/b&gt;&amp;nbsp;&amp;nbsp;cake_id" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=8;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;fontColor=#280006;" vertex="1" parent="table_cakes">
           <mxGeometry y="28" width="230" height="24" as="geometry" />
@@ -320,7 +320,7 @@
         <mxCell id="table_cakes_row_4" value="&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;base_price" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=8;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;fontColor=#280006;" vertex="1" parent="table_cakes">
           <mxGeometry y="124" width="230" height="24" as="geometry" />
         </mxCell>
-        <mxCell id="table_cakes_row_5" value="&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;clip_embedding" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=8;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;fontColor=#280006;" vertex="1" parent="table_cakes">
+        <mxCell id="table_cakes_row_5" value="&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;is_available" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=8;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;fontColor=#280006;" vertex="1" parent="table_cakes">
           <mxGeometry y="148" width="230" height="24" as="geometry" />
         </mxCell>
         <mxCell id="table_cake_accessories" value="&lt;b&gt;cake_accessories&lt;/b&gt;" style="swimlane;fontStyle=1;align=center;verticalAlign=top;childLayout=stackLayout;horizontal=1;startSize=28;horizontalStack=0;resizeParent=1;resizeParentMax=0;resizeLast=0;collapsible=0;marginBottom=0;whiteSpace=wrap;html=1;fillColor=#4C0816;fontColor=#FFF8F4;strokeColor=#7A3E2D;strokeWidth=1.5;rounded=1;arcSize=6;" vertex="1" parent="1">
@@ -404,7 +404,7 @@
         <mxCell id="rel_18_table_cake_accessories_table_accessories" value="N : 1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#7A3E2D;strokeWidth=1.5;fontSize=10;fontColor=#4C0816;labelBackgroundColor=#FFFFFF;labelBorderColor=#7A3E2D;labelPadding=2;" edge="1" parent="1" source="table_cake_accessories" target="table_accessories">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-      </root>
+      <mxCell id="table_cakes_row_6" value="&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;clip_embedding" style="text;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;spacingLeft=8;spacingRight=8;overflow=hidden;rotatable=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;whiteSpace=wrap;html=1;fontSize=11;fontColor=#280006;" vertex="1" parent="table_cakes"><mxGeometry y="172" width="230" height="24" as="geometry" /></mxCell></root>
     </mxGraphModel>
   </diagram>
 </mxfile>

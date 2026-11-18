@@ -4,12 +4,20 @@ import React, { useState, useMemo, useRef, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import dynamic from "next/dynamic";
+import { useRouter, useSearchParams } from "next/navigation";
 import Icon from "@/components/Common/Icon";
-import { useCartStore, DEFAULT_DELIVERY_INFO } from "@/stores/cartStore";
+import { useCartStore, DEFAULT_DELIVERY_INFO, isItemSnackOrBeverage } from "@/stores/cartStore";
 import { useAuthStore, MOCK_MEMBER_USER, SavedAddress } from "@/stores/authStore";
 import { PlaceSuggestion } from "@/app/api/places/route";
-import DatePickerCalendar from "./DatePickerCalendar";
-import TimePicker from "./TimePicker";
+import DatePickerCalendar, { formatDateEnglish, toISODateString } from "./DatePickerCalendar";
+import { useClientTranslation } from "@/i18n/useClientTranslation";
+import TimePicker, {
+  parseTimeSlotTo24h,
+  getVnNowClock,
+  findNextValidMinutesToday,
+  minutesTo24h,
+  formatTimeToEnglish,
+} from "./TimePicker";
 
 const DeliveryRouteMap = dynamic(() => import("./DeliveryRouteMap"), {
   ssr: false,
@@ -33,7 +41,7 @@ interface DaNangLocation {
 }
 
 const BAKERY_ORIGIN = {
-  address: "439 Phan Châu Trinh, Bình Thuận, Hải Châu, Đà Nẵng",
+  address: "439 Phan Chau Trinh, Binh Thuan, Hai Chau, Da Nang",
   name: "CustomCakeAI Central Atelier",
   lat: 16.0544,
   lng: 108.2195,
@@ -42,7 +50,7 @@ const BAKERY_ORIGIN = {
 const DA_NANG_LOCATIONS: DaNangLocation[] = [
   {
     name: "Cham Sculpture Museum",
-    address: "02 Đường 2 Tháng 9, Bình Hiên, Hải Châu, Đà Nẵng",
+    address: "02 2 Thang 9 Street, Binh Hien, Hai Chau, Da Nang",
     district: "Hai Chau District, Da Nang City",
     distanceKm: 1.3,
     lat: 16.0601,
@@ -50,7 +58,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   },
   {
     name: "Dragon Bridge (West Gate)",
-    address: "Đầu Cầu Rồng, Nguyễn Văn Linh, Hải Châu, Đà Nẵng",
+    address: "Dragon Bridge Entrance, Nguyen Van Linh, Hai Chau, Da Nang",
     district: "Hai Chau District, Da Nang City",
     distanceKm: 1.4,
     lat: 16.0611,
@@ -58,7 +66,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   },
   {
     name: "Tran Phu High Street Center",
-    address: "123 Trần Phú, Hải Châu 1, Hải Châu, Đà Nẵng",
+    address: "123 Tran Phu, Hai Chau 1, Hai Chau, Da Nang",
     district: "Hai Chau District, Da Nang City",
     distanceKm: 2.1,
     lat: 16.0682,
@@ -66,7 +74,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   },
   {
     name: "Bach Dang Riverside Walk",
-    address: "45 Bạch Đằng, Thạch Thang, Hải Châu, Đà Nẵng",
+    address: "45 Bach Dang, Thach Thang, Hai Chau, Da Nang",
     district: "Hai Chau District, Da Nang City",
     distanceKm: 2.4,
     lat: 16.0715,
@@ -74,7 +82,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   },
   {
     name: "Han River Bridge (East Side)",
-    address: "Đầu Cầu Sông Hàn, An Hải Bắc, Sơn Trà, Đà Nẵng",
+    address: "Han River Bridge Entrance, An Hai Bac, Son Tra, Da Nang",
     district: "Son Tra District, Da Nang City",
     distanceKm: 3.3,
     lat: 16.0722,
@@ -82,7 +90,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   },
   {
     name: "Con Market Trading Center",
-    address: "290 Hùng Vương, Vĩnh Trung, Hải Châu, Đà Nẵng",
+    address: "290 Hung Vuong, Vinh Trung, Hai Chau, Da Nang",
     district: "Hai Chau District, Da Nang City",
     distanceKm: 2.2,
     lat: 16.0689,
@@ -90,7 +98,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   },
   {
     name: "Dien Bien Phu Avenue",
-    address: "234 Điện Biên Phủ, Chính Gián, Thanh Khê, Đà Nẵng",
+    address: "234 Dien Bien Phu, Chinh Gian, Thanh Khe, Da Nang",
     district: "Thanh Khe District, Da Nang City",
     distanceKm: 3.8,
     lat: 16.0645,
@@ -98,7 +106,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   },
   {
     name: "My Khe Beachfront Promenade",
-    address: "Võ Nguyên Giáp, Phước Mỹ, Sơn Trà, Đà Nẵng",
+    address: "Vo Nguyen Giap, Phuoc My, Son Tra, Da Nang",
     district: "Son Tra District, Da Nang City",
     distanceKm: 4.2,
     lat: 16.0605,
@@ -106,7 +114,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   },
   {
     name: "Hoa Xuan Urban Residence",
-    address: "Đường 29 Tháng 3, Hòa Xuân, Cẩm Lệ, Đà Nẵng",
+    address: "29 Thang 3 Street, Hoa Xuan, Cam Le, Da Nang",
     district: "Cam Le District, Da Nang City",
     distanceKm: 5.9,
     lat: 16.0089,
@@ -114,7 +122,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   },
   {
     name: "Marble Mountains (Ngu Hanh Son)",
-    address: "81 Huyền Trân Công Chúa, Hòa Hải, Ngũ Hành Sơn, Đà Nẵng",
+    address: "81 Huyen Tran Cong Chua, Hoa Hai, Ngu Hanh Son, Da Nang",
     district: "Ngu Hanh Son District, Da Nang City",
     distanceKm: 9.7,
     lat: 16.0025,
@@ -122,16 +130,15 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   },
   {
     name: "Da Nang University of Technology",
-    address: "54 Nguyễn Lương Bằng, Hòa Khánh Bắc, Liên Chiểu, Đà Nẵng",
+    address: "54 Nguyen Luong Bang, Hoa Khanh Bac, Lien Chieu, Da Nang",
     district: "Lien Chieu District, Da Nang City",
     distanceKm: 10.6,
     lat: 16.0748,
     lng: 108.1528,
   },
-  // Over 10km Boundary Locations (Delivery Rejection Rule)
   {
     name: "Linh Ung Pagoda - Son Tra Peak",
-    address: "Bãi Bụt, Bán đảo Sơn Trà, Thọ Quang, Sơn Trà, Đà Nẵng",
+    address: "Bai But, Son Tra Peninsula, Tho Quang, Son Tra, Da Nang",
     district: "Son Tra District, Da Nang City",
     distanceKm: 13.3,
     lat: 16.1012,
@@ -139,7 +146,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   },
   {
     name: "Hai Van Pass Summit Lookout",
-    address: "Đèo Hải Vân, Hòa Hiệp Bắc, Liên Chiểu, Đà Nẵng",
+    address: "Hai Van Pass, Hoa Hiep Bac, Lien Chieu, Da Nang",
     district: "Lien Chieu District, Da Nang City",
     distanceKm: 29.4,
     lat: 16.1914,
@@ -147,7 +154,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   },
   {
     name: "Ba Na Hills Resort Gateway",
-    address: "Xã Hòa Ninh, Huyện Hòa Vang, Đà Nẵng",
+    address: "Hoa Ninh, Hoa Vang, Da Nang",
     district: "Hoa Vang District, Da Nang City",
     distanceKm: 30.0,
     lat: 15.9989,
@@ -155,7 +162,7 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
   },
   {
     name: "Hoi An Ancient Heritage Town",
-    address: "Trần Phú, Phường Minh An, TP. Hội An, Quảng Nam",
+    address: "Tran Phu, Minh An, Hoi An, Quang Nam",
     district: "Quang Nam Province",
     distanceKm: 30.3,
     lat: 15.8801,
@@ -164,23 +171,57 @@ const DA_NANG_LOCATIONS: DaNangLocation[] = [
 ];
 
 export default function CheckoutView() {
+  const { locale, t } = useClientTranslation();
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const {
-    items,
+    items: cartItems,
+    expressItem,
     appliedVoucher,
     deliveryInfo,
     setDeliveryInfo,
-    getCakeSubtotal,
-    getDiscountAmount,
-    getTaxAmount,
-    isFreeShippingEligible,
-    getFreeShippingRemaining,
-    getSnackBeverageDeliveryStatus,
     clearCart,
+    clearExpressItem,
   } = useCartStore();
 
-  const { user, continueAsGuest, loginAsMember } = useAuthStore();
+  const isExpressMode = searchParams.get("mode") === "express" && Boolean(expressItem);
+  const items = useMemo(
+    () => (isExpressMode && expressItem ? [expressItem] : cartItems),
+    [isExpressMode, expressItem, cartItems]
+  );
 
-  // 1. Fulfillment states (Synchronized with cartStore.deliveryInfo)
+  const clearCheckedOutItems = () => {
+    if (isExpressMode) {
+      clearExpressItem();
+    } else {
+      clearCart();
+    }
+  };
+
+  const saveRecentOrderCode = (orderCode: string, phone: string) => {
+    if (typeof window === "undefined" || !orderCode) return;
+    try {
+      const cleanCode = orderCode.replace(/^#/, "").trim();
+      if (!cleanCode) return;
+      const existingRaw = localStorage.getItem("customcakeai_recent_orders");
+      const existing: Array<{ code: string; phone?: string; createdAt?: string }> = existingRaw
+        ? JSON.parse(existingRaw)
+        : [];
+      const filtered = Array.isArray(existing)
+        ? existing.filter((entry) => entry && entry.code !== cleanCode)
+        : [];
+      const next = [
+        { code: cleanCode, phone: phone.trim(), createdAt: new Date().toISOString() },
+        ...filtered,
+      ].slice(0, 25);
+      localStorage.setItem("customcakeai_recent_orders", JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const { user, token: storeToken, continueAsGuest, loginAsMember } = useAuthStore();
+
   const [fulfillmentType, setFulfillmentType] = useState<"delivery" | "pickup">(
     deliveryInfo?.fulfillmentType || "delivery"
   );
@@ -191,22 +232,17 @@ export default function CheckoutView() {
     setDeliveryInfo({ fulfillmentType: type });
   };
 
-  // 2. Customer Contact details (synced with Member profile or Guest inputs)
-  const [customerName, setCustomerName] = useState(user?.name || "Thạch Hoài Trang");
+  const [customerName, setCustomerName] = useState(user?.name || "Trang Thach");
   const [customerPhone, setCustomerPhone] = useState(user?.phone || "0905 123 456");
-  const [customerEmail, setCustomerEmail] = useState(user?.email || "trang@gmail.com");
+  const [customerEmail, setCustomerEmail] = useState(user?.email || "");
 
-  // Saved address picker for Member Customer
   const [selectedSavedAddressId, setSelectedSavedAddressId] = useState<string | null>(
     user?.savedAddresses?.find((a) => a.isDefault)?.id || user?.savedAddresses?.[0]?.id || null
   );
 
-  // Guest conversion checkbox & password
   const [createAccountWithOrder, setCreateAccountWithOrder] = useState(false);
   const [accountPassword, setAccountPassword] = useState("");
 
-  // 3. Address & Google Maps Target States
-  // Source-of-truth priority: cartStore.deliveryInfo > user default saved address > DEFAULT_DELIVERY_INFO (Duy Tan University - 8.2 km)
   const initialAddress =
     deliveryInfo?.streetAddress ||
     user?.savedAddresses?.find((a) => a.isDefault)?.streetAddress ||
@@ -242,16 +278,15 @@ export default function CheckoutView() {
       deliveryInfo?.trafficStatusText || "Moderate traffic in this sector",
     trafficSubtext:
       deliveryInfo?.trafficSubtext ||
-      "Estimated 18-22 mins transit from 439 Phan Châu Trinh",
+      "Estimated 18-22 mins transit from 439 Phan Chau Trinh",
   });
   const autocompleteRef = useRef<HTMLDivElement>(null);
 
-  // Sync state whenever auth user changes
   useEffect(() => {
     if (user) {
-      setCustomerName(user.name);
-      setCustomerPhone(user.phone);
-      setCustomerEmail(user.email);
+      if (user.name) setCustomerName(user.name);
+      if (user.phone) setCustomerPhone(user.phone);
+      if (user.email) setCustomerEmail(user.email);
       const defaultAddr =
         user.savedAddresses?.find((a) => a.isDefault) || user.savedAddresses?.[0];
       if (defaultAddr && (!deliveryInfo || deliveryInfo.placeId === "dtu-1")) {
@@ -287,7 +322,6 @@ export default function CheckoutView() {
     }
   }, [user]);
 
-  // Synchronize with cartStore.deliveryInfo if it updates from cart or external actions
   useEffect(() => {
     if (deliveryInfo) {
       if (deliveryInfo.fulfillmentType && deliveryInfo.fulfillmentType !== fulfillmentType) {
@@ -320,14 +354,32 @@ export default function CheckoutView() {
             deliveryInfo.trafficStatusText || "Moderate traffic in this sector",
           trafficSubtext:
             deliveryInfo.trafficSubtext ||
-            "Estimated transit from 439 Phan Châu Trinh",
+            "Estimated transit from 439 Phan Chau Trinh",
         });
       }
     }
   }, [deliveryInfo]);
 
-  // 4. Scheduling & options
-  const [deliveryDate, setDeliveryDate] = useState("Tomorrow (Saturday, Oct 10, 2026)");
+  const [deliveryDateIso, setDeliveryDateIso] = useState<string>(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return toISODateString(d);
+  });
+  const [deliveryDate, setDeliveryDate] = useState<string>(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return formatDateEnglish(d);
+  });
+  const [capacityGate, setCapacityGate] = useState<{
+    target_date: string;
+    max_capacity: number;
+    current_active_orders: number;
+    remaining_slots: number;
+    is_available: boolean;
+    is_closed: boolean;
+    emergency_pause: boolean;
+    message: string;
+  } | null>(null);
   const [timeSlot, setTimeSlot] = useState("14:00 – 15:00 (Afternoon)");
   const [specialNotes, setSpecialNotes] = useState(
     "Please call 15 minutes before arrival. Ring doorbell twice."
@@ -335,19 +387,42 @@ export default function CheckoutView() {
   const [packagingIncluded, setPackagingIncluded] = useState(true);
   const [emailReceiptIncluded, setEmailReceiptIncluded] = useState(true);
 
-  // 5. Checkout multi-screen stage progression:
-  // - "DETAILS_CONFIRMATION": [GD-18] Delivery Details & Order Confirmation
-  // - "VIETQR_PAYMENT": [GD-19] Dynamic VietQR Payment (SePay Webhook Verification) [f218bd48f44e43bba0f1a06cbab806ef]
-  // - "PAYMENT_SUCCESS":  Order Payment Success & Electronic Invoice [fe0a4bd569bb4fe39de9ede0e54beef1]
   type CheckoutStage = "DETAILS_CONFIRMATION" | "VIETQR_PAYMENT" | "PAYMENT_SUCCESS";
   const [checkoutStage, setCheckoutStage] = useState<CheckoutStage>("DETAILS_CONFIRMATION");
   const [isPaymentConfirmed, setIsPaymentConfirmed] = useState(false);
   const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
+  const [invoiceSnapshot, setInvoiceSnapshot] = useState<{
+    orderCode: string;
+    issuedDateLabel: string;
+    customerName: string;
+    customerPhone: string;
+    customerEmail: string;
+    fulfillmentType: "delivery" | "pickup";
+    streetAddress: string;
+    distanceKm: number;
+    deliveryDate: string;
+    timeSlot: string;
+    paymentMethod: "COD" | "VIETQR";
+    isPaid: boolean;
+    items: Array<{
+      id: string;
+      cakeName: string;
+      sizeLabel: string;
+      spongeLabel: string;
+      letteringText?: string;
+      quantity: number;
+      lineTotal: number;
+    }>;
+    subtotalItemsAndDelivery: number;
+    taxAmount: number;
+    totalAmount: number;
+    shippingFee: number;
+    isTestMode: boolean;
+  } | null>(null);
   const [countdownSeconds, setCountdownSeconds] = useState(15 * 60); // 15:00
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isWebhookVerified, setIsWebhookVerified] = useState(false);
 
-  // Live Backend API Order & VietQR State
   const [createdOrderCode, setCreatedOrderCode] = useState<string>("");
   const [createdOrderId, setCreatedOrderId] = useState<string>("");
   const [vietQrInfo, setVietQrInfo] = useState<{
@@ -362,10 +437,10 @@ export default function CheckoutView() {
     amount: number;
   } | null>(null);
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
-  const [isTest1dMode, setIsTest1dMode] = useState(false); // Default false: 100% Real Confectionery Money
-  const [testAmountChoice, setTestAmountChoice] = useState<number>(2000);
+  const [orderSubmitError, setOrderSubmitError] = useState<string>("");
+  const [isTest1dMode, setIsTest1dMode] = useState(true); // Default true for testing
+  const [testAmountChoice, setTestAmountChoice] = useState<number>(2000); // 2,000 VND (recommended) or 1 VND
 
-  // 15-minute countdown timer for VietQR Screen
   useEffect(() => {
     if (checkoutStage !== "VIETQR_PAYMENT") return;
     const timer = setInterval(() => {
@@ -386,7 +461,6 @@ export default function CheckoutView() {
     setTimeout(() => setToastMessage(null), 2500);
   };
 
-  // Click outside listener for Google Maps autocomplete dropdown
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       if (
@@ -400,7 +474,6 @@ export default function CheckoutView() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Fetch places from Next.js Places API route /api/places?q=...
   useEffect(() => {
     let active = true;
     const fetchPlaces = async () => {
@@ -413,7 +486,6 @@ export default function CheckoutView() {
           const data: PlaceSuggestion[] = await res.json();
           if (active) {
             setPlacesList(data);
-            // Automatically update distance from top match so user gets real km even before clicking
             if (data.length > 0 && streetAddress.trim().length >= 3) {
               const top = data[0];
               setCurrentDistance(top.distanceKm);
@@ -436,7 +508,6 @@ export default function CheckoutView() {
     };
   }, [streetAddress]);
 
-  // Handle selecting an address suggestion from Google Maps API
   const handleSelectLocation = (loc: PlaceSuggestion) => {
     setStreetAddress(loc.fullAddress);
     setDistrict(loc.secondaryText);
@@ -444,7 +515,6 @@ export default function CheckoutView() {
     setSelectedPlaceInfo(loc);
     setIsAutocompleteOpen(false);
 
-    // Sync to cartStore
     setDeliveryInfo({
       streetAddress: loc.fullAddress,
       district: loc.secondaryText,
@@ -458,7 +528,6 @@ export default function CheckoutView() {
     });
   };
 
-  // Handle selecting a saved address from member profile
   const handleSelectSavedAddress = (addr: SavedAddress) => {
     setSelectedSavedAddressId(addr.id);
     setStreetAddress(addr.streetAddress);
@@ -491,7 +560,6 @@ export default function CheckoutView() {
     setIsAutocompleteOpen(false);
   };
 
-  // Handle manual address input
   const handleAddressChange = (val: string) => {
     setStreetAddress(val);
     setIsAutocompleteOpen(true);
@@ -500,7 +568,6 @@ export default function CheckoutView() {
     });
   };
 
-  // Trigger locate and pin target on Google Maps
   const handleTriggerLocate = async (targetAddr?: string) => {
     const q = (targetAddr || streetAddress).trim();
     if (!q) return;
@@ -519,7 +586,6 @@ export default function CheckoutView() {
     }
   };
 
-  // Handle pressing ENTER on address input: immediately targets location and drops Google Maps pin
   const handleAddressKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
       e.preventDefault();
@@ -532,7 +598,6 @@ export default function CheckoutView() {
     }
   };
 
-  // Helper to render matched bold text in suggestions (Google Maps styling)
   const renderHighlightedText = (text: string, query: string) => {
     if (!query.trim()) return text;
     const cleanQ = query.trim().toLowerCase();
@@ -564,27 +629,206 @@ export default function CheckoutView() {
     );
   };
 
-  // Financial ledger totals
-  const rawCakeSubtotal = getCakeSubtotal();
-  const cakeSubtotal = isTest1dMode ? testAmountChoice : (rawCakeSubtotal > 0 ? rawCakeSubtotal : 160000);
-  const discountAmount = isTest1dMode ? 0 : getDiscountAmount();
+  const rawCakeSubtotal = useMemo(
+    () => items.reduce((sum, item) => sum + item.price * item.quantity, 0),
+    [items]
+  );
+  const cakeSubtotal = isTest1dMode ? testAmountChoice : (rawCakeSubtotal > 0 ? rawCakeSubtotal : 320000);
+  const discountAmount = useMemo(() => {
+    if (isTest1dMode || !appliedVoucher || rawCakeSubtotal <= 0) return 0;
+    if (appliedVoucher.minOrderValue && rawCakeSubtotal < appliedVoucher.minOrderValue) return 0;
+    if (appliedVoucher.type === "PERCENT") {
+      const raw = Math.round((rawCakeSubtotal * appliedVoucher.value) / 100);
+      return appliedVoucher.maxDiscountAmount
+        ? Math.min(raw, appliedVoucher.maxDiscountAmount)
+        : raw;
+    }
+    return Math.min(appliedVoucher.value, rawCakeSubtotal);
+  }, [isTest1dMode, appliedVoucher, rawCakeSubtotal]);
   const taxableBase = Math.max(0, cakeSubtotal - discountAmount);
   const taxAmount = isTest1dMode ? 0 : Math.round(taxableBase * 0.1); // 10% VAT
 
-  // Fulfillment & Boundary States
   const isDelivery = fulfillmentType === "delivery";
   const isOver10Km = isDelivery && currentDistance > 10.0;
 
-  // Rule 1: Free Shipping on Orders >= 500K (within <= 10km)
   const isFreeShip500K = isDelivery && !isOver10Km && cakeSubtotal >= 500000;
   const freeShipRemaining = Math.max(0, 500000 - cakeSubtotal);
 
-  // Rule 2: Snacks & Beverages delivery minimum 100K
-  const snackStatus = getSnackBeverageDeliveryStatus();
+  // Consolidated Delivery Detection: cart has BOTH ready-to-eat/chilled snacks/cheesecakes AND bespoke/celebration cakes
+  const isConsolidatedCart = useMemo(() => {
+    if (!items || items.length === 0) return false;
+    let hasReadyToEat = false;
+    let hasBespokeOrCelebration = false;
+    for (const it of items) {
+      if (it.customization?.blueprintId || it.isCustomCake || it.customization) {
+        hasBespokeOrCelebration = true;
+      }
+      const name = (it.cakeName || "").toLowerCase();
+      const cat = (it.category || "").toLowerCase();
+      const fType = (it.fulfillmentType || "").toUpperCase();
+      const isReady = (
+        fType === "READY_TO_EAT" ||
+        cat.includes("cheesecake") ||
+        cat.includes("snack") ||
+        cat.includes("beverage") ||
+        name.includes("tiramisu") ||
+        name.includes("cheesecake") ||
+        name.includes("panna cotta") ||
+        name.includes("macaron") ||
+        name.includes("cookie") ||
+        name.includes("financier")
+      );
+      if (isReady) {
+        hasReadyToEat = true;
+      } else {
+        hasBespokeOrCelebration = true;
+      }
+    }
+    return hasReadyToEat && hasBespokeOrCelebration;
+  }, [items]);
+
+  const isReadyToEatOnlyCart = useMemo(() => {
+    if (!items || items.length === 0) return false;
+    return items.every((it) => {
+      if (it.customization?.blueprintId || it.isCustomCake || it.customization) {
+        return false;
+      }
+      const name = (it.cakeName || "").toLowerCase();
+      const cat = (it.category || "").toLowerCase();
+      const fType = (it.fulfillmentType || "").toUpperCase();
+      return (
+        fType === "READY_TO_EAT" ||
+        cat.includes("cheesecake") ||
+        cat.includes("snack") ||
+        cat.includes("beverage") ||
+        name.includes("tiramisu") ||
+        name.includes("cheesecake") ||
+        name.includes("panna cotta") ||
+        name.includes("macaron") ||
+        name.includes("cookie") ||
+        name.includes("financier")
+      );
+    });
+  }, [items]);
+
+  const requestedOvenCakes = useMemo(() => {
+    if (!items || items.length === 0) return 0;
+    return items.reduce((sum, it) => {
+      if (it.customization?.blueprintId || it.isCustomCake || it.customization) {
+        return sum + Math.max(1, Number(it.quantity || 1));
+      }
+      const name = (it.cakeName || "").toLowerCase();
+      const cat = (it.category || "").toLowerCase();
+      const fType = (it.fulfillmentType || "").toUpperCase();
+      const isReady =
+        fType === "READY_TO_EAT" ||
+        cat.includes("cheesecake") ||
+        cat.includes("snack") ||
+        cat.includes("beverage") ||
+        name.includes("tiramisu") ||
+        name.includes("cheesecake") ||
+        name.includes("panna cotta") ||
+        name.includes("macaron") ||
+        name.includes("cookie") ||
+        name.includes("financier");
+      return isReady ? sum : sum + Math.max(1, Number(it.quantity || 1));
+    }, 0);
+  }, [items]);
+
+  useEffect(() => {
+    if (!deliveryDateIso) return;
+    let active = true;
+    const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+    const fetchCapacityGate = async () => {
+      try {
+        const res = await fetch(
+          `${apiBase}/client/capacity?target_date=${encodeURIComponent(deliveryDateIso)}`,
+          { cache: "no-store" }
+        );
+        const json = await res.json();
+        if (active && res.ok && json.status === 1 && json.data) {
+          setCapacityGate(json.data);
+        }
+      } catch {
+        // Keep last known gate status if offline
+      }
+    };
+    fetchCapacityGate();
+    const timer = setInterval(fetchCapacityGate, 15000);
+    window.addEventListener("focus", fetchCapacityGate);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", fetchCapacityGate);
+    };
+  }, [deliveryDateIso]);
+
+  const exceedsRemainingCapacity = Boolean(
+    capacityGate &&
+      !isTest1dMode &&
+      !isReadyToEatOnlyCart &&
+      requestedOvenCakes > Number(capacityGate.remaining_slots ?? 0)
+  );
+
+  const isBlockedByCapacity = Boolean(
+    capacityGate &&
+      (capacityGate.emergency_pause ||
+        capacityGate.is_closed ||
+        (!isReadyToEatOnlyCart && (!capacityGate.is_available || exceedsRemainingCapacity)))
+  );
+
+  const capacityBlockMessage = capacityGate
+    ? capacityGate.emergency_pause || capacityGate.is_closed || !capacityGate.is_available
+      ? capacityGate.message
+      : exceedsRemainingCapacity
+      ? `Only ${capacityGate.remaining_slots}/${capacityGate.max_capacity} baking slot(s) remaining for ${capacityGate.target_date} (cart needs ${requestedOvenCakes} oven cake(s)). Please adjust quantity or choose another date.`
+      : capacityGate.message
+    : "Atelier baking capacity for this date is full or temporarily paused. Please choose another date.";
+
+  const snackStatus = useMemo(() => {
+    if (items.length === 0) {
+      return {
+        hasSnacksOrBeverages: false,
+        isOnlySnacksOrBeverages: false,
+        snackTotal: 0,
+        hasMainCake: false,
+        isUnderMinimum: false,
+        minOrderRequired: 100000,
+        remainingToMin: 0,
+      };
+    }
+
+    let snackTotal = 0;
+    let mainCakeCount = 0;
+    let snackCount = 0;
+
+    for (const item of items) {
+      if (isItemSnackOrBeverage(item)) {
+        snackTotal += item.price * item.quantity;
+        snackCount += 1;
+      } else {
+        mainCakeCount += 1;
+      }
+    }
+
+    const hasSnacksOrBeverages = snackCount > 0;
+    const isOnlySnacksOrBeverages = snackCount > 0 && mainCakeCount === 0;
+    const isUnderMinimum = isOnlySnacksOrBeverages && snackTotal < 100000;
+    const remainingToMin = Math.max(0, 100000 - snackTotal);
+
+    return {
+      hasSnacksOrBeverages,
+      isOnlySnacksOrBeverages,
+      snackTotal,
+      hasMainCake: mainCakeCount > 0,
+      isUnderMinimum,
+      minOrderRequired: 100000,
+      remainingToMin,
+    };
+  }, [items]);
   const isSnackUnder100kDeliveryBlocked =
     !isTest1dMode && isDelivery && items.length > 0 && snackStatus.isUnderMinimum;
 
-  // Standard distance fee calculation
   let standardDistanceFee = 0;
   let calculatedShippingFee = 0;
 
@@ -600,7 +844,6 @@ export default function CheckoutView() {
     if (isOver10Km) {
       calculatedShippingFee = 0;
     } else if (isFreeShip500K) {
-      // 500K+ threshold privilege: FREE SHIP
       calculatedShippingFee = 0;
     } else {
       calculatedShippingFee = standardDistanceFee;
@@ -609,33 +852,325 @@ export default function CheckoutView() {
 
   const totalAmount = isTest1dMode ? testAmountChoice : (taxableBase + taxAmount + calculatedShippingFee);
 
-  const displayOrderCode = createdOrderCode || "";
-  const orderCode = displayOrderCode || "PENDING";
+  const displayOrderCode = createdOrderCode || "#CC-2609-881";
+  const orderCode = displayOrderCode;
+
+  const handlePrintOrDownloadInvoice = (mode: "print" | "pdf") => {
+    const cleanCode = (invoiceSnapshot?.orderCode || orderCode).replace("#", "");
+    const invItems =
+      invoiceSnapshot?.items && invoiceSnapshot.items.length > 0
+        ? invoiceSnapshot.items
+        : items && items.length > 0
+        ? items.map((it) => ({
+            id: it.id,
+            cakeName: it.cakeName,
+            sizeLabel: it.customization?.size ? `${it.customization.size}cm` : "Artisan Size",
+            spongeLabel: it.customization?.spongeFlavor || "Vanilla Chiffon",
+            letteringText: it.customization?.letteringText || undefined,
+            quantity: it.quantity || 1,
+            lineTotal: Number(it.price || 0) * Number(it.quantity || 1),
+          }))
+        : [
+            {
+              id: "item-1",
+              cakeName: "Artisanal Celebration Cake",
+              sizeLabel: "Artisan Size",
+              spongeLabel: "Vanilla Chiffon",
+              quantity: 1,
+              lineTotal: cakeSubtotal,
+            },
+          ];
+
+    const invCustomer = invoiceSnapshot?.customerName || customerName || "Atelier Guest";
+    const invPhone = invoiceSnapshot?.customerPhone || customerPhone || "";
+    const invEmail = invoiceSnapshot?.customerEmail || customerEmail || "";
+    const invFulfillment = invoiceSnapshot?.fulfillmentType || (isDelivery ? "delivery" : "pickup");
+    const invAddress = invoiceSnapshot?.streetAddress || streetAddress;
+    const invDistance = invoiceSnapshot?.distanceKm ?? currentDistance;
+    const invDate = invoiceSnapshot?.deliveryDate || deliveryDate;
+    const invSlot = invoiceSnapshot?.timeSlot || timeSlot;
+    const invMethod = invoiceSnapshot?.paymentMethod || paymentMethod;
+    const invPaid = invoiceSnapshot?.isPaid ?? isPaymentConfirmed;
+    const invSubtotal = invoiceSnapshot?.subtotalItemsAndDelivery ?? taxableBase + calculatedShippingFee;
+    const invTax = invoiceSnapshot?.taxAmount ?? taxAmount;
+    const invTotal = invoiceSnapshot?.totalAmount ?? totalAmount;
+    const invShipping = invoiceSnapshot?.shippingFee ?? calculatedShippingFee;
+    const invIssued =
+      invoiceSnapshot?.issuedDateLabel ||
+      new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+
+    const esc = (v: string) =>
+      String(v || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+
+    const rowsHtml = invItems
+      .map(
+        (it) => `
+      <tr>
+        <td style="padding:8px 10px;border-bottom:1px solid #eadfd9;">
+          <div style="font-weight:700;color:#4C0816;font-size:12px;">${esc(it.cakeName)}</div>
+          <div style="font-size:10.5px;color:#544243;">${esc(it.sizeLabel)} &bull; ${esc(it.spongeLabel)}</div>
+          ${it.letteringText ? `<div style="font-size:10.5px;color:#9A7630;font-style:italic;">Message: "${esc(it.letteringText)}"</div>` : ""}
+        </td>
+        <td style="padding:8px 8px;border-bottom:1px solid #eadfd9;text-align:center;font-size:12px;">${it.quantity}</td>
+        <td style="padding:8px 10px;border-bottom:1px solid #eadfd9;text-align:right;font-weight:700;color:#4C0816;font-size:12px;">${Number(it.lineTotal).toLocaleString("vi-VN")}</td>
+      </tr>`
+      )
+      .join("");
+
+    const paymentBadgeHtml = invPaid
+      ? `<div style="background:#D8F3DC;color:#2D6A4F;padding:8px 12px;border-radius:8px;font-size:11.5px;font-weight:600;">&#10003; Paid in Full via VietQR VPBank</div>`
+      : invMethod === "COD"
+      ? `<div style="background:#FEF3C7;color:#92400E;padding:8px 12px;border-radius:8px;font-size:11.5px;font-weight:600;">&#9679; Cash on Delivery (COD) &mdash; Due Upon Handover</div>`
+      : `<div style="background:#FEF3C7;color:#92400E;padding:8px 12px;border-radius:8px;font-size:11.5px;font-weight:600;">&#9679; Awaiting VietQR Settlement</div>`;
+
+    const html = `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>CustomCakeAI-Invoice-${esc(cleanCode)}</title>
+<style>
+  @page { size: A4 portrait; margin: 12mm; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; font-family: 'Segoe UI', Arial, sans-serif; color: #1D1B19; background: #fff; }
+  .sheet { width: 100%; max-width: 176mm; margin: 0 auto; border: 1.5px solid #7A3E2D; border-radius: 12px; overflow: hidden; page-break-inside: avoid; }
+  .header { background: #F9F2EE; padding: 14px 18px; border-bottom: 1px solid #eadfd9; }
+  .body { padding: 16px 18px; }
+</style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="header">
+      <div style="font-size:16px;font-weight:700;color:#4C0816;">CustomCakeAI Atelier</div>
+      <div style="font-size:11px;color:#71594D;margin-top:2px;">Haute Confectionery &bull; 439 Phan Chau Trinh, Hai Chau, Da Nang</div>
+      <div style="font-size:11px;color:#544243;">Hotline: (+84) 905 123 456 &bull; Tax ID: 0401889211</div>
+    </div>
+    <div class="body">
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:12px;">
+        <div>
+          <div style="font-size:10px;text-transform:uppercase;font-weight:700;color:#71594D;letter-spacing:0.06em;">Official Receipt</div>
+          <div style="font-size:17px;font-weight:700;color:#4C0816;">CUSTOMER ORDER INVOICE</div>
+        </div>
+        <div style="text-align:right;font-family:monospace;font-size:11.5px;color:#544243;">
+          <div style="font-weight:700;color:#1D1B19;">#INV-2026-${esc(cleanCode)}</div>
+          <div>Issued ${esc(invIssued)}</div>
+        </div>
+      </div>
+
+      <div style="background:#F9F2EE;border:1px solid #eadfd9;border-radius:10px;padding:10px 12px;display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:11.5px;margin-bottom:12px;">
+        <div>
+          <div style="font-size:9.5px;font-weight:700;text-transform:uppercase;color:#71594D;margin-bottom:3px;">Recipient Details</div>
+          <div style="font-weight:700;">${esc(invCustomer)}</div>
+          <div style="color:#544243;">${esc(invPhone)}</div>
+          ${invEmail ? `<div style="color:#544243;">${esc(invEmail)}</div>` : ""}
+        </div>
+        <div>
+          <div style="font-size:9.5px;font-weight:700;text-transform:uppercase;color:#71594D;margin-bottom:3px;">${invFulfillment === "pickup" ? "Atelier Pickup Desk" : "Delivery Destination"}</div>
+          <div style="font-weight:600;">${esc(invAddress)}</div>
+          <div style="color:#544243;">${invFulfillment === "pickup" ? "Flagship Desk A • 439 Phan Chau Trinh" : `Distance: ${invDistance.toFixed(1)} km from kitchen`}</div>
+          <div style="color:#71594D;font-weight:600;">Slot: ${esc(invDate)} &bull; ${esc(invSlot)}</div>
+        </div>
+      </div>
+
+      <table style="width:100%;border-collapse:collapse;margin-bottom:12px;">
+        <thead>
+          <tr style="background:#F3EDE9;color:#71594D;font-size:10px;text-transform:uppercase;letter-spacing:0.05em;">
+            <th style="padding:7px 10px;text-align:left;">Item Description &amp; Specifications</th>
+            <th style="padding:7px 8px;text-align:center;">Qty</th>
+            <th style="padding:7px 10px;text-align:right;">Amount (VND)</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rowsHtml}
+          <tr>
+            <td style="padding:8px 10px;border-bottom:1px solid #eadfd9;">
+              <div style="font-weight:600;font-size:11.5px;">Complimentary Atelier Display Box &amp; Silk Ribbon</div>
+              <div style="font-size:10.5px;color:#71594D;">Standard luxury packaging included</div>
+            </td>
+            <td style="padding:8px 8px;border-bottom:1px solid #eadfd9;text-align:center;font-size:11.5px;">1</td>
+            <td style="padding:8px 10px;border-bottom:1px solid #eadfd9;text-align:right;color:#2D6A4F;font-weight:700;font-size:11.5px;">FREE</td>
+          </tr>
+          <tr>
+            <td style="padding:8px 10px;border-bottom:1px solid #eadfd9;">
+              <div style="font-weight:600;font-size:11.5px;">${invFulfillment === "pickup" ? "Atelier Counter Self-Pickup (Desk A)" : "Atelier Metro Handover Delivery"}</div>
+              <div style="font-size:10.5px;color:#544243;">${invFulfillment === "pickup" ? "439 Phan Chau Trinh Flagship Boutique" : `${invDistance.toFixed(1)} km from 439 Phan Chau Trinh`}</div>
+            </td>
+            <td style="padding:8px 8px;border-bottom:1px solid #eadfd9;text-align:center;font-size:11.5px;">1</td>
+            <td style="padding:8px 10px;border-bottom:1px solid #eadfd9;text-align:right;color:#4C0816;font-weight:700;font-size:11.5px;">${invShipping === 0 ? "FREE" : `+${Number(invShipping).toLocaleString("vi-VN")}`}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div style="background:#F9F2EE;border-radius:10px;padding:10px 12px;font-size:11.5px;margin-bottom:10px;">
+        <div style="display:flex;justify-content:space-between;color:#544243;margin-bottom:4px;">
+          <span>Subtotal Items &amp; Handover</span>
+          <strong>${Number(invSubtotal).toLocaleString("vi-VN")} VND</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;color:#544243;margin-bottom:6px;">
+          <span>10% Confectionery VAT</span>
+          <strong>+${Number(invTax).toLocaleString("vi-VN")} VND</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding-top:7px;border-top:1px solid #d9c5bd;font-weight:700;color:#4C0816;font-size:14px;">
+          <span>${invPaid ? "Total Amount Paid" : invMethod === "COD" ? "Total Amount Due (COD)" : "Total Amount Due"}</span>
+          <span>${Number(invTotal).toLocaleString("vi-VN")} VND</span>
+        </div>
+      </div>
+
+      ${paymentBadgeHtml}
+    </div>
+  </div>
+</body>
+</html>`;
+
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    iframe.style.visibility = "hidden";
+    document.body.appendChild(iframe);
+
+    const frameDoc = iframe.contentDocument || iframe.contentWindow?.document;
+    if (!frameDoc || !iframe.contentWindow) {
+      document.body.removeChild(iframe);
+      return;
+    }
+    frameDoc.open();
+    frameDoc.write(html);
+    frameDoc.close();
+
+    if (mode === "pdf") {
+      handleCopyToast("1-page A4 invoice prepared!", "Select 'Save as PDF' as your destination in the print sheet.");
+    }
+
+    setTimeout(() => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } finally {
+        setTimeout(() => {
+          if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+        }, 1200);
+      }
+    }, 180);
+  };
 
   const handleConfirmOrder = async () => {
-    if (!isTest1dMode && (isOver10Km || isSnackUnder100kDeliveryBlocked)) return;
+    setOrderSubmitError("");
+    const cleanPhone = (customerPhone || "").replace(/\D/g, "");
+    if (!cleanPhone || cleanPhone.length < 10) {
+      setOrderSubmitError(
+        locale === "vi"
+          ? "Vui lòng nhập số điện thoại 10 chữ số (vd: 0796314574)."
+          : "Please enter your 10-digit phone number (e.g. 0796314574)."
+      );
+      return;
+    }
+    if (!streetAddress || !streetAddress.trim()) {
+      setOrderSubmitError(
+        locale === "vi"
+          ? "Vui lòng nhập địa chỉ giao bánh tại Đà Nẵng."
+          : "Please enter your delivery street address in Da Nang."
+      );
+      return;
+    }
+    if (!isTest1dMode && (isOver10Km || isSnackUnder100kDeliveryBlocked)) {
+      setOrderSubmitError(
+        locale === "vi"
+          ? "Địa chỉ giao vượt quá 10 km hoặc chưa đạt giá trị đơn tối thiểu."
+          : "Delivery address is over 10 km from atelier or under minimum order threshold."
+      );
+      return;
+    }
+    if (isBlockedByCapacity) {
+      setOrderSubmitError(capacityBlockMessage);
+      handleCopyToast(capacityBlockMessage, locale === "vi" ? "Giới hạn đơn" : "Capacity Gate");
+      return;
+    }
+    const startTimeStr = parseTimeSlotTo24h(timeSlot);
+    const vnNow = getVnNowClock();
+    if (deliveryDateIso === vnNow.dateIso) {
+      const [sh, sm] = startTimeStr.split(":").map(Number);
+      const selectedMins = sh * 60 + sm;
+      if (vnNow.totalMinutes > 19 * 60) {
+        const msg =
+          locale === "vi"
+            ? "Giờ phục vụ hôm nay (07:30 – 19:00) đã kết thúc. Vui lòng chọn ngày mai hoặc ngày khác."
+            : "Today's service hours (07:30 – 19:00 UTC+7) have ended. Please choose tomorrow or a future date.";
+        setOrderSubmitError(msg);
+        handleCopyToast(msg, locale === "vi" ? "Hết giờ nhận đơn" : "Time Cutoff");
+        return;
+      }
+      if (selectedMins < vnNow.totalMinutes) {
+        const msg =
+          locale === "vi"
+            ? `Giờ đã chọn (${startTimeStr}) đã qua (hiện tại là ${minutesTo24h(vnNow.totalMinutes)}). Vui lòng chọn khung giờ sắp tới.`
+            : `Selected time (${startTimeStr}) has already passed (current time is ${minutesTo24h(vnNow.totalMinutes)} UTC+7). Please choose an upcoming time slot.`;
+        setOrderSubmitError(msg);
+        handleCopyToast(msg, locale === "vi" ? "Hết giờ nhận đơn" : "Time Cutoff");
+        return;
+      }
+    }
     setIsSubmittingOrder(true);
     try {
       const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
-      const token = typeof window !== "undefined" ? localStorage.getItem("accessToken") || localStorage.getItem("auth_token") || localStorage.getItem("cakeai_token") : null;
+      const cookieToken =
+        typeof document !== "undefined"
+          ? document.cookie
+              .split("; ")
+              .find((row) => row.startsWith("cakeai_token="))
+              ?.split("=")[1] || null
+          : null;
+      const rawToken =
+        storeToken ||
+        (typeof window !== "undefined"
+          ? localStorage.getItem("cakeai_token") ||
+            localStorage.getItem("access_token") ||
+            localStorage.getItem("accessToken") ||
+            localStorage.getItem("auth_token")
+          : null) ||
+        cookieToken;
+      const token = rawToken && rawToken !== "mock-cust-token" ? rawToken : null;
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (token) headers["Authorization"] = `Bearer ${token}`;
-
-      const resolvedAddress = streetAddress ? (streetAddress + (district ? `, ${district}` : "")) : "439 Phan Châu Trinh, Hải Châu, Đà Nẵng";
+      const bpId = items?.find((it) => it.customization?.blueprintId)?.customization?.blueprintId;
+      const targetDueIso = deliveryDateIso
+        ? `${deliveryDateIso}T${startTimeStr}:00+07:00`
+        : new Date(Date.now() + 86400000).toISOString();
       const payload = {
+        blueprint_id: bpId || undefined,
         fulfillment_type: fulfillmentType === "delivery" ? "DELIVERY" : "PICKUP",
-        delivery_address: resolvedAddress,
-        due_time: new Date(Date.now() + 86400000).toISOString(),
+        delivery_address:
+          district && !streetAddress.toLowerCase().includes(district.toLowerCase().trim())
+            ? `${streetAddress}, ${district}`
+            : streetAddress,
+        due_time: targetDueIso,
         test_amount: isTest1dMode ? testAmountChoice : null,
+        payment_method: paymentMethod,
         voucher_code: appliedVoucher?.code || null,
-        items: items.map((it) => ({
+        recipient_name: customerName || "Trang Thach",
+        recipient_phone: cleanPhone,
+        recipient_email: (customerEmail || user?.email || "").trim(),
+        send_email_updates: emailReceiptIncluded,
+        items: (items && items.length > 0) ? items.map((it) => ({
           cake_id: it.cakeId || undefined,
           cake_name: it.cakeName,
           quantity: it.quantity || 1,
           selected_size_cm: it.customization?.size ? Number(it.customization.size) : 16.0,
           frosting_color: it.customization?.frostingColor || undefined,
           lettering_text: it.customization?.letteringText || undefined,
-        }))
+        })) : [
+          {
+            cake_name: "Artisanal Tasting Cake",
+            quantity: 1,
+            selected_size_cm: 16.0
+          }
+        ]
       };
 
       const res = await fetch(`${apiBase}/client/orders`, {
@@ -646,9 +1181,62 @@ export default function CheckoutView() {
 
       const json = await res.json();
       if (json.status === 1 && json.data) {
+        const snapshotItems =
+          items && items.length > 0
+            ? items.map((cartItem) => ({
+                id: cartItem.id,
+                cakeName: cartItem.cakeName,
+                sizeLabel: cartItem.customization?.size ? `${cartItem.customization.size}cm` : "Artisan Size",
+                spongeLabel: cartItem.customization?.spongeFlavor || "Vanilla Chiffon",
+                letteringText: cartItem.customization?.letteringText || undefined,
+                quantity: cartItem.quantity || 1,
+                lineTotal: Number(cartItem.price || 0) * Number(cartItem.quantity || 1),
+              }))
+            : [
+                {
+                  id: "default-tasting",
+                  cakeName: "Artisanal Tasting Cake",
+                  sizeLabel: "16cm",
+                  spongeLabel: "Vanilla Chiffon",
+                  quantity: 1,
+                  lineTotal: cakeSubtotal,
+                },
+              ];
+
+        const serverTotal =
+          json.data.grand_total !== undefined && json.data.grand_total !== null
+            ? Number(json.data.grand_total)
+            : totalAmount;
+
+        setInvoiceSnapshot({
+          orderCode: json.data.order_code,
+          issuedDateLabel: new Date().toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+          }),
+          customerName: customerName || "Atelier Guest",
+          customerPhone: cleanPhone,
+          customerEmail: (customerEmail || user?.email || "").trim(),
+          fulfillmentType: isDelivery ? "delivery" : "pickup",
+          streetAddress,
+          distanceKm: currentDistance,
+          deliveryDate,
+          timeSlot,
+          paymentMethod,
+          isPaid: false,
+          items: snapshotItems,
+          subtotalItemsAndDelivery: taxableBase + calculatedShippingFee,
+          taxAmount,
+          totalAmount: serverTotal,
+          shippingFee: calculatedShippingFee,
+          isTestMode: isTest1dMode,
+        });
+
         setCreatedOrderCode(json.data.order_code);
         setCreatedOrderId(json.data.order_id);
         setVietQrInfo(json.data.payment_vietqr);
+        saveRecentOrderCode(json.data.order_code, cleanPhone);
 
         if (paymentMethod === "VIETQR") {
           setCheckoutStage("VIETQR_PAYMENT");
@@ -658,40 +1246,34 @@ export default function CheckoutView() {
           setCheckoutStage("PAYMENT_SUCCESS");
           window.scrollTo({ top: 0, behavior: "smooth" });
           if (!user && createAccountWithOrder) {
-            loginAsMember({
-              name: customerName,
-              email: customerEmail,
-              phone: customerPhone,
-            });
+            loginAsMember(
+              {
+                name: customerName,
+                email: customerEmail,
+                phone: customerPhone,
+                authProvider: "LOCAL",
+              },
+              "mock-cust-token"
+            );
           }
           setTimeout(() => {
-            clearCart();
+            clearCheckedOutItems();
           }, 2000);
         }
       } else {
-        throw new Error(json.message || "Failed to create order");
+        const errDetail =
+          typeof json.detail === "object" && json.detail?.message
+            ? json.detail.message
+            : typeof json.detail === "string"
+            ? json.detail
+            : json.message;
+        throw new Error(errDetail || "Failed to create order on server.");
       }
-    } catch (err) {
-      console.warn("Backend API not reachable or error, fallback to demo order:", err);
-      // Fallback if offline - generate unique timestamped order code
-      const uniqueSuffix = Date.now().toString().slice(-4) + Math.random().toString(36).substring(2, 4).toUpperCase();
-      const fallbackCode = `CAKE-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${uniqueSuffix}`;
-      const finalDue = Math.round(totalAmount);
-      setCreatedOrderCode(fallbackCode);
-      setVietQrInfo({
-        bank_name: "VPBank",
-        account_number: "0909322844",
-        account_name: "NGO THI PHUONG UYEN",
-        transfer_content: fallbackCode.replace(/-/g, ""),
-        clean_memo: fallbackCode.replace(/-/g, ""),
-        vietqr_url: `https://img.vietqr.io/image/970432-0909322844-compact2.png?amount=${finalDue}&addInfo=${fallbackCode.replace(/-/g, "")}&accountName=NGO%20THI%20PHUONG%20UYEN`,
-        sepay_qr_url: `https://qr.sepay.vn/img?acc=0909322844&bank=VPBank&amount=${finalDue}&des=${fallbackCode.replace(/-/g, "")}&template=qr_only`,
-        amount: finalDue,
-      });
-      if (paymentMethod === "VIETQR") {
-        setCheckoutStage("VIETQR_PAYMENT");
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      }
+    } catch (err: any) {
+      console.warn("Order creation error:", err);
+      const msg = err?.message || "Unable to connect to backend server. Please make sure the backend is running.";
+      setOrderSubmitError(msg);
+      handleCopyToast(msg, "Order Notice");
     } finally {
       setIsSubmittingOrder(false);
     }
@@ -721,13 +1303,17 @@ export default function CheckoutView() {
       setCheckoutStage("PAYMENT_SUCCESS");
       window.scrollTo({ top: 0, behavior: "smooth" });
       if (!user && createAccountWithOrder) {
-        loginAsMember({
-          name: customerName,
-          email: customerEmail,
-          phone: customerPhone,
-        });
+        loginAsMember(
+          {
+            name: customerName,
+            email: customerEmail,
+            phone: customerPhone,
+            authProvider: "LOCAL",
+          },
+          "mock-cust-token"
+        );
       }
-      clearCart();
+      clearCheckedOutItems();
       setIsSimulatingPayment(false);
     }, 1200);
   };
@@ -745,7 +1331,7 @@ export default function CheckoutView() {
           setIsPaymentConfirmed(true);
           setCheckoutStage("PAYMENT_SUCCESS");
           window.scrollTo({ top: 0, behavior: "smooth" });
-          clearCart();
+          clearCheckedOutItems();
           return;
         }
       }
@@ -755,7 +1341,6 @@ export default function CheckoutView() {
     }
   };
 
-  // Real-time Polling: Check Backend Order Status every 1.5s when on VietQR Payment screen
   useEffect(() => {
     const targetCode = (createdOrderCode || displayOrderCode).replace("#", "");
     if (checkoutStage !== "VIETQR_PAYMENT" || !targetCode || isPaymentConfirmed) return;
@@ -767,31 +1352,26 @@ export default function CheckoutView() {
         const json = await resp.json();
         if (json.status === 1 && json.data) {
           const status = json.data.order_status;
-          // When SePay webhook processes the bank transfer, status becomes PAID_PENDING_APPROVAL
           if (status === "PAID_PENDING_APPROVAL" || status === "APPROVED_FOR_PRODUCTION") {
             setIsWebhookVerified(true);
             setIsPaymentConfirmed(true);
+            setInvoiceSnapshot((prev) => (prev ? { ...prev, isPaid: true } : prev));
             setCheckoutStage("PAYMENT_SUCCESS");
             window.scrollTo({ top: 0, behavior: "smooth" });
-            clearCart();
+            clearCheckedOutItems();
           }
         }
       } catch (e) {
-        // Silent retry
       }
     }, 1500);
 
     return () => clearInterval(pollTimer);
   }, [checkoutStage, createdOrderCode, displayOrderCode, isPaymentConfirmed]);
 
-  // =========================================================================
-  // VIEW 1: [GD-19] Dynamic VietQR Payment (Screen ID: f218bd48f44e43bba0f1a06cbab806ef)
-  // Triggered when customer clicks "Confirm Order & Pay" with Bank Transfer
-  // =========================================================================
   if (checkoutStage === "VIETQR_PAYMENT") {
     return (
       <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
-        {/* Floating Toast Notification */}
+        
         {toastMessage && (
           <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 bg-[#4C0816] text-[#FFF8F4] px-4 py-2.5 rounded-xl shadow-2xl animate-in fade-in slide-in-from-bottom-2 duration-200">
             <Icon name="check_circle" className="text-[18px] text-[#C9A45C]" />
@@ -799,7 +1379,7 @@ export default function CheckoutView() {
           </div>
         )}
 
-        {/* Breadcrumb & Security Verification Bar */}
+        
         <section className="w-full bg-[#F9F2EE] py-3.5 border-b border-[#7A3E2D]/10 px-4 sm:px-6 lg:px-12">
           <div className="max-w-5xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="flex items-center flex-wrap gap-2 text-xs font-medium text-[#71594D]">
@@ -809,38 +1389,53 @@ export default function CheckoutView() {
                 className="inline-flex items-center gap-1 font-bold text-[#4C0816] hover:underline mr-2 cursor-pointer"
               >
                 <Icon name="arrow_back" className="text-[16px]" />
-                <span>Back to Order Details</span>
+                <span>{locale === "vi" ? "Quay lại chi tiết đơn" : "Back to Order Details"}</span>
               </button>
               <span className="text-[#dac1c1]">/</span>
-              <Link href="/home" className="hover:text-[#4C0816]">Home</Link>
+              <Link href="/home" className="hover:text-[#4C0816]">
+                {t.header.navHome}
+              </Link>
               <Icon name="chevron_right" className="text-[14px]" />
-              <Link href="/menu" className="hover:text-[#4C0816]">Custom Design Studio</Link>
+              <Link href="/menu" className="hover:text-[#4C0816]">
+                {t.header.navMenu}
+              </Link>
               <Icon name="chevron_right" className="text-[14px]" />
-              <span className="font-bold text-[#4C0816]">VietQR Payment</span>
+              <span className="font-bold text-[#4C0816]">
+                {locale === "vi" ? "Thanh toán VietQR" : "VietQR Payment"}
+              </span>
             </div>
 
             <div className="inline-flex items-center gap-1.5 bg-[#D8F3DC] text-[#2D6A4F] px-3.5 py-1 rounded-full text-xs font-semibold shadow-xs border border-[#2D6A4F]/20">
               <Icon name="lock" className="text-[15px]" />
-              <span>Encrypted 256-Bit TLS Bank Transfer • Automated SePay Webhook Verification</span>
+              <span>
+                {locale === "vi"
+                  ? "Chuyển khoản bảo mật • Tự động xác nhận qua SePay"
+                  : "Encrypted 256-Bit TLS Bank Transfer • Automated SePay Webhook Verification"}
+              </span>
             </div>
           </div>
         </section>
 
-        {/* Central Payment Workspace */}
+        
         <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-8 pb-12 flex flex-col items-center">
-          {/* Top Order Digest Header */}
+          
           <div className="w-full text-center mb-6">
             <div className="inline-flex items-center gap-2 bg-[#F3EDE9] px-4 py-1.5 rounded-full mb-3 border border-[#7A3E2D]/20">
               <span className="text-xs font-bold text-[#71594D] tracking-wider uppercase">
-                ORDER REFERENCE:
+                {locale === "vi" ? "MÃ ĐƠN HÀNG:" : "ORDER REFERENCE:"}
               </span>
               <span className="font-mono text-sm font-bold text-[#4C0816]">
                 {orderCode}
               </span>
               <button
                 type="button"
-                aria-label="Copy order reference"
-                onClick={() => handleCopyToast(orderCode.replace("#", ""), "Order Reference copied!")}
+                aria-label={locale === "vi" ? "Sao chép mã đơn" : "Copy order reference"}
+                onClick={() =>
+                  handleCopyToast(
+                    orderCode.replace("#", ""),
+                    locale === "vi" ? "Đã sao chép mã đơn!" : "Order Reference copied!"
+                  )
+                }
                 className="text-[#4C0816] hover:text-[#280006] transition-colors inline-flex items-center cursor-pointer"
               >
                 <Icon name="content_copy" className="text-[15px]" />
@@ -851,13 +1446,15 @@ export default function CheckoutView() {
               {totalAmount.toLocaleString("vi-VN")} VND
             </h1>
             <p className="text-xs sm:text-sm text-[#544243] max-w-lg mx-auto mt-2 leading-relaxed">
-              Scan the dynamic VietQR code using your mobile banking application or e-wallet (Vietcombank, MB Bank, Techcombank, VPBank, MoMo, etc.).
+              {locale === "vi"
+                ? "Quét mã VietQR bằng ứng dụng ngân hàng hoặc ví điện tử (Vietcombank, MB Bank, Techcombank, VPBank, MoMo...)."
+                : "Scan the dynamic VietQR code using your mobile banking application or e-wallet (Vietcombank, MB Bank, Techcombank, VPBank, MoMo, etc.)."}
             </p>
           </div>
 
-          {/* Main Payment Card */}
+          
           <div className="w-full bg-white rounded-2xl p-6 sm:p-8 shadow-[0_12px_32px_-4px_rgba(76,8,22,0.08)] relative overflow-hidden border-[1.5px] border-[#7A3E2D] space-y-6">
-            {/* Supported Bank Network Logos Ribbon */}
+            
             <div className="w-full bg-[#F9F2EE] rounded-xl px-4 py-2.5 flex items-center justify-between overflow-x-auto gap-4 border border-[#7A3E2D]/15">
               <div className="flex items-center gap-2 shrink-0">
                 <span className="text-xs font-bold text-[#4C0816] tracking-wider">VietQR</span>
@@ -873,7 +1470,7 @@ export default function CheckoutView() {
               </div>
             </div>
 
-            {/* Dynamic VietQR Centerpiece */}
+            
             <div className="flex flex-col items-center justify-center">
               <div className="relative p-5 bg-white rounded-2xl shadow-md border-[2px] border-[#7A3E2D]/30 group">
                 <div className="w-64 h-64 sm:w-72 sm:h-72 bg-white rounded-xl flex items-center justify-center relative p-2">
@@ -888,7 +1485,7 @@ export default function CheckoutView() {
                   />
                 </div>
 
-                {/* Quick Action Buttons Below QR */}
+                
                 <div className="flex items-center justify-center gap-3 mt-3 pt-2 border-t border-[#7A3E2D]/10">
                   <a
                     href={
@@ -902,7 +1499,7 @@ export default function CheckoutView() {
                     className="flex items-center gap-1.5 text-xs font-bold text-[#4C0816] bg-[#F3EDE9] px-4 py-2 rounded-full hover:bg-[#EDCDBE] transition-all border border-[#7A3E2D]/20 cursor-pointer"
                   >
                     <Icon name="download" className="text-[16px]" />
-                    <span>Save QR Code</span>
+                    <span>{locale === "vi" ? "Lưu mã QR" : "Save QR Code"}</span>
                   </a>
                   <button
                     type="button"
@@ -910,68 +1507,88 @@ export default function CheckoutView() {
                       if (navigator.share) {
                         navigator.share({
                           title: "CustomCakeAI VietQR Invoice",
-                          text: `Payment transfer for Order ${orderCode} (${totalAmount.toLocaleString("vi-VN")} VND)`,
+                          text:
+                            locale === "vi"
+                              ? `Chuyển khoản thanh toán đơn ${orderCode} (${totalAmount.toLocaleString("vi-VN")} VND)`
+                              : `Payment transfer for Order ${orderCode} (${totalAmount.toLocaleString("vi-VN")} VND)`,
                           url: window.location.href,
                         }).catch(() => {});
                       } else {
-                        handleCopyToast(orderCode.replace("#", ""), "Order code copied!");
+                        handleCopyToast(
+                          orderCode.replace("#", ""),
+                          locale === "vi" ? "Đã sao chép mã đơn!" : "Order code copied!"
+                        );
                       }
                     }}
                     className="flex items-center gap-1.5 text-xs font-bold text-[#4C0816] bg-[#F3EDE9] px-4 py-2 rounded-full hover:bg-[#EDCDBE] transition-all border border-[#7A3E2D]/20 cursor-pointer"
                   >
                     <Icon name="share" className="text-[16px]" />
-                    <span>Share</span>
+                    <span>{locale === "vi" ? "Chia sẻ" : "Share"}</span>
                   </button>
                 </div>
               </div>
 
-              {/* Live Dynamic Countdown Pill */}
+              
               <div className="mt-4 flex flex-col items-center text-center space-y-1.5">
                 <div className="inline-flex items-center gap-2 bg-[#FEF3C7] text-[#B45309] px-4 py-1.5 rounded-full text-xs font-bold shadow-xs border border-[#B45309]/20">
                   <span className="w-2 h-2 rounded-full bg-[#B45309] animate-ping"></span>
                   <Icon name="schedule" className="text-[16px]" />
-                  <span>Waiting for SePay webhook... (Code valid for <span className="font-mono">{formatCountdown(countdownSeconds)}</span>)</span>
+                  <span>
+                    {locale === "vi" ? "Đang chờ xác nhận chuyển khoản... (Mã hết hạn sau " : "Waiting for SePay webhook... (Code valid for "}
+                    <span className="font-mono">{formatCountdown(countdownSeconds)}</span>)
+                  </span>
                 </div>
                 <p className="text-xs text-[#544243] max-w-sm leading-snug">
-                  Do not close this window. As soon as our SePay banking webhook detects your transfer, this page will automatically confirm and load your official invoice.
+                  {locale === "vi"
+                    ? "Vui lòng giữ nguyên trang này. Ngay khi nhận được tiền, hệ thống sẽ tự động xác nhận và xuất hóa đơn cho bạn."
+                    : "Do not close this window. As soon as our SePay banking webhook detects your transfer, this page will automatically confirm and load your official invoice."}
                 </p>
               </div>
             </div>
 
-            {/* Manual Bank Transfer Details Table */}
+            
             <div className="bg-[#F9F2EE] rounded-xl p-4 border-[1.5px] border-[#7A3E2D] space-y-3">
               <div className="flex items-center justify-between pb-2 border-b border-[#7A3E2D]/15">
-                <span className="font-headline font-bold text-sm text-[#4C0816]">Manual Transfer Details</span>
+                <span className="font-headline font-bold text-sm text-[#4C0816]">
+                  {locale === "vi" ? "Thông tin chuyển khoản thủ công" : "Manual Transfer Details"}
+                </span>
                 <span className="text-xs text-[#71594D] font-medium">VPBank Napas 24/7</span>
               </div>
 
               <div className="divide-y divide-[#7A3E2D]/10 text-xs">
                 <div className="flex items-center justify-between py-2">
-                  <span className="text-[#544243]">Bank Name</span>
+                  <span className="text-[#544243]">{locale === "vi" ? "Ngân hàng" : "Bank Name"}</span>
                   <span className="font-bold text-[#1D1B19] text-right">{vietQrInfo?.bank_name || "VPBank"}</span>
                 </div>
                 <div className="flex items-center justify-between py-2">
-                  <span className="text-[#544243]">Account Holder</span>
+                  <span className="text-[#544243]">{locale === "vi" ? "Chủ tài khoản" : "Account Holder"}</span>
                   <span className="font-bold text-[#1D1B19] uppercase tracking-wide text-right">{vietQrInfo?.account_name || "NGO THI PHUONG UYEN"}</span>
                 </div>
                 <div className="flex items-center justify-between py-2">
-                  <span className="text-[#544243]">Account Number</span>
+                  <span className="text-[#544243]">{locale === "vi" ? "Số tài khoản" : "Account Number"}</span>
                   <div className="flex items-center gap-2">
                     <span className="font-mono font-bold text-[#4C0816] text-sm">{vietQrInfo?.account_number || "0909322844"}</span>
                     <button
                       type="button"
-                      onClick={() => handleCopyToast(vietQrInfo?.account_number || "0909322844", "Account number copied!")}
+                      onClick={() =>
+                        handleCopyToast(
+                          vietQrInfo?.account_number || "0909322844",
+                          locale === "vi" ? "Đã sao chép số tài khoản!" : "Account number copied!"
+                        )
+                      }
                       className="inline-flex items-center text-xs font-bold text-[#4C0816] bg-white px-2 py-0.5 rounded shadow-xs border border-[#7A3E2D]/20 cursor-pointer hover:bg-[#FFF8F4]"
                     >
                       <Icon name="content_copy" className="text-[14px] mr-1" />
-                      <span>Copy</span>
+                      <span>{locale === "vi" ? "Sao chép" : "Copy"}</span>
                     </button>
                   </div>
                 </div>
                 <div className="flex items-center justify-between py-2">
                   <div className="flex flex-col">
-                    <span className="text-[#544243]">Transfer Memo</span>
-                    <span className="text-[10px] text-[#BA1A1A] font-semibold">Must be entered verbatim</span>
+                    <span className="text-[#544243]">{locale === "vi" ? "Nội dung chuyển khoản" : "Transfer Memo"}</span>
+                    <span className="text-[10px] text-[#BA1A1A] font-semibold">
+                      {locale === "vi" ? "Nhập chính xác từng ký tự" : "Must be entered verbatim"}
+                    </span>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="font-mono font-bold text-sm text-[#4C0816] bg-white px-2.5 py-0.5 rounded shadow-xs border border-[#7A3E2D]/20">
@@ -979,48 +1596,79 @@ export default function CheckoutView() {
                     </span>
                     <button
                       type="button"
-                      onClick={() => handleCopyToast(vietQrInfo?.clean_memo || (createdOrderCode || displayOrderCode).replace(/#/g, "").replace(/-/g, ""), "Transfer memo copied!")}
+                      onClick={() =>
+                        handleCopyToast(
+                          vietQrInfo?.clean_memo || (createdOrderCode || displayOrderCode).replace(/#/g, "").replace(/-/g, ""),
+                          locale === "vi" ? "Đã sao chép nội dung!" : "Transfer memo copied!"
+                        )
+                      }
                       className="inline-flex items-center text-xs font-bold text-[#4C0816] bg-white px-2 py-0.5 rounded shadow-xs border border-[#7A3E2D]/20 cursor-pointer hover:bg-[#FFF8F4]"
                     >
                       <Icon name="content_copy" className="text-[14px] mr-1" />
-                      <span>Copy</span>
+                      <span>{locale === "vi" ? "Sao chép" : "Copy"}</span>
                     </button>
                   </div>
                 </div>
               </div>
 
-              {/* Red note banner */}
+              
               <div className="p-3 bg-[#FFDAD6]/40 rounded-lg flex items-start gap-2 border border-[#BA1A1A]/20">
                 <Icon name="error" className="text-[18px] text-[#BA1A1A] shrink-0 mt-0.5" />
                 <p className="text-xs text-[#544243] leading-relaxed">
-                  <strong className="text-[#BA1A1A]">Important:</strong> Please ensure your payment description contains strictly <code className="bg-white px-1 py-0.5 rounded font-mono font-bold text-[#BA1A1A] border border-[#BA1A1A]/20">{vietQrInfo?.clean_memo || (createdOrderCode || displayOrderCode).replace(/#/g, "").replace(/-/g, "")}</code>. Our instant SePay automated webhook listener checks incoming balances to verify your reservation automatically.
+                  {locale === "vi" ? (
+                    <>
+                      <strong className="text-[#BA1A1A]">Quan trọng:</strong> Vui lòng ghi đúng nội dung{" "}
+                      <code className="bg-white px-1 py-0.5 rounded font-mono font-bold text-[#BA1A1A] border border-[#BA1A1A]/20">
+                        {vietQrInfo?.clean_memo || (createdOrderCode || displayOrderCode).replace(/#/g, "").replace(/-/g, "")}
+                      </code>
+                      . Hệ thống sẽ tự động đối soát và xác nhận đơn hàng ngay khi nhận được thanh toán.
+                    </>
+                  ) : (
+                    <>
+                      <strong className="text-[#BA1A1A]">Important:</strong> Please ensure your payment description contains strictly{" "}
+                      <code className="bg-white px-1 py-0.5 rounded font-mono font-bold text-[#BA1A1A] border border-[#BA1A1A]/20">
+                        {vietQrInfo?.clean_memo || (createdOrderCode || displayOrderCode).replace(/#/g, "").replace(/-/g, "")}
+                      </code>
+                      . Our instant SePay automated webhook listener checks incoming balances to verify your reservation automatically.
+                    </>
+                  )}
                 </p>
               </div>
             </div>
 
-            {/* Automated Payment Verification status card */}
+            
             <div className="w-full bg-[#F4FBF7] border-[1.5px] border-[#2D6A4F] rounded-2xl p-5 flex flex-col items-center justify-center text-center shadow-xs relative overflow-hidden space-y-3">
               {isWebhookVerified ? (
                 <div className="p-4 bg-[#D8F3DC] border border-[#2D6A4F] rounded-xl text-center text-[#2D6A4F] w-full animate-in fade-in">
                   <div className="flex items-center justify-center gap-2 font-bold text-sm">
                     <Icon name="verified" className="text-[20px]" />
-                    <span>Payment Verified! Loading official invoice...</span>
+                    <span>
+                      {locale === "vi"
+                        ? "Đã nhận thanh toán! Đang mở hóa đơn..."
+                        : "Payment Verified! Loading official invoice..."}
+                    </span>
                   </div>
                   <p className="text-xs text-[#2D6A4F]/90 mt-1">
-                    Redirecting to invoice &amp; atelier tracker in 2 seconds...
+                    {locale === "vi"
+                      ? "Đang chuyển sang trang hóa đơn & theo dõi đơn trong 2 giây..."
+                      : "Redirecting to invoice & atelier tracker in 2 seconds..."}
                   </p>
                 </div>
               ) : (
                 <>
                   <div className="flex items-center justify-center gap-2 text-[#2D6A4F] font-bold text-sm">
                     <Icon name="sync" className="text-[18px] animate-spin text-[#2D6A4F]" />
-                    <span>Awaiting payment confirmation...</span>
+                    <span>
+                      {locale === "vi" ? "Đang chờ xác nhận thanh toán..." : "Awaiting payment confirmation..."}
+                    </span>
                   </div>
                   <p className="text-xs text-[#544243] max-w-md">
-                    Transfers are automatically detected within a few seconds.
+                    {locale === "vi"
+                      ? "Giao dịch chuyển khoản sẽ được tự động xác nhận sau vài giây."
+                      : "Transfers are automatically detected within a few seconds."}
                   </p>
                   
-                  {/* SIMULATE PAYMENT (INSTANT PASS ORDER) */}
+                  
                   <div className="pt-1">
                     <button
                       type="button"
@@ -1030,28 +1678,42 @@ export default function CheckoutView() {
                       title="Simulate bank transfer confirmation for testing"
                     >
                       <Icon name="check_circle" className="text-[18px] text-[#C9A45C]" />
-                      <span>{isSimulatingPayment ? "Verifying..." : "Simulate Bank Transfer (Pass Order)"}</span>
+                      <span>
+                        {isSimulatingPayment
+                          ? locale === "vi"
+                            ? "Đang xác nhận..."
+                            : "Verifying..."
+                          : locale === "vi"
+                          ? "Giả lập chuyển khoản thành công"
+                          : "Simulate Bank Transfer (Pass Order)"}
+                      </span>
                     </button>
                   </div>
                 </>
               )}
             </div>
 
-            {/* Support Hotline */}
+            
             <div className="pt-3 border-t border-[#7A3E2D]/10 flex flex-col items-center gap-1.5 text-xs text-[#71594D]">
               <a
                 href="tel:+84905123456"
                 className="inline-flex items-center gap-1.5 font-bold hover:text-[#4C0816] transition-colors"
               >
                 <Icon name="support_agent" className="text-[16px] text-[#4C0816]" />
-                <span>Having trouble paying? Call Atelier Hotline (+84) 905 123 456</span>
+                <span>
+                  {locale === "vi"
+                    ? "Gặp khó khăn khi thanh toán? Gọi hotline (+84) 905 123 456"
+                    : "Having trouble paying? Call Atelier Hotline (+84) 905 123 456"}
+                </span>
               </a>
               <button
                 type="button"
                 onClick={handleRecheckPayment}
                 className="hover:underline text-[#544243] hover:text-[#4C0816] cursor-pointer"
               >
-                Transfer completed but page hasn&apos;t updated? Re-check payment status
+                {locale === "vi"
+                  ? "Đã chuyển khoản nhưng trang chưa cập nhật? Kiểm tra lại"
+                  : "Transfer completed but page hasn't updated? Re-check payment status"}
               </button>
             </div>
           </div>
@@ -1060,43 +1722,45 @@ export default function CheckoutView() {
     );
   }
 
-  // =========================================================================
-  // VIEW 2:  Order Payment Success & Electronic Invoice (Screen ID: fe0a4bd569bb4fe39de9ede0e54beef1)
-  // Triggered after successful bank transfer / webhook detection
-  // =========================================================================
   if (checkoutStage === "PAYMENT_SUCCESS") {
     return (
       <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
-        {/* Breadcrumbs & SSL Pill */}
+        
         <section className="w-full px-4 sm:px-6 lg:px-12 max-w-7xl mx-auto mb-6">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
             <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs font-semibold text-[#71594D]">
               <Link href="/home" className="hover:text-[#4C0816] transition-colors">
-                Home
+                {t.header.navHome}
               </Link>
               <span>/</span>
               <Link href="/menu" className="hover:text-[#4C0816] transition-colors">
-                Custom Design Studio
+                {t.header.navMenu}
               </Link>
               <span>/</span>
-              <span>Checkout</span>
+              <span>{locale === "vi" ? "Thanh toán" : "Checkout"}</span>
               <span>/</span>
-              <span className="text-[#4C0816] font-bold">Payment Success</span>
+              <span className="text-[#4C0816] font-bold">
+                {locale === "vi" ? "Đặt bánh thành công" : "Payment Success"}
+              </span>
             </nav>
             <div className="inline-flex items-center gap-1.5 px-3.5 py-1 bg-[#D8F3DC] text-[#2D6A4F] rounded-full text-xs font-bold shadow-xs">
               <Icon name="verified_user" className="text-[15px]" />
-              <span>Encrypted 256-Bit SSL • Order Confirmed via Webhook</span>
+              <span>
+                {locale === "vi"
+                  ? "Đã xác nhận đơn hàng an toàn"
+                  : "Encrypted 256-Bit SSL • Order Confirmed via Webhook"}
+              </span>
             </div>
           </div>
         </section>
 
-        {/* Central Payment Success Hero Stage */}
+        
         <section className="w-full px-4 sm:px-6 flex items-center justify-center">
           <div className="max-w-lg w-full bg-white rounded-3xl p-7 sm:p-9 text-center relative overflow-hidden shadow-[0_16px_40px_-6px_rgba(76,8,22,0.08)] border border-[#7A3E2D]/20 space-y-5">
-            {/* Top Decorative Accent Shimmer */}
+            
             <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#FDDCCC] via-[#C9A45C] to-[#FDDCCC]"></div>
 
-            {/* Charming Vector Celebratory Cake Mascot */}
+            
             <div className="relative w-36 h-36 mx-auto flex items-center justify-center">
               <span className="absolute top-2 left-3 text-[#C9A45C] text-lg animate-bounce select-none">✦</span>
               <span className="absolute top-4 right-4 text-[#71594D] text-sm animate-pulse select-none">✧</span>
@@ -1104,7 +1768,7 @@ export default function CheckoutView() {
               <span className="absolute top-8 left-1/4 text-[#FDDCCC] text-sm select-none">●</span>
               <span className="absolute top-10 right-2 text-[#C9A45C] text-xs select-none">▲</span>
 
-              {/* SVG Mascot Cake */}
+              
               <svg className="w-full h-full drop-shadow-md" fill="none" viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg">
                 <ellipse cx="80" cy="142" fill="#4C0816" fillOpacity="0.08" rx="55" ry="8"></ellipse>
                 <ellipse cx="80" cy="136" fill="#F3EDE9" rx="56" ry="6" stroke="#71594D" strokeWidth="2"></ellipse>
@@ -1132,52 +1796,80 @@ export default function CheckoutView() {
               </svg>
             </div>
 
-            {/* Headline */}
+            
             <h1 className="font-headline text-2xl sm:text-3xl font-bold text-[#4C0816] tracking-tight">
-              Payment Received Successfully!
+              {locale === "vi" ? "Thanh toán thành công!" : "Payment Received Successfully!"}
             </h1>
 
-            {/* Instant Verification Status Pill */}
+            
             <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#D8F3DC] text-[#2D6A4F] text-xs font-bold rounded-full shadow-xs">
               <Icon name="check_circle" className="text-[16px]" />
-              <span>Order #{orderCode.replace("#", "")} • {totalAmount.toLocaleString("vi-VN")} VND • Confirmed via SePay Webhook</span>
+              <span>
+                {locale === "vi"
+                  ? `Đơn #${orderCode.replace("#", "")} • ${totalAmount.toLocaleString("vi-VN")} VND • Đã xác nhận`
+                  : `Order #${orderCode.replace("#", "")} • ${totalAmount.toLocaleString("vi-VN")} VND • Confirmed via SePay Webhook`}
+              </span>
             </div>
 
-            {/* Reassuring Atelier Message */}
+            
             <p className="text-xs sm:text-sm text-[#544243] leading-relaxed px-2">
-              Thank you, <strong className="text-[#1D1B19] font-semibold">{customerName}</strong>! Your payment has been securely confirmed. Your custom design has been dispatched to our sales team (NV-BH) for technical review before baking.
+              {locale === "vi" ? (
+                <>
+                  Cảm ơn <strong className="text-[#1D1B19] font-semibold">{customerName}</strong>! Đơn bánh của bạn đã được ghi nhận và chuyển đến nhân viên tư vấn của tiệm để kiểm tra trước khi làm bánh.
+                </>
+              ) : (
+                <>
+                  Thank you, <strong className="text-[#1D1B19] font-semibold">{customerName}</strong>! Your payment has been securely confirmed. Your custom design has been dispatched to our sales team (NV-BH) for technical review before baking.
+                </>
+              )}
             </p>
 
-            {/* Fulfillment Logistics Quick Note */}
+            
             <div className="w-full bg-[#F9F2EE] rounded-xl p-3.5 flex items-start gap-3 text-left border border-[#7A3E2D]/15">
               <div className="w-8 h-8 rounded-lg bg-[#F3EDE9] text-[#71594D] flex items-center justify-center shrink-0">
                 <Icon name="local_shipping" className="text-[18px]" />
               </div>
               <div className="flex flex-col">
                 <span className="text-[10px] font-bold uppercase tracking-wide text-[#4C0816]">
-                  Estimated Atelier Dispatch
+                  {locale === "vi" ? "Thời gian giao / nhận dự kiến" : "Estimated Atelier Dispatch"}
                 </span>
                 <span className="text-xs text-[#544243] mt-0.5">
-                  {deliveryDate} • {timeSlot} at {streetAddress} ({currentDistance.toFixed(1)} km from atelier at 439 Phan Châu Trinh).
+                  {deliveryDate} • {timeSlot} {locale === "vi" ? "tại" : "at"} {streetAddress} ({currentDistance.toFixed(1)} {locale === "vi" ? "km từ tiệm 439 Phan Châu Trinh" : "km from atelier at 439 Phan Chau Trinh"}).
                 </span>
               </div>
             </div>
 
-            {/* Email Notification Assurance Box */}
+            
             <div className="w-full bg-[#FFF8F4] rounded-xl p-3 flex items-center justify-center gap-2 text-xs font-medium text-[#71594D] border border-[#7A3E2D]/15">
               <Icon name="mark_email_read" className="text-[18px] text-[#4C0816]" />
               <span>
-                Your official electronic invoice has been sent to <strong className="text-[#1D1B19]">{customerEmail}</strong>.
+                {emailReceiptIncluded && (customerEmail || user?.email) ? (
+                  locale === "vi" ? (
+                    <>
+                      Hóa đơn và thông báo tiến độ làm bánh đã được gửi tới{" "}
+                      <strong className="text-[#1D1B19]">{customerEmail || user?.email}</strong>.
+                    </>
+                  ) : (
+                    <>
+                      Your cinema-ticket invoice &amp; live stage updates have been dispatched to{" "}
+                      <strong className="text-[#1D1B19]">{customerEmail || user?.email}</strong>.
+                    </>
+                  )
+                ) : locale === "vi" ? (
+                  <>Bạn có thể theo dõi tiến độ làm bánh bất cứ lúc nào tại mục Theo dõi đơn.</>
+                ) : (
+                  <>Email stage alerts opted out. You can track live progress anytime via Track Orders.</>
+                )}
               </span>
             </div>
 
-            {/* Action Button Cluster */}
+            
             <div className="flex flex-col gap-2.5 pt-2">
               <Link
                 href={`/track?code=${encodeURIComponent(orderCode.replace("#", ""))}&phone=${encodeURIComponent(customerPhone)}`}
                 className="w-full h-[50px] bg-[#4C0816] hover:bg-[#280006] text-white font-bold text-sm rounded-full shadow-md active:translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
-                <span>Track My Cake Progress</span>
+                <span>{locale === "vi" ? "Theo dõi tiến độ làm bánh" : "Track My Cake Progress"}</span>
                 <Icon name="arrow_forward" className="text-[18px]" />
               </Link>
 
@@ -1187,20 +1879,20 @@ export default function CheckoutView() {
                 className="w-full h-[48px] bg-[#F3EDE9] text-[#4C0816] hover:bg-[#EDCDBE] font-bold text-sm rounded-full transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-xs border border-[#7A3E2D]/20"
               >
                 <Icon name="receipt_long" className="text-[18px]" />
-                <span>View Invoice</span>
+                <span>{locale === "vi" ? "Xem hóa đơn" : "View Invoice"}</span>
               </button>
 
               <Link
                 href="/home"
                 className="text-xs font-semibold text-[#71594D] hover:text-[#4C0816] underline transition-colors pt-1"
               >
-                Return to Homepage
+                {locale === "vi" ? "Quay về trang chủ" : "Return to Homepage"}
               </Link>
             </div>
           </div>
         </section>
 
-        {/* Interactive Electronic Invoice Modal Popup per Stitch GD-19-1 */}
+        
         {isInvoiceModalOpen && (
           <div
             role="dialog"
@@ -1208,14 +1900,14 @@ export default function CheckoutView() {
             className="fixed inset-0 bg-[#280006]/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 transition-all duration-300"
           >
             <div className="bg-white rounded-2xl p-6 sm:p-7 max-w-xl w-full shadow-2xl relative text-left max-h-[90vh] overflow-y-auto border-[1.5px] border-[#7A3E2D] space-y-4">
-              {/* Header */}
+              
               <div className="flex items-start justify-between pb-3 bg-[#F9F2EE] -mx-6 -mt-6 p-6 rounded-t-2xl border-b border-[#7A3E2D]/15">
                 <div className="flex flex-col">
                   <div className="flex items-center gap-2">
                     <Icon name="cake" className="text-[#4C0816] text-[20px]" />
                     <span className="font-headline font-bold text-[#4C0816] text-base">CustomCakeAI Atelier</span>
                   </div>
-                  <p className="text-[11px] text-[#71594D] mt-0.5">Haute Confectionery • 439 Phan Châu Trinh, Hải Châu, Đà Nẵng</p>
+                  <p className="text-[11px] text-[#71594D] mt-0.5">Haute Confectionery • 439 Phan Chau Trinh, Hai Chau, Da Nang</p>
                   <p className="text-[11px] text-[#544243]">Hotline: (+84) 905 123 456 • Tax ID: 0401889211</p>
                 </div>
                 <button
@@ -1228,69 +1920,112 @@ export default function CheckoutView() {
                 </button>
               </div>
 
-              {/* Title & Metadata */}
+              
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 pb-1">
                 <div>
-                  <span className="text-[10px] uppercase font-bold tracking-wider text-[#71594D] block">Official Receipt</span>
-                  <h2 className="font-headline font-bold text-lg text-[#4C0816]">CUSTOMER ORDER INVOICE</h2>
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-[#71594D] block">
+                    {locale === "vi" ? "Biên nhận chính thức" : "Official Receipt"}
+                  </span>
+                  <h2 className="font-headline font-bold text-lg text-[#4C0816]">
+                    {locale === "vi" ? "HÓA ĐƠN ĐẶT BÁNH" : "CUSTOMER ORDER INVOICE"}
+                  </h2>
                 </div>
                 <div className="text-left sm:text-right font-mono text-xs text-[#544243]">
-                  <div><strong className="text-[#1D1B19]">#INV-2026-{orderCode.replace("#", "")}</strong></div>
-                  <div>Today • GMT+7</div>
+                  <div><strong className="text-[#1D1B19]">#INV-2026-{(invoiceSnapshot?.orderCode || orderCode).replace("#", "")}</strong></div>
+                  <div>{invoiceSnapshot?.issuedDateLabel || new Date().toLocaleDateString(locale === "vi" ? "vi-VN" : "en-US", { month: "short", day: "numeric", year: "numeric" })}</div>
                 </div>
               </div>
 
-              {/* Recipient & Destination Grid */}
+              
               <div className="bg-[#F9F2EE] rounded-xl p-3 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs border border-[#7A3E2D]/15">
                 <div>
-                  <span className="text-[10px] font-bold text-[#71594D] uppercase block mb-0.5">Recipient Details</span>
-                  <p className="font-bold text-[#1D1B19]">{customerName}</p>
-                  <p className="text-[#544243]">{customerPhone}</p>
-                  <p className="text-[#544243]">{customerEmail}</p>
+                  <span className="text-[10px] font-bold text-[#71594D] uppercase block mb-0.5">
+                    {locale === "vi" ? "Thông tin người nhận" : "Recipient Details"}
+                  </span>
+                  <p className="font-bold text-[#1D1B19]">{invoiceSnapshot?.customerName || customerName}</p>
+                  <p className="text-[#544243]">{invoiceSnapshot?.customerPhone || customerPhone}</p>
+                  <p className="text-[#544243]">{invoiceSnapshot?.customerEmail || customerEmail}</p>
                 </div>
                 <div>
-                  <span className="text-[10px] font-bold text-[#71594D] uppercase block mb-0.5">Delivery Destination</span>
-                  <p className="font-semibold text-[#1D1B19]">{streetAddress}</p>
-                  <p className="text-[#544243]">Distance: {currentDistance.toFixed(1)} km from kitchen</p>
-                  <p className="text-[#71594D] font-medium">Slot: {deliveryDate} • {timeSlot}</p>
+                  <span className="text-[10px] font-bold text-[#71594D] uppercase block mb-0.5">
+                    {(invoiceSnapshot?.fulfillmentType || (isDelivery ? "delivery" : "pickup")) === "pickup"
+                      ? locale === "vi"
+                        ? "Nhận tại quầy tiệm"
+                        : "Atelier Pickup Desk"
+                      : locale === "vi"
+                      ? "Địa chỉ giao bánh"
+                      : "Delivery Destination"}
+                  </span>
+                  <p className="font-semibold text-[#1D1B19]">{invoiceSnapshot?.streetAddress || streetAddress}</p>
+                  <p className="text-[#544243]">
+                    {(invoiceSnapshot?.fulfillmentType || (isDelivery ? "delivery" : "pickup")) === "pickup"
+                      ? locale === "vi"
+                        ? "Cửa hàng chính • 439 Phan Châu Trinh"
+                        : "Flagship Boutique • 439 Phan Chau Trinh"
+                      : locale === "vi"
+                      ? `Khoảng cách: ${(invoiceSnapshot?.distanceKm ?? currentDistance).toFixed(1)} km từ tiệm`
+                      : `Distance: ${(invoiceSnapshot?.distanceKm ?? currentDistance).toFixed(1)} km from kitchen`}
+                  </p>
+                  <p className="text-[#71594D] font-medium">
+                    {locale === "vi" ? "Khung giờ:" : "Slot:"} {invoiceSnapshot?.deliveryDate || deliveryDate} • {invoiceSnapshot?.timeSlot || timeSlot}
+                  </p>
                 </div>
               </div>
 
-              {/* Specifications Table */}
+              
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left">
                   <thead>
                     <tr className="bg-[#F3EDE9] text-[#71594D] font-bold uppercase tracking-wider">
-                      <th className="py-2 px-3 rounded-l-lg">Item Description &amp; Specifications</th>
-                      <th className="py-2 px-2 text-center">Qty</th>
-                      <th className="py-2 px-3 text-right rounded-r-lg">Amount (VND)</th>
+                      <th className="py-2 px-3 rounded-l-lg">
+                        {locale === "vi" ? "Món bánh & Chi tiết" : "Item Description & Specifications"}
+                      </th>
+                      <th className="py-2 px-2 text-center">{locale === "vi" ? "SL" : "Qty"}</th>
+                      <th className="py-2 px-3 text-right rounded-r-lg">
+                        {locale === "vi" ? "Thành tiền (VND)" : "Amount (VND)"}
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#7A3E2D]/10">
-                    {items.length > 0 ? (
-                      items.map((cartItem) => (
-                        <tr key={cartItem.id}>
+                    {(invoiceSnapshot?.items && invoiceSnapshot.items.length > 0 ? invoiceSnapshot.items : items.map((cartItem) => ({
+                      id: cartItem.id,
+                      cakeName: cartItem.cakeName,
+                      sizeLabel: cartItem.customization?.size ? `${cartItem.customization.size}cm` : "Artisan Size",
+                      spongeLabel: cartItem.customization?.spongeFlavor || "Vanilla Chiffon",
+                      letteringText: cartItem.customization?.letteringText || undefined,
+                      quantity: cartItem.quantity,
+                      lineTotal: cartItem.price * cartItem.quantity,
+                    }))).length > 0 ? (
+                      (invoiceSnapshot?.items && invoiceSnapshot.items.length > 0 ? invoiceSnapshot.items : items.map((cartItem) => ({
+                        id: cartItem.id,
+                        cakeName: cartItem.cakeName,
+                        sizeLabel: cartItem.customization?.size ? `${cartItem.customization.size}cm` : "Artisan Size",
+                        spongeLabel: cartItem.customization?.spongeFlavor || "Vanilla Chiffon",
+                        letteringText: cartItem.customization?.letteringText || undefined,
+                        quantity: cartItem.quantity,
+                        lineTotal: cartItem.price * cartItem.quantity,
+                      }))).map((invItem) => (
+                        <tr key={invItem.id}>
                           <td className="py-2.5 px-3">
-                            <div className="font-semibold text-[#4C0816]">{cartItem.cakeName}</div>
+                            <div className="font-semibold text-[#4C0816]">{invItem.cakeName}</div>
                             <div className="text-[11px] text-[#544243]">
-                              {cartItem.customization?.size ? `${cartItem.customization.size}cm` : "Artisan Size"} • {cartItem.customization?.spongeFlavor || "Vanilla Chiffon"}
+                              {invItem.sizeLabel} • {invItem.spongeLabel}
                             </div>
-                            {cartItem.customization?.letteringText && (
-                              <div className="text-[11px] text-[#C9A45C] italic">Message: &quot;{cartItem.customization.letteringText}&quot;</div>
+                            {invItem.letteringText && (
+                              <div className="text-[11px] text-[#C9A45C] italic">Message: &quot;{invItem.letteringText}&quot;</div>
                             )}
                           </td>
-                          <td className="py-2.5 px-2 text-center text-[#544243]">{cartItem.quantity}</td>
+                          <td className="py-2.5 px-2 text-center text-[#544243]">{invItem.quantity}</td>
                           <td className="py-2.5 px-3 text-right font-bold text-[#4C0816]">
-                            {(cartItem.price * cartItem.quantity).toLocaleString("vi-VN")}
+                            {Number(invItem.lineTotal).toLocaleString("vi-VN")}
                           </td>
                         </tr>
                       ))
                     ) : (
                       <tr>
                         <td className="py-2.5 px-3">
-                          <div className="font-semibold text-[#4C0816]">Bespoke 2D Tier Cake (Diameter 20cm)</div>
-                          <div className="text-[11px] text-[#544243]">Madagascar Vanilla Chiffon, Pastel Blush Buttercream</div>
-                          <div className="text-[11px] text-[#C9A45C] italic">Piped Inscription: &quot;Happy Birthday Trang&quot;</div>
+                          <div className="font-semibold text-[#4C0816]">Artisanal Celebration Cake</div>
+                          <div className="text-[11px] text-[#544243]">Handcrafted Signature Tier</div>
                         </td>
                         <td className="py-2.5 px-2 text-center text-[#544243]">1</td>
                         <td className="py-2.5 px-3 text-right font-bold text-[#4C0816]">
@@ -1308,58 +2043,100 @@ export default function CheckoutView() {
                     </tr>
                     <tr>
                       <td className="py-2.5 px-3">
-                        <span className="font-medium text-[#1D1B19]">Temperature-Controlled Metro Delivery</span>
-                        <span className="block text-[11px] text-[#544243]">{currentDistance.toFixed(1)} km from 439 Phan Châu Trinh</span>
+                        <span className="font-medium text-[#1D1B19]">
+                          {(invoiceSnapshot?.fulfillmentType || (isDelivery ? "delivery" : "pickup")) === "pickup"
+                            ? "Atelier Counter Self-Pickup (Desk A)"
+                            : "Atelier Metro Handover Delivery"}
+                        </span>
+                        <span className="block text-[11px] text-[#544243]">
+                          {(invoiceSnapshot?.fulfillmentType || (isDelivery ? "delivery" : "pickup")) === "pickup"
+                            ? "439 Phan Chau Trinh Flagship Boutique"
+                            : `${(invoiceSnapshot?.distanceKm ?? currentDistance).toFixed(1)} km from 439 Phan Chau Trinh`}
+                        </span>
                       </td>
                       <td className="py-2.5 px-2 text-center text-[#544243]">1</td>
                       <td className="py-2.5 px-3 text-right text-[#4C0816] font-bold">
-                        {calculatedShippingFee === 0 ? "FREE" : `+${calculatedShippingFee.toLocaleString("vi-VN")}`}
+                        {(invoiceSnapshot?.shippingFee ?? calculatedShippingFee) === 0
+                          ? "FREE"
+                          : `+${Number(invoiceSnapshot?.shippingFee ?? calculatedShippingFee).toLocaleString("vi-VN")}`}
                       </td>
                     </tr>
                   </tbody>
                 </table>
               </div>
 
-              {/* Financial Ledger */}
+              
               <div className="bg-[#F9F2EE] rounded-xl p-3 space-y-1.5 text-xs">
                 <div className="flex justify-between items-center text-[#544243]">
-                  <span>Subtotal Items &amp; Delivery</span>
-                  <span className="font-semibold">{(taxableBase + calculatedShippingFee).toLocaleString("vi-VN")} VND</span>
+                  <span>{locale === "vi" ? "Tạm tính bánh & giao nhận" : "Subtotal Items & Handover"}</span>
+                  <span className="font-semibold">
+                    {Number(invoiceSnapshot?.subtotalItemsAndDelivery ?? (taxableBase + calculatedShippingFee)).toLocaleString("vi-VN")} VND
+                  </span>
                 </div>
                 <div className="flex justify-between items-center text-[#544243]">
-                  <span>10% Confectionery VAT</span>
-                  <span className="font-semibold">+{taxAmount.toLocaleString("vi-VN")} VND</span>
+                  <span>{locale === "vi" ? "Thuế GTGT (10% VAT)" : "10% Confectionery VAT"}</span>
+                  <span className="font-semibold">
+                    +{Number(invoiceSnapshot?.taxAmount ?? taxAmount).toLocaleString("vi-VN")} VND
+                  </span>
                 </div>
                 <div className="flex justify-between items-center pt-2 border-t border-[#7A3E2D]/15 font-bold text-[#4C0816] text-sm">
-                  <span>Total Amount Paid</span>
-                  <span className="text-base">{totalAmount.toLocaleString("vi-VN")} VND</span>
+                  <span>
+                    {(invoiceSnapshot?.isPaid ?? isPaymentConfirmed) && (invoiceSnapshot?.paymentMethod || paymentMethod) !== "COD"
+                      ? locale === "vi"
+                        ? "Tổng đã thanh toán"
+                        : "Total Amount Paid"
+                      : (invoiceSnapshot?.paymentMethod || paymentMethod) === "COD"
+                      ? locale === "vi"
+                        ? "Tổng cần thanh toán (COD)"
+                        : "Total Amount Due (COD)"
+                      : locale === "vi"
+                      ? "Tổng cần thanh toán"
+                      : "Total Amount Due"}
+                  </span>
+                  <span className="text-base">{Number(invoiceSnapshot?.totalAmount ?? totalAmount).toLocaleString("vi-VN")} VND</span>
                 </div>
               </div>
 
-              {/* Settlement Pill */}
-              <div className="flex items-center gap-2 text-[#2D6A4F] bg-[#D8F3DC] px-3 py-1.5 rounded-lg text-xs font-semibold">
-                <Icon name="check_circle" className="text-[16px]" />
-                <span>Paid in Full via VietQR VPBank (Instant SePay Webhook Confirmed)</span>
-              </div>
+              
+              {(invoiceSnapshot?.isPaid ?? (isPaymentConfirmed && paymentMethod === "VIETQR")) && (invoiceSnapshot?.paymentMethod || paymentMethod) === "VIETQR" ? (
+                <div className="flex items-center gap-2 text-[#2D6A4F] bg-[#D8F3DC] px-3 py-1.5 rounded-lg text-xs font-semibold">
+                  <Icon name="check_circle" className="text-[16px]" />
+                  <span>{locale === "vi" ? "Đã thanh toán đủ qua VietQR VPBank" : "Paid in Full via VietQR VPBank"}</span>
+                </div>
+              ) : (invoiceSnapshot?.paymentMethod || paymentMethod) === "COD" ? (
+                <div className="flex items-center gap-2 text-[#92400E] bg-[#FEF3C7] px-3 py-1.5 rounded-lg text-xs font-semibold">
+                  <Icon name="payments" className="text-[16px]" />
+                  <span>
+                    {locale === "vi"
+                      ? "Thanh toán tiền mặt khi nhận bánh (COD)"
+                      : "Cash on Delivery (COD) — Collect Upon Handover"}
+                  </span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 text-[#92400E] bg-[#FEF3C7] px-3 py-1.5 rounded-lg text-xs font-semibold">
+                  <Icon name="schedule" className="text-[16px]" />
+                  <span>{locale === "vi" ? "Đang chờ thanh toán VietQR" : "Awaiting VietQR Transfer Settlement"}</span>
+                </div>
+              )}
 
-              {/* Modal Actions */}
+              
               <div className="flex items-center justify-between pt-2 border-t border-[#7A3E2D]/15">
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => window.print()}
+                    onClick={() => handlePrintOrDownloadInvoice("print")}
                     className="px-3.5 py-1.5 rounded-full bg-[#F3EDE9] text-[#4C0816] text-xs font-bold hover:bg-[#EDCDBE] transition-colors flex items-center gap-1 cursor-pointer"
                   >
                     <Icon name="print" className="text-[15px]" />
-                    <span>Print Invoice</span>
+                    <span>{locale === "vi" ? "In hóa đơn" : "Print Invoice"}</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleCopyToast("PDF Receipt ready!", "Official VAT receipt PDF generated!")}
+                    onClick={() => handlePrintOrDownloadInvoice("pdf")}
                     className="px-3.5 py-1.5 rounded-full bg-[#F3EDE9] text-[#71594D] text-xs font-bold hover:bg-[#EDCDBE] transition-colors flex items-center gap-1 cursor-pointer"
                   >
                     <Icon name="download" className="text-[15px]" />
-                    <span>Download PDF</span>
+                    <span>{locale === "vi" ? "Tải PDF" : "Download PDF"}</span>
                   </button>
                 </div>
                 <button
@@ -1367,7 +2144,7 @@ export default function CheckoutView() {
                   onClick={() => setIsInvoiceModalOpen(false)}
                   className="px-5 py-1.5 rounded-full bg-[#4C0816] text-white text-xs font-bold hover:bg-[#280006] transition-colors cursor-pointer"
                 >
-                  Done
+                  {locale === "vi" ? "Xong" : "Done"}
                 </button>
               </div>
             </div>
@@ -1380,7 +2157,7 @@ export default function CheckoutView() {
   return (
     <div className="w-full bg-[#FFF8F4] min-h-screen py-6 sm:py-10 px-4 sm:px-6 lg:px-12">
       <div className="max-w-[1440px] mx-auto space-y-8">
-        {/* 1. Breadcrumbs & Security Badge */}
+        
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <nav
             aria-label="Breadcrumb"
@@ -1391,23 +2168,20 @@ export default function CheckoutView() {
             </Link>
             <Icon name="chevron_right" className="text-[16px] text-[#dac1c1]" />
             <Link href="/menu" className="hover:text-[#4C0816] transition-colors">
-              Cake Menu
+              {t.header.navMenu}
             </Link>
             <Icon name="chevron_right" className="text-[16px] text-[#dac1c1]" />
             <Link href="/cart" className="hover:text-[#4C0816] transition-colors">
-              Cart
+              {locale === "vi" ? "Giỏ hàng" : "Cart"}
             </Link>
             <Icon name="chevron_right" className="text-[16px] text-[#dac1c1]" />
-            <span className="text-[#4C0816] font-bold">Checkout</span>
+            <span className="text-[#4C0816] font-bold">
+              {locale === "vi" ? "Thanh toán" : "Checkout"}
+            </span>
           </nav>
-
-          <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-xs font-bold shadow-sm w-fit">
-            <Icon name="verified_user" className="text-[16px]" />
-            <span>Encrypted 256-Bit SSL Checkout • Guest &amp; Member Friendly</span>
-          </div>
         </div>
 
-        {/* 2. 5-Stage Stepper Ribbon */}
+        
         <div className="w-full bg-[#f8f2ee] border border-[#ecd8ce] rounded-2xl shadow-sm px-4 sm:px-10 py-5">
           <div className="relative w-full max-w-[1200px] mx-auto">
             <div className="absolute top-5 left-[5%] right-[5%] h-[2.5px] -translate-y-1/2 z-0 pointer-events-none">
@@ -1420,7 +2194,7 @@ export default function CheckoutView() {
                   <Icon name="check" className="text-[19px] font-bold" />
                 </div>
                 <span className="text-xs sm:text-[13px] text-[#280006] font-semibold mt-2.5 whitespace-nowrap">
-                  1. Menu
+                  {locale === "vi" ? "1. Thực đơn" : "1. Menu"}
                 </span>
               </div>
 
@@ -1429,7 +2203,7 @@ export default function CheckoutView() {
                   <Icon name="check" className="text-[19px] font-bold" />
                 </div>
                 <span className="text-xs sm:text-[13px] text-[#280006] font-semibold mt-2.5 whitespace-nowrap">
-                  2. Customize
+                  {locale === "vi" ? "2. Tùy chỉnh" : "2. Customize"}
                 </span>
               </div>
 
@@ -1438,7 +2212,7 @@ export default function CheckoutView() {
                   <Icon name="check" className="text-[19px] font-bold" />
                 </div>
                 <span className="text-xs sm:text-[13px] text-[#280006] font-semibold mt-2.5 whitespace-nowrap">
-                  3. Cart
+                  {locale === "vi" ? "3. Giỏ hàng" : "3. Cart"}
                 </span>
               </div>
 
@@ -1447,7 +2221,7 @@ export default function CheckoutView() {
                   <Icon name="check" className="text-[19px] font-bold" />
                 </div>
                 <span className="text-xs sm:text-[13px] text-[#280006] font-semibold mt-2.5 whitespace-nowrap">
-                  4. Details
+                  {locale === "vi" ? "4. Thông tin" : "4. Details"}
                 </span>
               </div>
 
@@ -1456,64 +2230,88 @@ export default function CheckoutView() {
                   <Icon name="verified" className="text-[20px]" />
                 </div>
                 <span className="text-xs sm:text-[13px] text-[#4C0816] font-bold mt-2.5 whitespace-nowrap">
-                  5. Payment
+                  {locale === "vi" ? "5. Thanh toán" : "5. Payment"}
                 </span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* 3. Fresh Daily Bake Kitchen Note */}
+        
         <div className="w-full bg-[#ffeed9] border border-[#f5c79e] rounded-2xl p-4 flex items-center gap-3.5 shadow-sm">
           <div className="w-9 h-9 rounded-full bg-[#8f4900]/10 flex items-center justify-center shrink-0 text-[#8f4900]">
             <Icon name="oven_gen" className="text-[20px]" />
           </div>
           <p className="text-xs sm:text-sm text-[#523300] leading-snug">
-            <strong className="font-bold text-[#8f4900]">Bakery Dispatch Origin:</strong> 439 Phan
-            Châu Trinh, Hải Châu, Đà Nẵng. Free delivery for addresses &le; 2.0 km. Deliveries over 2 km
-            incur +10,000 VND / km. Maximum freshness dispatch radius is strictly 10 km.
+            {locale === "vi" ? (
+              <>
+                <strong className="font-bold text-[#8f4900]">Địa điểm xuất phát của tiệm:</strong> 439 Phan Châu Trinh, Hải Châu, Đà Nẵng. Miễn phí giao trong bán kính ≤ 2,0 km. Trên 2 km tính +10.000đ/km. Tiệm nhận giao tối đa trong bán kính 10 km để giữ bánh luôn tươi ngon.
+              </>
+            ) : (
+              <>
+                <strong className="font-bold text-[#8f4900]">Bakery Dispatch Origin:</strong> 439 Phan
+                Chau Trinh, Hai Chau, Da Nang. Free delivery for addresses &le; 2.0 km. Deliveries over 2 km
+                incur +10,000 VND / km. Maximum freshness dispatch radius is strictly 10 km.
+              </>
+            )}
           </p>
         </div>
 
-        {/* Empty Cart Demonstration Info Banner */}
-        {items.length === 0 && (
-          <div className="w-full bg-[#FFF8F4] border-2 border-dashed border-[#C9A45C]/60 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs animate-in fade-in">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center shrink-0">
-                <Icon name="info" className="text-[20px]" />
+        
+        {/* Express Buy Now Banner */}
+        {isExpressMode && expressItem && (
+          <div className="w-full bg-white border border-[#4C0816]/25 rounded-2xl px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-full bg-[#4C0816] text-white flex items-center justify-center shrink-0">
+                <Icon name="bolt" className="text-[18px]" />
               </div>
-              <div>
-                <p className="text-xs sm:text-sm font-bold text-[#4C0816]">
-                  Demonstration Preview Mode (Cart Currently Empty)
+              <div className="min-w-0">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#4C0816]">
+                  {locale === "vi" ? "Mua ngay (Thanh toán nhanh)" : "Express Buy Now Checkout"}
                 </p>
-                <p className="text-xs text-[#71594D]">
-                  A sample artisanal cake is loaded to demonstrate Google Maps distance verification and VietQR checkout.
+                <p className="text-xs text-[#71594D] truncate">
+                  {locale === "vi" ? (
+                    <>
+                      Đang thanh toán trực tiếp <strong className="text-[#280006]">{expressItem.cakeName}</strong>. Giỏ hàng hiện tại của bạn ({cartItems.length} món) vẫn được giữ nguyên.
+                    </>
+                  ) : (
+                    <>
+                      Checking out <strong className="text-[#280006]">{expressItem.cakeName}</strong> directly. Your saved bag ({cartItems.length} item{cartItems.length === 1 ? "" : "s"}) remains untouched.
+                    </>
+                  )}
                 </p>
               </div>
             </div>
-            <Link
-              href="/menu"
-              className="px-4 py-2 rounded-full bg-[#4C0816] text-white text-xs font-bold hover:bg-[#280006] transition-all shrink-0 flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
-            >
-              <Icon name="cake" className="text-[16px]" />
-              <span>Browse Real Menu</span>
-            </Link>
+            {cartItems.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  clearExpressItem();
+                  router.replace("/checkout");
+                }}
+                className="shrink-0 px-3.5 py-2 rounded-full border border-[#7A3E2D]/30 bg-[#FFF8F4] hover:bg-[#4C0816] hover:text-white text-[#4C0816] text-xs font-bold transition-colors cursor-pointer"
+              >
+                {locale === "vi" ? `Chuyển sang giỏ hàng (${cartItems.length})` : `Switch to Full Cart (${cartItems.length})`}
+              </button>
+            )}
           </div>
         )}
 
-        {/* 4. Dual-Column Checkout Workbench (Left 58% / Right 42%) */}
+        {/* Stepper */}
+
+        
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
-          {/* LEFT COLUMN: Fulfillment Method & Google Maps Target */}
+          
           <div className="lg:col-span-7 space-y-6">
             <div className="bg-white rounded-3xl p-6 sm:p-8 border-[1.5px] border-[#7A3E2D]/20 shadow-sm space-y-6">
-              {/* Section Header */}
+              
               <div className="flex items-center justify-between pb-4 border-b border-[#7A3E2D]/15">
                 <div>
                   <span className="text-xs uppercase tracking-wider text-[#71594D] font-bold">
-                    Step 1 of 2
+                    {locale === "vi" ? "Bước 1 / 2" : "Step 1 of 2"}
                   </span>
                   <h2 className="font-headline text-xl sm:text-2xl font-bold text-[#4C0816] mt-0.5">
-                    1. Fulfillment Method &amp; Delivery Target
+                    1. {t.checkout.fulfillmentHeading}
                   </h2>
                 </div>
                 <div className="w-10 h-10 rounded-full bg-[#FFF8F4] flex items-center justify-center text-[#4C0816]">
@@ -1521,9 +2319,9 @@ export default function CheckoutView() {
                 </div>
               </div>
 
-              {/* Fulfillment Option Cards */}
+              
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Home Delivery Card */}
+                
                 <button
                   type="button"
                   onClick={() => handleFulfillmentChange("delivery")}
@@ -1552,25 +2350,33 @@ export default function CheckoutView() {
                       </div>
                     </div>
                     <h3 className="font-headline text-base font-bold text-[#4C0816] mb-1">
-                      Home Delivery
+                      {t.checkout.deliveryOption}
                     </h3>
                     <p className="text-xs text-[#544243] leading-tight mb-3">
-                      Calculated via Google Maps Distance API from 439 Phan Chau Trinh
+                      {locale === "vi"
+                        ? "Tính khoảng cách từ tiệm 439 Phan Châu Trinh qua Google Maps"
+                        : "Calculated via Google Maps Distance API from 439 Phan Chau Trinh"}
                     </p>
                   </div>
                   <div className="pt-2 flex items-center justify-between border-t border-[#7A3E2D]/15">
                     <span className="px-2.5 py-1 rounded-full bg-[#4C0816] text-white text-[11px] font-bold">
                       {currentDistance <= 2.0
-                        ? "FREE (< 2 km)"
+                        ? locale === "vi"
+                          ? "MIỄN PHÍ (< 2 km)"
+                          : "FREE (< 2 km)"
                         : isOver10Km
-                        ? "EXCEEDS 10KM"
+                        ? locale === "vi"
+                          ? "QUÁ 10KM"
+                          : "EXCEEDS 10KM"
                         : `+${calculatedShippingFee.toLocaleString("vi-VN")} VND`}
                     </span>
-                    <span className="text-xs text-[#71594D] font-medium">Doorstep Courier</span>
+                    <span className="text-xs text-[#71594D] font-medium">
+                      {locale === "vi" ? "Giao tận nhà" : "Doorstep Courier"}
+                    </span>
                   </div>
                 </button>
 
-                {/* Self Pickup Card */}
+                
                 <button
                   type="button"
                   onClick={() => handleFulfillmentChange("pickup")}
@@ -1599,22 +2405,26 @@ export default function CheckoutView() {
                       </div>
                     </div>
                     <h3 className="font-headline text-base font-bold text-[#1D1B19] mb-1">
-                      Self Pickup
+                      {t.checkout.pickupOption}
                     </h3>
                     <p className="text-xs text-[#544243] leading-tight mb-3">
-                      Collect directly at atelier 439 Phan Châu Trinh • Free (0 VND)
+                      {locale === "vi"
+                        ? "Nhận trực tiếp tại 439 Phan Châu Trinh • Miễn phí (0đ)"
+                        : "Collect directly at atelier 439 Phan Chau Trinh • Free (0 VND)"}
                     </p>
                   </div>
                   <div className="pt-2 flex items-center justify-between border-t border-[#7A3E2D]/15">
                     <span className="px-2.5 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-[11px] font-bold">
-                      Free Pickup (0 ₫)
+                      {locale === "vi" ? "Miễn phí (0 ₫)" : "Free Pickup (0 ₫)"}
                     </span>
-                    <span className="text-xs text-[#71594D] font-medium">No Distance Limit</span>
+                    <span className="text-xs text-[#71594D] font-medium">
+                      {locale === "vi" ? "Không giới hạn km" : "No Distance Limit"}
+                    </span>
                   </div>
                 </button>
               </div>
 
-              {/* Customer Type Banner: Guest vs Member */}
+              
               {user ? (
                 <div className="p-4 rounded-2xl bg-gradient-to-r from-[#FFF8F4] to-[#FBF4EE] border border-[#C9A45C]/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
@@ -1627,11 +2437,13 @@ export default function CheckoutView() {
                           {user.name}
                         </span>
                         <span className="text-[10px] bg-[#C9A45C]/20 text-[#4C0816] px-2 py-0.5 rounded-full font-bold">
-                          {user.tier} Member
+                          {user.tier} {locale === "vi" ? "Thành viên" : "Member"}
                         </span>
                       </div>
                       <p className="text-[11px] text-[#71594D] mt-0.5">
-                        Member contact &amp; saved Da Nang addresses loaded.
+                        {locale === "vi"
+                          ? "Đã tải thông tin liên hệ & địa chỉ đã lưu tại Đà Nẵng."
+                          : "Member contact & saved Da Nang addresses loaded."}
                       </p>
                     </div>
                   </div>
@@ -1640,7 +2452,7 @@ export default function CheckoutView() {
                     onClick={() => continueAsGuest()}
                     className="px-3.5 py-1.5 rounded-full border border-[#7A3E2D]/30 text-[#71594D] text-xs hover:border-[#4C0816] hover:text-[#4C0816] transition-colors cursor-pointer shrink-0"
                   >
-                    Switch to Guest Checkout
+                    {locale === "vi" ? "Đặt với tư cách khách" : "Switch to Guest Checkout"}
                   </button>
                 </div>
               ) : (
@@ -1653,17 +2465,19 @@ export default function CheckoutView() {
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-headline font-bold text-sm text-[#4C0816]">
-                            Guest Customer
+                            {locale === "vi" ? "Khách đặt bánh" : "Guest Customer"}
                           </span>
                           <span className="text-[10px] bg-[#EDCDBE]/60 text-[#4C0816] px-2 py-0.5 rounded-full font-bold">
-                            No Login Required
+                            {locale === "vi" ? "Không cần đăng nhập" : "No Login Required"}
                           </span>
                           <span className="text-[10px] bg-[#BA1A1A]/10 text-[#BA1A1A] border border-[#BA1A1A]/20 px-2 py-0.5 rounded-full font-semibold">
-                            Ephemeral (No History Retained)
+                            {locale === "vi" ? "Không lưu lịch sử" : "Ephemeral (No History Retained)"}
                           </span>
                         </div>
                         <p className="text-[11px] text-[#71594D] mt-0.5">
-                          Order directly without an account. Track live baking via Order Code + Phone during active fulfillment.
+                          {locale === "vi"
+                            ? "Đặt bánh trực tiếp không cần tài khoản. Theo dõi bằng Mã đơn + Số điện thoại."
+                            : "Order directly without an account. Track live baking via Order Code + Phone during active fulfillment."}
                         </p>
                       </div>
                     </div>
@@ -1672,40 +2486,48 @@ export default function CheckoutView() {
                         href="/login?redirect=/checkout"
                         className="px-3.5 py-1.5 rounded-full bg-[#4C0816] text-[#FFF8F4] text-xs font-bold hover:bg-[#280006] transition-all shadow-xs"
                       >
-                        Sign In as Member
+                        {t.auth.signInBtn}
                       </Link>
                       <Link
                         href="/register?redirect=/checkout"
                         className="px-3.5 py-1.5 rounded-full border border-[#4C0816] text-[#4C0816] hover:bg-[#4C0816] hover:text-white text-xs font-bold transition-all shadow-xs"
                       >
-                        Register
+                        {t.header.registerBtn}
                       </Link>
                     </div>
                   </div>
 
-                  {/* Explicit Guest Policy Disclaimer */}
+                  
                   <div className="p-2.5 rounded-xl bg-white/80 border border-[#7A3E2D]/15 flex items-start gap-2 text-[11px] text-[#544243] leading-relaxed">
                     <Icon name="info" className="text-[16px] text-[#7A3E2D] shrink-0 mt-0.5" />
                     <p>
-                      <strong className="text-[#4C0816]">Guest Order Policy:</strong> As a guest customer, your order details and purchase history will <strong>NOT be saved or retained</strong> after fulfillment (once delivered or picked up at the atelier). To save recurring receipts, re-order favorites, and retain order history, please consider registering an Atelier Member Account.
+                      {locale === "vi" ? (
+                        <>
+                          <strong className="text-[#4C0816]">Lưu ý cho khách vãng lai:</strong> Đơn đặt không đăng nhập sẽ <strong>không được lưu lại lịch sử</strong> sau khi giao bánh xong. Để lưu hóa đơn và đặt lại nhanh, bạn có thể đăng ký tài khoản thành viên.
+                        </>
+                      ) : (
+                        <>
+                          <strong className="text-[#4C0816]">Guest Order Policy:</strong> As a guest customer, your order details and purchase history will <strong>NOT be saved or retained</strong> after fulfillment (once delivered or picked up at the atelier). To save recurring receipts, re-order favorites, and retain order history, please consider registering an Atelier Member Account.
+                        </>
+                      )}
                     </p>
                   </div>
                 </div>
               )}
 
-              {/* Saved Address Quick Selector for Members */}
+              
               {user && user.savedAddresses?.length > 0 && fulfillmentType === "delivery" && (
                 <div className="space-y-2 pt-1">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-bold text-[#202124] uppercase tracking-wider flex items-center gap-1.5">
                       <Icon name="bookmark" className="text-[#C9A45C] text-[16px]" />
-                      <span>Saved Addresses in Da Nang</span>
+                      <span>{t.profile.savedAddressesHeading}</span>
                     </label>
                     <Link
                       href="/profile?tab=addresses"
                       className="text-[11px] text-[#4C0816] hover:underline font-semibold"
                     >
-                      Manage Addresses ➔
+                      {locale === "vi" ? "Quản lý địa chỉ →" : "Manage Addresses ➔"}
                     </Link>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -1744,23 +2566,23 @@ export default function CheckoutView() {
                 </div>
               )}
 
-              {/* Recipient Details Inputs */}
+              
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
-                    Recipient Full Name <span className="text-[#BA1A1A]">*</span>
+                    {t.profile.fullNameLabel} <span className="text-[#BA1A1A]">*</span>
                   </label>
                   <input
                     type="text"
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
-                    placeholder="Recipient's full name"
+                    placeholder={locale === "vi" ? "Họ và tên người nhận" : "Recipient's full name"}
                     className="w-full h-11 px-3.5 rounded-xl bg-white border border-[#7A3E2D]/30 text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816] focus:ring-1 focus:ring-[#C9A45C]"
                   />
                 </div>
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
-                    Phone Number (10 digits) <span className="text-[#BA1A1A]">*</span>
+                    {t.profile.phoneLabel} <span className="text-[#BA1A1A]">*</span>
                   </label>
                   <input
                     type="tel"
@@ -1772,10 +2594,10 @@ export default function CheckoutView() {
                 </div>
               </div>
 
-              {/* Email Input */}
+              
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
-                  Email Address <span className="text-[#BA1A1A]">*</span>
+                  {t.profile.emailLabel} <span className="text-[#BA1A1A]">*</span>
                 </label>
                 <div className="relative">
                   <span className="absolute left-3.5 top-3 text-[#71594D]">
@@ -1790,11 +2612,13 @@ export default function CheckoutView() {
                   />
                 </div>
                 <span className="text-[11px] text-[#71594D] block">
-                  Automated electronic invoice receipt and baking QA photos will be sent to this email.
+                  {locale === "vi"
+                    ? "Hóa đơn điện tử và ảnh bánh hoàn thiện sẽ được gửi về email này."
+                    : "Automated electronic invoice receipt and baking QA photos will be sent to this email."}
                 </span>
               </div>
 
-              {/* Guest to Member Conversion Option */}
+              
               {!user && (
                 <div className="p-3.5 rounded-2xl bg-[#FFF8F4]/80 border border-[#7A3E2D]/20 space-y-2">
                   <label className="flex items-start gap-2.5 cursor-pointer">
@@ -1806,10 +2630,14 @@ export default function CheckoutView() {
                     />
                     <div className="text-xs">
                       <span className="font-bold text-[#4C0816] block">
-                        Create an Atelier Member Account with this order (Retain purchase history)
+                        {locale === "vi"
+                          ? "Tạo tài khoản thành viên cùng đơn này (Lưu lịch sử đơn)"
+                          : "Create an Atelier Member Account with this order (Retain purchase history)"}
                       </span>
                       <span className="text-[#71594D] text-[11px]">
-                        Prevents order data from expiring upon fulfillment: permanently saves your cake blueprints, delivery addresses, and enables 1-click re-ordering.
+                        {locale === "vi"
+                          ? "Lưu lại mẫu bánh yêu thích, địa chỉ giao hàng và đặt lại chỉ với 1 lần chạm."
+                          : "Prevents order data from expiring upon fulfillment: permanently saves your cake blueprints, delivery addresses, and enables 1-click re-ordering."}
                       </span>
                     </div>
                   </label>
@@ -1817,13 +2645,13 @@ export default function CheckoutView() {
                   {createAccountWithOrder && (
                     <div className="pt-2 pl-6 space-y-2 animate-in fade-in slide-in-from-top-1">
                       <label className="text-[10px] font-bold text-[#71594D] uppercase tracking-wider block">
-                        Set Account Password
+                        {locale === "vi" ? "Đặt mật khẩu tài khoản" : "Set Account Password"}
                       </label>
                       <input
                         type="password"
                         value={accountPassword}
                         onChange={(e) => setAccountPassword(e.target.value)}
-                        placeholder="•••••••• (Min 6 characters)"
+                        placeholder={locale === "vi" ? "•••••••• (Tối thiểu 6 ký tự)" : "•••••••• (Min 6 characters)"}
                         className="w-full sm:w-72 h-10 px-3 rounded-xl bg-white border border-[#7A3E2D]/30 text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
                       />
                     </div>
@@ -1831,22 +2659,24 @@ export default function CheckoutView() {
                 </div>
               )}
 
-              {/* GOOGLE MAPS DELIVERY ADDRESS & TARGET SYSTEM */}
+              
               {fulfillmentType === "delivery" ? (
                 <div className="space-y-5 pt-3 border-t border-[#7A3E2D]/15">
-                  {/* 1. GOOGLE MAPS SEARCH INPUT (Exact UI from sample screenshot) */}
+                  
                   <div className="space-y-1.5 relative" ref={autocompleteRef}>
                     <div className="flex items-center justify-between pb-1">
                       <label className="text-xs font-bold text-[#202124] uppercase tracking-wider flex items-center gap-1.5">
                         <Icon name="search" className="text-[#1A73E8] text-[18px]" />
-                        <span>Search Delivery Address (Google Maps) <span className="text-[#BA1A1A]">*</span></span>
+                        <span>
+                          {t.checkout.deliveryAddressLabel} <span className="text-[#BA1A1A]">*</span>
+                        </span>
                       </label>
                       <span className="text-xs font-bold text-[#4C0816]">
-                        Origin: 439 Phan Châu Trinh, Hải Châu
+                        {locale === "vi" ? "Xuất phát: 439 Phan Châu Trinh, Hải Châu" : "Origin: 439 Phan Chau Trinh, Hai Chau"}
                       </span>
                     </div>
 
-                    {/* Google Maps Search Pill Bar */}
+                    
                     <div className="relative flex items-center bg-white rounded-2xl sm:rounded-full border border-[#dadce0] shadow-md hover:shadow-lg transition-all px-4 py-2.5 gap-2.5 group focus-within:ring-2 focus-within:ring-[#1A73E8]/30 focus-within:border-[#1A73E8]">
                       <span className="text-[#5f6368] shrink-0">
                         <Icon name="search" className="text-[20px]" />
@@ -1859,7 +2689,11 @@ export default function CheckoutView() {
                         onKeyDown={handleAddressKeyDown}
                         onFocus={() => setIsAutocompleteOpen(true)}
                         onClick={() => setIsAutocompleteOpen(true)}
-                        placeholder="Nhập địa chỉ tại Đà Nẵng (VD: 228 Hàn Thuyên, 45 Bạch Đằng)..."
+                        placeholder={
+                          locale === "vi"
+                            ? "Nhập địa chỉ tại Đà Nẵng (vd: 228 Hàn Thuyên, 45 Bạch Đằng)..."
+                            : "Enter Da Nang street address (e.g. 228 Han Thuyen, 45 Bach Dang)..."
+                        }
                         className="flex-1 bg-transparent text-[#202124] text-xs sm:text-sm font-medium outline-none placeholder:text-[#5f6368]"
                       />
 
@@ -1871,28 +2705,28 @@ export default function CheckoutView() {
                             setIsAutocompleteOpen(true);
                           }}
                           className="text-[#5f6368] hover:text-[#202124] p-1 cursor-pointer"
-                          title="Clear address"
+                          title={locale === "vi" ? "Xóa địa chỉ" : "Clear address"}
                         >
                           <Icon name="close" className="text-[18px]" />
                         </button>
                       )}
 
-                      {/* Blue Circular Directions Action Button */}
+                      
                       <button
                         type="button"
                         onClick={() => handleTriggerLocate()}
                         className="h-8 px-3 rounded-full bg-[#1A73E8] hover:bg-[#1557b0] text-white flex items-center justify-center gap-1 shrink-0 shadow-sm transition-transform active:scale-95 cursor-pointer text-xs font-bold"
-                        title="Locate & Pin Address on Google Maps"
+                        title={locale === "vi" ? "Định vị trên bản đồ" : "Locate & Pin Address on Google Maps"}
                       >
                         <Icon name="near_me" className="text-[16px]" />
-                        <span>Locate</span>
+                        <span>{locale === "vi" ? "Định vị" : "Locate"}</span>
                       </button>
                     </div>
 
-                    {/* 2. GOOGLE MAPS AUTOCOMPLETE DROPDOWN */}
+                    
                     {isAutocompleteOpen && (
                       <div className="absolute top-full left-0 right-0 mt-1.5 bg-white rounded-2xl border border-[#dadce0] shadow-2xl z-40 overflow-hidden divide-y divide-[#f1f3f4] max-h-80 overflow-y-auto animate-in fade-in zoom-in-95">
-                        {/* CASE 1: USER IS TYPING A QUERY */}
+                        
                         {streetAddress.trim().length > 0 ? (
                           <>
                             <div className="p-2.5 bg-[#f8f9fa] flex items-center justify-between text-[11px] font-bold text-[#5f6368]">
@@ -1963,7 +2797,7 @@ export default function CheckoutView() {
                             )}
                           </>
                         ) : (
-                          /* CASE 2: EMPTY QUERY - SHOW USER'S SAVED PROFILE ADDRESSES (IF LOGGED IN) */
+                          
                           user?.savedAddresses && user.savedAddresses.length > 0 ? (
                             <>
                               <div className="p-2.5 bg-[#f8f9fa] flex items-center justify-between text-[11px] font-bold text-[#5f6368]">
@@ -2000,17 +2834,17 @@ export default function CheckoutView() {
                               ))}
                             </>
                           ) : (
-                            /* CASE 3: EMPTY QUERY & NO SAVED ADDRESSES */
+                            
                             <div className="p-4 text-center text-xs text-[#5f6368] flex items-center justify-center gap-2">
                               <Icon name="search" className="text-[16px] text-[#1A73E8]" />
-                              <span>Nhập số nhà, tên đường tại Đà Nẵng để tìm kiếm địa chỉ...</span>
+                              <span>Enter house number and street name in Da Nang to search...</span>
                             </div>
                           )
                         )}
                       </div>
                     )}
 
-                    {/* Clean Address Helper Hint */}
+                    
                     <div className="flex items-center justify-between text-[11px] text-[#5f6368] pt-1 px-1">
                       <span className="flex items-center gap-1.5">
                         <Icon name="place" className="text-[#EA4335] text-[16px]" />
@@ -2024,9 +2858,9 @@ export default function CheckoutView() {
                     </div>
                   </div>
 
-                  {/* AUTHENTIC GOOGLE MAPS LOCATION TARGET WIDGET */}
+                  
                   <div className="rounded-2xl border-[1.5px] border-[#7A3E2D]/20 overflow-hidden bg-[#F3EDE9] shadow-inner">
-                    {/* Google Maps Header Bar */}
+                    
                     <div className="bg-[#1A73E8] text-white px-4 py-2.5 flex items-center justify-between text-xs">
                       <div className="flex items-center gap-2">
                         <Icon name="explore" className="text-white text-[18px]" />
@@ -2037,7 +2871,7 @@ export default function CheckoutView() {
                       </span>
                     </div>
 
-                    {/* Native Google Maps Live Iframe (Pings exact address with Google's authentic red pin) */}
+                    
                     <div className="w-full h-64 sm:h-72 relative bg-stone-100">
                       <iframe
                         title="Google Maps Location"
@@ -2051,22 +2885,22 @@ export default function CheckoutView() {
                           selectedPlaceInfo?.lat && selectedPlaceInfo?.lng
                             ? `https://maps.google.com/maps?q=${selectedPlaceInfo.lat},${selectedPlaceInfo.lng}&t=&z=16&ie=UTF8&iwloc=B&output=embed`
                             : `https://maps.google.com/maps?q=${encodeURIComponent(
-                                (streetAddress || "439 Phan Châu Trinh") +
-                                  (streetAddress.toLowerCase().includes("đà nẵng") || streetAddress.toLowerCase().includes("da nang")
+                                (streetAddress || "439 Phan Chau Trinh") +
+                                  (streetAddress.toLowerCase().includes("da nang")
                                     ? ""
-                                    : ", Đà Nẵng") +
-                                  ", Việt Nam"
+                                    : ", Da Nang") +
+                                  ", Vietnam"
                               )}&t=&z=16&ie=UTF8&iwloc=B&output=embed`
                         }
                         className="w-full h-full object-cover"
                       />
                     </div>
 
-                    {/* Stylized Google Map Route & Calculation Breakdown */}
+                    
                     <div className="p-4 sm:p-5 bg-[#FFF8F4] space-y-4 border-t border-[#7A3E2D]/15">
-                      {/* Interactive Route Pins Display */}
+                      
                       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white/95 backdrop-blur-sm p-4 rounded-xl border border-[#7A3E2D]/15 shadow-sm">
-                        {/* Origin Marker (Point A - 439 Phan Châu Trinh) */}
+                        
                         <div className="flex items-center gap-3">
                           <div className="w-10 h-10 rounded-full bg-[#1A73E8] text-white flex items-center justify-center shadow-md shrink-0">
                             <Icon name="storefront" className="text-[20px]" />
@@ -2076,7 +2910,7 @@ export default function CheckoutView() {
                               Dispatch Origin (Point A)
                             </span>
                             <span className="font-bold text-xs text-[#280006] block">
-                              439 Phan Châu Trinh, Hải Châu
+                              439 Phan Chau Trinh, Hai Chau
                             </span>
                             <span className="text-[10px] text-[#2D6A4F] font-semibold">
                               ✓ Central Atelier Storefront
@@ -2084,7 +2918,7 @@ export default function CheckoutView() {
                           </div>
                         </div>
 
-                        {/* Animated Route Line with distance */}
+                        
                         <div className="flex flex-col items-center justify-center px-4 py-1.5 bg-[#FFF8F4] rounded-xl border border-[#7A3E2D]/15 self-stretch sm:self-auto">
                           <div className="flex items-center gap-2 text-[#1A73E8]">
                             <Icon name="local_shipping" className="text-[18px] animate-pulse" />
@@ -2097,7 +2931,7 @@ export default function CheckoutView() {
                           </span>
                         </div>
 
-                        {/* Destination Target Marker (Point B - Exact Customer House) */}
+                        
                         <div className="flex items-center gap-3">
                           <div
                             className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md shrink-0 ${
@@ -2141,7 +2975,7 @@ export default function CheckoutView() {
                         </div>
                       </div>
 
-                      {/* Distance breakdown calculation cards */}
+                      
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                         <div className="p-3 rounded-xl bg-white/90 border border-[#7A3E2D]/15 space-y-0.5">
                           <span className="text-[10px] font-bold text-[#71594D] uppercase block">
@@ -2208,7 +3042,7 @@ export default function CheckoutView() {
                     </div>
                   </div>
 
-                  {/* BANNER 1: FREE SHIPPING >= 500K CONGRATULATION */}
+                  
                   {isFreeShip500K && !isOver10Km && (
                     <div className="p-4 rounded-2xl bg-[#D8F3DC]/80 border-2 border-[#2D6A4F]/40 shadow-sm flex items-center justify-between gap-3 animate-in fade-in">
                       <div className="flex items-center gap-3">
@@ -2217,21 +3051,24 @@ export default function CheckoutView() {
                         </div>
                         <div>
                           <h4 className="font-headline font-bold text-xs sm:text-sm text-[#2D6A4F]">
-                            Complimentary Free Shipping Privilege (Order ≥ 500,000 VND)
+                            {locale === "vi"
+                              ? "Miễn phí giao hàng (Đơn từ 500.000đ)"
+                              : "Complimentary Free Shipping Privilege (Order ≥ 500,000 VND)"}
                           </h4>
                           <p className="text-[11px] text-[#544243]">
-                            Orders valued at 500,000 VND or above receive 100% complimentary doorstep courier delivery
-                            {standardDistanceFee > 0 && ` (Save ${standardDistanceFee.toLocaleString("vi-VN")} ₫)`}.
+                            {locale === "vi"
+                              ? `Đơn hàng từ 500.000đ trở lên được giao tận nơi miễn phí${standardDistanceFee > 0 ? ` (Tiết kiệm ${standardDistanceFee.toLocaleString("vi-VN")} ₫)` : ""}.`
+                              : `Orders valued at 500,000 VND or above receive 100% complimentary doorstep courier delivery${standardDistanceFee > 0 ? ` (Save ${standardDistanceFee.toLocaleString("vi-VN")} ₫)` : ""}.`}
                           </p>
                         </div>
                       </div>
                       <span className="px-3 py-1 rounded-full bg-[#2D6A4F] text-white text-[10px] font-bold shrink-0 hidden sm:inline">
-                        FREE SHIP UNLOCKED
+                        {locale === "vi" ? "MIỄN PHÍ GIAO" : "FREE SHIP UNLOCKED"}
                       </span>
                     </div>
                   )}
 
-                  {/* BANNER 2: ARTISAN SNACKS UNDER 100K DELIVERY BLOCK */}
+                  
                   {isSnackUnder100kDeliveryBlocked && (
                     <div className="p-5 rounded-2xl bg-[#FFF3E0] border-2 border-[#E65100] shadow-md space-y-3 animate-in fade-in zoom-in-95">
                       <div className="flex items-start gap-3">
@@ -2240,14 +3077,33 @@ export default function CheckoutView() {
                         </div>
                         <div className="space-y-1">
                           <h4 className="font-headline font-bold text-sm sm:text-base text-[#BF360C]">
-                            Artisan Snacks Minimum Delivery Order: 100,000 VND
+                            {locale === "vi"
+                              ? "Đơn bánh nhỏ giao tận nơi tối thiểu 100.000đ"
+                              : "Artisan Snacks Minimum Delivery Order: 100,000 VND"}
                           </h4>
                           <p className="text-xs text-[#544243] leading-relaxed">
-                            <strong>Delivery Policy:</strong> Artisan baked snacks require a minimum order value of <strong>100,000 VND</strong> for doorstep delivery.
-                            Current snack items in cart: <strong>{snackStatus.snackTotal.toLocaleString("vi-VN")} ₫</strong> (add <strong>{snackStatus.remainingToMin.toLocaleString("vi-VN")} ₫</strong> to qualify for delivery).
+                            {locale === "vi" ? (
+                              <>
+                                <strong>Chính sách giao hàng:</strong> Bánh nhỏ làm tươi cần đơn tối thiểu <strong>100.000đ</strong> để giao tận nơi.
+                                Hiện tại trong giỏ: <strong>{snackStatus.snackTotal.toLocaleString("vi-VN")} ₫</strong> (chọn thêm <strong>{snackStatus.remainingToMin.toLocaleString("vi-VN")} ₫</strong> để đủ điều kiện giao).
+                              </>
+                            ) : (
+                              <>
+                                <strong>Delivery Policy:</strong> Artisan baked snacks require a minimum order value of <strong>100,000 VND</strong> for doorstep delivery.
+                                Current snack items in cart: <strong>{snackStatus.snackTotal.toLocaleString("vi-VN")} ₫</strong> (add <strong>{snackStatus.remainingToMin.toLocaleString("vi-VN")} ₫</strong> to qualify for delivery).
+                              </>
+                            )}
                           </p>
                           <p className="text-xs text-[#280006] font-semibold pt-1">
-                            Please add more treats to your cart or switch to <strong>Self Pickup</strong> to collect directly at 439 Phan Châu Trinh (100% free, no minimum order required).
+                            {locale === "vi" ? (
+                              <>
+                                Bạn có thể chọn thêm món hoặc chọn <strong>Nhận tại tiệm</strong> tại 439 Phan Châu Trinh (miễn phí, không yêu cầu tối thiểu).
+                              </>
+                            ) : (
+                              <>
+                                Please add more treats to your cart or switch to <strong>Self Pickup</strong> to collect directly at 439 Phan Chau Trinh (100% free, no minimum order required).
+                              </>
+                            )}
                           </p>
                         </div>
                       </div>
@@ -2259,7 +3115,11 @@ export default function CheckoutView() {
                           className="px-5 py-2.5 rounded-full bg-[#4C0816] text-white text-xs font-bold hover:bg-[#280006] transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
                         >
                           <Icon name="storefront" className="text-[16px]" />
-                          <span>Switch to Self Pickup (Free &bull; 0 VND &bull; No Minimum)</span>
+                          <span>
+                            {locale === "vi"
+                              ? "Đổi sang nhận tại tiệm (Miễn phí • 0đ)"
+                              : "Switch to Self Pickup (Free • 0 VND • No Minimum)"}
+                          </span>
                         </button>
 
                         <Link
@@ -2267,13 +3127,13 @@ export default function CheckoutView() {
                           className="px-5 py-2.5 rounded-full bg-white border border-[#E65100] text-[#BF360C] text-xs font-bold hover:bg-[#FFF3E0] transition-all cursor-pointer flex items-center gap-1.5"
                         >
                           <Icon name="add" className="text-[16px]" />
-                          <span>Browse More Artisan Snacks</span>
+                          <span>{locale === "vi" ? "Chọn thêm bánh nhỏ" : "Browse More Artisan Snacks"}</span>
                         </Link>
                       </div>
                     </div>
                   )}
 
-                  {/* CRITICAL ALERT BANNER: > 10 KM REJECTION RULE */}
+                  
                   {isOver10Km && (
                     <div className="p-5 rounded-2xl bg-[#ffdad6]/80 border-2 border-[#ba1a1a] shadow-md space-y-3 animate-in fade-in zoom-in-95">
                       <div className="flex items-start gap-3">
@@ -2282,15 +3142,33 @@ export default function CheckoutView() {
                         </div>
                         <div className="space-y-1">
                           <h4 className="font-headline font-bold text-sm sm:text-base text-[#93000a]">
-                            Delivery Distance Exceeds Maximum 10 km Limit ({currentDistance.toFixed(1)} km)
+                            {locale === "vi"
+                              ? `Khoảng cách giao vượt quá giới hạn 10 km (${currentDistance.toFixed(1)} km)`
+                              : `Delivery Distance Exceeds Maximum 10 km Limit (${currentDistance.toFixed(1)} km)`}
                           </h4>
                           <p className="text-xs text-[#544243] leading-relaxed">
-                            <strong>Reason:</strong> Long-distance courier transit cannot guarantee the
-                            structural integrity, delicate cream layering, and fresh presentation of our
-                            handcrafted artisanal cakes (delivery radius strictly capped at 10 km).
+                            {locale === "vi" ? (
+                              <>
+                                <strong>Lý do:</strong> Giao đường xa dễ làm ảnh hưởng đến lớp kem và hình dáng bánh tươi, nên tiệm chỉ nhận giao trong bán kính tối đa 10 km.
+                              </>
+                            ) : (
+                              <>
+                                <strong>Reason:</strong> Long-distance courier transit cannot guarantee the
+                                structural integrity, delicate cream layering, and fresh presentation of our
+                                handcrafted artisanal cakes (delivery radius strictly capped at 10 km).
+                              </>
+                            )}
                           </p>
                           <p className="text-xs text-[#280006] font-semibold pt-1">
-                            Please select <strong>Self Pickup</strong> at 439 Phan Châu Trinh, or provide a delivery address within our 10 km atelier service radius.
+                            {locale === "vi" ? (
+                              <>
+                                Vui lòng chọn <strong>Nhận tại tiệm</strong> tại 439 Phan Châu Trinh hoặc chọn địa chỉ khác trong bán kính 10 km.
+                              </>
+                            ) : (
+                              <>
+                                Please select <strong>Self Pickup</strong> at 439 Phan Chau Trinh, or provide a delivery address within our 10 km atelier service radius.
+                              </>
+                            )}
                           </p>
                         </div>
                       </div>
@@ -2302,7 +3180,11 @@ export default function CheckoutView() {
                           className="px-5 py-2.5 rounded-full bg-[#4C0816] text-white text-xs font-bold hover:bg-[#280006] transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
                         >
                           <Icon name="storefront" className="text-[16px]" />
-                          <span>Switch to Self Pickup (Free &bull; 0 VND)</span>
+                          <span>
+                            {locale === "vi"
+                              ? "Đổi sang nhận tại tiệm (Miễn phí)"
+                              : "Switch to Self Pickup (Free • 0 VND)"}
+                          </span>
                         </button>
 
                         <button
@@ -2311,28 +3193,28 @@ export default function CheckoutView() {
                             const resetPlace: PlaceSuggestion = {
                               id: "dn-tranphu",
                               iconType: "place",
-                              mainText: "123 Trần Phú",
-                              secondaryText: "Hải Châu 1, Hải Châu, Đà Nẵng",
-                              fullAddress: "123 Trần Phú, Hải Châu 1, Hải Châu, Đà Nẵng",
+                              mainText: "123 Tran Phu",
+                              secondaryText: "Hai Chau 1, Hai Chau, Da Nang",
+                              fullAddress: "123 Tran Phu, Hai Chau 1, Hai Chau, Da Nang",
                               lat: 16.0684,
                               lng: 108.2235,
                               distanceKm: 1.5,
                               trafficCondition: "NORMAL",
                               trafficStatusText: "Smooth traffic flow",
-                              trafficSubtext: "Estimated 6-8 mins transit from 439 Phan Châu Trinh",
+                              trafficSubtext: "Estimated 6-8 mins transit from 439 Phan Chau Trinh",
                             };
                             handleSelectLocation(resetPlace);
                           }}
                           className="px-5 py-2.5 rounded-full bg-white border border-[#ba1a1a] text-[#ba1a1a] text-xs font-bold hover:bg-[#ffdad6]/40 transition-all cursor-pointer"
                         >
-                          Reset to Central Da Nang (&le; 2 km)
+                          {locale === "vi" ? "Chọn lại trung tâm Đà Nẵng (≤ 2 km)" : "Reset to Central Da Nang (≤ 2 km)"}
                         </button>
                       </div>
                     </div>
                   )}
                 </div>
               ) : (
-                /* SELF PICKUP ATELIER INSTRUCTIONS */
+                
                 <div className="p-5 rounded-2xl bg-[#FFF8F4] border-2 border-[#4C0816]/30 space-y-3">
                   <div className="flex items-start gap-3">
                     <div className="w-10 h-10 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center shrink-0">
@@ -2340,56 +3222,113 @@ export default function CheckoutView() {
                     </div>
                     <div className="space-y-1">
                       <h4 className="font-headline font-bold text-sm sm:text-base text-[#4C0816]">
-                        Self Pickup at CustomCakeAI Central Atelier
+                        {locale === "vi"
+                          ? "Nhận bánh trực tiếp tại tiệm CustomCakeAI"
+                          : "Self Pickup at CustomCakeAI Central Atelier"}
                       </h4>
                       <p className="text-xs text-[#544243] leading-relaxed">
-                        Address: <strong>439 Phan Châu Trinh, Phường Bình Thuận, Quận Hải Châu, Đà Nẵng</strong>
+                        {locale === "vi" ? "Địa chỉ:" : "Address:"}{" "}
+                        <strong>439 Phan Chau Trinh, Binh Thuan, Hai Chau, Da Nang</strong>
                       </p>
                       <p className="text-xs text-[#544243]">
-                        Pickup Fee: <strong className="text-[#2D6A4F]">FREE (0 VND)</strong> &bull; No distance limit applies.
+                        {locale === "vi" ? "Phí nhận tại tiệm:" : "Pickup Fee:"}{" "}
+                        <strong className="text-[#2D6A4F]">
+                          {locale === "vi" ? "MIỄN PHÍ (0đ)" : "FREE (0 VND)"}
+                        </strong>{" "}
+                        &bull;{" "}
+                        {locale === "vi" ? "Không giới hạn khoảng cách." : "No distance limit applies."}
                       </p>
                       <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2D6A4F] bg-[#D8F3DC] px-3 py-1 rounded-full mt-2">
                         <Icon name="schedule" className="text-[14px]" />
-                        <span>Cake will be prepared and packaged in secure protective box 30 mins prior to pickup slot</span>
+                        <span>
+                          {locale === "vi"
+                            ? "Bánh sẽ được chuẩn bị và đóng hộp bảo quản trước giờ hẹn 30 phút"
+                            : "Cake will be prepared and packaged in secure protective box 30 mins prior to pickup slot"}
+                        </span>
                       </div>
                     </div>
                   </div>
                 </div>
               )}
 
-              {/* Schedule Selectors: Date (Calendar Picker) & Time (07:30-12:00 & 13:00-19:00) */}
+              
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <DatePickerCalendar
-                  selectedDate={deliveryDate}
-                  onChange={(_, formatted) => setDeliveryDate(formatted)}
-                  label="Date"
+                  selectedDate={deliveryDateIso}
+                  onChange={(iso, formatted) => {
+                    setDeliveryDateIso(iso);
+                    setDeliveryDate(formatted);
+                    setOrderSubmitError("");
+                    const vnNow = getVnNowClock();
+                    if (iso === vnNow.dateIso) {
+                      const [curH, curM] = parseTimeSlotTo24h(timeSlot).split(":").map(Number);
+                      if (curH * 60 + curM < vnNow.totalMinutes) {
+                        const nextMins = findNextValidMinutesToday(vnNow.totalMinutes);
+                        if (nextMins !== null) {
+                          setTimeSlot(formatTimeToEnglish(minutesTo24h(nextMins)));
+                        }
+                      }
+                    }
+                  }}
+                  label={t.checkout.deliveryDateLabel}
                   required
                   isPickup={!isDelivery}
                 />
 
                 <TimePicker
                   selectedTime={timeSlot}
-                  onChange={(val) => setTimeSlot(val)}
-                  label="Time"
+                  onChange={(val) => {
+                    setTimeSlot(val);
+                    setOrderSubmitError("");
+                  }}
+                  selectedDateIso={deliveryDateIso}
+                  label={t.checkout.deliverySlotLabel}
                   required
                 />
               </div>
 
-              {/* Special Delivery Notes */}
+              {capacityGate && (
+                <div
+                  className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-2 ${
+                    isBlockedByCapacity
+                      ? "bg-[#FFEBEE] border-[#FFCDD2] text-[#B71C1C]"
+                      : "bg-[#F3EDE9] border-[#7A3E2D]/20 text-[#280006]"
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Icon
+                      name={isBlockedByCapacity ? "block" : "event_available"}
+                      className={`text-[18px] shrink-0 ${
+                        isBlockedByCapacity ? "text-[#B71C1C]" : "text-[#2D6A4F]"
+                      }`}
+                    />
+                    <span className="font-medium leading-snug">{capacityBlockMessage}</span>
+                  </div>
+                  <span className="font-mono font-bold whitespace-nowrap text-[11px]">
+                    {capacityGate.current_active_orders}/{capacityGate.max_capacity}
+                  </span>
+                </div>
+              )}
+
+              
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
-                  Special Instructions / Notes (Optional)
+                  {locale === "vi" ? "Ghi chú thêm (Không bắt buộc)" : "Special Instructions / Notes (Optional)"}
                 </label>
                 <textarea
                   value={specialNotes}
                   onChange={(e) => setSpecialNotes(e.target.value)}
-                  placeholder="Gate codes, delivery recipient instructions, or surprise notes..."
+                  placeholder={
+                    locale === "vi"
+                      ? "Hướng dẫn gọi trước khi giao, mã cổng, hoặc lời nhắn bất ngờ..."
+                      : "Gate codes, delivery recipient instructions, or surprise notes..."
+                  }
                   rows={2}
                   className="w-full p-3 rounded-xl bg-white border border-[#7A3E2D]/30 text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
                 />
               </div>
 
-              {/* Privileges Checkboxes */}
+              
               <div className="space-y-2 pt-2">
                 <label className="flex items-start gap-3 p-3 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/20 cursor-pointer select-none">
                   <input
@@ -2400,10 +3339,11 @@ export default function CheckoutView() {
                   />
                   <div className="text-xs text-[#1D1B19] leading-relaxed">
                     <span className="font-bold text-[#4C0816]">
-                      Complimentary Presentation Packaging:
+                      {locale === "vi" ? "Hộp quà & phụ kiện kèm theo:" : "Complimentary Presentation Packaging:"}
                     </span>{" "}
-                    Includes luxury transparent keepsake box with velvet silk ribbon, matches, and cake
-                    knife.
+                    {locale === "vi"
+                      ? "Bao gồm hộp bánh trong suốt thắt nơ lụa, nến, diêm và dao cắt bánh."
+                      : "Includes luxury transparent keepsake box with velvet silk ribbon, matches, and cake knife."}
                   </div>
                 </label>
                 <label className="flex items-start gap-3 p-3 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/20 cursor-pointer select-none">
@@ -2415,107 +3355,68 @@ export default function CheckoutView() {
                   />
                   <div className="text-xs text-[#1D1B19] leading-relaxed">
                     <span className="font-bold text-[#4C0816]">
-                      Email Order Invoice &amp; Baking QA Updates:
+                      {locale === "vi" ? "Gửi hóa đơn & cập nhật tiến độ qua Email:" : "Email Order Invoice & Baking QA Updates:"}
                     </span>{" "}
-                    Receive real-time baking stage updates and official tax receipt directly via email.
+                    {locale === "vi"
+                      ? "Nhận thông báo khi bánh được duyệt, làm xong và hóa đơn điện tử qua email."
+                      : "Receive real-time baking stage updates and official tax receipt directly via email."}
                   </div>
                 </label>
               </div>
 
-              {/* Culinary Fulfilment Guarantee */}
-              <div className="p-4 rounded-2xl bg-[#FFF8F4] border border-[#7A3E2D]/20 flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-[#4C0816]/10 flex items-center justify-center text-[#4C0816] shrink-0">
-                  <Icon name="verified" className="text-[18px]" />
-                </div>
-                <p className="text-xs text-[#544243] leading-snug">
-                  <strong className="text-[#280006] font-bold">
-                    100% Culinary Fulfilment Guarantee:
-                  </strong>{" "}
-                  We bake to order with organic ingredients. If our atelier cannot fulfill your
-                  celebration on schedule, 100% is refunded to your bank account within the day.
-                </p>
-              </div>
+              
             </div>
           </div>
 
-          {/* RIGHT COLUMN: Order Review & Transparent Ledger */}
+          
           <div className="lg:col-span-5 space-y-6">
             <div className="bg-white rounded-3xl p-6 sm:p-8 border-[1.5px] border-[#7A3E2D]/20 shadow-md sticky top-24 space-y-5">
-              {/* Header */}
+              
               <div className="flex items-center justify-between pb-3 border-b border-[#7A3E2D]/15">
                 <div>
                   <span className="text-xs uppercase tracking-wider text-[#71594D] font-bold">
-                    Step 2 of 2
+                    {locale === "vi" ? "Bước 2 / 2" : "Step 2 of 2"}
                   </span>
                   <h2 className="font-headline text-xl font-bold text-[#4C0816]">
-                    2. Order Review &amp; Ledger
+                    2. {t.checkout.orderSummaryHeading}
                   </h2>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  {items.length === 0 && (
-                    <span className="px-2 py-0.5 rounded-full bg-[#FFF3E0] text-[#BF360C] border border-[#E65100]/30 text-[10px] font-bold">
-                      Demo Preview
-                    </span>
-                  )}
                   <span className="px-2.5 py-1 rounded-full bg-[#fddccc] text-[#4C0816] text-xs font-bold">
                     ID: {orderCode}
                   </span>
                 </div>
               </div>
 
-              {/* 🧪 SePay Live Bank Test Mode Selector */}
-              <div className="p-3.5 rounded-2xl bg-[#FFFBEB] border border-[#F59E0B]/40 shadow-xs space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
-                    <div>
-                      <p className="text-xs font-bold text-[#92400E]">Live Bank Transfer Test Mode</p>
-                      <p className="text-[10px] text-[#B45309]">Enable to verify VietQR &amp; SePay Webhook with a real micro-transfer</p>
-                    </div>
-                  </div>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={isTest1dMode}
-                      onChange={(e) => setIsTest1dMode(e.target.checked)}
-                      className="sr-only peer"
-                    />
-                    <div className="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#4C0816]"></div>
-                  </label>
+              <div className="p-3 rounded-2xl bg-[#FFFBEB] border border-[#F59E0B]/40 shadow-xs flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                  <p className="text-xs font-bold text-[#92400E]">
+                    {locale === "vi" ? "Chế độ thử nghiệm" : "Test Mode"}
+                  </p>
                 </div>
-
-                {isTest1dMode && (
-                  <div className="pt-2 border-t border-[#F59E0B]/20 flex items-center justify-between text-xs">
-                    <span className="text-[#92400E] text-[11px] font-medium">Test Amount:</span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setTestAmountChoice(1)}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
-                          testAmountChoice === 1
-                            ? "bg-[#4C0816] text-white border-[#4C0816] shadow-xs"
-                            : "bg-white text-[#92400E] border-[#F59E0B]/40 hover:bg-[#FEF3C7]"
-                        }`}
-                      >
-                        1 VND
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setTestAmountChoice(2000)}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
-                          testAmountChoice === 2000
-                            ? "bg-[#4C0816] text-white border-[#4C0816] shadow-xs"
-                            : "bg-white text-[#92400E] border-[#F59E0B]/40 hover:bg-[#FEF3C7]"
-                        }`}
-                      >
-                        2,000 VND ⭐ (Recommended)
-                      </button>
-                    </div>
-                  </div>
-                )}
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isTest1dMode}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setIsTest1dMode(checked);
+                      if (checked) setTestAmountChoice(2000);
+                    }}
+                    className="sr-only peer"
+                  />
+                  <div className="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#4C0816]"></div>
+                </label>
               </div>
 
-              {/* Cart Items List */}
+              {isConsolidatedCart && (
+                <div className="p-3 rounded-xl bg-[#FFFDE7] border border-[#FFE082] text-[#7A5200] text-xs font-semibold flex items-center gap-2">
+                  <Icon name="local_shipping" className="text-[16px] shrink-0 text-[#7A5200]" />
+                  <span>Consolidated fulfillment: 1 shared delivery trip for celebration cake &amp; chilled delicacies.</span>
+                </div>
+              )}
+
               <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
                 {items.length > 0 ? (
                   items.map((item) => (
@@ -2591,7 +3492,7 @@ export default function CheckoutView() {
                 )}
               </div>
 
-              {/* Applied Voucher */}
+              
               {appliedVoucher && (
                 <div className="p-3 rounded-2xl bg-[#D8F3DC] border border-[#2D6A4F]/30 flex items-center justify-between text-xs">
                   <div className="flex items-center gap-2">
@@ -2606,10 +3507,10 @@ export default function CheckoutView() {
                 </div>
               )}
 
-              {/* Itemized Transparent Atelier Ledger */}
+              
               <div className="space-y-2 py-3 text-xs text-[#1D1B19] border-t border-b border-[#7A3E2D]/15">
                 <div className="flex justify-between text-[#71594D]">
-                  <span>Net Bakery Cake Subtotal</span>
+                  <span>{t.cart.subtotalLabel}</span>
                   <span className="font-bold text-[#1D1B19] tabular-nums">
                     {cakeSubtotal.toLocaleString("vi-VN")} ₫
                   </span>
@@ -2617,61 +3518,67 @@ export default function CheckoutView() {
 
                 {discountAmount > 0 && (
                   <div className="flex justify-between text-[#2D6A4F]">
-                    <span>Privilege Discount ({appliedVoucher?.code})</span>
+                    <span>
+                      {t.cart.discountLabel} ({appliedVoucher?.code})
+                    </span>
                     <span className="font-bold tabular-nums">
                       -{discountAmount.toLocaleString("vi-VN")} ₫
                     </span>
                   </div>
                 )}
 
-                {/* 10% VAT */}
+                
                 <div className="flex justify-between text-[#4C0816]">
                   <span className="font-semibold flex items-center gap-1">
                     <Icon name="receipt_long" className="text-[14px]" />
-                    <span>Value Added Tax (10% VAT)</span>
+                    <span>{locale === "vi" ? "Thuế GTGT (10% VAT)" : "Value Added Tax (10% VAT)"}</span>
                   </span>
                   <span className="font-bold tabular-nums">
                     +{taxAmount.toLocaleString("vi-VN")} ₫
                   </span>
                 </div>
 
-                {/* Shipping Fee */}
+                
                 <div className="flex justify-between text-[#71594D]">
                   <span className="flex items-center gap-1">
                     <span>
                       {fulfillmentType === "delivery"
-                        ? `Doorstep Courier Delivery (${currentDistance.toFixed(1)} km)`
-                        : "Self Pickup at 439 Phan Châu Trinh"}
+                        ? locale === "vi"
+                          ? `Giao tận nơi (${currentDistance.toFixed(1)} km)`
+                          : `Doorstep Courier Delivery (${currentDistance.toFixed(1)} km)`
+                        : locale === "vi"
+                        ? "Nhận tại tiệm (439 Phan Châu Trinh)"
+                        : "Self Pickup at 439 Phan Chau Trinh"}
                     </span>
-                    {isDelivery && (
-                      <span
-                        className="text-[10px] text-[#C9A45C]"
-                        title="<=2km Free; >2km +10k/km"
-                      >
-                        (Google Maps API)
-                      </span>
-                    )}
                   </span>
                   <span className="font-bold text-[#1D1B19] tabular-nums">
                     {fulfillmentType === "pickup" ? (
-                      <span className="text-[#2D6A4F]">FREE (Pickup)</span>
+                      <span className="text-[#2D6A4F]">
+                        {locale === "vi" ? "MIỄN PHÍ (Tại tiệm)" : "FREE (Pickup)"}
+                      </span>
                     ) : isOver10Km ? (
-                      <span className="text-[#BA1A1A] font-bold">EXCEEDS 10KM</span>
+                      <span className="text-[#BA1A1A] font-bold">
+                        {locale === "vi" ? "QUÁ 10KM" : "EXCEEDS 10KM"}
+                      </span>
                     ) : isFreeShip500K ? (
-                      <span className="text-[#2D6A4F] font-bold">FREE (Order ≥ 500k)</span>
+                      <span className="text-[#2D6A4F] font-bold">
+                        {locale === "vi" ? "MIỄN PHÍ (Đơn ≥ 500k)" : "FREE (Order ≥ 500k)"}
+                      </span>
                     ) : calculatedShippingFee === 0 ? (
-                      <span className="text-[#2D6A4F]">FREE (&le; 2 km)</span>
+                      <span className="text-[#2D6A4F]">
+                        {locale === "vi" ? "MIỄN PHÍ (≤ 2 km)" : "FREE (≤ 2 km)"}
+                      </span>
                     ) : (
                       `+${calculatedShippingFee.toLocaleString("vi-VN")} ₫`
                     )}
                   </span>
                 </div>
 
-                {/* Delivery Date & Time Schedule Row */}
+                
                 <div className="flex justify-between items-start text-xs pt-1.5 border-t border-[#7A3E2D]/10">
                   <span className="text-[#71594D] flex items-center gap-1">
                     <Icon name="event" className="text-[14px]" />
-                    <span>Delivery Schedule:</span>
+                    <span>{locale === "vi" ? "Lịch nhận bánh:" : "Delivery Schedule:"}</span>
                   </span>
                   <span className="font-bold text-[#280006] text-right">
                     <div>{deliveryDate}</div>
@@ -2680,7 +3587,7 @@ export default function CheckoutView() {
                 </div>
               </div>
 
-              {/* Highlight Total Box: Velvet Burgundy Container */}
+              
               <div
                 className={`p-4 rounded-2xl text-white shadow-md flex items-center justify-between transition-colors ${
                   isOver10Km
@@ -2693,16 +3600,26 @@ export default function CheckoutView() {
                 <div>
                   <span className="text-[10px] uppercase tracking-wider text-[#ffdadb] font-bold block">
                     {isOver10Km
-                      ? "Delivery Blocked"
+                      ? locale === "vi"
+                        ? "Không thể giao"
+                        : "Delivery Blocked"
                       : isSnackUnder100kDeliveryBlocked
-                      ? "Under 100K Minimum"
-                      : "Total Due"}
+                      ? locale === "vi"
+                        ? "Chưa đủ tối thiểu 100K"
+                        : "Under 100K Minimum"
+                      : t.cart.totalLabel}
                   </span>
                   <span className="text-[11px] text-white/80">
                     {isOver10Km
-                      ? "Distance exceeds 10 km limit"
+                      ? locale === "vi"
+                        ? "Khoảng cách vượt quá giới hạn 10 km"
+                        : "Distance exceeds 10 km limit"
                       : isSnackUnder100kDeliveryBlocked
-                      ? "Artisan Snacks delivery requires ≥ 100,000 ₫"
+                      ? locale === "vi"
+                        ? "Bánh nhỏ giao tận nơi cần đơn ≥ 100.000đ"
+                        : "Artisan Snacks delivery requires ≥ 100,000 ₫"
+                      : locale === "vi"
+                      ? "Đã bao gồm 10% VAT"
                       : "Includes 10% VAT & transparent ledger"}
                   </span>
                 </div>
@@ -2711,7 +3628,9 @@ export default function CheckoutView() {
                     {isOver10Km
                       ? "N/A"
                       : isSnackUnder100kDeliveryBlocked
-                      ? "BLOCKED"
+                      ? locale === "vi"
+                        ? "TẠM KHÓA"
+                        : "BLOCKED"
                       : totalAmount.toLocaleString("vi-VN")}
                   </span>
                   {!isOver10Km && !isSnackUnder100kDeliveryBlocked && (
@@ -2720,13 +3639,13 @@ export default function CheckoutView() {
                 </div>
               </div>
 
-              {/* Payment Gateway Selection */}
+              
               <div className="space-y-3">
                 <span className="text-xs font-bold text-[#4C0816] uppercase tracking-wider block">
-                  Select Payment Method
+                  {t.checkout.paymentHeading}
                 </span>
 
-                {/* Option 1: VietQR Bank Transfer */}
+                
                 <button
                   type="button"
                   onClick={() => setPaymentMethod("VIETQR")}
@@ -2743,15 +3662,17 @@ export default function CheckoutView() {
                       </div>
                       <span className="font-bold text-xs sm:text-sm text-[#4C0816] flex items-center gap-1.5">
                         <Icon name="qr_code_2" className="text-[18px]" />
-                        <span>VietQR Bank Transfer (Instant Webhook)</span>
+                        <span>{t.checkout.vietqrOption}</span>
                       </span>
                     </div>
                     <span className="px-2 py-0.5 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-[10px] font-bold">
-                      Instant Automated
+                      {locale === "vi" ? "Tự động tức thì" : "Instant Automated"}
                     </span>
                   </div>
                   <p className="text-[11px] text-[#544243] pl-7">
-                    Zero transaction fee. Instant payment verification via SePay automated webhook.
+                    {locale === "vi"
+                      ? "Miễn phí giao dịch. Tự động xác nhận đơn hàng ngay sau khi chuyển khoản."
+                      : "Zero transaction fee. Instant payment verification via SePay automated webhook."}
                   </p>
                   <div className="pl-7 flex items-center gap-1.5 flex-wrap pt-2">
                     <span className="px-2 py-0.5 rounded bg-[#F3EDE9] text-[10px] font-semibold text-[#71594D]">
@@ -2772,7 +3693,7 @@ export default function CheckoutView() {
                   </div>
                 </button>
 
-                {/* Option 2: Cash on Delivery (COD) */}
+                
                 <button
                   type="button"
                   onClick={() => setPaymentMethod("COD")}
@@ -2797,14 +3718,14 @@ export default function CheckoutView() {
                       </div>
                       <span className="font-bold text-xs sm:text-sm text-[#1D1B19] flex items-center gap-1.5">
                         <Icon name="payments" className="text-[18px]" />
-                        <span>Cash on Delivery (COD)</span>
+                        <span>{t.checkout.codOption}</span>
                       </span>
                     </div>
                   </div>
                 </button>
               </div>
 
-              {/* Primary CTA Button */}
+              
               {isOver10Km ? (
                 <button
                   type="button"
@@ -2812,7 +3733,11 @@ export default function CheckoutView() {
                   className="w-full h-13 py-3.5 px-6 rounded-full bg-[#BA1A1A] hover:bg-[#93000a] text-white font-headline text-xs sm:text-sm font-bold shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Icon name="storefront" className="text-[18px]" />
-                  <span>Delivery Exceeds 10 km — Switch to Self Pickup</span>
+                  <span>
+                    {locale === "vi"
+                      ? "Quá 10 km — Đổi sang nhận tại tiệm"
+                      : "Delivery Exceeds 10 km — Switch to Self Pickup"}
+                  </span>
                 </button>
               ) : isSnackUnder100kDeliveryBlocked ? (
                 <button
@@ -2821,41 +3746,67 @@ export default function CheckoutView() {
                   className="w-full h-13 py-3.5 px-6 rounded-full bg-[#E65100] hover:bg-[#BF360C] text-white font-headline text-xs sm:text-sm font-bold shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Icon name="storefront" className="text-[18px]" />
-                  <span>Snacks Under 100K Minimum — Switch to Self Pickup (Free)</span>
+                  <span>
+                    {locale === "vi"
+                      ? "Bánh nhỏ dưới 100K — Đổi sang nhận tại tiệm (Miễn phí)"
+                      : "Snacks Under 100K Minimum — Switch to Self Pickup (Free)"}
+                  </span>
                 </button>
               ) : (
-                <button
+                <>
+                  {isBlockedByCapacity && (
+                    <div className="p-3.5 mb-3 bg-[#FFEBEE] border border-[#FFCDD2] rounded-2xl text-xs text-[#B71C1C] flex items-center gap-2 animate-in fade-in">
+                      <Icon name="block" className="text-[18px] shrink-0 text-[#D32F2F]" />
+                      <span className="font-semibold leading-relaxed">
+                        {capacityBlockMessage}
+                      </span>
+                    </div>
+                  )}
+                  {orderSubmitError && (
+                    <div className="p-3.5 mb-3 bg-[#FFEBEE] border border-[#FFCDD2] rounded-2xl text-xs text-[#B71C1C] flex items-center gap-2 animate-in fade-in">
+                      <Icon name="error_outline" className="text-[18px] shrink-0 text-[#D32F2F]" />
+                      <span className="font-medium leading-relaxed">{orderSubmitError}</span>
+                    </div>
+                  )}
+                  <button
                   type="button"
-                  disabled={isSubmittingOrder}
+                  disabled={isSubmittingOrder || isBlockedByCapacity}
                   onClick={handleConfirmOrder}
-                  className="w-full h-13 py-3.5 px-6 rounded-full bg-[#4C0816] hover:bg-[#280006] disabled:opacity-60 text-white font-headline text-sm sm:text-base font-bold shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer active:translate-y-0.5"
+                  className="w-full h-13 py-3.5 px-6 rounded-full bg-[#4C0816] hover:bg-[#280006] disabled:opacity-50 disabled:cursor-not-allowed text-white font-headline text-sm sm:text-base font-bold shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer active:translate-y-0.5"
                 >
                   {isSubmittingOrder ? (
                     <>
                       <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                      <span>Creating Order &amp; VietQR...</span>
+                      <span>
+                        {locale === "vi" ? "Đang tạo đơn & mã VietQR..." : "Creating Order & VietQR..."}
+                      </span>
+                    </>
+                  ) : isBlockedByCapacity ? (
+                    <>
+                      <Icon name="block" className="text-[18px]" />
+                      <span>
+                        {capacityGate?.emergency_pause
+                          ? locale === "vi"
+                            ? "Tạm ngưng nhận đơn trực tuyến"
+                            : "Online Intake Temporarily Paused"
+                          : locale === "vi"
+                          ? "Đã đầy lịch trong ngày — Chọn ngày khác"
+                          : "Daily Capacity Full — Choose Another Date"}
+                      </span>
                     </>
                   ) : (
                     <>
-                      <span>Confirm Order &amp; Pay ({totalAmount.toLocaleString("vi-VN")} VND)</span>
+                      <span>
+                        {t.checkout.placeOrderBtn} ({totalAmount.toLocaleString("vi-VN")} VND)
+                      </span>
                       <Icon name="arrow_forward" className="text-[20px]" />
                     </>
                   )}
-                </button>
+                  </button>
+                </>
               )}
 
-              {/* Footnote Security Guarantees */}
-              <div className="text-center pt-2">
-                <p className="text-[11px] text-[#71594D] flex items-center justify-center gap-2 flex-wrap">
-                  <span className="flex items-center gap-1 text-[#2D6A4F]">
-                    <Icon name="lock" className="text-[14px]" /> 256-Bit TLS Bank Encryption
-                  </span>
-                  <span>•</span>
-                  <span>Zero Hidden Fees</span>
-                  <span>•</span>
-                  <span>Fresh Atelier Dispatch</span>
-                </p>
-              </div>
+              
             </div>
           </div>
         </div>

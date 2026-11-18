@@ -21,9 +21,9 @@ import {
   ShieldCheck,
   Package,
   Layers,
-  Sparkles,
   Info,
 } from "lucide-react";
+import { removeVietnameseTones } from "@/components/Shared/Kanban";
 
 export interface CakeTask {
   id: string;
@@ -57,7 +57,7 @@ interface QaModalProps {
   order: CakeTask | null;
   isOpen: boolean;
   onClose: () => void;
-  onConfirmSuccess: (orderId: string, note: string) => void;
+  onConfirmSuccess: (orderId: string, note: string, photo1?: string, photo2?: string) => void;
 }
 
 export default function QaModal({
@@ -82,7 +82,7 @@ export default function QaModal({
   );
   const [issueDescription, setIssueDescription] = useState("");
   const [handoverNote, setHandoverNote] = useState(
-    "Topper secured with food-safe dowel; handle upright. Cold-chain chilled at 4°C ready for dispatch."
+    "Topper secured with food-safe dowel; handle upright. Presentation box sealed for handover."
   );
   const [retakeToast, setRetakeToast] = useState<string | null>(null);
 
@@ -94,7 +94,7 @@ export default function QaModal({
   };
 
   const handleConfirm = () => {
-    onConfirmSuccess(order.id, handoverNote);
+    onConfirmSuccess(order.id, handoverNote, photo1Url, photo2Url);
   };
 
   return (
@@ -127,7 +127,7 @@ export default function QaModal({
             </span>
             <span className="inline-flex items-center gap-1.5 bg-[#FDDCCC] px-3 py-1 rounded-full text-[#28180E] font-bold border border-[#7A3E2D]/20">
               <span className="w-2 h-2 rounded-full bg-[#2D6A4F]"></span>
-              Lê Thị Lan Anh [NV-DECOR] • ID #DEC-01
+              Lan Anh Le [NV-DECOR] • ID #DEC-01
             </span>
             <button
               type="button"
@@ -155,7 +155,7 @@ export default function QaModal({
                 <span>{order.dueTime}</span>
               </span>
               <span className="bg-[#F3EDE9] text-[#71594D] text-xs font-bold px-3 py-1 rounded-full">
-                {order.customerName} {order.customerPhone && `(${order.customerPhone})`}
+                {removeVietnameseTones(order.customerName)} {order.customerPhone && `(${order.customerPhone})`}
               </span>
             </div>
 
@@ -346,7 +346,7 @@ export default function QaModal({
               value={handoverNote}
               onChange={(e) => setHandoverNote(e.target.value)}
               className="w-full min-h-[46px] px-4 py-2 rounded-xl bg-[#F9F2EE] text-xs text-[#1D1B19] focus:outline-none focus:ring-2 focus:ring-[#4C0816] border border-[#7A3E2D]/15"
-              placeholder="Nhập ghi chú giao nhận, nhiệt độ bảo quản lạnh hoặc hướng dẫn bưng bê..."
+              placeholder="Enter delivery notes, cold storage guidance or fragile handling care..."
             />
           </div>
 

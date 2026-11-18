@@ -558,3 +558,152 @@ class OKFPoliceChiefEngine:
             "4. RESPONSE FORMAT: Output ONLY valid, parseable JSON conforming strictly to the requested schema. "
             "No markdown codeblock formatting, no conversational preamble."
         )
+
+    def evaluate_sketch_recognizability(self, vision_result: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Gate 3 (OKF Sketch Policy): Evaluates vision analysis output from a 2D Canvas sketch
+        using tunable rules stored in OKF-POLICY-SKETCH-RECOGNIZABILITY before invoking
+        image generation tokens.
+        """
+        policy_doc = self.knowledge_registry.get("OKF-POLICY-SKETCH-RECOGNIZABILITY", {})
+        meta = policy_doc.get("metadata", {}) if isinstance(policy_doc, dict) else {}
+        min_conf = float(meta.get("min_confidence_default", 0.45))
+        min_motifs = int(meta.get("min_motifs_required", 1))
+        allow_scribble = bool(meta.get("allow_scribble", False))
+
+        is_recognizable = bool(vision_result.get("is_recognizable", False))
+        is_scribble = bool(vision_result.get("is_scribble", False))
+        confidence = float(vision_result.get("confidence", 0.0) or 0.0)
+        motifs = vision_result.get("motifs") or []
+        reasons = str(vision_result.get("reasons") or "").strip()
+
+        default_tips = [
+            "Draw clear individual shapes (e.g., snowman, pine tree, star, heart, flower, candle, ribbon bow).",
+            "Keep figures distinct with clear outlines instead of overlapping chaotic loops.",
+            "Place toppers along the top edge or decorations directly onto the frosted tier surface."
+        ]
+
+        if is_scribble and not allow_scribble:
+            return {
+                "accepted": False,
+                "code": "SKETCH_UNRECOGNIZABLE",
+                "message": (
+                    "We could not recognize distinct cake decorations in this sketch — the strokes appear to be "
+                    "random scribbles. Please draw clear decorative elements before generating."
+                    + (f" ({reasons})" if reasons else "")
+                ),
+                "tips": default_tips,
+                "confidence": confidence,
+                "warning": None,
+            }
+
+        if not is_recognizable or len(motifs) < min_motifs:
+            return {
+                "accepted": False,
+                "code": "SKETCH_UNRECOGNIZABLE",
+                "message": (
+                    "No recognizable confectionery motifs were detected on the canvas. "
+                    "Try sketching simple identifiable shapes like stars, hearts, flowers, animals, or festive figures."
+                    + (f" ({reasons})" if reasons else "")
+                ),
+                "tips": default_tips,
+                "confidence": confidence,
+                "warning": None,
+            }
+
+        if confidence < min_conf:
+            # Hard-block very low confidence; low-medium confidence passes with a gentle advisory
+            if confidence < 0.30:
+                return {
+                    "accepted": False,
+                    "code": "SKETCH_UNRECOGNIZABLE",
+                    "message": (
+                        "Your drawing confidence score is too low to interpret accurately. "
+                        "Please refine the outlines slightly so our pastry renderer knows what to sculpt."
+                    ),
+                    "tips": default_tips,
+                    "confidence": confidence,
+                    "warning": None,
+                }
+            return {
+                "accepted": True,
+                "code": None,
+                "message": "Sketch accepted with low-confidence advisory.",
+                "warning": "Some strokes are subtle — the atelier renderer will interpret the clearest shapes.",
+                "tips": [],
+                "confidence": confidence,
+            }
+
+        return {
+            "accepted": True,
+            "code": None,
+            "message": "Recognizable confectionery sketch verified.",
+            "warning": None,
+            "tips": [],
+            "confidence": confidence,
+        }
+
+    def retrieve_motif_guidance(self, motif_labels: List[str]) -> Dict[str, Any]:
+        """
+        Lightweight OKF/RAG lexical retriever over `knowledge_bundle/motifs/*.md`.
+        Matches detected sketch motif labels against curated pastry translation rules
+        so Gemini renders recognizable artisanal decorations without hallucinating non-edible props.
+        """
+        normalized_tokens: List[str] = []
+        for lbl in motif_labels:
+            parts = re.split(r"[\s,/\-_]+", str(lbl).lower().strip())
+            normalized_tokens.extend(p for p in parts if len(p) >= 2)
+
+        matched_docs: List[str] = []
+        guidance_snippets: List[str] = []
+        seen_lines = set()
+
+        for doc_id, doc in self.knowledge_registry.items():
+            if not isinstance(doc, dict):
+                continue
+            meta = doc.get("metadata", {}) or {}
+            if meta.get("type") != "motif_guide":
+                continue
+
+            keywords = [str(k).lower() for k in (meta.get("keywords") or [])]
+            body = str(doc.get("body") or "")
+
+            doc_matched = any(
+                tok == kw or tok in kw or kw in tok
+                for tok in normalized_tokens
+                for kw in keywords
+            )
+            if not doc_matched:
+                continue
+
+            matched_docs.append(doc_id)
+            for line in body.splitlines():
+                stripped = line.strip()
+                if not stripped.startswith("- **"):
+                    continue
+                line_low = stripped.lower()
+                if any(tok in line_low for tok in normalized_tokens):
+                    clean_line = stripped.lstrip("- ").replace("**", "")
+                    if clean_line not in seen_lines:
+                        seen_lines.add(clean_line)
+                        guidance_snippets.append(clean_line)
+
+        if not guidance_snippets and matched_docs:
+            # Include first 2 general lines from matched guides if specific bullet didn't match
+            for doc_id in matched_docs:
+                body = str(self.knowledge_registry[doc_id].get("body") or "")
+                for line in body.splitlines():
+                    stripped = line.strip()
+                    if stripped.startswith("- **"):
+                        clean_line = stripped.lstrip("- ").replace("**", "")
+                        if clean_line not in seen_lines:
+                            seen_lines.add(clean_line)
+                            guidance_snippets.append(clean_line)
+                        if len(guidance_snippets) >= 3:
+                            break
+
+        return {
+            "matched_docs": matched_docs,
+            "guidance_lines": guidance_snippets[:5],
+            "prompt_block": " ".join(guidance_snippets[:4]),
+        }

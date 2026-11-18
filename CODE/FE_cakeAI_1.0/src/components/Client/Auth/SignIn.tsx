@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useAuthStore } from "@/stores/authStore";
 import Icon from "@/components/Common/Icon";
 import ForgotPasswordView from "./ForgotPassword";
+import { useClientTranslation } from "@/i18n/useClientTranslation";
 
 declare global {
   interface Window {
@@ -14,6 +15,7 @@ declare global {
 }
 
 export default function SignInView() {
+  const { locale, t } = useClientTranslation();
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectPath = searchParams.get("redirect") || "/home";
@@ -61,18 +63,16 @@ export default function SignInView() {
       const data = await res.json();
 
       if (data.status === 1) {
-        loginAsMember({
-          id: data.data.user.user_id,
-          name: data.data.user.full_name,
-          email: data.data.user.email,
-          phone: data.data.user.phone || "",
-          authProvider: "GOOGLE",
-        });
-
-        if (typeof document !== "undefined") {
-          document.cookie = `cakeai_token=${data.data.access_token}; path=/;`;
-          document.cookie = `cakeai_role=CUSTOMER; path=/;`;
-        }
+        loginAsMember(
+          {
+            id: data.data.user.user_id,
+            name: data.data.user.full_name,
+            email: data.data.user.email,
+            phone: data.data.user.phone || "",
+            authProvider: data.data.user.auth_provider || "GOOGLE",
+          },
+          data.data.access_token
+        );
 
         setShowGoogleModal(false);
         setLoading(false);
@@ -144,7 +144,11 @@ export default function SignInView() {
     setError("");
 
     if (!email || !password) {
-      setError("Please fill in both email and password.");
+      setError(
+        locale === "vi"
+          ? "Vui lòng nhập đầy đủ email và mật khẩu."
+          : "Please fill in both email and password."
+      );
       return;
     }
 
@@ -164,21 +168,16 @@ export default function SignInView() {
       const data = await res.json();
 
       if (data.status === 1) {
-        loginAsMember({
-          id: data.data.user.user_id,
-          name: data.data.user.full_name,
-          email: data.data.user.email,
-          phone: data.data.user.phone || "",
-        });
-
-        if (typeof document !== "undefined") {
-          document.cookie = `cakeai_token=${data.data.access_token}; path=/;`;
-          document.cookie = `cakeai_role=CUSTOMER; path=/;`;
-          try {
-            localStorage.setItem("cakeai_token", data.data.access_token);
-            localStorage.setItem("access_token", data.data.access_token);
-          } catch (_) {}
-        }
+        loginAsMember(
+          {
+            id: data.data.user.user_id,
+            name: data.data.user.full_name,
+            email: data.data.user.email,
+            phone: data.data.user.phone || "",
+            authProvider: "LOCAL",
+          },
+          data.data.access_token
+        );
 
         setLoading(false);
         router.push(redirectPath);
@@ -220,21 +219,16 @@ export default function SignInView() {
       const data = await res.json();
 
       if (data.status === 1) {
-        loginAsMember({
-          id: data.data.user.user_id,
-          name: data.data.user.full_name,
-          email: data.data.user.email,
-          phone: data.data.user.phone || "",
-        });
-
-        if (typeof document !== "undefined") {
-          document.cookie = `cakeai_token=${data.data.access_token}; path=/;`;
-          document.cookie = `cakeai_role=CUSTOMER; path=/;`;
-          try {
-            localStorage.setItem("cakeai_token", data.data.access_token);
-            localStorage.setItem("access_token", data.data.access_token);
-          } catch (_) {}
-        }
+        loginAsMember(
+          {
+            id: data.data.user.user_id,
+            name: data.data.user.full_name,
+            email: data.data.user.email,
+            phone: data.data.user.phone || "",
+            authProvider: data.data.user.auth_provider || "GOOGLE",
+          },
+          data.data.access_token
+        );
 
         setShowGoogleModal(false);
         setLoading(false);
@@ -285,14 +279,14 @@ export default function SignInView() {
           </div>
           <div className="space-y-1">
             <span className="text-[10px] font-bold tracking-widest text-[#C9A45C] uppercase">
-              CustomCakeAI • Da Nang Atelier
+              CustomCakeAI • {locale === "vi" ? "Tiệm bánh Đà Nẵng" : "Da Nang Atelier"}
             </span>
             <h1 className="font-headline text-3xl font-bold text-[#4C0816]">
-              Welcome Back
+              {t.auth.signInTitle}
             </h1>
           </div>
           <p className="text-xs text-[#71594D] max-w-xs mx-auto">
-            Sign in to customize your cake and track your sweet orders
+            {t.auth.signInSubtitle}
           </p>
         </div>
 
@@ -339,7 +333,7 @@ export default function SignInView() {
         <div className="relative flex items-center justify-center my-1">
           <div className="border-t border-[#7A3E2D]/20 w-full" />
           <span className="bg-white px-3 text-[10px] text-[#71594D] font-bold uppercase tracking-wider absolute">
-            or sign in with email or phone
+            {locale === "vi" ? "hoặc đăng nhập bằng email / SĐT" : "or sign in with email or phone"}
           </span>
         </div>
 
@@ -348,14 +342,14 @@ export default function SignInView() {
           {/* Email or Phone */}
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-[#71594D] uppercase tracking-wider block">
-              Email or Phone Number
+              {locale === "vi" ? "Email hoặc Số điện thoại" : "Email or Phone Number"}
             </label>
             <input
               type="text"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="thachtrang@example.com or 0774568612"
+              placeholder={locale === "vi" ? "thachtrang@example.com hoặc 0774568612" : "thachtrang@example.com or 0774568612"}
               className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/50 text-sm text-[#280006] placeholder-[#71594D]/50 outline-none transition-all"
             />
           </div>
@@ -363,7 +357,7 @@ export default function SignInView() {
           {/* Password */}
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-[#71594D] uppercase tracking-wider block">
-              Password
+              {t.auth.passwordLabel}
             </label>
             <div className="relative">
               <input
@@ -379,7 +373,7 @@ export default function SignInView() {
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-[#71594D] hover:text-[#4C0816] font-medium cursor-pointer"
               >
-                {showPassword ? "Hide" : "Show"}
+                {showPassword ? (locale === "vi" ? "Ẩn" : "Hide") : (locale === "vi" ? "Hiện" : "Show")}
               </button>
             </div>
           </div>
@@ -394,7 +388,7 @@ export default function SignInView() {
                 className="w-4 h-4 rounded border-[#7A3E2D] text-[#4C0816] focus:ring-[#4C0816]"
               />
               <span className="text-xs text-[#71594D] font-medium">
-                Keep me signed in
+                {locale === "vi" ? "Ghi nhớ đăng nhập" : "Keep me signed in"}
               </span>
             </label>
 
@@ -406,7 +400,7 @@ export default function SignInView() {
               }}
               className="text-xs text-[#4C0816] hover:text-[#280006] font-bold hover:underline transition-colors cursor-pointer"
             >
-              Forgot password?
+              {t.auth.forgotPasswordLink}
             </Link>
           </div>
 
@@ -417,10 +411,10 @@ export default function SignInView() {
             className="w-full h-12 py-3 px-6 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white font-bold text-sm shadow-md transition-all active:scale-[0.98] disabled:opacity-60 flex items-center justify-center gap-2 cursor-pointer"
           >
             {loading ? (
-              <span>Signing In...</span>
+              <span>{locale === "vi" ? "Đang đăng nhập..." : "Signing In..."}</span>
             ) : (
               <>
-                <span>Sign In</span>
+                <span>{t.auth.signInBtn}</span>
                 <Icon name="arrow_forward" className="text-[16px]" />
               </>
             )}
@@ -430,12 +424,12 @@ export default function SignInView() {
         {/* Switch to Register & Guest options */}
         <div className="text-center pt-3 border-t border-[#7A3E2D]/15 space-y-2">
           <p className="text-xs text-[#71594D]">
-            New to our bakery?{" "}
+            {t.auth.noAccountPrompt}{" "}
             <Link
               href={`/register${redirectPath !== "/home" ? `?redirect=${encodeURIComponent(redirectPath)}` : ""}`}
               className="font-bold text-[#4C0816] hover:underline"
             >
-              Create an Account
+              {t.auth.registerBtn}
             </Link>
           </p>
           <div className="flex items-center justify-center gap-4 text-xs pt-1">
@@ -444,14 +438,14 @@ export default function SignInView() {
               onClick={handleContinueAsGuest}
               className="font-semibold text-[#71594D] hover:text-[#4C0816] underline cursor-pointer"
             >
-              Continue as Guest
+              {locale === "vi" ? "Tiếp tục với tư cách Khách" : "Continue as Guest"}
             </button>
             <span className="text-[#7A3E2D]/30">•</span>
             <Link
               href="/home"
               className="font-semibold text-[#71594D] hover:text-[#4C0816] hover:underline"
             >
-              ← Back to Home
+              {locale === "vi" ? "← Về trang chủ" : "← Back to Home"}
             </Link>
           </div>
           <p className="text-[10px] text-[#71594D]/70 pt-2">

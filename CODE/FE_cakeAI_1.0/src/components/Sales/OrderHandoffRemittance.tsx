@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useOrderStore } from "@/stores/orderStore";
 
@@ -15,285 +15,283 @@ interface OrderHandoffItem {
   deliveryType: "HOME_DELIVERY" | "SELF_PICKUP";
   deliveryAddress: string;
   codAmount: number;
+  grandTotal?: number;
   isPrepaid: boolean;
+  paymentState?: "PAID_VIETQR" | "PAID_CASH" | "COD_PENDING";
+  paymentMethod?: string;
   prepaidTxId: string;
   chefName: string;
   letteringText: string;
   accessories: string;
   packagingType: string;
-  driverName?: string;
-  driverPhone?: string;
-  driverZone?: string;
+  cakePic?: string;
+  boxPic?: string;
   isDispatched?: boolean;
+  orderStatus?: string;
 }
 
-const mockHandoffQueue: OrderHandoffItem[] = [
-  {
-    id: "ord-881",
-    orderCode: "#CC-2609-881",
-    cakeType: "Custom Cake 20cm",
-    scheduleTime: "Today • 14:00 - 15:00",
-    scheduleDue: "Due in 35 mins",
-    customerName: "Thach Hoai Trang",
-    customerPhone: "0905 123 456",
-    deliveryType: "HOME_DELIVERY",
-    deliveryAddress: "123 Tran Phu • 4.5 km",
-    codAmount: 0,
-    isPrepaid: true,
-    prepaidTxId: "#SP-881290",
-    chefName: "Chef Lam (ATELIER-DA NANG)",
-    letteringText: "Happy 5th Birthday An",
-    accessories: "1x Gold Topper, 1x Candle #5, 1x Atelier Knife",
-    packagingType: "Transparent Clear Box w/ Silk Ribbon",
-    driverName: "Tran Van Tuan",
-    driverPhone: "0905 889 001",
-    driverZone: "Van #02 • Cold Zone B 4°C",
-  },
-  {
-    id: "ord-883",
-    orderCode: "#CC-2609-883",
-    cakeType: "Classic Atelier 16cm",
-    scheduleTime: "Today • 15:30 - 16:30",
-    scheduleDue: "Slot confirmed",
-    customerName: "Le Minh Anh",
-    customerPhone: "0914 882 190",
-    deliveryType: "SELF_PICKUP",
-    deliveryAddress: "Atelier: 439 Phan Chau Trinh",
-    codAmount: 420000,
-    isPrepaid: false,
-    prepaidTxId: "N/A (Cash on Delivery)",
-    chefName: "Chef Minh (ATELIER-DA NANG)",
-    letteringText: "Happy Birthday Min",
-    accessories: "1x Candle #20, 1x Atelier Knife Set",
-    packagingType: "Standard Pastry Box",
-  },
-  {
-    id: "ord-885",
-    orderCode: "#CC-2609-885",
-    cakeType: "Velvet Heart 20cm",
-    scheduleTime: "Today • 16:00 - 17:00",
-    scheduleDue: "Van scheduled",
-    customerName: "Tran Dinh Khoa",
-    customerPhone: "0935 441 789",
-    deliveryType: "HOME_DELIVERY",
-    deliveryAddress: "45 Nguyen Van Linh • 2.8 km",
-    codAmount: 330000,
-    isPrepaid: false,
-    prepaidTxId: "N/A (Cash on Delivery)",
-    chefName: "Chef Lam (ATELIER-DA NANG)",
-    letteringText: "Forever Love",
-    accessories: "1x Heart Candle, 1x Silk Ribbon Set",
-    packagingType: "Heart-Shaped Presentation Box",
-    driverName: "Nguyen Van B",
-    driverPhone: "0905 111 222",
-    driverZone: "Van #01 • Cold Zone A 4°C",
-  },
-  {
-    id: "ord-886",
-    orderCode: "#CC-2609-886",
-    cakeType: "Tiered Blossom 24cm",
-    scheduleTime: "Today • 17:30 - 18:30",
-    scheduleDue: "Chilled storage ready",
-    customerName: "Nguyen Thi Mai",
-    customerPhone: "0908 991 223",
-    deliveryType: "HOME_DELIVERY",
-    deliveryAddress: "88 Bach Dang • 1.8 km",
-    codAmount: 0,
-    isPrepaid: true,
-    prepaidTxId: "#SP-881299",
-    chefName: "Chef Tu (ATELIER-DA NANG)",
-    letteringText: "Chuc Mung Dai Tho",
-    accessories: "1x Gold Topper, 1x Match Set, 2x Number Candles",
-    packagingType: "2-Tier Reinforced Presentation Box",
-    driverName: "Tran Van Tuan",
-    driverPhone: "0905 889 001",
-    driverZone: "Van #02 • Cold Zone B 4°C",
-  },
-];
+interface RemittanceMetrics {
+  ready_count: number;
+  ready_home_count: number;
+  ready_pickup_count: number;
+  pending_cod_total: number;
+  pending_cod_orders_count: number;
+  pipeline_cod_total: number;
+  pipeline_cod_orders_count: number;
+  prepaid_total: number;
+  collected_cash_total: number;
+  total_settled: number;
+  today_prepaid: number;
+  today_cash: number;
+  today_settled: number;
+  dispatched_today: number;
+  dispatched_all: number;
+}
 
 export const OrderHandoffRemittance: React.FC = () => {
   const { updateOrderStatus } = useOrderStore();
   const [activeFilter, setActiveFilter] = useState<"ALL" | "HOME" | "PICKUP" | "COMPLETED">("ALL");
   const [searchQuery, setSearchQuery] = useState("");
-  const [queue, setQueue] = useState<OrderHandoffItem[]>(mockHandoffQueue);
-  const [selectedOrder, setSelectedOrder] = useState<OrderHandoffItem>(mockHandoffQueue[0]);
+  const [queue, setQueue] = useState<OrderHandoffItem[]>([]);
+  const [selectedOrder, setSelectedOrder] = useState<OrderHandoffItem | null>(null);
   const [isInspectOpen, setIsInspectOpen] = useState(false);
-  const [checklist, setChecklist] = useState({
-    visualMatch: true,
-    accessories: true,
-    packagingVerified: true,
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+
+  const [metrics, setMetrics] = useState<RemittanceMetrics>({
+    ready_count: 0,
+    ready_home_count: 0,
+    ready_pickup_count: 0,
+    pending_cod_total: 0,
+    pending_cod_orders_count: 0,
+    pipeline_cod_total: 0,
+    pipeline_cod_orders_count: 0,
+    prepaid_total: 0,
+    collected_cash_total: 0,
+    total_settled: 0,
+    today_prepaid: 0,
+    today_cash: 0,
+    today_settled: 0,
+    dispatched_today: 0,
+    dispatched_all: 0,
   });
 
+  const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000/api/v1";
+
+  const fetchOverview = useCallback(async () => {
+    try {
+      const res = await fetch(`${apiBase}/sales/remittance/overview`, { cache: "no-store" });
+      const json = await res.json();
+      if (res.ok && json.status === 1 && json.data) {
+        setMetrics(json.data);
+      }
+    } catch (err) {
+      console.error("Failed to load remittance overview:", err);
+    }
+  }, [apiBase]);
+
+  const fetchQueue = useCallback(async () => {
+    try {
+      const url = `${apiBase}/sales/remittance/queue?filter_type=${activeFilter}&search=${encodeURIComponent(searchQuery)}`;
+      const res = await fetch(url, { cache: "no-store" });
+      const json = await res.json();
+      if (res.ok && json.status === 1 && Array.isArray(json.data)) {
+        setQueue(json.data);
+        if (json.data.length > 0) {
+          setSelectedOrder((prev) => {
+            if (!prev) return json.data[0];
+            const refreshed = json.data.find((d: OrderHandoffItem) => d.id === prev.id);
+            return refreshed || json.data[0];
+          });
+        } else {
+          setSelectedOrder(null);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to load remittance queue:", err);
+    } finally {
+      setLoading(false);
+    }
+  }, [activeFilter, searchQuery, apiBase]);
+
+  useEffect(() => {
+    fetchOverview();
+    fetchQueue();
+    const syncAll = () => {
+      fetchOverview();
+      fetchQueue();
+    };
+    const timer = setInterval(syncAll, 10000);
+    window.addEventListener("focus", syncAll);
+    window.addEventListener("sales-refresh", syncAll);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", syncAll);
+      window.removeEventListener("sales-refresh", syncAll);
+    };
+  }, [fetchOverview, fetchQueue]);
+
   const filteredQueue = queue.filter((item) => {
-    if (activeFilter === "HOME" && item.deliveryType !== "HOME_DELIVERY") return false;
-    if (activeFilter === "PICKUP" && item.deliveryType !== "SELF_PICKUP") return false;
-    if (activeFilter === "COMPLETED" && !item.isDispatched) return false;
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       return (
         item.orderCode.toLowerCase().includes(q) ||
         item.customerName.toLowerCase().includes(q) ||
-        item.customerPhone.includes(q)
+        item.customerPhone.toLowerCase().includes(q)
       );
     }
     return true;
   });
 
-  const handleConfirmHandoff = () => {
-    if (!checklist.visualMatch || !checklist.accessories) {
-      alert("Vui lòng tích xác nhận đầy đủ danh mục kiểm tra vật lý trước khi xuất kho!");
-      return;
+  const handleConfirmHandoff = async () => {
+    if (!selectedOrder || submitting) return;
+    setSubmitting(true);
+    try {
+      const res = await fetch(`${apiBase}/sales/remittance/confirm-handoff`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          order_id: selectedOrder.id,
+          cod_collected: selectedOrder.codAmount,
+          notes: "Verified at Sales Station #01",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data?.detail || data?.message || "Failed to confirm handoff.");
+        return;
+      }
+      const nextStatus = data?.data?.status || "OUT_FOR_DELIVERY";
+      updateOrderStatus(selectedOrder.id, nextStatus);
+      setIsInspectOpen(false);
+      await Promise.all([fetchOverview(), fetchQueue()]);
+      alert(data.message || `Confirmed handoff for order ${selectedOrder.orderCode}.`);
+    } catch (err) {
+      console.error("Handoff API error:", err);
+      alert("Network error confirming handoff. Please check backend connection.");
+    } finally {
+      setSubmitting(false);
     }
-    setQueue((prev) =>
-      prev.map((o) => (o.id === selectedOrder.id ? { ...o, isDispatched: true } : o))
-    );
-    updateOrderStatus(selectedOrder.id, "OUT_FOR_DELIVERY");
-    alert(`Đã xác nhận bàn giao đơn hàng ${selectedOrder.orderCode} thành công! Đơn chuyển sang trạng thái xuất kho vận chuyển.`);
   };
 
   return (
-    <div className="flex flex-col w-full px-8 py-6">
-      {/* Top Operational Header & Context */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-        <div className="flex flex-col">
-          <div className="flex items-center gap-2 mb-1">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#2D6A4F] animate-pulse"></span>
-            <span className="font-label-md text-secondary tracking-widest uppercase text-[11px] font-bold">
-              Front-of-House Dispatch Console
-            </span>
-          </div>
-          <h1 className="font-headline-lg text-primary-container font-bold leading-tight">
-            Order Handoff &amp; Delivery Dispatch
-          </h1>
-          <p className="font-body-md text-secondary text-sm mt-1">
-            Verify finished cake quality photos and collect COD payments upon customer pickup or driver dispatch.
-          </p>
-        </div>
-        <div className="flex items-center gap-3 self-start md:self-auto ml-auto">
+    <div className="flex flex-col w-full px-4 sm:px-6 py-4 gap-4">
+      {/* Top Operational Header - Clean, Zero Bloat */}
+      <div className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white px-4 py-3 rounded-2xl shadow-xs border border-[#7A3E2D]/20 mb-1">
+        <h1 className="font-display text-lg sm:text-xl font-bold text-[#4C0816] leading-tight">
+          Order Handoff &amp; Delivery Dispatch
+        </h1>
+        <div className="flex items-center gap-2 self-start sm:self-center">
           <button
-            onClick={() => setQueue([...mockHandoffQueue])}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-container border border-[#7A3E2D]/40 text-primary-container font-label-lg text-xs hover:bg-secondary-container transition-colors shadow-sm"
+            onClick={() => { fetchOverview(); fetchQueue(); }}
+            className="h-8 px-3.5 rounded-full bg-[#4C0816] text-white text-xs font-bold shadow-xs hover:bg-[#280006] transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
             type="button"
           >
-            <span className="material-symbols-outlined text-[18px]">cached</span>
-            <span>Refresh Handoff Queue</span>
+            <span className="material-symbols-outlined text-[15px]">refresh</span>
+            <span>Sync Queue</span>
           </button>
           <Link
-            href={`/sales/delivery-note/${selectedOrder.id}`}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary-container text-surface font-label-lg text-xs shadow hover:bg-[#58111A] transition-colors"
+            href={selectedOrder?.id ? `/sales/delivery-note/${selectedOrder.id}` : "#"}
+            className={`h-8 px-3.5 rounded-full bg-white border border-[#7A3E2D]/25 text-[#4C0816] text-xs font-bold hover:bg-[#FFF8F4] transition-all flex items-center gap-1.5 shadow-xs ${!selectedOrder?.id ? "pointer-events-none opacity-50" : ""}`}
           >
-            <span className="material-symbols-outlined text-[18px]">receipt_long</span>
+            <span className="material-symbols-outlined text-[15px]">receipt_long</span>
             <span>Batch Slips</span>
           </Link>
         </div>
       </div>
 
-      {/* Operational KPI Metric Cards (Grid of 4) - Refined Haute Pâtisserie Styling */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        {/* Metric 1: Ready for Handoff */}
-        <div className="bg-white rounded-2xl p-5 sm:p-6 border-[1.5px] border-[#7A3E2D]/20 shadow-sm hover:shadow-md hover:border-[#7A3E2D]/40 transition-all flex flex-col justify-between group">
-          <div className="flex items-center justify-between mb-3">
-            <span className="font-mono text-xs uppercase tracking-wider text-[#71594D] font-bold">
+      {/* Operational KPI Metric Cards (Grid of 4) - 100% Live DB Numbers */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 mb-1">
+        {/* Metric 1 */}
+        <div className="bg-white rounded-xl p-3 border border-[#7A3E2D]/20 shadow-xs flex flex-col justify-between group">
+          <div className="flex items-center justify-between">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[#71594D] font-bold">
               Ready for Handoff
             </span>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-[11px] font-bold border border-[#B7E4C7] shadow-2xs">
-              <span className="w-2 h-2 rounded-full bg-[#2D6A4F] animate-pulse"></span>
-              <span>Live Queue</span>
+            <span className="px-2 py-0.2 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-[10px] font-bold">
+              Live Queue
             </span>
           </div>
-          <div className="my-1 flex items-baseline justify-between">
-            <span className="font-headline text-3xl sm:text-4xl font-bold text-[#4C0816] tabular-nums">
-              {queue.filter((q) => !q.isDispatched).length} <span className="text-base font-normal text-[#71594D]">Cakes</span>
+          <div className="mt-1 flex items-baseline justify-between">
+            <span className="font-headline text-xl sm:text-2xl font-bold text-[#4C0816] tabular-nums">
+              {metrics.ready_count} <span className="text-xs font-normal text-[#71594D]">Cakes</span>
             </span>
-            <div className="w-10 h-10 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/15 flex items-center justify-center text-[#4C0816] group-hover:scale-105 transition-transform">
-              <span className="material-symbols-outlined text-[22px]">cake</span>
-            </div>
+            <span className="material-symbols-outlined text-[20px] text-[#4C0816]/70">cake</span>
           </div>
-          <div className="mt-3 pt-2.5 border-t border-[#7A3E2D]/10 flex items-center gap-1.5 text-xs text-[#544243]">
-            <span className="material-symbols-outlined text-[15px] text-[#2D6A4F]">local_shipping</span>
-            <span>3 Home Delivery • 1 Counter Pickup</span>
+          <div className="text-[10px] text-[#71594D] mt-0.5 font-mono">
+            Delivery: {metrics.ready_home_count} • Pickup: {metrics.ready_pickup_count}
           </div>
         </div>
 
-        {/* Metric 2: Pending COD Collection */}
-        <div className="bg-white rounded-2xl p-5 sm:p-6 border-[1.5px] border-[#7A3E2D]/20 shadow-sm hover:shadow-md hover:border-[#7A3E2D]/40 transition-all flex flex-col justify-between group">
-          <div className="flex items-center justify-between mb-3">
-            <span className="font-mono text-xs uppercase tracking-wider text-[#71594D] font-bold">
-              Pending COD Collection
+        {/* Metric 2 */}
+        <div className="bg-white rounded-xl p-3 border border-[#7A3E2D]/20 shadow-xs flex flex-col justify-between group">
+          <div className="flex items-center justify-between">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[#71594D] font-bold">
+              Pending COD
             </span>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#B45309] text-[11px] font-bold border border-[#FDE68A] shadow-2xs">
-              <span className="material-symbols-outlined text-[14px]">payments</span>
-              <span>Cash Due</span>
+            <span className="px-2 py-0.2 rounded-full bg-[#FEF3C7] text-[#B45309] text-[10px] font-bold">
+              Cash Due
             </span>
           </div>
-          <div className="my-1 flex items-baseline justify-between">
-            <span className="font-headline text-2xl sm:text-3xl font-bold text-[#B45309] tabular-nums">
-              750,000 <span className="text-sm font-normal text-[#71594D]">VND</span>
+          <div className="mt-1 flex items-baseline justify-between">
+            <span className="font-headline text-base sm:text-lg font-bold text-[#B45309] tabular-nums">
+              {Math.round(metrics.pending_cod_total).toLocaleString("vi-VN")} <span className="text-[10px] font-normal text-[#71594D]">VND</span>
             </span>
-            <div className="w-10 h-10 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] flex items-center justify-center text-[#B45309] group-hover:scale-105 transition-transform">
-              <span className="material-symbols-outlined text-[22px]">point_of_sale</span>
-            </div>
+            <span className="material-symbols-outlined text-[20px] text-[#B45309]/70">point_of_sale</span>
           </div>
-          <div className="mt-3 pt-2.5 border-t border-[#7A3E2D]/10 flex items-center gap-1.5 text-xs text-[#544243]">
-            <span className="material-symbols-outlined text-[15px] text-[#B45309]">receipt</span>
-            <span>2 orders cash on delivery remittance</span>
+          <div className="text-[10px] text-[#71594D] mt-0.5 font-mono">
+            {metrics.pending_cod_orders_count} at Handoff • {metrics.pipeline_cod_orders_count} in Kitchen ({Math.round(metrics.pipeline_cod_total).toLocaleString("vi-VN")} đ)
           </div>
         </div>
 
-        {/* Metric 3: Pre-Paid Orders */}
-        <div className="bg-white rounded-2xl p-5 sm:p-6 border-[1.5px] border-[#7A3E2D]/20 shadow-sm hover:shadow-md hover:border-[#7A3E2D]/40 transition-all flex flex-col justify-between group">
-          <div className="flex items-center justify-between mb-3">
-            <span className="font-mono text-xs uppercase tracking-wider text-[#71594D] font-bold">
-              Prepaid Orders
+        {/* Metric 3 */}
+        <div className="bg-white rounded-xl p-3 border border-[#7A3E2D]/20 shadow-xs flex flex-col justify-between group">
+          <div className="flex items-center justify-between">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[#71594D] font-bold">
+              Settled Revenue
             </span>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-[11px] font-bold border border-[#B7E4C7] shadow-2xs">
-              <span className="material-symbols-outlined text-[14px]">verified</span>
-              <span>VietQR Settled</span>
+            <span className="px-2 py-0.2 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-[10px] font-bold">
+              Today: {Math.round(metrics.today_settled).toLocaleString("vi-VN")} đ
             </span>
           </div>
-          <div className="my-1 flex items-baseline justify-between">
-            <span className="font-headline text-2xl sm:text-3xl font-bold text-[#2D6A4F] tabular-nums">
-              3,420,000 <span className="text-sm font-normal text-[#71594D]">VND</span>
+          <div className="mt-1 flex items-baseline justify-between">
+            <span className="font-headline text-base sm:text-lg font-bold text-[#2D6A4F] tabular-nums">
+              {Math.round(metrics.total_settled).toLocaleString("vi-VN")} <span className="text-[10px] font-normal text-[#71594D]">VND</span>
             </span>
-            <div className="w-10 h-10 rounded-xl bg-[#D8F3DC] border border-[#B7E4C7] flex items-center justify-center text-[#2D6A4F] group-hover:scale-105 transition-transform">
-              <span className="material-symbols-outlined text-[22px]">account_balance</span>
-            </div>
+            <span className="material-symbols-outlined text-[20px] text-[#2D6A4F]/70">account_balance</span>
           </div>
-          <div className="mt-3 pt-2.5 border-t border-[#7A3E2D]/10 flex items-center gap-1.5 text-xs text-[#544243]">
-            <span className="material-symbols-outlined text-[15px] text-[#2D6A4F]">qr_code_2</span>
-            <span>VietQR 100% verified via SePay webhook</span>
+          <div className="text-[10px] text-[#71594D] mt-0.5 flex items-center justify-between font-mono">
+            <span>VietQR: {Math.round(metrics.prepaid_total || 0).toLocaleString("vi-VN")}</span>
+            <span>•</span>
+            <span className="text-[#B45309] font-bold">Cash: {Math.round(metrics.collected_cash_total || 0).toLocaleString("vi-VN")}</span>
           </div>
         </div>
 
-        {/* Metric 4: Today Dispatched */}
-        <div className="bg-white rounded-2xl p-5 sm:p-6 border-[1.5px] border-[#7A3E2D]/20 shadow-sm hover:shadow-md hover:border-[#7A3E2D]/40 transition-all flex flex-col justify-between group">
-          <div className="flex items-center justify-between mb-3">
-            <span className="font-mono text-xs uppercase tracking-wider text-[#71594D] font-bold">
+        {/* Metric 4 */}
+        <div className="bg-white rounded-xl p-3 border border-[#7A3E2D]/20 shadow-xs flex flex-col justify-between group">
+          <div className="flex items-center justify-between">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[#71594D] font-bold">
               Dispatched Today
             </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FFF8F4] text-[#4C0816] text-[11px] font-bold border border-[#7A3E2D]/20 shadow-2xs">
-              <span className="material-symbols-outlined text-[13px] text-[#2D6A4F]">task_alt</span>
-              <span>Atelier #01</span>
+            <span className="px-2 py-0.2 rounded-full bg-[#FFF8F4] text-[#4C0816] text-[10px] font-bold border border-[#7A3E2D]/20">
+              Atelier #01
             </span>
           </div>
-          <div className="my-1 flex items-baseline justify-between">
-            <span className="font-headline text-3xl sm:text-4xl font-bold text-[#4C0816] tabular-nums">
-              12 <span className="text-base font-normal text-[#71594D]">Orders</span>
+          <div className="mt-1 flex items-baseline justify-between">
+            <span className="font-headline text-xl sm:text-2xl font-bold text-[#4C0816] tabular-nums">
+              {metrics.dispatched_today} <span className="text-xs font-normal text-[#71594D]">Orders</span>
             </span>
-            <div className="w-10 h-10 rounded-xl bg-[#FDDCCC] border border-[#7A3E2D]/20 flex items-center justify-center text-[#4C0816] group-hover:scale-105 transition-transform">
-              <span className="material-symbols-outlined text-[22px]">published_with_changes</span>
-            </div>
+            <span className="material-symbols-outlined text-[20px] text-[#4C0816]/70">published_with_changes</span>
           </div>
-          <div className="mt-3 pt-2.5 border-t border-[#7A3E2D]/10 flex items-center gap-1.5 text-xs text-[#2D6A4F] font-semibold">
-            <span className="material-symbols-outlined text-[15px]">verified</span>
-            <span>100% on-time refrigerated courier rate</span>
+          <div className="text-[10px] text-[#71594D] mt-0.5 font-mono">
+            All-time Dispatched: {metrics.dispatched_all}
           </div>
         </div>
       </div>
 
-      {/* Search and Pill Filter Controls */}
-      <div className="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-4 mb-4">
-        <div className="flex flex-wrap items-center gap-2 overflow-x-auto pb-1">
+      {/* Search and Pill Filter Controls - Real Counts from DB */}
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5 mb-3 bg-white p-2.5 sm:p-3 rounded-xl border border-[#7A3E2D]/20 shadow-xs">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
           <button
             onClick={() => setActiveFilter("ALL")}
             className={`whitespace-nowrap px-4 py-2 rounded-full text-xs transition-all flex-shrink-0 cursor-pointer ${
@@ -303,7 +301,7 @@ export const OrderHandoffRemittance: React.FC = () => {
             }`}
             type="button"
           >
-            All Ready ({queue.length})
+            All Ready ({metrics.ready_count})
           </button>
           <button
             onClick={() => setActiveFilter("HOME")}
@@ -314,7 +312,7 @@ export const OrderHandoffRemittance: React.FC = () => {
             }`}
             type="button"
           >
-            Home Delivery ({queue.filter((q) => q.deliveryType === "HOME_DELIVERY").length})
+            Home Delivery ({metrics.ready_home_count})
           </button>
           <button
             onClick={() => setActiveFilter("PICKUP")}
@@ -325,7 +323,7 @@ export const OrderHandoffRemittance: React.FC = () => {
             }`}
             type="button"
           >
-            Store Pickup ({queue.filter((q) => q.deliveryType === "SELF_PICKUP").length})
+            Store Pickup ({metrics.ready_pickup_count})
           </button>
           <button
             onClick={() => setActiveFilter("COMPLETED")}
@@ -336,51 +334,65 @@ export const OrderHandoffRemittance: React.FC = () => {
             }`}
             type="button"
           >
-            Completed Today (12)
+            Dispatched / Completed ({metrics.dispatched_all})
           </button>
         </div>
-        <div className="relative w-full xl:w-80 flex-shrink-0 xl:ml-auto">
+        <div className="relative w-full lg:w-72 flex-shrink-0">
           <span className="material-symbols-outlined absolute left-3 top-2.5 text-secondary text-[18px]">search</span>
           <input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-9 pr-4 py-2 rounded-lg border-[1.5px] border-[#7A3E2D] bg-surface-container-lowest text-on-surface font-body-md text-xs placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-[#C9A45C]"
-            placeholder="Search Order Ref (#CC-...), name, phone..."
+            placeholder="Search Order Ref (#CAKE-...), name, phone..."
             type="text"
           />
         </div>
       </div>
 
       {/* Rigid Table Architecture */}
-      <div className="w-full overflow-x-auto min-w-0 rounded-2xl border-[1.5px] border-[#7A3E2D] bg-white shadow-sm mb-10">
+      <div className="w-full overflow-x-auto min-w-0 rounded-2xl border border-[#7A3E2D]/20 bg-white shadow-xs mb-4">
         <table className="table-fixed w-full min-w-[980px] border-collapse text-left">
           <thead>
             <tr className="bg-[#F3EDE9] text-[#7A3E2D] font-bold text-xs uppercase tracking-wider h-12 border-b border-[#7A3E2D]/40">
-              <th className="px-5 py-3.5 align-middle" style={{ width: "13%" }}>ORDER REF</th>
-              <th className="px-5 py-3.5 align-middle" style={{ width: "17%" }}>HANDOFF SCHEDULE</th>
-              <th className="px-5 py-3.5 align-middle" style={{ width: "17%" }}>RECIPIENT</th>
-              <th className="px-5 py-3.5 align-middle" style={{ width: "16%" }}>FULFILLMENT TYPE</th>
-              <th className="px-5 py-3.5 align-middle" style={{ width: "19%" }}>PAYMENT / COD</th>
-              <th className="px-5 py-3.5 align-middle text-right pr-6" style={{ width: "18%" }}>ACTIONS</th>
+              <th className="px-5 py-3.5 align-middle" style={{ width: "16%" }}>ORDER REF</th>
+              <th className="px-5 py-3.5 align-middle" style={{ width: "16%" }}>HANDOFF SCHEDULE</th>
+              <th className="px-5 py-3.5 align-middle" style={{ width: "16%" }}>RECIPIENT</th>
+              <th className="px-5 py-3.5 align-middle" style={{ width: "17%" }}>FULFILLMENT TYPE</th>
+              <th className="px-5 py-3.5 align-middle" style={{ width: "21%" }}>PAYMENT / COD</th>
+              <th className="px-5 py-3.5 align-middle text-right pr-6" style={{ width: "14%" }}>ACTIONS</th>
             </tr>
           </thead>
           <tbody>
-            {filteredQueue.map((item) => {
-              const isSelected = selectedOrder.id === item.id;
+            {loading && (
+              <tr>
+                <td colSpan={6} className="px-5 py-8 text-center text-xs text-[#71594D]">
+                  Loading live handoff queue...
+                </td>
+              </tr>
+            )}
+            {!loading && filteredQueue.length === 0 && (
+              <tr>
+                <td colSpan={6} className="px-5 py-8 text-center text-xs text-[#71594D]">
+                  No orders in this queue right now.
+                </td>
+              </tr>
+            )}
+            {!loading && filteredQueue.map((item) => {
+              const isSelected = selectedOrder?.id === item.id;
               return (
                 <tr
                   key={item.id}
                   onClick={() => setSelectedOrder(item)}
-                  className={`h-16 transition-colors border-b border-[#7A3E2D]/20 cursor-pointer ${
+                  className={`h-13 transition-colors border-b border-[#7A3E2D]/20 cursor-pointer ${
                     isSelected ? "bg-[#FFF8F4]/80 ring-2 ring-inset ring-[#4C0816]/30" : "hover:bg-[#FFF8F4]/60"
                   }`}
                 >
                   <td className="px-5 py-3.5 align-middle">
                     <div className="flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-[#2D6A4F]"></span>
+                      <span className={`w-2 h-2 rounded-full ${item.isDispatched ? "bg-[#71594D]" : "bg-[#2D6A4F]"}`}></span>
                       <span className="font-mono font-bold text-[#4C0816] text-sm whitespace-nowrap">{item.orderCode}</span>
                     </div>
-                    <span className="block text-[11px] text-secondary font-label-md mt-0.5">{item.cakeType}</span>
+                    <span className="block text-[11px] text-secondary font-label-md mt-0.5 truncate">{item.cakeType}</span>
                   </td>
                   <td className="px-5 py-3.5 align-middle">
                     <div className="flex items-center gap-1 text-on-surface font-semibold text-xs whitespace-nowrap">
@@ -388,7 +400,7 @@ export const OrderHandoffRemittance: React.FC = () => {
                       <span>{item.scheduleTime}</span>
                     </div>
                     <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#B45309] mt-0.5 whitespace-nowrap">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#B45309] animate-ping"></span> {item.scheduleDue}
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#B45309]"></span> {item.orderStatus || item.scheduleDue}
                     </span>
                   </td>
                   <td className="px-5 py-3.5 align-middle">
@@ -410,13 +422,17 @@ export const OrderHandoffRemittance: React.FC = () => {
                     </span>
                   </td>
                   <td className="px-5 py-3.5 align-middle">
-                    {item.isPrepaid ? (
+                    {item.paymentState === "COD_PENDING" ? (
+                      <span className="inline-flex items-center gap-1 bg-[#FEF3C7] text-[#B45309] font-bold px-3 py-1 rounded-full text-xs whitespace-nowrap border border-[#FDE68A]">
+                        <span className="material-symbols-outlined text-[14px]">pending</span> Collect COD: {Math.round(item.codAmount).toLocaleString("vi-VN")} VND
+                      </span>
+                    ) : item.paymentState === "PAID_CASH" ? (
                       <span className="inline-flex items-center gap-1 bg-[#D8F3DC] text-[#2D6A4F] font-bold px-3 py-1 rounded-full text-xs whitespace-nowrap">
-                        <span className="material-symbols-outlined text-[14px]">check_circle</span> COD: 0 VND (Pre-paid VietQR)
+                        <span className="material-symbols-outlined text-[14px]">payments</span> Cash Settled ({Math.round(item.grandTotal || 0).toLocaleString("vi-VN")} VND)
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 bg-[#FEF3C7] text-[#B45309] font-bold px-3 py-1 rounded-full text-xs whitespace-nowrap border border-[#FDE68A]">
-                        <span className="material-symbols-outlined text-[14px]">pending</span> Collect COD: {item.codAmount.toLocaleString("vi-VN")} VND
+                      <span className="inline-flex items-center gap-1 bg-[#D8F3DC] text-[#2D6A4F] font-bold px-3 py-1 rounded-full text-xs whitespace-nowrap">
+                        <span className="material-symbols-outlined text-[14px]">check_circle</span> Pre-paid VietQR ({Math.round(item.grandTotal || 0).toLocaleString("vi-VN")} VND)
                       </span>
                     )}
                   </td>
@@ -428,10 +444,9 @@ export const OrderHandoffRemittance: React.FC = () => {
                         setSelectedOrder(item);
                         setIsInspectOpen(true);
                       }}
-                      className="inline-flex items-center gap-1.5 bg-[#4C0816] hover:bg-[#58111A] text-white font-bold text-xs px-4 py-2 rounded-full shadow-sm whitespace-nowrap transition-all ml-auto"
+                      className="inline-flex items-center justify-center bg-[#4C0816] hover:bg-[#58111A] text-white font-bold text-xs px-3.5 py-1.5 rounded-full shadow-xs whitespace-nowrap transition-all ml-auto cursor-pointer"
                     >
-                      <span>Inspect &amp; Handoff</span>
-                      <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
+                      <span>Inspect</span>
                     </button>
                   </td>
                 </tr>
@@ -442,23 +457,23 @@ export const OrderHandoffRemittance: React.FC = () => {
       </div>
 
       {/* QA Inspection & Handoff Verification Modal Dialog - Only rendered when isInspectOpen is true */}
-      {isInspectOpen && (
+      {isInspectOpen && selectedOrder && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
           onClick={() => setIsInspectOpen(false)}
         >
           <div
-            className="relative bg-white rounded-2xl border-[1.5px] border-[#7A3E2D] shadow-2xl p-6 sm:p-8 max-w-5xl w-full my-8 max-h-[90vh] overflow-y-auto"
+            className="relative bg-white rounded-2xl border border-[#7A3E2D]/30 shadow-2xl p-4 sm:p-5 max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Modal Header */}
-            <div className="flex items-start justify-between pb-5 border-b border-[#7A3E2D]/20 gap-4">
+            {/* Modal Header - Fixed Pin */}
+            <div className="flex items-start justify-between pb-3 border-b border-[#7A3E2D]/20 gap-4 shrink-0">
               <div className="flex flex-col">
                 <div className="flex items-center gap-2 mb-1">
                   <span className="inline-flex items-center gap-1.5 bg-[#D8F3DC] text-[#2D6A4F] text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-[#B7E4C7]">
                     <span className="material-symbols-outlined text-[13px]">task_alt</span> Ready for Departure
                   </span>
-                  <span className="font-mono text-xs text-secondary">STATION: POS-DN-01</span>
+                  <span className="font-mono text-xs text-secondary">STATION: SALES-01</span>
                 </div>
                 <h2 className="font-headline-md text-primary-container font-bold tracking-tight text-xl sm:text-2xl">
                   ORDER DISPATCH VERIFICATION • {selectedOrder.orderCode}
@@ -481,126 +496,72 @@ export const OrderHandoffRemittance: React.FC = () => {
               </button>
             </div>
 
-            {/* 2 Mandatory QA Photos Section (Uploaded by Decorator from GD-38) */}
-            <div className="my-6">
+            {/* Modal Scrollable Body */}
+            <div className="flex-1 overflow-y-auto pr-1 flex flex-col gap-3 py-2">
+            {/* Cake Inspection Photos Section */}
+            <div>
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-[#2D6A4F] text-[20px]">verified_user</span>
-                  <h3 className="font-title-md text-sm text-primary-container uppercase tracking-wide">
-                    Decorator QA Sign-off (2 Mandatory Photos Attached)
+                  <span className="material-symbols-outlined text-[#2D6A4F] text-[20px]">photo_camera</span>
+                  <h3 className="font-title-md text-sm text-primary-container uppercase tracking-wide font-bold">
+                    Cake Inspection Photos
                   </h3>
                 </div>
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#2D6A4F] bg-[#D8F3DC] px-2.5 py-0.5 rounded-full border border-[#B7E4C7]">
-                  Verified by {selectedOrder.chefName}
-                </span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Photo Box 1 */}
                 <div className="bg-surface-container rounded-xl p-3 border border-[#7A3E2D]/30 flex flex-col">
-                  <div className="relative w-full h-56 rounded-lg overflow-hidden bg-surface-dim mb-2.5 group">
+                  <div className="relative w-full h-40 rounded-lg overflow-hidden bg-surface-dim mb-2.5 group">
                     <img
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       alt="Turntable view finished cake"
-                      src="https://lh3.googleusercontent.com/aida-public/AB6AXuBPS_1sCUJNnGuc6H0xhiXjjMoVWVT4BTjyhH6sDM7kCv1BZ211xZst0TWBbQUsvdypHu8fjxcLYduTZer_s4Hsq1KfmGzBMEIfcW3Iu-VdYvmMaPB9v0Tbpyd31pqS1GjF9A0dQJMzHOtCiypE8gi_vTO3dBNsbjUIe_vJEVm8n5TE7GdI7sK3HxAm3svLy9H3bS4ZHjZrA-6GU90la3-Nrf_k87mti6LSPMboPO9cGTHkp7-tpAk"
+                      src={selectedOrder.cakePic || "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600"}
                     />
                     <div className="absolute top-2.5 left-2.5 px-2 py-1 rounded bg-[#4C0816]/90 text-surface text-[11px] font-bold tracking-wide backdrop-blur-sm">
                       TURNTABLE VIEW
                     </div>
-                    <div className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded bg-black/60 text-white text-[10px] font-mono">
-                      2026-09-28 13:14:02
-                    </div>
                   </div>
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-on-surface">1. Finished Cake on Turntable</span>
-                    <span className="text-secondary text-[11px]">20cm Pastel Blush • Gold Topper</span>
+                    <span className="font-bold text-on-surface">Finished Cake</span>
+                    <span className="text-secondary text-[11px] truncate max-w-[200px]">{selectedOrder.cakeType}</span>
                   </div>
                 </div>
 
                 {/* Photo Box 2 */}
                 <div className="bg-surface-container rounded-xl p-3 border border-[#7A3E2D]/30 flex flex-col">
-                  <div className="relative w-full h-56 rounded-lg overflow-hidden bg-surface-dim mb-2.5 group">
+                  <div className="relative w-full h-40 rounded-lg overflow-hidden bg-surface-dim mb-2.5 group">
                     <img
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      alt="Luxury Transparent Gift Box"
-                      src="https://lh3.googleusercontent.com/aida-public/AB6AXuBgnIqhUklbBB-hvnm6qTb-ivG4QY6bG26R70RyflK9XwaMRwYsf6_Ch3kYVUOoBZ7h5S_9UFXbJtRBvwMoEl_BXOnni1noIdgbf5w_RU-xs_PDSrkM8EBosFBJRdODvBFjpLsgSvtjcFQMTGBDrbxnurhwK8yDegjA44ULlVhlDzhWlbaMgqBIdWQpcCXgir35OjvvKY1r9TJ5OwFcy4aKyM_nDxlkPfC_WOqrRS4IsyaHaGryBSY"
+                      alt="Luxury Presentation Box"
+                      src={selectedOrder.boxPic || "https://images.unsplash.com/photo-1586788680434-30d324b2d46f?w=600"}
                     />
                     <div className="absolute top-2.5 left-2.5 px-2 py-1 rounded bg-[#4C0816]/90 text-surface text-[11px] font-bold tracking-wide backdrop-blur-sm">
                       PACKAGED &amp; SEALED
                     </div>
-                    <div className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded bg-black/60 text-white text-[10px] font-mono">
-                      2026-09-28 13:22:45
-                    </div>
                   </div>
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-on-surface">2. Luxury Transparent Gift Box</span>
-                    <span className="text-secondary text-[11px]">Burgundy Ribbon • Sealed Base</span>
+                    <span className="font-bold text-on-surface">Presentation Packaging</span>
+                    <span className="text-secondary text-[11px] truncate max-w-[200px]">{selectedOrder.packagingType || "Standard Boutique Box"}</span>
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Physical Handoff Checklist */}
-            <div className="bg-surface-container/60 rounded-xl p-4.5 border border-[#7A3E2D]/30 mb-6">
-              <span className="font-label-md text-secondary uppercase text-[11px] tracking-wider font-bold block mb-3">
-                Physical Handover Checklist (Mandatory Staff Sign-off)
-              </span>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <label className="flex items-start gap-2.5 p-2.5 bg-surface-container-lowest rounded-lg border border-[#7A3E2D]/20 cursor-pointer hover:border-[#7A3E2D]">
-                  <input
-                    checked={checklist.visualMatch}
-                    onChange={(e) => setChecklist({ ...checklist, visualMatch: e.target.checked })}
-                    className="mt-0.5 rounded text-primary-container focus:ring-[#C9A45C] h-4 w-4 accent-[#4C0816]"
-                    type="checkbox"
-                  />
-                  <div className="flex flex-col">
-                    <span className="text-xs font-semibold text-on-surface leading-tight">Visual &amp; Lettering Match</span>
-                    <span className="text-[11px] text-secondary mt-0.5">
-                      Matches customer draft: &ldquo;{selectedOrder.letteringText}&rdquo;
-                    </span>
-                  </div>
-                </label>
-
-                <label className="flex items-start gap-2.5 p-2.5 bg-surface-container-lowest rounded-lg border border-[#7A3E2D]/20 cursor-pointer hover:border-[#7A3E2D]">
-                  <input
-                    checked={checklist.accessories}
-                    onChange={(e) => setChecklist({ ...checklist, accessories: e.target.checked })}
-                    className="mt-0.5 rounded text-primary-container focus:ring-[#C9A45C] h-4 w-4 accent-[#4C0816]"
-                    type="checkbox"
-                  />
-                  <div className="flex flex-col">
-                    <span className="text-xs font-semibold text-on-surface leading-tight">Accessories Included</span>
-                    <span className="text-[11px] text-secondary mt-0.5">{selectedOrder.accessories}</span>
-                  </div>
-                </label>
-
-                <label className="flex items-start gap-2.5 p-2.5 bg-surface-container-lowest rounded-lg border border-[#7A3E2D]/20 cursor-pointer hover:border-[#7A3E2D]">
-                  <input
-                    checked={checklist.packagingVerified}
-                    onChange={(e) => setChecklist({ ...checklist, packagingVerified: e.target.checked })}
-                    className="mt-0.5 rounded text-primary-container focus:ring-[#C9A45C] h-4 w-4 accent-[#4C0816]"
-                    type="checkbox"
-                  />
-                  <div className="flex flex-col">
-                    <span className="text-xs font-semibold text-on-surface leading-tight">Presentation Packaging Verified</span>
-                    <span className="text-[11px] text-secondary mt-0.5">
-                      {selectedOrder.packagingType || "Standard food-grade presentation box and seals intact."}
-                    </span>
-                  </div>
-                </label>
-              </div>
-            </div>
-
             {/* Settlement Ledger & Driver Dispatch Box */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4.5 bg-surface-container-high rounded-xl border border-[#7A3E2D]/30 mb-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 bg-surface-container-high rounded-xl border border-[#7A3E2D]/20 mb-3">
               <div className="flex flex-col justify-between">
                 <div>
                   <span className="font-label-md text-secondary uppercase text-[11px] tracking-wider font-bold block mb-1">
                     Financial Settlement &amp; COD State
                   </span>
                   <div className="flex items-center gap-2 mt-1">
-                    {selectedOrder.isPrepaid ? (
+                    {selectedOrder.paymentState === "PAID_VIETQR" ? (
                       <span className="inline-flex items-center gap-1 bg-[#D8F3DC] text-[#2D6A4F] px-2.5 py-0.5 rounded-full text-xs font-bold border border-[#B7E4C7]">
-                        <span className="material-symbols-outlined text-[14px]">account_balance</span> Pre-paid 100% via VietQR Webhook
+                        <span className="material-symbols-outlined text-[14px]">account_balance</span> Pre-paid via VietQR Webhook
+                      </span>
+                    ) : selectedOrder.paymentState === "PAID_CASH" ? (
+                      <span className="inline-flex items-center gap-1 bg-[#D8F3DC] text-[#2D6A4F] px-2.5 py-0.5 rounded-full text-xs font-bold border border-[#B7E4C7]">
+                        <span className="material-symbols-outlined text-[14px]">payments</span> Cash / COD Settled
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 bg-[#FEF3C7] text-[#B45309] px-2.5 py-0.5 rounded-full text-xs font-bold border border-[#FDE68A]">
@@ -609,13 +570,13 @@ export const OrderHandoffRemittance: React.FC = () => {
                     )}
                   </div>
                   <p className="font-mono text-xs text-on-surface mt-2">
-                    VPBank TxID: <span className="font-bold">{selectedOrder.prepaidTxId}</span>
+                    Ref / TxID: <span className="font-bold">{selectedOrder.prepaidTxId}</span>
                   </p>
                 </div>
                 <div className="mt-3 pt-3 border-t border-[#7A3E2D]/20 flex items-center justify-between">
                   <span className="text-xs text-secondary font-semibold">COD Collection Due:</span>
                   <span className="font-price-numeric text-primary-container text-base font-bold">
-                    {selectedOrder.codAmount.toLocaleString("vi-VN")} VND
+                    {Math.round(selectedOrder.codAmount).toLocaleString("vi-VN")} VND
                   </span>
                 </div>
               </div>
@@ -629,68 +590,76 @@ export const OrderHandoffRemittance: React.FC = () => {
                     <span className="inline-flex items-center gap-1 bg-[#D8F3DC] text-[#2D6A4F] px-2.5 py-0.5 rounded-full text-xs font-bold border border-[#B7E4C7]">
                       <span className="material-symbols-outlined text-[14px]">local_shipping</span> {selectedOrder.deliveryType}
                     </span>
+                    <span className="text-[11px] font-mono font-bold text-[#4C0816]">
+                      {selectedOrder.orderStatus}
+                    </span>
                   </div>
                   <p className="font-body-md text-xs text-on-surface mt-2">
                     Destination: <span className="font-semibold">{selectedOrder.deliveryAddress}</span>
                   </p>
-                  {selectedOrder.driverName && (
-                    <p className="font-body-md text-xs text-on-surface mt-1">
-                      Driver: <span className="font-semibold">{selectedOrder.driverName}</span> •{" "}
-                      <span className="font-mono">{selectedOrder.driverPhone}</span>{" "}
-                      <span className="text-secondary font-mono text-[11px]">({selectedOrder.driverZone})</span>
-                    </p>
-                  )}
-                </div>
-                <div className="mt-3 pt-3 border-t border-[#7A3E2D]/20 flex items-center justify-between">
-                  <span className="text-xs text-secondary font-semibold">Cold Storage Compartment:</span>
-                  <span className="text-xs font-bold text-[#2D6A4F]">Active Zone B (4°C)</span>
+                  <p className="font-body-md text-xs text-on-surface mt-1">
+                    Inscription: <span className="font-semibold">{selectedOrder.letteringText}</span>
+                  </p>
                 </div>
               </div>
             </div>
 
-            {/* Master Action CTAs in Modal */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 pt-2">
+            </div>
+
+            {/* Master Action CTAs in Modal - Fixed Pinned Footer */}
+            <div className="shrink-0 pt-3 border-t border-[#7A3E2D]/20 bg-white flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-xs text-secondary">
                 <span className="material-symbols-outlined text-[16px] text-tertiary-fixed-dim">verified</span>
                 <span>
-                  Signed off by: <strong className="text-on-surface">Ta Quoc Thong [NV-BH]</strong> • Workstation POS-DN-01
+                  Workstation: <strong className="text-on-surface">SALES-01</strong> • Prepared by {selectedOrder.chefName}
                 </span>
               </div>
               <div className="flex items-center gap-3">
                 <Link
                   href={`/sales/delivery-note/${selectedOrder.id}`}
-                  className="border-2 border-[#7A3E2D] text-[#7A3E2D] font-bold h-12 px-6 rounded-full hover:bg-surface-container text-sm flex items-center justify-center gap-2 transition-colors"
+                  className="border-2 border-[#7A3E2D] text-[#7A3E2D] font-bold h-9 px-4 rounded-full hover:bg-surface-container text-xs flex items-center justify-center gap-2 transition-colors"
                 >
                   <span className="material-symbols-outlined text-[18px]">print</span>
                   <span>Print A5 Box Delivery Slip</span>
                 </Link>
-                <button
-                  onClick={() => {
-                    handleConfirmHandoff();
-                    setIsInspectOpen(false);
-                  }}
-                  className="bg-[#4C0816] hover:bg-[#58111A] text-white font-bold h-12 px-8 rounded-full shadow-md text-sm flex items-center justify-center gap-2 transition-all cursor-pointer"
-                  type="button"
-                >
-                  <span>Confirm Handed Over &amp; Mark Dispatched</span>
-                  <span className="material-symbols-outlined text-[18px]">done_all</span>
-                </button>
+                {selectedOrder.orderStatus === "COMPLETED" || selectedOrder.orderStatus === "DELIVERED" ? (
+                  <span className="bg-[#D8F3DC] text-[#2D6A4F] font-bold h-9 px-5 rounded-full text-xs flex items-center justify-center gap-1.5 border border-[#B7E4C7]">
+                    <span className="material-symbols-outlined text-[16px]">task_alt</span>
+                    <span>Delivery Completed</span>
+                  </span>
+                ) : (
+                  <button
+                    disabled={submitting}
+                    onClick={handleConfirmHandoff}
+                    className="bg-[#4C0816] hover:bg-[#58111A] disabled:opacity-60 text-white font-bold h-9 px-5 rounded-full shadow-xs text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+                    type="button"
+                  >
+                    <span>
+                      {submitting
+                        ? "Processing..."
+                        : selectedOrder.orderStatus === "OUT_FOR_DELIVERY"
+                        ? "Confirm Delivery Completed"
+                        : selectedOrder.codAmount > 0
+                        ? `Collect ${Math.round(selectedOrder.codAmount).toLocaleString("vi-VN")} đ & Dispatch`
+                        : "Confirm Handed Over & Mark Dispatched"}
+                    </span>
+                    <span className="material-symbols-outlined text-[18px]">done_all</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* Atelier Logistics Protocol Footer Note */}
+      {/* Atelier Protocol Footer Note */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-secondary pb-4 px-2">
         <div className="flex items-center gap-2">
-          <span className="material-symbols-outlined text-[16px]">format_image_left</span>
-          <span>Strict Temperature Protocol: Van chilled hold verified prior to handing over cake parcel.</span>
+          <span className="material-symbols-outlined text-[16px]">storefront</span>
+          <span>Da Nang Atelier Flagship • Front Desk Station #01</span>
         </div>
         <div className="flex items-center gap-4">
-          <span>Da Nang Atelier Flagship</span>
-          <span>•</span>
-          <span>Front Desk Station #01</span>
+          <span>Order Handoff &amp; Dispatch Management</span>
         </div>
       </div>
     </div>

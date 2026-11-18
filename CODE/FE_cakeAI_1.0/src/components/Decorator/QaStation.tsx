@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
+import { decoratorService, CakeDetailData } from "@/services/decoratorService";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -20,10 +21,10 @@ import {
   ArrowRight,
   Package,
   Layers,
-  Sparkles,
   Warehouse,
   User,
 } from "lucide-react";
+import { removeVietnameseTones } from "@/components/Shared/Kanban";
 
 interface QaStationProps {
   orderId?: string;
@@ -33,6 +34,13 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
   const router = useRouter();
 
   // State
+  const [cakeDetail, setCakeDetail] = useState<CakeDetailData | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const fileInputRef1 = useRef<HTMLInputElement>(null);
+  const fileInputRef2 = useRef<HTMLInputElement>(null);
+
   const [photo1Url, setPhoto1Url] = useState(
     "https://lh3.googleusercontent.com/aida-public/AB6AXuBzG7giCg6L5u76Esn2P2MPZf4PUOYrMuviy1jR8EhKZi0smhvXgFEopus-UKS87GWQaWmUfXzxGFnGKTnQ8mbeRUksieFbF3F-qwLKWsvD3aExigzGomAafXXzTrLc5w5pS73bbWYW37aewNe45BhDOr3y5MUqrsaGz2WcY_aIclvKIFPIF4svjerMMXwtcYpi0nOZXuzMGjnLGmkS_np6FyRCi3M14_9WIIfd-ga-6Dhbm2MEQOE"
   );
@@ -49,9 +57,49 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
   );
   const [issueDescription, setIssueDescription] = useState("");
   const [handoverNote, setHandoverNote] = useState(
-    "Topper secured with food-safe dowel; handle upright. Cold-chain chilled at 4°C ready for dispatch."
+    "Topper secured with food-safe dowel; handle upright. Presentation box sealed for handover."
   );
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    const loadDetail = async () => {
+      setIsLoading(true);
+      try {
+        const data = await decoratorService.fetchCakeDetail(orderId);
+        if (mounted && data) {
+          setCakeDetail(data);
+          if (data.cake_pic) setPhoto1Url(data.cake_pic);
+          if (data.box_pic) setPhoto2Url(data.box_pic);
+        }
+      } catch (err) {
+        console.warn("[QaStation] Error loading cake detail:", err);
+      } finally {
+        if (mounted) setIsLoading(false);
+      }
+    };
+    loadDetail();
+    return () => {
+      mounted = false;
+    };
+  }, [orderId]);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>, photoNumber: 1 | 2) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const result = event.target?.result as string;
+      if (photoNumber === 1) {
+        setPhoto1Url(result);
+        showToast("✓ Turntable cake photo uploaded successfully!");
+      } else {
+        setPhoto2Url(result);
+        showToast("✓ Packaged gift box photo uploaded successfully!");
+      }
+    };
+    reader.readAsDataURL(file);
+  };
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -59,14 +107,37 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
   };
 
   const handleRetake = (photoNumber: number) => {
-    showToast(`Camera Bay active: Capturing replacement shot for Photo ${photoNumber}...`);
+    if (photoNumber === 1) {
+      fileInputRef1.current?.click();
+    } else {
+      fileInputRef2.current?.click();
+    }
   };
 
-  const handleConfirmAndHandoff = () => {
-    showToast("✓ QA Gate Passed! Đã xác nhận 2 ảnh và chuyển đơn hàng sang Dispatch!");
-    setTimeout(() => {
-      router.push("/decorator/board");
-    }, 1200);
+  const handleConfirmAndHandoff = async () => {
+    setIsSubmitting(true);
+    showToast("Recording QA inspection dossier...");
+    const targetTaskId = cakeDetail?.production_task_id || orderId;
+    try {
+      const res = await decoratorService.submitQaInspection({
+        taskId: targetTaskId,
+        cakePicUrl: photo1Url,
+        boxPicUrl: photo2Url,
+        notes: handoverNote,
+      });
+      if (res.success) {
+        showToast("✓ QA Gate Passed! 2 photos persisted to DB and order moved to READY_FOR_HANDOFF!");
+        setTimeout(() => {
+          router.push("/decorator/board");
+        }, 1200);
+      } else {
+        showToast("Notice: " + res.message);
+        setIsSubmitting(false);
+      }
+    } catch (err: any) {
+      showToast("Error: " + (err?.message || "Unable to submit data"));
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -100,7 +171,7 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
           <div className="flex items-center gap-3">
             <div className="inline-flex items-center gap-2 bg-[#F9F2EE] py-1.5 px-3.5 rounded-full text-[#71594D] text-xs font-bold border border-[#7A3E2D]/15">
               <span className="w-2 h-2 rounded-full bg-[#2D6A4F] animate-pulse"></span>
-              <span>Lê Thị Lan Anh [NV-DECOR] • ID #DEC-01</span>
+              <span>Lan Anh Le [NV-DECOR] • ID #DEC-01</span>
             </div>
             <div className="w-8 h-8 rounded-full bg-[#280006] text-[#FFDEA4] flex items-center justify-center font-bold text-xs shadow-sm">
               LA
@@ -111,6 +182,21 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
 
       {/* MAIN VIEWPORT CONTAINER */}
       <main className="w-full flex-1 p-4 sm:p-6 lg:p-8 flex flex-col items-center">
+        {/* Hidden Camera File Inputs for Dual Photo Capture */}
+        <input
+          ref={fileInputRef1}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => handleFileChange(e, 1)}
+        />
+        <input
+          ref={fileInputRef2}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => handleFileChange(e, 2)}
+        />
         <div className="w-full max-w-7xl bg-[#FFFFFF] rounded-2xl shadow-sm border border-[#7A3E2D]/20 p-6 sm:p-8 flex flex-col gap-6">
           {/* Top Order Meta & Title Context */}
           <div className="flex flex-col gap-3 pb-6 border-b border-[#7A3E2D]/15">
@@ -126,7 +212,7 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
                 <span>Due: 14:00 Today</span>
               </span>
               <span className="bg-[#F3EDE9] text-[#71594D] text-xs font-bold px-3 py-1 rounded-full">
-                Thạch Hoài Trang (0905 123 456)
+                {removeVietnameseTones(cakeDetail?.customer_name || 'Valued Patron')} ({cakeDetail?.customer_phone || '0905 123 456'})
               </span>
             </div>
 
@@ -191,7 +277,7 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
               <div className="bg-[#FFFFFF] rounded-xl p-3.5 text-xs space-y-1.5 border border-[#7A3E2D]/10">
                 <div className="flex items-center gap-2 text-[#280006] font-medium">
                   <CheckCircle className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>Clear angle displaying verbatim lettering: “Happy 5th Birthday An”</span>
+                  <span>Clear angle displaying verbatim lettering: “{cakeDetail?.lettering_text || 'Happy 5th Birthday An'}”</span>
                 </div>
                 <div className="flex items-center gap-2 text-[#280006] font-medium">
                   <CheckCircle className="w-4 h-4 text-emerald-700 shrink-0" />
@@ -317,7 +403,7 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
               value={handoverNote}
               onChange={(e) => setHandoverNote(e.target.value)}
               className="w-full min-h-[46px] px-4 py-2 rounded-xl bg-[#F9F2EE] text-xs text-[#1D1B19] focus:outline-none focus:ring-2 focus:ring-[#4C0816] border border-[#7A3E2D]/15 shadow-inner"
-              placeholder="Nhập ghi chú giao nhận, nhiệt độ bảo quản lạnh hoặc hướng dẫn bưng bê..."
+              placeholder="Enter delivery notes, cold storage guidance or fragile handling care..."
             />
           </div>
 

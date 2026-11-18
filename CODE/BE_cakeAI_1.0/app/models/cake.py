@@ -1,5 +1,5 @@
 import uuid
-from sqlalchemy import Column, String, Boolean, Numeric, DateTime, ForeignKey
+from sqlalchemy import Column, String, Boolean, Numeric, DateTime, ForeignKey, Integer
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
@@ -14,6 +14,11 @@ class Cake(Base):
     cake_name = Column(String(200), nullable=False)
     image_url = Column(String(500), nullable=False)
     base_price = Column(Numeric(12, 2), nullable=False, default=0.0)
+    daily_stock = Column(Integer, nullable=False, default=0)
+    fulfillment_type = Column(String(30), nullable=False, default="PRE_ORDER")
+    prep_time_minutes = Column(Integer, nullable=False, default=30)
+    flavor = Column(String(200), nullable=True, default="Vanilla")
+    description = Column(String, nullable=True, default="Artisanal atelier recipe baked fresh daily with premium ingredients.")
     is_available = Column(Boolean, nullable=False, default=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 

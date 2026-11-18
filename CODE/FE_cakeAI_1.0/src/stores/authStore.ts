@@ -1,8 +1,9 @@
 import { create } from "zustand";
+import { persist, createJSONStorage } from "zustand/middleware";
 
 export interface SavedAddress {
   id: string;
-  label: string; // e.g., "Home (Hải Châu)", "Office (Trần Phú)", "University (Duy Tân)"
+  label: string; // e.g., "Home (Hai Chau)", "Office (Tran Phu)", "University (Duy Tan)"
   recipientName: string;
   phone: string;
   streetAddress: string;
@@ -60,16 +61,54 @@ export const MOCK_MEMBER_USER: UserProfile = {
   authProvider: "LOCAL",
 };
 
+/**
+ * Synchronizes persistent cookies and localStorage across standard auth keys
+ * (cakeai_token, client_token, access_token) with a 7-day lifetime.
+ */
+export const syncAuthCookies = (token: string | null) => {
+  if (typeof document === "undefined") return;
+
+  if (token && token.trim().length > 0) {
+    const maxAge = 60 * 60 * 24 * 7; // 7 days in seconds
+    document.cookie = `cakeai_token=${token}; path=/; max-age=${maxAge}; SameSite=Lax;`;
+    document.cookie = `client_token=${token}; path=/; max-age=${maxAge}; SameSite=Lax;`;
+    document.cookie = `cakeai_role=CUSTOMER; path=/; max-age=${maxAge}; SameSite=Lax;`;
+
+    try {
+      localStorage.setItem("cakeai_token", token);
+      localStorage.setItem("access_token", token);
+      localStorage.setItem("accessToken", token);
+    } catch (_) {}
+  } else {
+    document.cookie = "cakeai_token=; path=/; max-age=0; SameSite=Lax;";
+    document.cookie = "client_token=; path=/; max-age=0; SameSite=Lax;";
+    document.cookie = "cakeai_role=; path=/; max-age=0; SameSite=Lax;";
+
+    try {
+      localStorage.removeItem("cakeai_token");
+      localStorage.removeItem("access_token");
+      localStorage.removeItem("accessToken");
+      localStorage.removeItem("auth_token");
+    } catch (_) {}
+  }
+};
+
 interface AuthState {
   user: UserProfile | null;
+  token: string | null;
   isAuthenticated: boolean;
   customerType: "GUEST" | "MEMBER";
+  hasHydrated: boolean;
 
   // Auth actions
-  login: (user: UserProfile) => void;
-  loginAsMember: (customUser?: Partial<UserProfile>) => void;
+  login: (user: UserProfile, token?: string) => void;
+  loginAsMember: (customUser?: Partial<UserProfile>, token?: string) => void;
   continueAsGuest: () => void;
   logout: () => void;
+  restoreSession: (token: string, user: UserProfile) => void;
+  setToken: (token: string) => void;
+  setHasHydrated: (hydrated: boolean) => void;
+  checkAndSyncSession: () => Promise<void>;
   updateProfile: (updatedData: {
     name?: string;
     phone?: string;
@@ -83,161 +122,262 @@ interface AuthState {
   setDefaultAddress: (id: string) => void;
 }
 
-export const useAuthStore = create<AuthState>((set, get) => ({
-  // Default: Start as Guest customer so visitors can experience seamless guest browsing & checkout
-  user: null,
-  isAuthenticated: false,
-  customerType: "GUEST",
-
-  login: (user) => {
-    const fullUser: UserProfile = {
-      ...MOCK_MEMBER_USER,
-      ...user,
-      savedAddresses: user.savedAddresses || MOCK_SAVED_ADDRESSES,
-    };
-    if (typeof document !== "undefined") {
-      document.cookie = "cakeai_role=CUSTOMER; path=/;";
-      document.cookie = "cakeai_token=mock-cust-token; path=/;";
-    }
-    set({
-      user: fullUser,
-      isAuthenticated: true,
-      customerType: "MEMBER",
-    });
-  },
-
-  loginAsMember: (customUser) => {
-    const today = getTodayFormattedDate();
-    const mergedUser: UserProfile = {
-      ...MOCK_MEMBER_USER,
-      memberSince: customUser?.memberSince || today,
-      ...customUser,
-      fixedAddress: customUser?.fixedAddress || DEFAULT_FIXED_ADDRESS,
-      savedAddresses: customUser?.savedAddresses || MOCK_SAVED_ADDRESSES,
-    };
-    if (typeof document !== "undefined") {
-      document.cookie = "cakeai_role=CUSTOMER; path=/;";
-      document.cookie = "cakeai_token=mock-cust-token; path=/;";
-    }
-    set({
-      user: mergedUser,
-      isAuthenticated: true,
-      customerType: "MEMBER",
-    });
-  },
-
-  continueAsGuest: () => {
-    if (typeof document !== "undefined") {
-      document.cookie = "cakeai_role=; path=/; max-age=0;";
-      document.cookie = "cakeai_token=; path=/; max-age=0;";
-    }
-    set({
+export const useAuthStore = create<AuthState>()(
+  persist(
+    (set, get) => ({
       user: null,
+      token: null,
       isAuthenticated: false,
       customerType: "GUEST",
-    });
-  },
+      hasHydrated: false,
 
-  logout: () => {
-    if (typeof document !== "undefined") {
-      document.cookie = "cakeai_role=; path=/; max-age=0;";
-      document.cookie = "cakeai_token=; path=/; max-age=0;";
+      setHasHydrated: (hydrated: boolean) => {
+        set({ hasHydrated: hydrated });
+      },
+
+      login: (user, token) => {
+        const effectiveToken =
+          token ||
+          get().token ||
+          (typeof window !== "undefined"
+            ? localStorage.getItem("cakeai_token") || localStorage.getItem("access_token")
+            : null) ||
+          "mock-cust-token";
+
+        const fullUser: UserProfile = {
+          ...MOCK_MEMBER_USER,
+          ...user,
+          savedAddresses: user.savedAddresses || MOCK_SAVED_ADDRESSES,
+        };
+
+        syncAuthCookies(effectiveToken);
+        set({
+          user: fullUser,
+          token: effectiveToken,
+          isAuthenticated: true,
+          customerType: "MEMBER",
+        });
+      },
+
+      loginAsMember: (customUser, token) => {
+        const today = getTodayFormattedDate();
+        const effectiveToken =
+          token ||
+          get().token ||
+          (typeof window !== "undefined"
+            ? localStorage.getItem("cakeai_token") || localStorage.getItem("access_token")
+            : null) ||
+          "mock-cust-token";
+
+        const mergedUser: UserProfile = {
+          ...MOCK_MEMBER_USER,
+          memberSince: customUser?.memberSince || today,
+          ...customUser,
+          fixedAddress: customUser?.fixedAddress || DEFAULT_FIXED_ADDRESS,
+          savedAddresses: customUser?.savedAddresses || MOCK_SAVED_ADDRESSES,
+        };
+
+        syncAuthCookies(effectiveToken);
+        set({
+          user: mergedUser,
+          token: effectiveToken,
+          isAuthenticated: true,
+          customerType: "MEMBER",
+        });
+      },
+
+      restoreSession: (token, user) => {
+        syncAuthCookies(token);
+        set({
+          user,
+          token,
+          isAuthenticated: true,
+          customerType: "MEMBER",
+        });
+      },
+
+      setToken: (token) => {
+        syncAuthCookies(token);
+        set({ token, isAuthenticated: true });
+      },
+
+      continueAsGuest: () => {
+        syncAuthCookies(null);
+        set({
+          user: null,
+          token: null,
+          isAuthenticated: false,
+          customerType: "GUEST",
+        });
+      },
+
+      logout: () => {
+        syncAuthCookies(null);
+        set({
+          user: null,
+          token: null,
+          isAuthenticated: false,
+          customerType: "GUEST",
+        });
+      },
+
+      checkAndSyncSession: async () => {
+        const currentToken =
+          get().token ||
+          (typeof window !== "undefined"
+            ? localStorage.getItem("cakeai_token") || localStorage.getItem("access_token")
+            : null);
+
+        if (!currentToken) return;
+
+        // Ensure cookies match localStorage
+        syncAuthCookies(currentToken);
+
+        try {
+          const apiBase =
+            process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+          const res = await fetch(`${apiBase}/client/auth/profile`, {
+            headers: {
+              Authorization: `Bearer ${currentToken}`,
+            },
+          });
+
+          if (res.ok) {
+            const json = await res.json();
+            if (json.status === 1 && json.data) {
+              const u = json.data;
+              const prevUser = get().user;
+              set({
+                token: currentToken,
+                isAuthenticated: true,
+                customerType: "MEMBER",
+                user: {
+                  ...MOCK_MEMBER_USER,
+                  ...prevUser,
+                  id: String(u.user_id || u.sub || prevUser?.id || "d4fdb95b-7349-4432-9113-aaec6665f72e"),
+                  name: u.full_name || prevUser?.name || "Customer Member",
+                  email: u.email || prevUser?.email || "customer@customcake.vn",
+                  phone: u.phone || prevUser?.phone || "0774568612",
+                  authProvider: u.auth_provider || prevUser?.authProvider || "LOCAL",
+                },
+              });
+            }
+          }
+          // Do NOT aggressively call get().logout() on 401:
+          // Keep cached client session so the user is never repeatedly forced to sign in again after using features
+        } catch {
+          // If backend is temporarily offline, retain local cached session so user is never abruptly logged out
+        }
+      },
+
+      updateProfile: (updatedData) => {
+        const user = get().user;
+        if (!user) return;
+        const currentFixed = user.fixedAddress || DEFAULT_FIXED_ADDRESS;
+        const updatedFixed: FixedAddress = {
+          ...currentFixed,
+          ...(updatedData.fixedAddress || {}),
+        };
+
+        let updatedSaved = [...user.savedAddresses];
+        const defaultIdx = updatedSaved.findIndex((a) => a.isDefault);
+        const extra = updatedData as { lat?: number; lng?: number; distanceKm?: number };
+        if (defaultIdx >= 0 && updatedData.fixedAddress?.streetAddress) {
+          updatedSaved[defaultIdx] = {
+            ...updatedSaved[defaultIdx],
+            streetAddress: updatedFixed.streetAddress,
+            district: updatedFixed.district,
+            lat: extra.lat ?? updatedSaved[defaultIdx].lat,
+            lng: extra.lng ?? updatedSaved[defaultIdx].lng,
+            distanceKm: extra.distanceKm ?? updatedSaved[defaultIdx].distanceKm,
+          };
+        }
+
+        const updatedUser: UserProfile = {
+          ...user,
+          name: updatedData.name !== undefined ? updatedData.name : user.name,
+          phone: updatedData.phone !== undefined ? updatedData.phone : user.phone,
+          fixedAddress: updatedFixed,
+          savedAddresses: updatedSaved,
+        };
+        set({ user: updatedUser });
+      },
+
+      addSavedAddress: (address) => {
+        const user = get().user;
+        if (!user) return;
+        const newId = `addr-${Date.now()}`;
+        const newAddr: SavedAddress = {
+          ...address,
+          id: newId,
+        };
+        const updated = [...user.savedAddresses, newAddr];
+        set({
+          user: {
+            ...user,
+            savedAddresses: updated,
+          },
+        });
+      },
+
+      updateSavedAddress: (id, updatedFields) => {
+        const user = get().user;
+        if (!user) return;
+        const updated = user.savedAddresses.map((a) =>
+          a.id === id ? { ...a, ...updatedFields } : a
+        );
+        set({
+          user: {
+            ...user,
+            savedAddresses: updated,
+          },
+        });
+      },
+
+      deleteSavedAddress: (id) => {
+        const user = get().user;
+        if (!user) return;
+        const updated = user.savedAddresses.filter((a) => a.id !== id);
+        set({
+          user: {
+            ...user,
+            savedAddresses: updated,
+          },
+        });
+      },
+
+      setDefaultAddress: (id) => {
+        const user = get().user;
+        if (!user) return;
+        const updated = user.savedAddresses.map((a) => ({
+          ...a,
+          isDefault: a.id === id,
+        }));
+        set({
+          user: {
+            ...user,
+            savedAddresses: updated,
+          },
+        });
+      },
+    }),
+    {
+      name: "customcakeai_customer_auth_v1",
+      storage: createJSONStorage(() => localStorage),
+      partialize: (state) => ({
+        user: state.user,
+        token: state.token,
+        isAuthenticated: state.isAuthenticated,
+        customerType: state.customerType,
+      }),
+      onRehydrateStorage: () => (state) => {
+        if (state) {
+          state.setHasHydrated(true);
+          if (state.token && state.isAuthenticated) {
+            syncAuthCookies(state.token);
+          }
+        }
+      },
     }
-    set({
-      user: null,
-      isAuthenticated: false,
-      customerType: "GUEST",
-    });
-  },
-
-  updateProfile: (updatedData) => {
-    const user = get().user;
-    if (!user) return;
-    const currentFixed = user.fixedAddress || DEFAULT_FIXED_ADDRESS;
-    const updatedFixed: FixedAddress = {
-      ...currentFixed,
-      ...(updatedData.fixedAddress || {}),
-    };
-
-    let updatedSaved = [...user.savedAddresses];
-    const defaultIdx = updatedSaved.findIndex((a) => a.isDefault);
-    const extra = updatedData as { lat?: number; lng?: number; distanceKm?: number };
-    if (defaultIdx >= 0 && updatedData.fixedAddress?.streetAddress) {
-      updatedSaved[defaultIdx] = {
-        ...updatedSaved[defaultIdx],
-        streetAddress: updatedFixed.streetAddress,
-        district: updatedFixed.district,
-        lat: extra.lat ?? updatedSaved[defaultIdx].lat,
-        lng: extra.lng ?? updatedSaved[defaultIdx].lng,
-        distanceKm: extra.distanceKm ?? updatedSaved[defaultIdx].distanceKm,
-      };
-    }
-
-    const updatedUser: UserProfile = {
-      ...user,
-      name: updatedData.name !== undefined ? updatedData.name : user.name,
-      phone: updatedData.phone !== undefined ? updatedData.phone : user.phone,
-      fixedAddress: updatedFixed,
-      savedAddresses: updatedSaved,
-    };
-    set({ user: updatedUser });
-  },
-
-  addSavedAddress: (address) => {
-    const user = get().user;
-    if (!user) return;
-    const newId = `addr-${Date.now()}`;
-    const newAddr: SavedAddress = {
-      ...address,
-      id: newId,
-    };
-    const updated = [...user.savedAddresses, newAddr];
-    set({
-      user: {
-        ...user,
-        savedAddresses: updated,
-      },
-    });
-  },
-
-  updateSavedAddress: (id, updatedFields) => {
-    const user = get().user;
-    if (!user) return;
-    const updated = user.savedAddresses.map((a) =>
-      a.id === id ? { ...a, ...updatedFields } : a
-    );
-    set({
-      user: {
-        ...user,
-        savedAddresses: updated,
-      },
-    });
-  },
-
-  deleteSavedAddress: (id) => {
-    const user = get().user;
-    if (!user) return;
-    const updated = user.savedAddresses.filter((a) => a.id !== id);
-    set({
-      user: {
-        ...user,
-        savedAddresses: updated,
-      },
-    });
-  },
-
-  setDefaultAddress: (id) => {
-    const user = get().user;
-    if (!user) return;
-    const updated = user.savedAddresses.map((a) => ({
-      ...a,
-      isDefault: a.id === id,
-    }));
-    set({
-      user: {
-        ...user,
-        savedAddresses: updated,
-      },
-    });
-  },
-}));
+  )
+);

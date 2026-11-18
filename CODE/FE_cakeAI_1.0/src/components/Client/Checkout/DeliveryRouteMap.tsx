@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { useClientTranslation } from "@/i18n/useClientTranslation";
 
 interface DeliveryRouteMapProps {
   originLat: number;
@@ -19,7 +20,7 @@ interface DeliveryRouteMapProps {
 export default function DeliveryRouteMap({
   originLat = 16.0544,
   originLng = 108.2195,
-  originAddress = "439 Phan Châu Trinh, Hải Châu, Đà Nẵng",
+  originAddress = "439 Phan Chau Trinh, Hai Chau, Da Nang",
   destLat,
   destLng,
   destAddress,
@@ -27,6 +28,7 @@ export default function DeliveryRouteMap({
   durationMins,
   routeCoordinates,
 }: DeliveryRouteMapProps) {
+  const { locale } = useClientTranslation();
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const routeLayerRef = useRef<L.Polyline | null>(null);
@@ -180,7 +182,7 @@ export default function DeliveryRouteMap({
       }
     }
 
-    // Draw the Real Road Route Polyline (Đường ship kẻ nối từ tiệm bánh đến nhà khách)
+    // Draw the Real Road Route Polyline (Courier road route from atelier to delivery destination)
     if (activeRoutePoints.length > 1) {
       if (routeLayerRef.current) {
         routeLayerRef.current.remove();
@@ -244,10 +246,12 @@ export default function DeliveryRouteMap({
       <div className="bg-[#280006] text-white px-4 py-2.5 flex items-center justify-between text-xs">
         <div className="flex items-center gap-2">
           <span className="w-2.5 h-2.5 rounded-full bg-[#E8C176] animate-pulse"></span>
-          <span className="font-bold tracking-tight">Real-Time Road Dispatch Route (OSRM Engine)</span>
+          <span className="font-bold tracking-tight">
+            {locale === "vi" ? "Tuyến đường giao bánh dự kiến" : "Real-Time Road Dispatch Route (OSRM Engine)"}
+          </span>
         </div>
         <span className="text-[11px] text-[#FFDAD6] font-mono font-bold">
-          {distanceKm.toFixed(1)} km Road Distance
+          {distanceKm.toFixed(1)} {locale === "vi" ? "km đường bộ" : "km Road Distance"}
         </span>
       </div>
 
@@ -273,7 +277,14 @@ export default function DeliveryRouteMap({
               {destAddress.split(",")[0] || destAddress}
             </span>
             <span className="text-[11px] text-[#71594D]">
-              From 439 Phan Châu Trinh • {durationMins ? `~${durationMins} mins` : "Real road routing"}
+              {locale === "vi" ? "Từ 439 Phan Châu Trinh" : "From 439 Phan Chau Trinh"} •{" "}
+              {durationMins
+                ? locale === "vi"
+                  ? `~${durationMins} phút`
+                  : `~${durationMins} mins`
+                : locale === "vi"
+                ? "Tuyến đường thực tế"
+                : "Real road routing"}
             </span>
           </div>
         </div>
@@ -289,9 +300,13 @@ export default function DeliveryRouteMap({
             }`}
           >
             {isOver10Km
-              ? "Exceeds 10 km Radius"
+              ? locale === "vi"
+                ? "Quá bán kính 10 km"
+                : "Exceeds 10 km Radius"
               : isFreeShip
-              ? "Free Delivery (≤ 2 km)"
+              ? locale === "vi"
+                ? "Miễn phí giao (≤ 2 km)"
+                : "Free Delivery (≤ 2 km)"
               : `${distanceKm.toFixed(1)} km (+${Math.round((distanceKm - 2) * 10).toLocaleString("vi-VN")},000 ₫)`}
           </span>
         </div>

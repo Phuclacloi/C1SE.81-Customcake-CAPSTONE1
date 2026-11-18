@@ -1,29 +1,32 @@
 "use client";
 
-import React from "react";
-import { StationHeader, PortalComplianceFooter } from "@/components/Common";
+import React, { useEffect } from "react";
+import { StationHeader } from "@/components/Common";
+import { useStaffAuthStore } from "@/stores/staffAuthStore";
 
 export default function DecoratorLayout({ children }: { children: React.ReactNode }) {
+  const switchRole = useStaffAuthStore((s) => s.switchRole);
+
+  useEffect(() => {
+    switchRole("DECORATOR");
+  }, [switchRole]);
+
   return (
-    <div className="min-h-screen w-full flex flex-col bg-[#FFF8F4] text-[#1D1B19]">
-      {/* 1. Inherited Fixed Station Header for Decorator */}
+    <div className="h-[100dvh] max-h-[100dvh] w-full flex flex-col bg-[#FFF8F4] text-[#1D1B19] overflow-hidden">
+      {/* 1. Inherited Fixed Station Header for Decorator (<= 56px) */}
       <StationHeader
         stationIcon="🎨"
         stationTitle="Decor Board"
         stationSubtitle="Station DEC-01 • Cake Piping, Toppings & QA Verification"
-        statusText="Decor Workbench Live"
-        roleBadgeText="NV-DECOR • Senior Artisan"
+        roleBadgeText="STAFF-DECOR • Senior Artisan"
         roleShortCode="🧁"
-        exitHref="/sales/dashboard"
+        exitHref="/home"
       />
 
-      {/* 2. Full-Width 100% Fluid Decor Kanban Body */}
-      <main className="flex-1 w-full p-4 sm:p-6 flex flex-col">{children}</main>
-
-      {/* 3. Inherited Compliance Footer */}
-      <div className="px-6">
-        <PortalComplianceFooter />
-      </div>
+      {/* 2. Full-Width 100% Fluid Decor Kanban Body taking remaining viewport height */}
+      <main className="flex-1 w-full p-2 sm:p-2.5 flex flex-col min-h-0 overflow-hidden">
+        {children}
+      </main>
     </div>
   );
 }

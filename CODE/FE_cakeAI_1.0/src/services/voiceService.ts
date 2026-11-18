@@ -73,7 +73,7 @@ export class VoiceRecordingManager {
     callbacksOrPreview?: ((interim: string) => void) | VoiceRecordingCallbacks
   ): Promise<void> {
     if (!VoiceRecordingManager.isSupported()) {
-      throw new Error("Trình duyệt không hỗ trợ MediaRecorder hoặc quyền truy cập microphone.");
+      throw new Error("Browser does not support MediaRecorder or microphone permission was denied.");
     }
 
     const callbacks: VoiceRecordingCallbacks =
@@ -392,7 +392,7 @@ export async function uploadAndTranscribeAudio(
     });
 
     if (!uploadRes.ok) {
-      throw new Error(`Tải lên âm thanh thất bại (HTTP ${uploadRes.status})`);
+      throw new Error(`Audio upload failed (HTTP ${uploadRes.status})`);
     }
 
     // Step 2: Transcode + Transcribe with PhoWhisper & Regional Dialect Normalizer (AC-02 & AC-03)
@@ -409,7 +409,7 @@ export async function uploadAndTranscribeAudio(
     });
 
     if (!transcribeRes.ok) {
-      throw new Error(`Nhận dạng PhoWhisper thất bại (HTTP ${transcribeRes.status})`);
+      throw new Error(`PhoWhisper speech recognition failed (HTTP ${transcribeRes.status})`);
     }
 
     const transcribeData = await transcribeRes.json();
@@ -433,7 +433,7 @@ export async function uploadAndTranscribeAudio(
       sessionId: activeSessionId,
       phowhisperConnected: data.phowhisper_connected ?? false,
       detectedLanguage: data.detected_language || language,
-      regionalDialect: data.regional_dialect || "Miền Bắc / Phổ thông tiêu chuẩn",
+      regionalDialect: data.regional_dialect || "Standard Vietnamese Dialect",
       guardrail,
     };
   } catch (error: unknown) {
@@ -449,9 +449,9 @@ export async function uploadAndTranscribeAudio(
       sessionId: activeSessionId,
       phowhisperConnected: false,
       detectedLanguage: language,
-      regionalDialect: "Miền Bắc / Phổ thông tiêu chuẩn",
+      regionalDialect: "Standard Vietnamese Dialect",
       guardrail,
-      errorMessage: error instanceof Error ? error.message : "Không thể kết nối đến Voice API",
+      errorMessage: error instanceof Error ? error.message : "Unable to connect to Voice API service",
     };
   }
 }

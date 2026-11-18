@@ -71,6 +71,8 @@ export interface OrderItem {
   price: number;
   quantity: number;
   customization?: CakeCustomizationSpec;
+  fulfillmentType?: string;
+  isCustomCake?: boolean;
 }
 
 export interface Order {
