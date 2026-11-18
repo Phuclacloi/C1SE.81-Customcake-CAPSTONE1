@@ -35,6 +35,7 @@ export interface MenuCakeItem {
   priceFormatted: string;
   size: string;
   desc: string;
+  description?: string;
   mainCategory: MainCategoryType;
   categoryLabel?: string;
   rawCategoryName?: string;

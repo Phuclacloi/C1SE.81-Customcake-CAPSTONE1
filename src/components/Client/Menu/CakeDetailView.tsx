@@ -132,6 +132,10 @@ export default function CakeDetailView({
                   c.description ||
                   matchedStatic?.desc ||
                   "Artisanal atelier recipe baked fresh daily with premium ingredients.",
+                description:
+                  c.description ||
+                  matchedStatic?.desc ||
+                  "Artisanal atelier recipe baked fresh daily with premium ingredients.",
                 mainCategory: resolvedMainCategory,
                 categoryLabel:
                   resolvedMainCategory === "Snacks"

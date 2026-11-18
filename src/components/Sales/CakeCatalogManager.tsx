@@ -149,7 +149,8 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
         return (
           item.name.toLowerCase().includes(q) ||
           item.flavor.toLowerCase().includes(q) ||
-          item.sku.toLowerCase().includes(q)
+          item.sku.toLowerCase().includes(q) ||
+          Boolean(item.description && item.description.toLowerCase().includes(q))
         );
       }
       return true;
@@ -578,7 +579,7 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
                       </div>
                     </td>
                     <td className="px-3 py-1.5 align-middle">
-                      <div className="min-w-0 leading-tight">
+                      <div className="min-w-0 leading-tight" title={cake.description || "Artisanal atelier recipe baked fresh daily with premium ingredients."}>
                         <div className="text-xs font-bold text-[#4C0816] truncate">{cake.name}</div>
                         <div className="text-[10px] text-[#71594D] truncate mt-0.5">
                           {cake.flavor} •{" "}

@@ -5,6 +5,7 @@ import { mapDbCategoryToMainCategory } from "@/components/Client/Menu/menuData";
 export interface BackendRecommendationItem {
   cake_id: string;
   name: string;
+  description?: string | null;
   image?: string | null;
   price: number;
   category?: string | null;
@@ -191,6 +192,11 @@ export function useCakeRecommendation(
           matched?.size ||
           (isReadyToEat ? "Portion / Box" : "Size 16cm (4–6 servings)"),
         desc:
+          item.description ||
+          matched?.desc ||
+          "Artisanal atelier recipe baked fresh daily with premium ingredients.",
+        description:
+          item.description ||
           matched?.desc ||
           "Artisanal atelier recipe baked fresh daily with premium ingredients.",
         mainCategory: normalizeCategory(
