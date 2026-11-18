@@ -1160,6 +1160,7 @@ export default function CheckoutView() {
         items: (items && items.length > 0) ? items.map((it) => ({
           cake_id: it.cakeId || undefined,
           cake_name: it.cakeName,
+          image_url: it.customization?.customConceptImageUrl || it.cakeImage || undefined,
           quantity: it.quantity || 1,
           selected_size_cm: it.customization?.size ? Number(it.customization.size) : 16.0,
           frosting_color: it.customization?.frostingColor || undefined,

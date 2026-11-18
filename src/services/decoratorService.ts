@@ -42,6 +42,8 @@ export interface BackendDecoratorTask {
     frosting_color?: string | null;
     lettering_text?: string | null;
     item_fulfillment_type?: string;
+    image_url?: string | null;
+    is_custom?: boolean;
   }>;
   item_count?: number;
 }
@@ -111,6 +113,8 @@ export interface CakeDetailData {
     frosting_color?: string | null;
     lettering_text?: string | null;
     item_fulfillment_type?: string;
+    image_url?: string | null;
+    is_custom?: boolean;
   }>;
   item_count?: number;
 }

@@ -479,6 +479,74 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
                 </span>
               </div>
 
+              {cakeDetail?.order_items && cakeDetail.order_items.length > 0 && (
+                <div className="bg-[#FFF8F4] p-4 rounded-xl border border-[#7A3E2D]/20 flex flex-col gap-2.5 shadow-sm">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#71594D]">
+                    Ordered Items Breakdown ({cakeDetail.order_items.length}{" "}
+                    {cakeDetail.order_items.length === 1 ? "Item" : "Items"})
+                  </span>
+                  <div className="space-y-2">
+                    {cakeDetail.order_items.map((it, idx) => {
+                      const isRte = it.item_fulfillment_type === "READY_TO_EAT";
+                      const isCustom = !isRte && Boolean(it.is_custom);
+                      return (
+                        <div
+                          key={idx}
+                          className="p-2.5 rounded-lg bg-white border border-[#7A3E2D]/15 flex items-center justify-between gap-3"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <img
+                              src={it.image_url || displayConceptImg}
+                              alt={it.cake_name}
+                              className="w-10 h-10 rounded-lg object-cover border border-[#7A3E2D]/20 shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="text-xs font-bold text-[#1D1B19] truncate">
+                                  {formatEnglishCakeTitle(it.cake_name)}
+                                </span>
+                                <span
+                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
+                                    isRte
+                                      ? "bg-[#E0F2FE] text-[#0369A1]"
+                                      : isCustom
+                                      ? "bg-[#FCE7F3] text-[#9D174D]"
+                                      : "bg-[#FEF3C7] text-[#92400E]"
+                                  }`}
+                                >
+                                  {isRte
+                                    ? "Ready-to-Eat Showcase"
+                                    : isCustom
+                                    ? "Bespoke Custom Cake"
+                                    : "Pre-Order Oven Cake"}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2 text-[11px] text-[#544243] mt-0.5 flex-wrap">
+                                <span>{it.selected_size_cm ? `${it.selected_size_cm}cm` : "Standard"}</span>
+                                {it.frosting_color && (
+                                  <span className="inline-flex items-center gap-1">
+                                    •
+                                    <span
+                                      className="w-2.5 h-2.5 rounded-full border border-black/20 inline-block"
+                                      style={{ backgroundColor: getFrostingHex(it.frosting_color) }}
+                                    ></span>
+                                    {it.frosting_color}
+                                  </span>
+                                )}
+                                {it.lettering_text && <span>• &quot;{it.lettering_text}&quot;</span>}
+                              </div>
+                            </div>
+                          </div>
+                          <span className="font-mono text-xs font-bold text-[#4C0816] shrink-0">
+                            x{it.quantity}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Item 3: CRITICAL STRUCTURAL VERIFICATION */}
               <div className="bg-[#D8F3DC]/40 border-2 border-[#B7E4C7] p-4 rounded-xl flex flex-col gap-3 shadow-sm">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">

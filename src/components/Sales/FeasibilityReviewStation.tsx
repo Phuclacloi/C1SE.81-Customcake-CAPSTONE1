@@ -624,13 +624,17 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                     <div className="space-y-2">
                       {orderItems.map((it: any, idx: number) => {
                         const isItemRte = (it.item_fulfillment_type || it.fulfillment_type) === "READY_TO_EAT";
-                        const isBespoke = !isItemRte && Boolean(
-                          orderData?.blueprint_id ||
-                          (orderData as any)?.order_flow_type === "CUSTOM" ||
-                          it.blueprint_id ||
-                          it.is_custom ||
-                          it.item_fulfillment_type === "CUSTOM" ||
-                          it.item_fulfillment_type === "BESPOKE"
+                        const hasPerItemCustomFlag = typeof it.is_custom === "boolean";
+                        const isBespoke = !isItemRte && (
+                          hasPerItemCustomFlag
+                            ? Boolean(it.is_custom)
+                            : Boolean(
+                                orderData?.blueprint_id ||
+                                (orderData as any)?.order_flow_type === "CUSTOM" ||
+                                it.blueprint_id ||
+                                it.item_fulfillment_type === "CUSTOM" ||
+                                it.item_fulfillment_type === "BESPOKE"
+                              )
                         );
                         const itemName = it.cake_name || baseCakeName || "Artisan Cake";
                         const itemImage = it.image_url || previewImage;

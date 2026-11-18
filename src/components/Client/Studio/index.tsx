@@ -691,6 +691,8 @@ export default function StudioView() {
   const { locale, t, formatCategoryLabel } = useClientTranslation();
   const router = useRouter();
   const addItem = useCartStore((s) => s.addItem);
+  const startExpressCheckout = useCartStore((s) => s.startExpressCheckout);
+  const [isAddedToCart, setIsAddedToCart] = useState(false);
   const { spec, setSize, setTiers, setFrostingColor, setLettering } = useCakeStudioStore();
   const { isAuthenticated, user, loginAsMember, hasHydrated } = useAuthStore();
   const [hasMounted, setHasMounted] = useState(false);
@@ -1957,38 +1959,53 @@ export default function StudioView() {
     }
   };
 
-  const handleProceedToCheckout = () => {
-    useCartStore.getState().clearCart();
-    addItem({
-      id: `bespoke-canvas-${chosenConcept.id}-${Date.now()}`,
-      cakeId: `BESPOKE-CANVAS-${chosenConcept.id}`,
-      cakeName: `${chosenConcept.title} (Personalized 2D Canvas)`,
-      cakeImage: chosenConcept.imgUrl,
-      price: canvasBakeryTotal || 160000,
-      quantity: 1,
-      category: "Bespoke 2D AI Studio",
-      customization: {
-        size: selectedSizeCm,
-        tiers: selectedTiers,
-        spongeFlavor: selectedSponge?.name || "Vanille de Madagascar",
-        frostingColor: selectedColor?.hex || selectedColor?.name || "#FFF8F4",
-        letteringText: letteringText,
-        letteringColor: "#4C0816",
-        blueprintId: savedBlueprintId || undefined,
-        toppers: [
-          chosenConcept.topper,
-          ...(hasDrawings ? ["Hand-Drawn Pastel Sketch & Piping"] : []),
-          ...attachedItemsList.map((a) => a.name),
-        ].filter(Boolean) as string[],
-        accessories: attachedItemsList.map((a) =>
-          a.id === "acc-silk-bow"
-            ? `${a.name} (${ribbonColorName}) (+${a.price.toLocaleString("vi-VN")} VND)`
-            : `${a.name} (+${a.price.toLocaleString("vi-VN")} VND)`
-        ),
-        customConceptImageUrl: chosenConcept.imgUrl,
-      },
+  const buildStudioCartItem = () => ({
+    id: `bespoke-canvas-${chosenConcept.id}-${Date.now()}`,
+    cakeId: `BESPOKE-CANVAS-${chosenConcept.id}`,
+    cakeName: `${chosenConcept.title} (Personalized 2D Canvas)`,
+    cakeImage: chosenConcept.imgUrl,
+    price: canvasBakeryTotal || 160000,
+    quantity: 1,
+    category: "Bespoke 2D AI Studio",
+    customization: {
+      size: selectedSizeCm,
+      tiers: selectedTiers,
+      spongeFlavor: selectedSponge?.name || "Vanille de Madagascar",
+      frostingColor: selectedColor?.hex || selectedColor?.name || "#FFF8F4",
+      letteringText: letteringText,
+      letteringColor: "#4C0816",
+      blueprintId: savedBlueprintId || undefined,
+      toppers: [
+        chosenConcept.topper,
+        ...(hasDrawings ? ["Hand-Drawn Pastel Sketch & Piping"] : []),
+        ...attachedItemsList.map((a) => a.name),
+      ].filter(Boolean) as string[],
+      accessories: attachedItemsList.map((a) =>
+        a.id === "acc-silk-bow"
+          ? `${a.name} (${ribbonColorName}) (+${a.price.toLocaleString("vi-VN")} VND)`
+          : `${a.name} (+${a.price.toLocaleString("vi-VN")} VND)`
+      ),
+      customConceptImageUrl: chosenConcept.imgUrl,
+    },
+  });
+
+  const handleAddToCart = () => {
+    addItem(buildStudioCartItem());
+    setIsAddedToCart(true);
+    setToastNotification({
+      title: locale === "vi" ? "Đã thêm bánh vào giỏ hàng" : "Added to Cart",
+      detail:
+        locale === "vi"
+          ? "Bạn có thể quay về Menu để chọn thêm bánh hoặc vào Giỏ hàng để thanh toán."
+          : "You can browse the Menu for more cakes or open your Cart to check out together.",
     });
-    router.push("/checkout");
+    setTimeout(() => setIsAddedToCart(false), 2500);
+    setTimeout(() => setToastNotification(null), 4000);
+  };
+
+  const handleProceedToCheckout = () => {
+    startExpressCheckout(buildStudioCartItem());
+    router.push("/checkout?mode=express");
   };
 
   const handleConfirmOrder = async () => {
@@ -6104,18 +6121,56 @@ export default function StudioView() {
 
                 
                 <div className="flex flex-col gap-3 pt-1">
-                  <button
-                    type="button"
-                    onClick={handleProceedToCheckout}
-                    className="inline-flex items-center justify-center gap-2 w-full h-12 px-6 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-xs sm:text-sm font-headline font-bold shadow-md hover:shadow-lg active:translate-y-0.5 transition-all cursor-pointer"
-                  >
-                    <span>
-                      {locale === "vi"
-                        ? `Tiếp tục giao hàng & thanh toán (${gd16PreviewTotal.toLocaleString("vi-VN")} VND)`
-                        : `Proceed to Delivery & Payment (${gd16PreviewTotal.toLocaleString("vi-VN")} VND)`}
-                    </span>
-                    <Icon name="arrow_forward" className="text-[18px]" />
-                  </button>
+                  <div className="flex flex-col sm:flex-row gap-2.5">
+                    <button
+                      type="button"
+                      onClick={handleAddToCart}
+                      className={`inline-flex items-center justify-center gap-2 sm:w-auto px-5 h-12 rounded-full border-2 text-xs sm:text-sm font-headline font-bold transition-all cursor-pointer shrink-0 ${
+                        isAddedToCart
+                          ? "bg-[#2D6A4F] border-[#2D6A4F] text-white shadow-md"
+                          : "bg-white border-[#4C0816] text-[#4C0816] hover:bg-[#F3EDE9]"
+                      }`}
+                    >
+                      <Icon name={isAddedToCart ? "check_circle" : "add_shopping_cart"} className="text-[18px]" />
+                      <span>
+                        {isAddedToCart
+                          ? locale === "vi"
+                            ? "Đã thêm vào giỏ!"
+                            : "Added to Cart!"
+                          : locale === "vi"
+                          ? "Thêm vào giỏ hàng"
+                          : "Add to Cart"}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleProceedToCheckout}
+                      className="inline-flex items-center justify-center gap-2 flex-1 h-12 px-6 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-xs sm:text-sm font-headline font-bold shadow-md hover:shadow-lg active:translate-y-0.5 transition-all cursor-pointer"
+                    >
+                      <span>
+                        {locale === "vi"
+                          ? `Tiếp tục giao hàng & thanh toán (${gd16PreviewTotal.toLocaleString("vi-VN")} VND)`
+                          : `Proceed to Delivery & Payment (${gd16PreviewTotal.toLocaleString("vi-VN")} VND)`}
+                      </span>
+                      <Icon name="arrow_forward" className="text-[18px]" />
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-[#71594D] px-1">
+                    <Link
+                      href="/menu"
+                      className="inline-flex items-center gap-1 font-semibold text-[#7A3E2D] hover:text-[#4C0816] hover:underline"
+                    >
+                      <Icon name="storefront" className="text-[15px]" />
+                      <span>{locale === "vi" ? "Xem thêm bánh ở Menu" : "Browse more cakes in Menu"}</span>
+                    </Link>
+                    <Link
+                      href="/cart"
+                      className="inline-flex items-center gap-1 font-semibold text-[#4C0816] hover:underline"
+                    >
+                      <Icon name="shopping_bag" className="text-[15px]" />
+                      <span>{locale === "vi" ? "Xem giỏ hàng" : "View Cart"}</span>
+                    </Link>
+                  </div>
                 </div>
               </div>
             </section>
@@ -6894,18 +6949,58 @@ export default function StudioView() {
                 </div>
 
                 
-                <button
-                  type="button"
-                  onClick={handleProceedToCheckout}
-                  className="w-full h-12 rounded-full bg-[#4C0816] hover:bg-[#38040f] text-white font-headline text-xs sm:text-sm font-bold shadow-lg hover:shadow-xl transition-all duration-200 flex items-center justify-center gap-2 group active:translate-y-0.5 cursor-pointer"
-                >
-                  <span>
-                    {locale === "vi"
-                      ? `Xác nhận đặt bánh & Thanh toán (${finalDue.toLocaleString("vi-VN")} VND)`
-                      : `Confirm Order & Pay (${finalDue.toLocaleString("vi-VN")} VND)`}
-                  </span>
-                  <Icon name="arrow_forward" className="text-[20px] group-hover:translate-x-1 transition-transform" />
-                </button>
+                <div className="flex flex-col gap-3">
+                  <div className="flex flex-col sm:flex-row gap-2.5">
+                    <button
+                      type="button"
+                      onClick={handleAddToCart}
+                      className={`inline-flex items-center justify-center gap-2 sm:w-auto px-5 h-12 rounded-full border-2 text-xs sm:text-sm font-headline font-bold transition-all cursor-pointer shrink-0 ${
+                        isAddedToCart
+                          ? "bg-[#2D6A4F] border-[#2D6A4F] text-white shadow-md"
+                          : "bg-white border-[#4C0816] text-[#4C0816] hover:bg-[#F3EDE9]"
+                      }`}
+                    >
+                      <Icon name={isAddedToCart ? "check_circle" : "add_shopping_cart"} className="text-[18px]" />
+                      <span>
+                        {isAddedToCart
+                          ? locale === "vi"
+                            ? "Đã thêm vào giỏ!"
+                            : "Added to Cart!"
+                          : locale === "vi"
+                          ? "Thêm vào giỏ hàng"
+                          : "Add to Cart"}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleProceedToCheckout}
+                      className="flex-1 h-12 rounded-full bg-[#4C0816] hover:bg-[#38040f] text-white font-headline text-xs sm:text-sm font-bold shadow-lg hover:shadow-xl transition-all duration-200 flex items-center justify-center gap-2 group active:translate-y-0.5 cursor-pointer"
+                    >
+                      <span>
+                        {locale === "vi"
+                          ? `Xác nhận đặt bánh & Thanh toán (${finalDue.toLocaleString("vi-VN")} VND)`
+                          : `Confirm Order & Pay (${finalDue.toLocaleString("vi-VN")} VND)`}
+                      </span>
+                      <Icon name="arrow_forward" className="text-[20px] group-hover:translate-x-1 transition-transform" />
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-[#71594D] px-1">
+                    <Link
+                      href="/menu"
+                      className="inline-flex items-center gap-1 font-semibold text-[#7A3E2D] hover:text-[#4C0816] hover:underline"
+                    >
+                      <Icon name="storefront" className="text-[15px]" />
+                      <span>{locale === "vi" ? "Xem thêm bánh ở Menu" : "Browse more cakes in Menu"}</span>
+                    </Link>
+                    <Link
+                      href="/cart"
+                      className="inline-flex items-center gap-1 font-semibold text-[#4C0816] hover:underline"
+                    >
+                      <Icon name="shopping_bag" className="text-[15px]" />
+                      <span>{locale === "vi" ? "Xem giỏ hàng" : "View Cart"}</span>
+                    </Link>
+                  </div>
+                </div>
 
                 
               </div>

@@ -40,6 +40,8 @@ export interface BackendKitchenTask {
     frosting_color?: string | null;
     lettering_text?: string | null;
     item_fulfillment_type?: string;
+    image_url?: string | null;
+    is_custom?: boolean;
   }>;
   items_summary?: string;
   item_count?: number;
@@ -143,6 +145,7 @@ export const mapBackendTaskToKitchenTask = (t: BackendKitchenTask): KitchenTask 
     ovenRemainingSeconds: 1800,
     blueprintImageUrl: t.concept_img_url || "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=800&auto=format&fit=crop&q=80",
     hasTierSupportStructure: tierCount > 1,
+    orderItems: t.order_items || [],
   };
 };
 

@@ -171,6 +171,58 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
                 Maintain flat leveling on Tier 1 after baking to support Tier 2 stacking weight and internal dowel column.
               </p>
             </div>
+
+            {task.orderItems && task.orderItems.length > 0 && (
+              <div className="pt-3 border-t border-[#7A3E2D]/15 flex flex-col gap-2">
+                <span className="text-xs font-bold text-[#71594D] uppercase tracking-wider">
+                  Ordered Items Breakdown ({task.orderItems.length} {task.orderItems.length === 1 ? "Item" : "Items"})
+                </span>
+                <div className="space-y-2">
+                  {task.orderItems.map((it, idx) => {
+                    const isRte = it.item_fulfillment_type === "READY_TO_EAT";
+                    const isCustom = !isRte && Boolean(it.is_custom);
+                    return (
+                      <div
+                        key={idx}
+                        className="p-2.5 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/15 flex items-center justify-between gap-2.5"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <img
+                            src={it.image_url || task.blueprintImageUrl || "/images/cakes/cake_001_15789855.jpg"}
+                            alt={it.cake_name}
+                            className="w-10 h-10 rounded-lg object-cover border border-[#7A3E2D]/20 shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-xs font-bold text-[#1D1B19] truncate">
+                                {formatEnglishCakeTitle(it.cake_name)}
+                              </span>
+                              <span
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
+                                  isRte
+                                    ? "bg-[#E0F2FE] text-[#0369A1]"
+                                    : isCustom
+                                    ? "bg-[#FCE7F3] text-[#9D174D]"
+                                    : "bg-[#FEF3C7] text-[#92400E]"
+                                }`}
+                              >
+                                {isRte ? "Ready-to-Eat Showcase" : isCustom ? "Bespoke Custom Cake" : "Pre-Order Oven Cake"}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-[#544243] mt-0.5">
+                              {it.selected_size_cm ? `${it.selected_size_cm}cm` : "Standard"}
+                              {it.frosting_color ? ` • ${it.frosting_color}` : ""}
+                              {it.lettering_text ? ` • "${it.lettering_text}"` : ""}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="font-mono text-xs font-bold text-[#4C0816] shrink-0">x{it.quantity}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* B. Customer & Event Profile Card */}
