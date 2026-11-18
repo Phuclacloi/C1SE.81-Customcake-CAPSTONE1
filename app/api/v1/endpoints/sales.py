@@ -599,7 +599,16 @@ def get_order_detail(order_id: str, user: Optional[dict] = Depends(get_optional_
                        oi.item_fulfillment_type,
                        COALESCE(oi.cake_name, s.prompt_text, c.cake_name, 'Artisan Pastry') as cake_name,
                        COALESCE(oi.image_url, s.concept_img_url, c.image_url) as image_url,
-                       c.fulfillment_type
+                       c.fulfillment_type,
+                       (
+                           o.blueprint_id IS NOT NULL
+                           AND COALESCE(oi.item_fulfillment_type, c.fulfillment_type) <> 'READY_TO_EAT'
+                           AND (
+                               (s.concept_img_url IS NOT NULL AND oi.image_url = s.concept_img_url)
+                               OR c.cake_name IS NULL
+                               OR (oi.cake_name IS NOT NULL AND oi.cake_name <> c.cake_name)
+                           )
+                       ) as is_custom
                 FROM order_items oi
                 JOIN orders o ON o.order_id = oi.order_id
                 LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id

@@ -575,3 +575,145 @@ def test_custom_cake_name_and_image_linkage_e2e():
                 cur.execute("DELETE FROM design_blueprints WHERE blueprint_id = %s::uuid;", (blueprint_id,))
                 cur.execute("DELETE FROM ai_design_sessions WHERE session_id = %s::uuid;", (session_id,))
 
+
+
+def test_mixed_cart_ai_studio_and_menu_e2e():
+    """
+    Verify a mixed cart containing BOTH an AI Studio custom cake and Menu cakes
+    (READY_TO_EAT + PRE_ORDER) preserves each item's exact name, image,
+    stock deduction, and is_custom flag across Sales, Kitchen, and Decorator.
+    """
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT user_id FROM users WHERE role IN ('SALES', 'ADMIN') LIMIT 1;")
+            sales_row = cur.fetchone()
+    sales_uid = str(sales_row["user_id"]) if sales_row else "00000000-0000-0000-0000-000000000001"
+    sales_headers = {"Authorization": f"Bearer {create_access_token({'sub': sales_uid, 'role': 'SALES'})}"}
+    client = TestClient(app)
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT cake_id, cake_name, image_url, daily_stock FROM cakes WHERE fulfillment_type = 'READY_TO_EAT' AND daily_stock >= 2 LIMIT 1;"
+            )
+            rte_cake = cur.fetchone()
+            cur.execute(
+                "SELECT cake_id, cake_name, image_url FROM cakes WHERE fulfillment_type = 'PRE_ORDER' AND cake_name <> 'Botanical Floral Garden Anniversary Cake' LIMIT 1;"
+            )
+            preorder_cake = cur.fetchone()
+
+    assert rte_cake is not None and preorder_cake is not None
+    rte_id = str(rte_cake["cake_id"])
+    rte_stock_before = int(rte_cake["daily_stock"])
+    preorder_id = str(preorder_cake["cake_id"])
+
+    session_id = str(uuid.uuid4())
+    blueprint_id = str(uuid.uuid4())
+    custom_name = "Guitar 2-Year-Old Birthday Cake (Personalized 2D Canvas)"
+    custom_img = "http://127.0.0.1:9000/customcakeai-media/concepts/guitar-mixed-test.jpg"
+
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO ai_design_sessions (session_id, prompt_text, concept_img_url) VALUES (%s, %s, %s);",
+                (session_id, custom_name, custom_img),
+            )
+            cur.execute(
+                "INSERT INTO design_blueprints (blueprint_id, session_id, diameter_cm, tiers, sponge_flavor, frosting_color) VALUES (%s, %s, 20.0, 1, 'Vanille de Madagascar', 'Pastel Lemon');",
+                (blueprint_id, session_id),
+            )
+
+    new_order_id = None
+    try:
+        resp = client.post(
+            "/api/v1/client/orders",
+            json={
+                "blueprint_id": blueprint_id,
+                "fulfillment_type": "DELIVERY",
+                "delivery_address": "16 Ly Thai To, Da Nang",
+                "due_time": "2099-12-26T15:00:00+07:00",
+                "payment_method": "COD",
+                "recipient_name": "Mixed Cart Tester",
+                "recipient_phone": "0905999888",
+                "send_email_updates": False,
+                "items": [
+                    {
+                        "cake_id": "BESPOKE-CANVAS-1",
+                        "cake_name": custom_name,
+                        "image_url": custom_img,
+                        "quantity": 1,
+                        "selected_size_cm": 20.0,
+                        "frosting_color": "#FFF9C4",
+                        "lettering_text": "Happy 2nd Birthday",
+                    },
+                    {
+                        "cake_id": rte_id,
+                        "cake_name": rte_cake["cake_name"],
+                        "image_url": rte_cake["image_url"],
+                        "quantity": 1,
+                        "selected_size_cm": 16.0,
+                    },
+                    {
+                        "cake_id": preorder_id,
+                        "cake_name": preorder_cake["cake_name"],
+                        "image_url": preorder_cake["image_url"],
+                        "quantity": 1,
+                        "selected_size_cm": 18.0,
+                    },
+                ],
+            },
+        )
+        assert resp.status_code == 200, resp.text
+        data = resp.json()["data"]
+        new_order_id = data["order_id"]
+        assert data["order_flow_type"] == "MIXED_CONSOLIDATED"
+
+        # Verify READY_TO_EAT stock was decremented even though blueprint_id was present
+        with get_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT daily_stock FROM cakes WHERE cake_id = %s::uuid;", (rte_id,))
+                rte_stock_after = int(cur.fetchone()["daily_stock"])
+        assert rte_stock_after == rte_stock_before - 1
+
+        # Verify Sales detail returns all 3 distinct items with exact images & is_custom flags
+        sales_detail = client.get(f"/api/v1/sales/orders/{new_order_id}", headers=sales_headers).json()["data"]
+        s_items = sales_detail["order_items"]
+        assert len(s_items) == 3
+        by_name = {it["cake_name"]: it for it in s_items}
+        assert by_name[custom_name]["image_url"] == custom_img
+        assert by_name[custom_name]["is_custom"] is True
+        assert by_name[rte_cake["cake_name"]]["image_url"] == rte_cake["image_url"]
+        assert by_name[rte_cake["cake_name"]]["is_custom"] is False
+        assert by_name[rte_cake["cake_name"]]["item_fulfillment_type"] == "READY_TO_EAT"
+        assert by_name[preorder_cake["cake_name"]]["image_url"] == preorder_cake["image_url"]
+        assert by_name[preorder_cake["cake_name"]]["is_custom"] is False
+
+        # Approve order -> Verify Kitchen & Decorator see all 3 items cleanly
+        app_resp = client.post("/api/v1/sales/approvals/action", headers=sales_headers, json={"order_id": new_order_id, "approved": True})
+        assert app_resp.status_code == 200 and app_resp.json()["status"] == 1
+
+        k_tasks = client.get("/api/v1/kitchen/board/tasks").json()["data"]
+        kt = next((t for t in k_tasks if t["order_id"] == new_order_id), None)
+        assert kt is not None and len(kt["order_items"]) == 3
+        k_by_name = {it["cake_name"]: it for it in kt["order_items"]}
+        assert k_by_name[custom_name]["is_custom"] is True
+        assert k_by_name[rte_cake["cake_name"]]["image_url"] == rte_cake["image_url"]
+
+        dec_detail = client.get(f"/api/v1/decorator/cake/{new_order_id}").json()["data"]
+        assert len(dec_detail["order_items"]) == 3
+        d_by_name = {it["cake_name"]: it for it in dec_detail["order_items"]}
+        assert d_by_name[custom_name]["image_url"] == custom_img
+        assert d_by_name[custom_name]["is_custom"] is True
+        assert d_by_name[preorder_cake["cake_name"]]["is_custom"] is False
+    finally:
+        if new_order_id:
+            with get_db() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("DELETE FROM production_tasks WHERE order_id = %s::uuid;", (new_order_id,))
+                    cur.execute("DELETE FROM payments WHERE order_id = %s::uuid;", (new_order_id,))
+                    cur.execute("DELETE FROM order_items WHERE order_id = %s::uuid;", (new_order_id,))
+                    cur.execute("DELETE FROM orders WHERE order_id = %s::uuid;", (new_order_id,))
+                    cur.execute("UPDATE cakes SET daily_stock = %s WHERE cake_id = %s::uuid;", (rte_stock_before, rte_id))
+        with get_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM design_blueprints WHERE blueprint_id = %s::uuid;", (blueprint_id,))
+                cur.execute("DELETE FROM ai_design_sessions WHERE session_id = %s::uuid;", (session_id,))

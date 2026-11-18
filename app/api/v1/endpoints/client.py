@@ -1710,27 +1710,31 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
 
                 for it in req.items:
                     target_cake = None
-                    is_custom_item = (
-                        bool(req.blueprint_id)
-                        or str(it.cake_id or "").strip().lower() in ("custom", "bespoke", "ai_custom")
-                        or (order_flow_type == "BESPOKE_PREORDER" and bool(req.blueprint_id))
+                    raw_cake_id = str(it.cake_id or "").strip()
+                    is_explicit_bespoke_id = (
+                        raw_cake_id.upper().startswith("BESPOKE")
+                        or raw_cake_id.lower() in ("custom", "bespoke", "ai_custom")
                     )
 
-                    if it.cake_id and _is_valid_uuid(it.cake_id):
-                        cur.execute("SELECT cake_id, base_price, cake_name, daily_stock, fulfillment_type, image_url FROM cakes WHERE cake_id = %s FOR UPDATE;", (str(it.cake_id),))
-                        target_cake = cur.fetchone()
-                    if not target_cake and it.cake_name:
-                        cur.execute("SELECT cake_id, base_price, cake_name, daily_stock, fulfillment_type, image_url FROM cakes WHERE cake_name ILIKE %s LIMIT 1 FOR UPDATE;", (f"%{it.cake_name}%",))
-                        target_cake = cur.fetchone()
-                    if not target_cake and it.cake_id:
-                        cur.execute("SELECT cake_id, base_price, cake_name, daily_stock, fulfillment_type, image_url FROM cakes WHERE cake_name ILIKE %s LIMIT 1 FOR UPDATE;", (f"%{it.cake_id}%",))
-                        target_cake = cur.fetchone()
+                    if not is_explicit_bespoke_id:
+                        if it.cake_id and _is_valid_uuid(it.cake_id):
+                            cur.execute("SELECT cake_id, base_price, cake_name, daily_stock, fulfillment_type, image_url FROM cakes WHERE cake_id = %s FOR UPDATE;", (str(it.cake_id),))
+                            target_cake = cur.fetchone()
+                        if not target_cake and it.cake_name:
+                            cur.execute("SELECT cake_id, base_price, cake_name, daily_stock, fulfillment_type, image_url FROM cakes WHERE cake_name ILIKE %s LIMIT 1 FOR UPDATE;", (f"%{it.cake_name}%",))
+                            target_cake = cur.fetchone()
+                        if not target_cake and it.cake_id:
+                            cur.execute("SELECT cake_id, base_price, cake_name, daily_stock, fulfillment_type, image_url FROM cakes WHERE cake_name ILIKE %s LIMIT 1 FOR UPDATE;", (f"%{it.cake_id}%",))
+                            target_cake = cur.fetchone()
+
+                    is_custom_item = is_explicit_bespoke_id or (target_cake is None and bool(req.blueprint_id))
+
                     if not target_cake:
                         cur.execute("SELECT cake_id, base_price, cake_name, daily_stock, fulfillment_type, image_url FROM cakes ORDER BY created_at ASC LIMIT 1 FOR UPDATE;")
                         target_cake = cur.fetchone()
 
                     c_stock = int(target_cake.get("daily_stock") or 0) if target_cake else 0
-                    c_type = target_cake.get("fulfillment_type") or "PRE_ORDER" if target_cake else "PRE_ORDER"
+                    c_type = "PRE_ORDER" if is_custom_item else (target_cake.get("fulfillment_type") or "PRE_ORDER" if target_cake else "PRE_ORDER")
 
                     if is_custom_item:
                         # Bespoke item: do not let it assign a catalog cake name like Botanical Floral Garden Anniversary Cake

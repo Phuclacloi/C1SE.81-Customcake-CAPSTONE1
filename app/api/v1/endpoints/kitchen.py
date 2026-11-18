@@ -66,7 +66,16 @@ def get_kitchen_tasks(user: Optional[dict] = Depends(optional_kitchen_guard)):
                     SELECT oi.order_id::text as order_id, oi.quantity, oi.selected_size_cm,
                            oi.frosting_color, oi.lettering_text, oi.item_fulfillment_type,
                            COALESCE(oi.cake_name, s.prompt_text, c.cake_name, 'Artisan Cake') as cake_name,
-                           COALESCE(oi.image_url, s.concept_img_url, c.image_url) as image_url
+                           COALESCE(oi.image_url, s.concept_img_url, c.image_url) as image_url,
+                           (
+                               o.blueprint_id IS NOT NULL
+                               AND COALESCE(oi.item_fulfillment_type, c.fulfillment_type) <> 'READY_TO_EAT'
+                               AND (
+                                   (s.concept_img_url IS NOT NULL AND oi.image_url = s.concept_img_url)
+                                   OR c.cake_name IS NULL
+                                   OR (oi.cake_name IS NOT NULL AND oi.cake_name <> c.cake_name)
+                               )
+                           ) as is_custom
                     FROM order_items oi
                     JOIN orders o ON o.order_id = oi.order_id
                     LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
@@ -87,6 +96,7 @@ def get_kitchen_tasks(user: Optional[dict] = Depends(optional_kitchen_guard)):
                         "lettering_text": it.get("lettering_text"),
                         "item_fulfillment_type": it.get("item_fulfillment_type") or "PRE_ORDER",
                         "image_url": it.get("image_url"),
+                        "is_custom": bool(it.get("is_custom")),
                     })
             for r in rows:
                 r["production_task_id"] = str(r["production_task_id"])
