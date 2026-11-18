@@ -1,14 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, File, Query, status
 from datetime import date, datetime
 from uuid import UUID
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Query
 import json
 from pydantic import BaseModel, Field
 from typing import List, Optional, Dict, Any
 from app.core.database import get_db
 from app.core.security import require_role, get_optional_current_user
 from app.schemas import ApiResponse, OrderApprovalRequest
-from app.services.pricing_service import PricingCalculationService, log_system_audit
+from app.services.mail_service import MailService
+from app.services.pricing_service import PricingCalculationService, log_system_audit, VN_TZ
+from app.services.recommendation_service import index_single_cake_embedding
 
 router = APIRouter()
 sales_guard = require_role(["SALES", "ADMIN"])
@@ -66,37 +67,89 @@ def calculate_dynamic_pricing(req: PricingCalculateRequest):
 def get_sales_dashboard_overview():
     with get_db() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT COUNT(*) as c FROM orders WHERE order_status = 'PAID_PENDING_APPROVAL';")
+            cur.execute("""
+                SELECT COUNT(*) as c
+                FROM orders o
+                LEFT JOIN LATERAL (
+                    SELECT p1.pay_method
+                    FROM payments p1
+                    WHERE p1.order_id = o.order_id
+                    ORDER BY p1.created_at DESC
+                    LIMIT 1
+                ) p ON true
+                WHERE (o.order_status = 'PAID_PENDING_APPROVAL' OR (o.order_status = 'SUBMITTED' AND (p.pay_method = 'COD' OR o.blueprint_id IS NOT NULL OR o.created_at >= '2026-11-12 00:00:00+07')));
+            """)
             pending_count = int(cur.fetchone()["c"])
 
             cur.execute(
                 """
-                SELECT COUNT(*) as c FROM orders 
-                WHERE order_status IN ('APPROVED_FOR_PRODUCTION', 'BAKING', 'DECORATING', 'READY_FOR_HANDOFF', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'IN_TRANSIT');
+                SELECT
+                    COUNT(*) FILTER (
+                        WHERE DATE(due_time AT TIME ZONE 'Asia/Bangkok') = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bangkok')::date
+                          AND order_status NOT IN ('CANCELLED', 'REJECTED')
+                    ) as due_today,
+                    COUNT(*) FILTER (
+                        WHERE order_status IN ('READY_FOR_HANDOFF', 'READY_FOR_PICKUP', 'READY_FOR_DELIVERY')
+                    ) as ready_for_handoff,
+                    COUNT(*) FILTER (
+                        WHERE order_status IN ('OUT_FOR_DELIVERY', 'COMPLETED', 'DELIVERED')
+                          AND DATE(updated_at AT TIME ZONE 'Asia/Bangkok') = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bangkok')::date
+                    ) as dispatched_today
+                FROM orders;
                 """
             )
-            today_deliveries = int(cur.fetchone()["c"])
+            deliv_row = cur.fetchone()
+            today_deliveries = int(deliv_row["due_today"] or 0)
+            ready_for_handoff = int(deliv_row["ready_for_handoff"] or 0)
+            dispatched_today = int(deliv_row["dispatched_today"] or 0)
 
             cur.execute(
                 """
-                SELECT COUNT(o.order_id) as c, COALESCE(SUM(o.grand_total), 0) as total 
+                SELECT
+                    COUNT(o.order_id) as total_count,
+                    COALESCE(SUM(o.grand_total), 0) as total_amount,
+                    COUNT(o.order_id) FILTER (
+                        WHERE o.order_status IN ('READY_FOR_HANDOFF', 'READY_FOR_PICKUP', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY')
+                    ) as handoff_count,
+                    COALESCE(SUM(o.grand_total) FILTER (
+                        WHERE o.order_status IN ('READY_FOR_HANDOFF', 'READY_FOR_PICKUP', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY')
+                    ), 0) as handoff_amount
                 FROM orders o
-                LEFT JOIN payments p ON o.order_id = p.order_id AND p.pay_status = 'SUCCESS'
-                WHERE p.payment_id IS NULL AND o.order_status NOT IN ('CANCELLED', 'REJECTED');
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM payments ps WHERE ps.order_id = o.order_id AND ps.pay_status = 'SUCCESS'
+                )
+                AND (
+                    o.order_status IN ('APPROVED_FOR_PRODUCTION', 'BAKING', 'DECORATING', 'READY_FOR_HANDOFF', 'READY_FOR_PICKUP', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY')
+                    OR (o.order_status = 'SUBMITTED' AND EXISTS (
+                        SELECT 1 FROM payments pc WHERE pc.order_id = o.order_id AND pc.pay_method = 'COD' AND pc.pay_status = 'PENDING'
+                    ))
+                );
                 """
             )
             cod_row = cur.fetchone()
-            cod_count = int(cod_row["c"])
-            cod_total = float(cod_row["total"])
+            cod_count = int(cod_row["total_count"] or 0)
+            cod_total = float(cod_row["total_amount"] or 0)
+            handoff_cod_count = int(cod_row["handoff_count"] or 0)
+            handoff_cod_total = float(cod_row["handoff_amount"] or 0)
 
             cur.execute(
                 """
-                SELECT COALESCE(SUM(amount), 0) as total 
-                FROM payments 
+                SELECT
+                    COALESCE(SUM(amount) FILTER (
+                        WHERE DATE(created_at AT TIME ZONE 'Asia/Bangkok') = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bangkok')::date
+                    ), 0) as today_total,
+                    COUNT(*) FILTER (
+                        WHERE DATE(created_at AT TIME ZONE 'Asia/Bangkok') = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bangkok')::date
+                    ) as today_orders,
+                    COALESCE(SUM(amount), 0) as all_time_total
+                FROM payments
                 WHERE pay_status = 'SUCCESS';
                 """
             )
-            daily_sales = float(cur.fetchone()["total"])
+            sales_row = cur.fetchone()
+            daily_sales = float(sales_row["today_total"] or 0)
+            daily_orders_count = int(sales_row["today_orders"] or 0)
+            all_time_sales = float(sales_row["all_time_total"] or 0)
 
             cur.execute(
                 """
@@ -106,27 +159,56 @@ def get_sales_dashboard_overview():
                        COALESCE(u.phone, '0905 123 456') as customer_phone,
                        COALESCE(b.sponge_flavor, 'Artisan Vanilla') as flavor,
                        COALESCE(b.frosting_color, 'Pastel Cream') as frosting_color,
-                       b.canvas_data
+                       COALESCE(s.concept_img_url, c.image_url) as concept_img_url,
+                       COALESCE(s.concept_img_url, c.image_url) as image_url,
+                       COALESCE(s.prompt_text, c.cake_name, 'Personalized Artisanal Cake') as ai_prompt,
+                       b.canvas_data,
+                       p.pay_method, p.pay_status
                 FROM orders o
                 LEFT JOIN users u ON o.user_id = u.user_id
                 LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
-                WHERE o.order_status = 'PAID_PENDING_APPROVAL'
-                ORDER BY o.created_at ASC
-                LIMIT 5;
+                LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
+                LEFT JOIN LATERAL (
+                    SELECT oi1.cake_id
+                    FROM order_items oi1
+                    WHERE oi1.order_id = o.order_id
+                    ORDER BY oi1.order_item_id ASC
+                    LIMIT 1
+                ) oi ON true
+                LEFT JOIN cakes c ON oi.cake_id = c.cake_id
+                LEFT JOIN LATERAL (
+                    SELECT p1.pay_method, p1.pay_status
+                    FROM payments p1
+                    WHERE p1.order_id = o.order_id
+                    ORDER BY p1.created_at DESC
+                    LIMIT 1
+                ) p ON true
+                WHERE (o.order_status = 'PAID_PENDING_APPROVAL' OR (o.order_status = 'SUBMITTED' AND (p.pay_method = 'COD' OR o.blueprint_id IS NOT NULL OR o.created_at >= '2026-11-12 00:00:00+07')))
+                ORDER BY o.created_at DESC
+                LIMIT 10;
                 """
             )
             priority_orders = cur.fetchall()
             for o in priority_orders:
                 o["order_id"] = str(o["order_id"])
                 o["grand_total"] = float(o["grand_total"])
+                o["pay_method"] = o.get("pay_method") or ("COD" if o.get("order_status") == "SUBMITTED" else "VIETQR_SEPAY")
+                o["pay_status"] = o.get("pay_status") or ("PENDING" if o.get("order_status") == "SUBMITTED" else "PAID")
+                o["is_cod"] = (o["pay_method"] == "COD" or (o.get("order_status") == "SUBMITTED" and not o.get("pay_status")))
 
     return ApiResponse.success(
         data={
             "pending_review_count": pending_count,
             "today_deliveries_count": today_deliveries,
+            "ready_for_handoff_count": ready_for_handoff,
+            "dispatched_today_count": dispatched_today,
             "awaiting_cod_invoices": cod_count,
             "awaiting_cod_total": cod_total,
+            "handoff_cod_invoices": handoff_cod_count,
+            "handoff_cod_total": handoff_cod_total,
             "daily_sales_total": daily_sales,
+            "daily_orders_count": daily_orders_count,
+            "all_time_sales_total": all_time_sales,
             "priority_orders": priority_orders,
         },
         message="Sales dashboard overview loaded successfully",
@@ -164,7 +246,7 @@ def get_sales_orders(
             if status:
                 st = status.upper().strip()
                 if st in ["PENDING_APPROVAL", "PAID_PENDING_APPROVAL"]:
-                    query += " WHERE o.order_status = 'PAID_PENDING_APPROVAL'"
+                    query += " WHERE (o.order_status = 'PAID_PENDING_APPROVAL' OR (o.order_status = 'SUBMITTED' AND (p.pay_method = 'COD' OR o.blueprint_id IS NOT NULL OR o.created_at >= '2026-11-12 00:00:00+07')))"
                 elif st in ["SUBMITTED", "PENDING_PAYMENT"]:
                     query += " WHERE o.order_status IN ('SUBMITTED', 'PENDING_PAYMENT')"
                 else:
@@ -200,8 +282,8 @@ def get_sales_orders(
                     "custom_specs": {
                         "occasion": c_data.get("occasion") or "Celebration & Party",
                         "sponge_flavor": r.get("sponge_flavor") or "Vanille de Madagascar",
-                        "frosting_color": r.get("frosting_color") or "Butter Cream",
-                        "frosting_type": r.get("frosting_color") or "Butter Cream",
+                        "frosting_color": r.get("frosting_color") or None,
+                        "frosting_type": r.get("frosting_color") or None,
                         "lettering_text": c_data.get("lettering_text") or "",
                         "inscription_text": c_data.get("lettering_text") or "",
                         "tiers": r.get("tiers") or 1,
@@ -226,14 +308,17 @@ def get_pending_approvals(user: dict = Depends(sales_guard)):
                        o.fulfillment_type, o.delivery_address_snapshot, o.due_time, o.created_at, 
                        o.blueprint_id, o.order_flow_type,
                        u.full_name as customer_name, u.phone as customer_phone,
-                       b.diameter_cm, b.tiers, b.sponge_flavor, b.frosting_color, b.canvas_data,
+                       b.diameter_cm, b.tiers, b.sponge_flavor,
+                       COALESCE(b.frosting_color, oi.frosting_color) as frosting_color,
+                       b.canvas_data,
                        COALESCE(s.concept_img_url, c.image_url) as concept_img_url,
                        COALESCE(s.concept_img_url, c.image_url) as image_url,
                        COALESCE(s.prompt_text, c.cake_name, 'Personalized Artisanal Cake') as ai_prompt,
                        c.cake_name as catalog_cake_name,
                        c.fulfillment_type as cake_fulfillment_type,
                        oi.quantity as item_quantity,
-                       oi.selected_size_cm
+                       oi.selected_size_cm,
+                       p.pay_method, p.pay_status
                 FROM orders o
                 JOIN users u ON o.user_id = u.user_id
                 LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
@@ -242,14 +327,49 @@ def get_pending_approvals(user: dict = Depends(sales_guard)):
                     SELECT oi1.cake_id, oi1.quantity, oi1.selected_size_cm, oi1.frosting_color, oi1.lettering_text
                     FROM order_items oi1
                     WHERE oi1.order_id = o.order_id
-                    ORDER BY oi1.order_item_id ASC
+                    ORDER BY CASE WHEN oi1.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi1.order_item_id ASC
                     LIMIT 1
                 ) oi ON true
                 LEFT JOIN cakes c ON oi.cake_id = c.cake_id
-                WHERE o.order_status = 'PAID_PENDING_APPROVAL'
+                LEFT JOIN LATERAL (
+                    SELECT p1.pay_method, p1.pay_status
+                    FROM payments p1
+                    WHERE p1.order_id = o.order_id
+                    ORDER BY p1.created_at DESC
+                    LIMIT 1
+                ) p ON true
+                WHERE (o.order_status = 'PAID_PENDING_APPROVAL' OR (o.order_status = 'SUBMITTED' AND (p.pay_method = 'COD' OR o.blueprint_id IS NOT NULL OR o.created_at >= '2026-11-12 00:00:00+07')))
                 ORDER BY o.created_at DESC;
             """)
             rows = cur.fetchall()
+            order_items_by_order = {}
+            if rows:
+                order_ids = [str(r["order_id"]) for r in rows]
+                cur.execute("""
+                    SELECT oi.order_id::text as order_id, oi.cake_id, oi.quantity, oi.price_at_purchase,
+                           oi.selected_size_cm, oi.frosting_color, oi.lettering_text,
+                           oi.item_fulfillment_type,
+                           COALESCE(c.cake_name, 'Artisan Pastry') as cake_name,
+                           c.image_url, c.fulfillment_type as cake_fulfillment_type
+                    FROM order_items oi
+                    LEFT JOIN cakes c ON oi.cake_id = c.cake_id
+                    WHERE oi.order_id = ANY(%s::uuid[])
+                    ORDER BY CASE WHEN oi.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi.order_item_id ASC;
+                """, (order_ids,))
+                for it in cur.fetchall():
+                    oid_key = it["order_id"]
+                    order_items_by_order.setdefault(oid_key, []).append({
+                        "cake_id": it["cake_id"],
+                        "cake_name": it["cake_name"],
+                        "quantity": int(it["quantity"] or 1),
+                        "price_at_purchase": float(it["price_at_purchase"]) if it.get("price_at_purchase") is not None else 0.0,
+                        "selected_size_cm": float(it["selected_size_cm"]) if it.get("selected_size_cm") is not None else None,
+                        "frosting_color": it.get("frosting_color"),
+                        "lettering_text": it.get("lettering_text"),
+                        "item_fulfillment_type": it.get("item_fulfillment_type") or it.get("cake_fulfillment_type") or "PRE_ORDER",
+                        "image_url": it.get("image_url"),
+                    })
+
             for r in rows:
                 r["order_id"] = str(r["order_id"])
                 if r.get("blueprint_id"):
@@ -257,37 +377,57 @@ def get_pending_approvals(user: dict = Depends(sales_guard)):
                     r["cake_design_id"] = str(r["blueprint_id"])
                 r["grand_total"] = float(r["grand_total"])
                 r["cake_revenue"] = float(r["cake_revenue"])
+                r["pay_method"] = r.get("pay_method") or ("COD" if r.get("order_status") == "SUBMITTED" else "VIETQR_SEPAY")
+                r["pay_status"] = r.get("pay_status") or ("PENDING" if r.get("order_status") == "SUBMITTED" else "PAID")
+                r["is_cod"] = (r["pay_method"] == "COD" or (r.get("order_status") == "SUBMITTED" and not r.get("pay_status")))
                 if r.get("diameter_cm") is not None:
                     r["diameter_cm"] = float(r["diameter_cm"])
                 if r.get("delivery_address_snapshot") and " - " in r["delivery_address_snapshot"]:
                     cand = r["delivery_address_snapshot"].split(" - ")[0].strip()
                     if cand and len(cand) < 50:
                         r["customer_name"] = cand
+
+                row_items = order_items_by_order.get(r["order_id"], [])
+                r["order_items"] = row_items
+                r["item_count"] = len(row_items)
+                r["total_unit_quantity"] = sum(it["quantity"] for it in row_items) if row_items else int(r.get("item_quantity") or 1)
                 
                 # Intelligent specs differentiation between READY_TO_EAT and MADE_TO_ORDER
-                is_ready_to_eat = (r.get("order_flow_type") == "READY_TO_EAT_ONLY") or (r.get("cake_fulfillment_type") == "READY_TO_EAT")
+                is_ready_to_eat = (r.get("order_flow_type") == "READY_TO_EAT_ONLY") or (
+                    r.get("order_flow_type") is None and r.get("cake_fulfillment_type") == "READY_TO_EAT"
+                )
                 r["is_ready_to_eat"] = is_ready_to_eat
                 if is_ready_to_eat:
                     item_name = r.get("catalog_cake_name") or r.get("ai_prompt") or "Fresh Pâtisserie Treat"
+                    if len(row_items) > 1:
+                        item_name = f"{row_items[0]['cake_name']} (+{len(row_items) - 1} more item{'s' if len(row_items) > 2 else ''})"
                     r["ai_prompt"] = item_name
-                    qty = r.get("item_quantity") or 1
+                    qty = r["total_unit_quantity"]
                     r["custom_specs"] = {
-                        "Category": "Ready-to-Eat Chilled Pastry",
+                        "Category": "Showcase Ready Pastry",
                         "Quantity": f"{qty} pack(s)",
                         "Fulfillment": "Fast Pack & Handoff"
                     }
                 else:
                     cake_title = r.get("catalog_cake_name") or r.get("ai_prompt") or "Personalized Artisanal Cake"
+                    if len(row_items) > 1:
+                        extra_count = len(row_items) - 1
+                        cake_title = f"{cake_title} (+{extra_count} more item{'s' if extra_count > 1 else ''})"
                     r["ai_prompt"] = cake_title
-                    size_val = r.get("diameter_cm") or r.get("selected_size_cm") or 20
+                    size_val = r.get("diameter_cm") or r.get("selected_size_cm") or 16
                     tiers_val = r.get("tiers") or 1
                     sponge_val = r.get("sponge_flavor") or "Artisanal Sponge"
-                    frosting_val = r.get("frosting_color") or "Fresh Cream"
-                    r["custom_specs"] = {
-                        "Size": f"{size_val}cm ({tiers_val} Tier)",
-                        "Sponge": sponge_val,
-                        "Frosting": frosting_val
-                    }
+                    if r.get("blueprint_id") or r.get("frosting_color"):
+                        r["custom_specs"] = {
+                            "Size": f"{size_val}cm ({tiers_val} Tier)",
+                            "Sponge": sponge_val,
+                            "Frosting": r.get("frosting_color") or "Butter Cream"
+                        }
+                    else:
+                        r["custom_specs"] = {
+                            "Size": f"{size_val}cm ({tiers_val} Tier)",
+                            "Recipe": "Standard Catalog Recipe"
+                        }
     return ApiResponse.success(data=rows, message="Pending production approval orders retrieved")
 
 
@@ -349,6 +489,19 @@ def approve_or_reject_order(req: OrderApprovalRequest, user: dict = Depends(sale
 
                 msg = f"Order declined. Reason: {req.rejection_reason}"
 
+    if req.approved:
+        flow_t = order.get("order_flow_type") or "BESPOKE_PREORDER"
+        MailService.dispatch_order_email_async(
+            order_code=order["order_code"],
+            stage_key="SHOWCASE_READY" if flow_t == "READY_TO_EAT_ONLY" else "APPROVED_FOR_PRODUCTION",
+        )
+    else:
+        MailService.dispatch_order_email_async(
+            order_code=order["order_code"],
+            stage_key="CANCELLED",
+            note=req.rejection_reason,
+        )
+
     return ApiResponse.success(message=msg)
 
 
@@ -385,7 +538,7 @@ def get_order_detail(order_id: str, user: Optional[dict] = Depends(get_optional_
                        COALESCE(oi.selected_size_cm, b.diameter_cm, 16.0) as diameter_cm,
                        COALESCE(b.tiers, 1) as tiers,
                        COALESCE(b.sponge_flavor, 'Vanille de Madagascar') as sponge_flavor,
-                       COALESCE(oi.frosting_color, b.frosting_color, 'Vanilla Buttercream') as frosting_color,
+                       COALESCE(b.frosting_color, oi.frosting_color) as frosting_color,
                        b.canvas_data,
                        COALESCE(s.concept_img_url, c.image_url) as concept_img_url,
                        COALESCE(s.concept_img_url, c.image_url) as image_url,
@@ -401,11 +554,17 @@ def get_order_detail(order_id: str, user: Optional[dict] = Depends(get_optional_
                     SELECT oi1.cake_id, oi1.selected_size_cm, oi1.frosting_color, oi1.lettering_text
                     FROM order_items oi1
                     WHERE oi1.order_id = o.order_id
-                    ORDER BY oi1.order_item_id ASC
+                    ORDER BY CASE WHEN oi1.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi1.order_item_id ASC
                     LIMIT 1
                 ) oi ON true
                 LEFT JOIN cakes c ON oi.cake_id = c.cake_id
-                LEFT JOIN payments p ON o.order_id = p.order_id
+                LEFT JOIN LATERAL (
+                    SELECT pay_method, pay_status, sepay_tx_id
+                    FROM payments
+                    WHERE order_id = o.order_id
+                    ORDER BY created_at DESC
+                    LIMIT 1
+                ) p ON true
             """
             if is_uuid:
                 query += " WHERE o.order_id = %s::uuid LIMIT 1;"
@@ -438,7 +597,7 @@ def get_order_detail(order_id: str, user: Optional[dict] = Depends(get_optional_
                 FROM order_items oi
                 LEFT JOIN cakes c ON oi.cake_id = c.cake_id
                 WHERE oi.order_id = %s::uuid
-                ORDER BY oi.order_item_id ASC;
+                ORDER BY CASE WHEN oi.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi.order_item_id ASC;
             """, (order["order_id"],))
             items = cur.fetchall()
             order_items_list = []
@@ -649,6 +808,12 @@ def approve_order_by_id(order_id: str, user: Optional[dict] = Depends(get_option
         severity="SUCCESS",
     )
 
+    MailService.dispatch_order_email_async(
+        order_code=order["order_code"],
+        stage_key="SHOWCASE_READY" if flow_type == "READY_TO_EAT_ONLY" else "APPROVED_FOR_PRODUCTION",
+        actor_name=staff_name,
+    )
+
     return ApiResponse.success(
         data={
             "order_id": actual_order_id,
@@ -713,6 +878,12 @@ def clarify_order_by_id(order_id: str, body: Optional[OrderClarifyRequest] = Non
         target_ref=f"Order #{order['order_code']}",
         details=f"Order #{order['order_code']} marked for customer clarification. Reason: {reason}",
         severity="WARNING",
+    )
+
+    MailService.dispatch_order_email_async(
+        order_code=order["order_code"],
+        stage_key="CLARIFICATION_NEEDED",
+        note=reason,
     )
 
     return ApiResponse.success(
@@ -782,6 +953,12 @@ def reject_order_by_id(order_id: str, body: Optional[OrderRejectRequest] = None,
         severity="WARNING",
     )
 
+    MailService.dispatch_order_email_async(
+        order_code=order["order_code"],
+        stage_key="CANCELLED",
+        note=reason,
+    )
+
     return ApiResponse.success(
         data={"order_id": actual_order_id, "order_code": order["order_code"], "order_status": "CANCELLED"},
         message=f"Order #{order['order_code']} rejected and 100% refunded. Reason: {reason}",
@@ -789,10 +966,26 @@ def reject_order_by_id(order_id: str, body: Optional[OrderRejectRequest] = None,
 
 
 
+class CounterTicketItem(BaseModel):
+    item_type: str = "CAKE"  # CAKE | ACCESSORY
+    cake_id: Optional[str] = None
+    accessory_id: Optional[str] = None
+    name: Optional[str] = None
+    qty: int = Field(1, ge=1)
+    selected_size_cm: Optional[float] = 16.0
+    lettering_text: Optional[str] = None
+    unit_price: Optional[float] = None
+
+
 class CounterTicketCreateRequest(BaseModel):
-    items: List[Dict[str, Any]]
-    subtotal: float
+    items: List[CounterTicketItem]
+    subtotal: Optional[float] = None
     customer_name: Optional[str] = "Walk-in Guest"
+    customer_phone: Optional[str] = None
+    customer_email: Optional[str] = None
+    fulfillment_type: Optional[str] = "PICKUP"  # PICKUP | DELIVERY
+    delivery_address: Optional[str] = None
+    due_time: Optional[datetime] = None
     pay_method: str = "VIETQR"
     notes: Optional[str] = ""
 
@@ -800,75 +993,432 @@ class CounterTicketCreateRequest(BaseModel):
 @router.post("/counter/ticket", response_model=ApiResponse)
 def create_counter_ticket(req: CounterTicketCreateRequest):
     """
-    Registers a walk-in counter ticket in the orders table.
-    Enables 100% end-to-end automated SePay VietQR payment verification.
+    Registers a walk-in counter ticket in PostgreSQL (`orders`, `order_items`, `payments`).
+    - Mode 1 (READY_TO_EAT_ONLY): instant takeaway at counter, no customer contact required.
+    - Mode 2 (BESPOKE_PREORDER / MIXED_CONSOLIDATED): requires customer name, phone,
+      handoff method (PICKUP / DELIVERY + address), and scheduled due_time; dispatches to Kitchen/Decor.
+    Computes authoritative server pricing matching Customer Menu (+0/+20k/+40k, 0 frosting fee)
+    and shipping rules (Free pickup or >= 500k; +15,000 VND Home Delivery < 500k).
     """
-    import time
-    from datetime import datetime, timedelta
-    
-    ts_suffix = str(int(time.time()))[-4:]
-    ticket_code = f"CAKE-POS-{ts_suffix}"
-    clean_memo = ticket_code.replace("-", "")
+    import re
+    import uuid
+    from decimal import Decimal
+    from datetime import timedelta
+    from app.services.sepay_service import SepayPaymentService
+
+    if not req.items:
+        raise HTTPException(status_code=400, detail="Counter ticket cannot be empty.")
+
+    ticket_code = f"CAKE-POS-{uuid.uuid4().hex[:4].upper()}"
+    pay_method_norm = (req.pay_method or "VIETQR").upper().strip()
+
+    raw_cust_name = (req.customer_name or "").strip()
+    cust_phone_raw = (req.customer_phone or "").strip()
+    cust_phone = re.sub(r"\s+", " ", cust_phone_raw)
+    phone_digits = re.sub(r"[^0-9]", "", cust_phone)
+    cust_email = (req.customer_email or "").strip().lower()
+
+    send_email_flag = False
 
     with get_db() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT user_id FROM users WHERE role = 'SALES' LIMIT 1;")
-            user = cur.fetchone()
-            if not user:
-                cur.execute("SELECT user_id FROM users LIMIT 1;")
-                user = cur.fetchone()
-            user_id = user["user_id"]
+            computed_total = Decimal("0")
+            resolved_cake_rows: List[Dict[str, Any]] = []
+            resolved_acc_notes: List[str] = []
+            has_preorder = False
+            has_ready_to_eat = False
+            requested_oven_cakes = 0
 
-            order_status = "COMPLETED" if req.pay_method == "CASH" else "AWAITING_PAYMENT"
-            due_time = datetime.now() + timedelta(hours=1)
+            for item in req.items:
+                qty = max(1, int(item.qty or 1))
+                kind = (item.item_type or "CAKE").upper().strip()
 
-            cur.execute("""
-                INSERT INTO orders (
-                    user_id, order_code, fulfillment_type, delivery_address_snapshot,
-                    cake_revenue, grand_total, due_time, order_status
+                if kind == "ACCESSORY" or item.accessory_id:
+                    acc_row = None
+                    if item.accessory_id:
+                        try:
+                            UUID(str(item.accessory_id))
+                            cur.execute(
+                                "SELECT accessory_id, name, price, stock_qty FROM accessories WHERE accessory_id = %s FOR UPDATE;",
+                                (str(item.accessory_id),),
+                            )
+                            acc_row = cur.fetchone()
+                        except ValueError:
+                            acc_row = None
+                    if not acc_row and item.name:
+                        cur.execute(
+                            "SELECT accessory_id, name, price, stock_qty FROM accessories WHERE name ILIKE %s LIMIT 1 FOR UPDATE;",
+                            (f"%{item.name}%",),
+                        )
+                        acc_row = cur.fetchone()
+                    if not acc_row:
+                        raise HTTPException(status_code=404, detail=f"Accessory '{item.name or item.accessory_id}' not found.")
+
+                    if int(acc_row["stock_qty"] or 0) < qty:
+                        raise HTTPException(
+                            status_code=400,
+                            detail=f"Insufficient stock for accessory '{acc_row['name']}' (remaining: {acc_row['stock_qty']}).",
+                        )
+                    cur.execute(
+                        "UPDATE accessories SET stock_qty = GREATEST(0, stock_qty - %s) WHERE accessory_id = %s;",
+                        (qty, acc_row["accessory_id"]),
+                    )
+                    acc_price = Decimal(str(acc_row["price"]))
+                    computed_total += acc_price * qty
+                    has_ready_to_eat = True
+                    resolved_acc_notes.append(f"{qty}x {acc_row['name']}")
+                    continue
+
+                # CAKE item lookup
+                cake_row = None
+                if item.cake_id:
+                    try:
+                        UUID(str(item.cake_id))
+                        cur.execute(
+                            """
+                            SELECT cake_id, cake_name, base_price, daily_stock, fulfillment_type
+                            FROM cakes WHERE cake_id = %s FOR UPDATE;
+                            """,
+                            (str(item.cake_id),),
+                        )
+                        cake_row = cur.fetchone()
+                    except ValueError:
+                        cake_row = None
+                if not cake_row and item.name:
+                    cur.execute(
+                        """
+                        SELECT cake_id, cake_name, base_price, daily_stock, fulfillment_type
+                        FROM cakes WHERE cake_name ILIKE %s LIMIT 1 FOR UPDATE;
+                        """,
+                        (f"%{item.name}%",),
+                    )
+                    cake_row = cur.fetchone()
+                if not cake_row:
+                    raise HTTPException(status_code=404, detail=f"Catalog cake '{item.name or item.cake_id}' not found.")
+
+                c_type = str(cake_row.get("fulfillment_type") or "PRE_ORDER").upper()
+                c_stock = int(cake_row.get("daily_stock") or 0)
+                if c_type == "READY_TO_EAT":
+                    if c_stock < qty:
+                        raise HTTPException(
+                            status_code=400,
+                            detail=f"Showcase cake '{cake_row['cake_name']}' only has {c_stock} item(s) in stock today.",
+                        )
+                    cur.execute(
+                        "UPDATE cakes SET daily_stock = GREATEST(0, daily_stock - %s) WHERE cake_id = %s;",
+                        (qty, cake_row["cake_id"]),
+                    )
+                    has_ready_to_eat = True
+                else:
+                    has_preorder = True
+                    requested_oven_cakes += qty
+
+                size_cm = float(item.selected_size_cm or 16.0)
+                calc = PricingCalculationService.calculate_item_unit_price(
+                    size_cm=size_cm,
+                    tiers=1,
+                    sponge_flavor="Vanille de Madagascar",
+                    frosting_color="",
+                    base_catalog_price=Decimal(str(cake_row["base_price"])),
                 )
-                VALUES (%s, %s, 'COUNTER_PICKUP', %s, %s, %s, %s, %s)
+                unit_price = Decimal(str(calc["unit_price"]))
+                computed_total += unit_price * qty
+                resolved_cake_rows.append(
+                    {
+                        "cake_id": cake_row["cake_id"],
+                        "cake_name": cake_row["cake_name"],
+                        "quantity": qty,
+                        "unit_price": float(unit_price),
+                        "selected_size_cm": size_cm,
+                        "lettering_text": (item.lettering_text or "").strip() or None,
+                        "item_fulfillment_type": c_type,
+                    }
+                )
+
+            if has_preorder and has_ready_to_eat:
+                order_flow_type = "MIXED_CONSOLIDATED"
+            elif has_preorder:
+                order_flow_type = "BESPOKE_PREORDER"
+            else:
+                order_flow_type = "READY_TO_EAT_ONLY"
+
+            # Mode-specific customer & handoff validation
+            if order_flow_type != "READY_TO_EAT_ONLY":
+                if not raw_cust_name or raw_cust_name.lower() == "walk-in guest":
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Customer full name is required for Pre-Order cakes at Counter POS.",
+                    )
+                if len(phone_digits) < 9:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Valid customer phone number (at least 9-10 digits) is required for Pre-Order cakes at Counter POS.",
+                    )
+                fulfillment_norm = (
+                    "DELIVERY"
+                    if (req.fulfillment_type or "").upper().strip() == "DELIVERY"
+                    else "PICKUP"
+                )
+                clean_delivery_addr = (req.delivery_address or "").strip()
+                if fulfillment_norm == "DELIVERY" and not clean_delivery_addr:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Delivery address is required when Home Delivery is selected for a Pre-Order cake.",
+                    )
+                cust_name = raw_cust_name
+            else:
+                cust_name = raw_cust_name or "Walk-in Guest"
+                fulfillment_norm = "PICKUP"
+                clean_delivery_addr = ""
+
+            # Resolve customer account (real customer record for Pre-Order or named walk-in with phone)
+            resolved_user_id = None
+            if order_flow_type != "READY_TO_EAT_ONLY" or (phone_digits and cust_name.lower() != "walk-in guest"):
+                if cust_email and "@" in cust_email:
+                    cur.execute(
+                        "SELECT user_id, role FROM users WHERE LOWER(email) = %s LIMIT 1;",
+                        (cust_email,),
+                    )
+                    matched_u = cur.fetchone()
+                    if matched_u:
+                        resolved_user_id = matched_u["user_id"]
+                        if matched_u.get("role") == "CUSTOMER":
+                            cur.execute(
+                                """
+                                UPDATE users
+                                SET full_name = %s,
+                                    phone = COALESCE(NULLIF(%s, ''), phone),
+                                    updated_at = CURRENT_TIMESTAMP
+                                WHERE user_id = %s;
+                                """,
+                                (cust_name, cust_phone, resolved_user_id),
+                            )
+
+                if not resolved_user_id and phone_digits:
+                    cur.execute(
+                        """
+                        SELECT user_id, role FROM users
+                        WHERE role = 'CUSTOMER'
+                          AND REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g') = %s
+                        LIMIT 1;
+                        """,
+                        (phone_digits,),
+                    )
+                    matched_p = cur.fetchone()
+                    if matched_p:
+                        resolved_user_id = matched_p["user_id"]
+                        cur.execute(
+                            """
+                            UPDATE users
+                            SET full_name = %s, phone = %s, updated_at = CURRENT_TIMESTAMP
+                            WHERE user_id = %s;
+                            """,
+                            (cust_name, cust_phone, resolved_user_id),
+                        )
+
+                if not resolved_user_id:
+                    target_email = (
+                        cust_email
+                        if (cust_email and "@" in cust_email)
+                        else f"walkin.{phone_digits or uuid.uuid4().hex[:8]}@customcake.vn"
+                    )
+                    cur.execute(
+                        """
+                        INSERT INTO users (full_name, email, phone, role, auth_provider, is_active)
+                        VALUES (%s, %s, %s, 'CUSTOMER', 'LOCAL', TRUE)
+                        ON CONFLICT (email) DO UPDATE SET
+                            full_name = CASE WHEN users.role = 'CUSTOMER' THEN EXCLUDED.full_name ELSE users.full_name END,
+                            phone = CASE WHEN users.role = 'CUSTOMER' THEN EXCLUDED.phone ELSE users.phone END,
+                            updated_at = CURRENT_TIMESTAMP
+                        RETURNING user_id;
+                        """,
+                        (cust_name, target_email, cust_phone or None),
+                    )
+                    resolved_user_id = cur.fetchone()["user_id"]
+
+            if not resolved_user_id:
+                cur.execute("SELECT user_id FROM users WHERE role = 'SALES' LIMIT 1;")
+                user = cur.fetchone()
+                if not user:
+                    cur.execute("SELECT user_id FROM users LIMIT 1;")
+                    user = cur.fetchone()
+                resolved_user_id = user["user_id"]
+
+            user_id = resolved_user_id
+
+            # Scheduled due_time & workshop capacity check
+            now_vn = datetime.now(VN_TZ)
+            if req.due_time is not None:
+                due_time = (
+                    req.due_time.astimezone(VN_TZ)
+                    if req.due_time.tzinfo is not None
+                    else req.due_time.replace(tzinfo=VN_TZ)
+                )
+                if due_time < (now_vn - timedelta(minutes=2)):
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"Cannot schedule Counter Pre-Order in the past ({due_time.strftime('%Y-%m-%d %H:%M UTC+7')}).",
+                    )
+            else:
+                due_time = now_vn + timedelta(hours=1 if order_flow_type == "READY_TO_EAT_ONLY" else 4)
+
+            if order_flow_type != "READY_TO_EAT_ONLY":
+                cap_check = PricingCalculationService.check_workshop_capacity(due_time.date())
+                remaining_slots = int(cap_check.get("remaining_slots", 0) or 0)
+                if (
+                    cap_check.get("emergency_pause")
+                    or cap_check.get("is_closed")
+                    or not cap_check["is_available"]
+                    or requested_oven_cakes > remaining_slots
+                ):
+                    block_msg = (
+                        cap_check["message"]
+                        if (cap_check.get("emergency_pause") or cap_check.get("is_closed") or not cap_check["is_available"])
+                        else f"Only {remaining_slots}/{cap_check['max_capacity']} baking slot(s) remaining for {cap_check['target_date']} (requested {requested_oven_cakes} cakes)."
+                    )
+                    raise HTTPException(status_code=429, detail=block_msg)
+
+            if pay_method_norm == "CASH":
+                order_status = "COMPLETED" if order_flow_type == "READY_TO_EAT_ONLY" else "APPROVED_FOR_PRODUCTION"
+            else:
+                order_status = "PENDING_PAYMENT"
+
+            cake_revenue = float(computed_total)
+            if order_flow_type != "READY_TO_EAT_ONLY" and fulfillment_norm == "DELIVERY":
+                shipping_fee = 0.0 if cake_revenue >= 500000.0 else 15000.0
+            else:
+                shipping_fee = 0.0
+            final_total = cake_revenue + shipping_fee
+
+            acc_note_str = f" | Accessories: {', '.join(resolved_acc_notes)}" if resolved_acc_notes else ""
+            user_note_str = f" | Note: {req.notes.strip()}" if (req.notes and req.notes.strip()) else ""
+            if order_flow_type == "READY_TO_EAT_ONLY":
+                base_addr = f"{cust_name} - Counter Walk-in POS (Da Nang Flagship)"
+            elif fulfillment_norm == "DELIVERY":
+                base_addr = f"{cust_name} - {clean_delivery_addr} (Phone: {cust_phone})"
+            else:
+                base_addr = f"{cust_name} - Counter Pre-Order Pickup • 439 Phan Chau Trinh, Da Nang (Phone: {cust_phone})"
+            addr_snapshot = f"{base_addr}{acc_note_str}{user_note_str}"
+
+            notif_email = cust_email if (cust_email and "@" in cust_email) else None
+            send_email_flag = bool(notif_email)
+
+            cur.execute(
+                """
+                INSERT INTO orders (
+                    user_id, order_code, fulfillment_type, order_flow_type,
+                    delivery_address_snapshot, cake_revenue, shipping_fee, discount_amount,
+                    grand_total, due_time, order_status, notification_email, send_email_updates
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, 0, %s, %s, %s, %s, %s)
                 RETURNING order_id, created_at;
-            """, (
-                user_id,
-                ticket_code,
-                f"Counter Walk-in: {req.customer_name} (Da Nang Flagship)",
-                req.subtotal,
-                req.subtotal,
-                due_time,
-                order_status
-            ))
+                """,
+                (
+                    user_id,
+                    ticket_code,
+                    fulfillment_norm,
+                    order_flow_type,
+                    addr_snapshot,
+                    cake_revenue,
+                    shipping_fee,
+                    final_total,
+                    due_time,
+                    order_status,
+                    notif_email,
+                    send_email_flag,
+                ),
+            )
             order_record = cur.fetchone()
             order_id = order_record["order_id"]
 
-            if req.pay_method == "CASH":
-                cur.execute("""
+            for cr in resolved_cake_rows:
+                cur.execute(
+                    """
+                    INSERT INTO order_items (
+                        order_id, cake_id, quantity, price_at_purchase,
+                        selected_size_cm, frosting_color, lettering_text, item_fulfillment_type
+                    )
+                    VALUES (%s, %s, %s, %s, %s, NULL, %s, %s);
+                    """,
+                    (
+                        order_id,
+                        cr["cake_id"],
+                        cr["quantity"],
+                        cr["unit_price"],
+                        cr["selected_size_cm"],
+                        cr["lettering_text"],
+                        cr["item_fulfillment_type"],
+                    ),
+                )
+
+            if pay_method_norm == "CASH":
+                cur.execute(
+                    """
                     INSERT INTO payments (order_id, pay_method, amount, pay_status, sepay_tx_id)
                     VALUES (%s, 'CASH', %s, 'SUCCESS', %s);
-                """, (order_id, req.subtotal, f"CASH-{int(time.time())}"))
+                    """,
+                    (order_id, final_total, f"CASH-{uuid.uuid4().hex[:8].upper()}"),
+                )
+                if order_flow_type != "READY_TO_EAT_ONLY":
+                    cur.execute(
+                        """
+                        INSERT INTO production_tasks (order_id, station_type, task_status)
+                        VALUES (%s, 'KITCHEN', 'PENDING')
+                        ON CONFLICT (order_id) DO NOTHING;
+                        """,
+                        (order_id,),
+                    )
 
-    vietqr_url = (
-        f"https://img.vietqr.io/image/970432-0909322844-qr_only.png"
-        f"?amount={int(req.subtotal)}&addInfo={clean_memo}&accountName=NGO%20THI%20PHUONG%20UYEN"
+    log_system_audit(
+        actor_name="Counter Cashier (NV-BH)",
+        actor_role="SALES",
+        action_category="COUNTER_POS",
+        action_title=f"Counter POS Ticket #{ticket_code} Created",
+        target_ref=f"Order #{ticket_code}",
+        details=(
+            f"Customer {cust_name}"
+            + (f" ({cust_phone})" if cust_phone else "")
+            + f", Fulfillment {fulfillment_norm}, Total {final_total:,.0f} VND via {pay_method_norm} ({order_flow_type})."
+        ),
+        severity="SUCCESS",
     )
+
+    if pay_method_norm == "CASH" and order_flow_type != "READY_TO_EAT_ONLY" and send_email_flag:
+        MailService.dispatch_order_email_async(
+            order_code=ticket_code,
+            stage_key="APPROVED_FOR_PRODUCTION",
+            actor_name="Counter Cashier (NV-BH)",
+        )
+
+    vietqr_info = SepayPaymentService.generate_vietqr_info(ticket_code, final_total)
 
     return ApiResponse.success(
         data={
             "order_id": str(order_id),
             "ticket_code": ticket_code,
-            "clean_memo": clean_memo,
-            "grand_total": req.subtotal,
+            "clean_memo": vietqr_info["clean_memo"],
+            "cake_revenue": cake_revenue,
+            "shipping_fee": shipping_fee,
+            "grand_total": final_total,
+            "fulfillment_type": fulfillment_norm,
+            "customer_name": cust_name,
+            "customer_phone": cust_phone,
+            "delivery_address": clean_delivery_addr or None,
+            "due_time": due_time.isoformat(),
             "order_status": order_status,
-            "pay_method": req.pay_method,
-            "vietqr_url": vietqr_url,
+            "order_flow_type": order_flow_type,
+            "pay_method": pay_method_norm,
+            "vietqr_url": vietqr_info["vietqr_url"],
+            "sepay_qr_url": vietqr_info["sepay_qr_url"],
+            "qr_data_url": vietqr_info["qr_data_url"],
             "bank_info": {
-                "bank_name": "VPBank",
-                "account_number": "0909322844",
-                "account_name": "NGO THI PHUONG UYEN",
-                "transfer_content": clean_memo
-            }
+                "bank_name": vietqr_info["bank_name"],
+                "account_number": vietqr_info["account_number"],
+                "account_name": vietqr_info["account_name"],
+                "transfer_content": vietqr_info["transfer_content"],
+            },
         },
-        message="Counter ticket created successfully"
+        message="Counter ticket created successfully",
     )
 
 
@@ -960,64 +1510,110 @@ def get_remittance_overview():
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT COUNT(*) as c FROM orders 
-                WHERE order_status IN ('READY_FOR_HANDOFF', 'READY_FOR_PICKUP');
+                SELECT
+                    COUNT(*) FILTER (
+                        WHERE order_status IN ('READY_FOR_HANDOFF', 'READY_FOR_PICKUP', 'READY_FOR_DELIVERY')
+                    ) as ready_all,
+                    COUNT(*) FILTER (
+                        WHERE order_status IN ('READY_FOR_HANDOFF', 'READY_FOR_PICKUP', 'READY_FOR_DELIVERY')
+                          AND UPPER(COALESCE(fulfillment_type, '')) NOT LIKE '%PICKUP%'
+                    ) as ready_home,
+                    COUNT(*) FILTER (
+                        WHERE order_status IN ('READY_FOR_HANDOFF', 'READY_FOR_PICKUP', 'READY_FOR_DELIVERY')
+                          AND UPPER(COALESCE(fulfillment_type, '')) LIKE '%PICKUP%'
+                    ) as ready_pickup,
+                    COUNT(*) FILTER (
+                        WHERE order_status IN ('OUT_FOR_DELIVERY', 'COMPLETED', 'DELIVERED')
+                          AND DATE(updated_at AT TIME ZONE 'Asia/Bangkok') = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bangkok')::date
+                    ) as dispatched_today,
+                    COUNT(*) FILTER (
+                        WHERE order_status IN ('OUT_FOR_DELIVERY', 'COMPLETED', 'DELIVERED')
+                    ) as dispatched_all
+                FROM orders;
                 """
             )
-            ready_c = int(cur.fetchone()["c"])
+            order_stats = cur.fetchone()
+            ready_c = int(order_stats["ready_all"] or 0)
+            ready_home = int(order_stats["ready_home"] or 0)
+            ready_pickup = int(order_stats["ready_pickup"] or 0)
+            dispatched_today = int(order_stats["dispatched_today"] or 0)
+            dispatched_all = int(order_stats["dispatched_all"] or 0)
 
             cur.execute(
                 """
-                SELECT COALESCE(SUM(o.grand_total), 0) as total_cod, COUNT(*) as c
+                SELECT
+                    COALESCE(SUM(o.grand_total) FILTER (
+                        WHERE o.order_status IN ('READY_FOR_HANDOFF', 'READY_FOR_PICKUP', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY')
+                    ), 0) as handoff_cod_total,
+                    COUNT(o.order_id) FILTER (
+                        WHERE o.order_status IN ('READY_FOR_HANDOFF', 'READY_FOR_PICKUP', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY')
+                    ) as handoff_cod_count,
+                    COALESCE(SUM(o.grand_total) FILTER (
+                        WHERE o.order_status IN ('APPROVED_FOR_PRODUCTION', 'BAKING', 'DECORATING')
+                           OR (o.order_status = 'SUBMITTED' AND EXISTS (
+                               SELECT 1 FROM payments pc WHERE pc.order_id = o.order_id AND pc.pay_method = 'COD' AND pc.pay_status = 'PENDING'
+                           ))
+                    ), 0) as pipeline_cod_total,
+                    COUNT(o.order_id) FILTER (
+                        WHERE o.order_status IN ('APPROVED_FOR_PRODUCTION', 'BAKING', 'DECORATING')
+                           OR (o.order_status = 'SUBMITTED' AND EXISTS (
+                               SELECT 1 FROM payments pc WHERE pc.order_id = o.order_id AND pc.pay_method = 'COD' AND pc.pay_status = 'PENDING'
+                           ))
+                    ) as pipeline_cod_count
                 FROM orders o
-                LEFT JOIN payments p ON o.order_id = p.order_id AND p.pay_status = 'SUCCESS'
-                WHERE o.order_status IN ('READY_FOR_HANDOFF', 'READY_FOR_PICKUP', 'OUT_FOR_DELIVERY')
-                  AND p.payment_id IS NULL;
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM payments ps WHERE ps.order_id = o.order_id AND ps.pay_status = 'SUCCESS'
+                );
                 """
             )
             cod_row = cur.fetchone()
-            pending_cod = float(cod_row["total_cod"]) if cod_row["total_cod"] else 0.0
-            pending_cod_count = int(cod_row["c"]) if cod_row["c"] else 0
+            pending_cod = float(cod_row["handoff_cod_total"] or 0.0)
+            pending_cod_count = int(cod_row["handoff_cod_count"] or 0)
+            pipeline_cod_total = float(cod_row["pipeline_cod_total"] or 0.0)
+            pipeline_cod_count = int(cod_row["pipeline_cod_count"] or 0)
 
             cur.execute(
                 """
-                SELECT COALESCE(SUM(p.amount), 0) as total_prepaid
-                FROM payments p
-                WHERE p.pay_status = 'SUCCESS' AND p.pay_method IN ('VIETQR_SEPAY', 'VIETQR');
+                SELECT
+                    COALESCE(SUM(amount) FILTER (WHERE pay_method LIKE '%VIETQR%'), 0) as total_prepaid,
+                    COALESCE(SUM(amount) FILTER (WHERE pay_method IN ('CASH', 'COD', 'COD_SALES_CHECKOUT')), 0) as total_cash,
+                    COALESCE(SUM(amount) FILTER (
+                        WHERE pay_method LIKE '%VIETQR%'
+                          AND DATE(created_at AT TIME ZONE 'Asia/Bangkok') = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bangkok')::date
+                    ), 0) as today_prepaid,
+                    COALESCE(SUM(amount) FILTER (
+                        WHERE pay_method IN ('CASH', 'COD', 'COD_SALES_CHECKOUT')
+                          AND DATE(created_at AT TIME ZONE 'Asia/Bangkok') = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bangkok')::date
+                    ), 0) as today_cash
+                FROM payments
+                WHERE pay_status = 'SUCCESS';
                 """
             )
-            prepaid_row = cur.fetchone()
-            prepaid_total = float(prepaid_row["total_prepaid"]) if prepaid_row["total_prepaid"] else 0.0
-
-            cur.execute(
-                """
-                SELECT COALESCE(SUM(p.amount), 0) as total_cash
-                FROM payments p
-                WHERE p.pay_status = 'SUCCESS' AND p.pay_method IN ('CASH', 'COD', 'COD_SALES_CHECKOUT');
-                """
-            )
-            cash_row = cur.fetchone()
-            collected_cash_total = float(cash_row["total_cash"]) if cash_row["total_cash"] else 0.0
+            pay_row = cur.fetchone()
+            prepaid_total = float(pay_row["total_prepaid"] or 0.0)
+            collected_cash_total = float(pay_row["total_cash"] or 0.0)
             total_settled = prepaid_total + collected_cash_total
-
-            cur.execute(
-                """
-                SELECT COUNT(*) as c FROM orders 
-                WHERE order_status IN ('OUT_FOR_DELIVERY', 'COMPLETED', 'DELIVERED');
-                """
-            )
-            dispatched_today = int(cur.fetchone()["c"])
+            today_prepaid = float(pay_row["today_prepaid"] or 0.0)
+            today_cash = float(pay_row["today_cash"] or 0.0)
+            today_settled = today_prepaid + today_cash
 
     return ApiResponse.success(
         data={
             "ready_count": ready_c,
+            "ready_home_count": ready_home,
+            "ready_pickup_count": ready_pickup,
             "pending_cod_total": pending_cod,
             "pending_cod_orders_count": pending_cod_count,
+            "pipeline_cod_total": pipeline_cod_total,
+            "pipeline_cod_orders_count": pipeline_cod_count,
             "prepaid_total": prepaid_total,
             "collected_cash_total": collected_cash_total,
             "total_settled": total_settled,
+            "today_prepaid": today_prepaid,
+            "today_cash": today_cash,
+            "today_settled": today_settled,
             "dispatched_today": dispatched_today,
-            "dispatch_success_rate": "100%",
+            "dispatched_all": dispatched_all,
             "active_dispatch_hub": "Atelier Flagship (439 Phan Chau Trinh)",
         },
         message="Remittance KPI metrics loaded successfully",
@@ -1029,12 +1625,17 @@ def get_remittance_queue(
     filter_type: Optional[str] = "ALL",
     search: Optional[str] = None,
 ):
-    db_rows = []
+    ft = (filter_type or "ALL").upper().strip()
+    if ft == "COMPLETED":
+        status_clause = "o.order_status IN ('OUT_FOR_DELIVERY', 'COMPLETED', 'DELIVERED')"
+    else:
+        status_clause = "o.order_status IN ('READY_FOR_HANDOFF', 'READY_FOR_PICKUP', 'READY_FOR_DELIVERY')"
+
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                """
-                SELECT 
+                f"""
+                SELECT
                     o.order_id,
                     o.order_code,
                     o.fulfillment_type,
@@ -1042,69 +1643,147 @@ def get_remittance_queue(
                     o.grand_total,
                     o.order_status,
                     o.due_time,
-                    u.full_name as customer_name,
-                    u.phone as customer_phone,
+                    o.updated_at,
+                    COALESCE(u.full_name, 'Atelier Patron') as customer_name,
+                    COALESCE(u.phone, '') as customer_phone,
                     p.pay_status,
                     p.sepay_tx_id,
                     p.pay_method,
+                    p.amount as paid_amount,
                     qa.cake_pic,
-                    qa.box_pic
+                    qa.box_pic,
+                    decor_staff.full_name as decor_staff_name,
+                    b.diameter_cm,
+                    b.tiers,
+                    b.sponge_flavor,
+                    b.canvas_data,
+                    s.concept_img_url,
+                    s.prompt_text,
+                    oi.cake_name as catalog_cake_name,
+                    oi.image_url as catalog_image_url,
+                    oi.lettering_text as item_lettering
                 FROM orders o
                 LEFT JOIN users u ON o.user_id = u.user_id
-                LEFT JOIN payments p ON o.order_id = p.order_id AND p.pay_status = 'SUCCESS'
-                LEFT JOIN production_tasks pt ON o.order_id = pt.order_id
-                LEFT JOIN qa_inspections qa ON pt.production_task_id = qa.production_task_id
-                WHERE o.order_status IN ('READY_FOR_HANDOFF', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'COMPLETED')
+                LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
+                LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
+                LEFT JOIN LATERAL (
+                    SELECT oi1.lettering_text, c1.cake_name, c1.image_url
+                    FROM order_items oi1
+                    LEFT JOIN cakes c1 ON oi1.cake_id = c1.cake_id
+                    WHERE oi1.order_id = o.order_id
+                    ORDER BY oi1.order_item_id ASC
+                    LIMIT 1
+                ) oi ON true
+                LEFT JOIN LATERAL (
+                    SELECT p1.pay_status, p1.sepay_tx_id, p1.pay_method, p1.amount
+                    FROM payments p1
+                    WHERE p1.order_id = o.order_id
+                    ORDER BY CASE WHEN p1.pay_status = 'SUCCESS' THEN 0 ELSE 1 END, p1.created_at DESC
+                    LIMIT 1
+                ) p ON true
+                LEFT JOIN LATERAL (
+                    SELECT pt1.production_task_id, pt1.assigned_staff_id
+                    FROM production_tasks pt1
+                    WHERE pt1.order_id = o.order_id
+                    ORDER BY CASE WHEN pt1.station_type = 'DECORATOR' THEN 0 ELSE 1 END, pt1.created_at DESC
+                    LIMIT 1
+                ) pt ON true
+                LEFT JOIN users decor_staff ON pt.assigned_staff_id = decor_staff.user_id
+                LEFT JOIN LATERAL (
+                    SELECT q1.cake_pic, q1.box_pic
+                    FROM qa_inspections q1
+                    JOIN production_tasks ptq ON q1.production_task_id = ptq.production_task_id
+                    WHERE ptq.order_id = o.order_id
+                    ORDER BY q1.inspected_at DESC
+                    LIMIT 1
+                ) qa ON true
+                WHERE {status_clause}
                 ORDER BY o.updated_at DESC, o.due_time ASC
-                LIMIT 50;
+                LIMIT 100;
                 """
             )
             db_rows = cur.fetchall()
 
     final_list = []
-    seen_orders = set()
     for r in db_rows:
         oid_str = str(r["order_id"])
-        if oid_str in seen_orders:
-            continue
-        seen_orders.add(oid_str)
-        is_prepaid = r["pay_status"] == "SUCCESS"
-        cod_val = 0 if is_prepaid else float(r["grand_total"])
+        pay_status = str(r.get("pay_status") or "").upper()
+        pay_method = str(r.get("pay_method") or "").upper()
+        is_settled = pay_status == "SUCCESS"
+        if is_settled:
+            payment_state = "PAID_VIETQR" if "VIETQR" in pay_method else "PAID_CASH"
+        else:
+            payment_state = "COD_PENDING"
+
+        cod_val = 0.0 if is_settled else float(r["grand_total"] or 0)
         delivery_type = "SELF_PICKUP" if "PICKUP" in str(r["fulfillment_type"]).upper() else "HOME_DELIVERY"
+
+        c_data = {}
+        if r.get("canvas_data"):
+            try:
+                c_data = json.loads(r["canvas_data"]) if isinstance(r["canvas_data"], str) else r["canvas_data"]
+            except Exception:
+                c_data = {}
+
+        tiers = r.get("tiers") or 1
+        diameter = r.get("diameter_cm")
+        flavor = r.get("sponge_flavor")
+        cake_title = r.get("catalog_cake_name") or r.get("prompt_text") or "Artisanal Custom Cake"
+        if diameter and flavor:
+            cake_spec = f"{tiers} Tier{'s' if tiers > 1 else ''} • {int(diameter)}cm • {flavor}"
+        elif flavor:
+            cake_spec = f"{cake_title} • {flavor}"
+        else:
+            cake_spec = cake_title
+
+        lettering = r.get("item_lettering") or c_data.get("lettering_text") or "No custom lettering"
+        customer_name = r["customer_name"] or "Atelier Patron"
+        if r.get("delivery_address_snapshot") and " - " in r["delivery_address_snapshot"]:
+            cand = r["delivery_address_snapshot"].split(" - ")[0].strip()
+            if cand and len(cand) < 50:
+                customer_name = cand
+
+        concept_fallback = r.get("concept_img_url") or r.get("catalog_image_url") or "/images/placeholder-cake.png"
+        order_status = str(r["order_status"] or "")
+
         final_list.append(
             {
                 "id": oid_str,
                 "orderCode": r["order_code"],
-                "cakeType": "Custom Artisanal Cake",
+                "cakeType": cake_spec,
                 "scheduleTime": r["due_time"].strftime("%d/%m %H:%M") if r.get("due_time") else "Scheduled Today",
-                "scheduleDue": "Ready at station",
-                "customerName": r["customer_name"] or "Atelier Guest",
-                "customerPhone": r["customer_phone"] or "0905 123 456",
+                "scheduleDue": (
+                    "Completed"
+                    if order_status in ("COMPLETED", "DELIVERED")
+                    else "Out for Delivery"
+                    if order_status == "OUT_FOR_DELIVERY"
+                    else "Ready for Handoff"
+                ),
+                "customerName": customer_name,
+                "customerPhone": r["customer_phone"] or "—",
                 "deliveryType": delivery_type,
-                "deliveryAddress": r["delivery_address_snapshot"] or "439 Phan Chau Trinh",
+                "deliveryAddress": r["delivery_address_snapshot"] or "Atelier Counter: 439 Phan Chau Trinh",
                 "codAmount": cod_val,
-                "isPrepaid": is_prepaid,
-                "prepaidTxId": r["sepay_tx_id"] or ("#VIETQR-PAID" if is_prepaid else "N/A (Cash on Delivery)"),
-                "chefName": "Tran Thi Mai (NV-DECOR)",
-                "letteringText": "Custom Lettering Verified",
-                "accessories": "Standard Boutique Candles & Knife",
-                "packagingType": "Atelier Reinforced Box",
-                "driverName": "Metro Courier" if delivery_type == "HOME_DELIVERY" else None,
-                "driverPhone": "0905 889 001" if delivery_type == "HOME_DELIVERY" else None,
-                "driverZone": "Van #02 • Express Route" if delivery_type == "HOME_DELIVERY" else None,
-                "cakePic": r["cake_pic"] or "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600",
-                "boxPic": r["box_pic"] or "https://images.unsplash.com/photo-1586788680434-30d324b2d46f?w=600",
-                "isDispatched": r["order_status"] in ["OUT_FOR_DELIVERY", "COMPLETED"],
-                "orderStatus": r["order_status"],
+                "grandTotal": float(r["grand_total"] or 0),
+                "isPrepaid": is_settled,
+                "paymentState": payment_state,
+                "paymentMethod": pay_method or "COD",
+                "prepaidTxId": r["sepay_tx_id"] or ("#VIETQR-SETTLED" if payment_state == "PAID_VIETQR" else ("#CASH-SETTLED" if payment_state == "PAID_CASH" else "Awaiting Cash Collection")),
+                "chefName": r.get("decor_staff_name") or "Atelier Kitchen & Decor",
+                "letteringText": lettering,
+                "accessories": "Standard Box & Care Card",
+                "packagingType": "Atelier Presentation Box",
+                "cakePic": r.get("cake_pic") or concept_fallback,
+                "boxPic": r.get("box_pic") or concept_fallback,
+                "isDispatched": order_status in ("OUT_FOR_DELIVERY", "COMPLETED", "DELIVERED"),
+                "orderStatus": order_status,
             }
         )
 
-    if filter_type == "HOME":
+    if ft == "HOME":
         final_list = [x for x in final_list if x["deliveryType"] == "HOME_DELIVERY"]
-    elif filter_type == "PICKUP":
+    elif ft == "PICKUP":
         final_list = [x for x in final_list if x["deliveryType"] == "SELF_PICKUP"]
-    elif filter_type == "COMPLETED":
-        final_list = [x for x in final_list if x["isDispatched"]]
 
     if search and search.strip():
         q = search.strip().lower()
@@ -1113,7 +1792,7 @@ def get_remittance_queue(
             for x in final_list
             if q in x["orderCode"].lower()
             or q in x["customerName"].lower()
-            or q in x["customerPhone"]
+            or q in x["customerPhone"].lower()
         ]
 
     return ApiResponse.success(data=final_list, message="Remittance queue loaded successfully")
@@ -1125,6 +1804,7 @@ def confirm_order_handoff(req: HandoffConfirmRequest):
 
     order_code = req.order_id
     new_status = "OUT_FOR_DELIVERY"
+    cod_recorded = 0.0
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -1136,86 +1816,116 @@ def confirm_order_handoff(req: HandoffConfirmRequest):
                 (req.order_id, req.order_id),
             )
             order = cur.fetchone()
+            if not order:
+                raise HTTPException(status_code=404, detail="Order not found for handoff")
 
-            if order:
-                order_id = order["order_id"]
-                order_code = order["order_code"]
-                delivery_type = "SELF_PICKUP" if "PICKUP" in str(order["fulfillment_type"]).upper() else "HOME_DELIVERY"
-                if order["order_status"] in ("OUT_FOR_DELIVERY", "READY_FOR_PICKUP") or delivery_type == "SELF_PICKUP":
-                    new_status = "COMPLETED"
-                else:
-                    new_status = "OUT_FOR_DELIVERY"
-
-                cur.execute(
-                    """
-                    UPDATE orders
-                    SET order_status = %s, updated_at = CURRENT_TIMESTAMP
-                    WHERE order_id = %s;
-                    """,
-                    (new_status, order_id),
+            order_id = order["order_id"]
+            order_code = order["order_code"]
+            current_status = str(order["order_status"] or "")
+            if current_status in ("COMPLETED", "DELIVERED"):
+                return ApiResponse.success(
+                    data={
+                        "order_id": str(order_id),
+                        "status": current_status,
+                        "cod_collected": 0.0,
+                        "already_completed": True,
+                    },
+                    message=f"Order #{order_code} is already {current_status}.",
                 )
 
-                if req.cod_collected and req.cod_collected > 0:
-                    cur.execute(
-                        """
-                        SELECT payment_id FROM payments WHERE order_id = %s;
-                        """,
-                        (order_id,),
-                    )
-                    pay_exists = cur.fetchone()
-                    tx_id = f"COD-{order_code}-{int(time.time())}"
-                    if pay_exists:
-                        cur.execute(
-                            """
-                            UPDATE payments
-                            SET pay_method = 'CASH', amount = %s, pay_status = 'SUCCESS',
-                                sepay_tx_id = %s, created_at = CURRENT_TIMESTAMP
-                            WHERE payment_id = %s;
-                            """,
-                            (req.cod_collected, tx_id, pay_exists["payment_id"]),
-                        )
-                    else:
-                        cur.execute(
-                            """
-                            INSERT INTO payments (order_id, pay_method, amount, pay_status, sepay_tx_id)
-                            VALUES (%s, 'CASH', %s, 'SUCCESS', %s);
-                            """,
-                            (order_id, req.cod_collected, tx_id),
-                        )
-
-                if order.get("user_id"):
-                    cur.execute(
-                        """
-                        INSERT INTO notifications (user_id, title, message, type, link_url)
-                        VALUES (%s, %s, %s, 'ORDER_STATUS', %s);
-                        """,
-                        (
-                            order["user_id"],
-                            f"Order #{order_code} Dispatched / Completed",
-                            f"Your order #{order_code} has completed handoff verification and is now {new_status.replace('_', ' ')}.",
-                            f"/track?code={order_code}",
-                        ),
-                    )
-
-                msg = f"Confirmed handoff for Order #{order_code}. Status updated to {new_status}."
+            delivery_type = "SELF_PICKUP" if "PICKUP" in str(order["fulfillment_type"]).upper() else "HOME_DELIVERY"
+            if current_status in ("OUT_FOR_DELIVERY", "READY_FOR_PICKUP") or delivery_type == "SELF_PICKUP":
+                new_status = "COMPLETED"
             else:
-                msg = f"Confirmed handoff for Order #{order_code}."
+                new_status = "OUT_FOR_DELIVERY"
+
+            cur.execute(
+                """
+                UPDATE orders
+                SET order_status = %s, updated_at = CURRENT_TIMESTAMP
+                WHERE order_id = %s;
+                """,
+                (new_status, order_id),
+            )
+
+            # Check if the order is already settled before recording cash collection
+            cur.execute(
+                "SELECT payment_id FROM payments WHERE order_id = %s AND pay_status = 'SUCCESS' LIMIT 1;",
+                (order_id,),
+            )
+            already_paid = cur.fetchone()
+            collect_amount = float(req.cod_collected or 0)
+            if not already_paid and collect_amount <= 0:
+                collect_amount = float(order.get("grand_total") or 0)
+            if not already_paid and collect_amount > 0:
+                cod_recorded = collect_amount
+                cur.execute(
+                    "SELECT payment_id FROM payments WHERE order_id = %s ORDER BY created_at DESC LIMIT 1;",
+                    (order_id,),
+                )
+                pay_exists = cur.fetchone()
+                tx_id = f"COD-{order_code}-{int(time.time())}"
+                if pay_exists:
+                    cur.execute(
+                        """
+                        UPDATE payments
+                        SET pay_method = 'CASH', amount = %s, pay_status = 'SUCCESS',
+                            sepay_tx_id = %s, created_at = CURRENT_TIMESTAMP
+                        WHERE payment_id = %s;
+                        """,
+                        (collect_amount, tx_id, pay_exists["payment_id"]),
+                    )
+                else:
+                    cur.execute(
+                        """
+                        INSERT INTO payments (order_id, pay_method, amount, pay_status, sepay_tx_id)
+                        VALUES (%s, 'CASH', %s, 'SUCCESS', %s);
+                        """,
+                        (order_id, collect_amount, tx_id),
+                    )
+
+            if order.get("user_id"):
+                cur.execute(
+                    """
+                    INSERT INTO notifications (user_id, title, message, type, link_url)
+                    VALUES (%s, %s, %s, 'ORDER_STATUS', %s);
+                    """,
+                    (
+                        order["user_id"],
+                        f"Order #{order_code} {new_status.replace('_', ' ').title()}",
+                        f"Your order #{order_code} has completed handoff verification and is now {new_status.replace('_', ' ')}.",
+                        f"/track?code={order_code}",
+                    ),
+                )
+
+            msg = f"Confirmed handoff for Order #{order_code}. Status updated to {new_status}."
 
     log_system_audit(
-        actor_name="Ta Quoc Thong",
+        actor_name="Sales Staff",
         actor_role="SALES",
         action_category="ORDER_HANDOFF",
         action_title="Order Handoff & COD Remittance Confirmed",
         target_ref=f"Order #{order_code}",
-        details=f"Confirmed physical handoff for Order #{order_code} (Status: {new_status}, COD Collected: {float(req.cod_collected or 0):,.0f} VND).",
+        details=f"Confirmed physical handoff for Order #{order_code} (Status: {new_status}, COD Collected: {cod_recorded:,.0f} VND).",
         severity="SUCCESS",
+    )
+
+    handoff_note = (
+        f"Cash on delivery settled cleanly at handover: {cod_recorded:,.0f} VND."
+        if cod_recorded > 0
+        else None
+    )
+    MailService.dispatch_order_email_async(
+        order_code=order_code,
+        stage_key=new_status,
+        note=handoff_note,
     )
 
     return ApiResponse.success(
         data={
             "order_id": req.order_id,
             "status": new_status,
-            "cod_collected": req.cod_collected,
+            "cod_collected": cod_recorded,
             "settled_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         },
         message=msg,
@@ -1444,6 +2154,7 @@ def get_customer_directory(search: Optional[str] = None, sort_by: Optional[str] 
 
 class CreateCakeModelRequest(BaseModel):
     name: str
+    description: Optional[str] = None
     category_id: Optional[str] = None
     category: Optional[str] = None
     category_name: Optional[str] = "Birthday Cakes"
@@ -1464,6 +2175,7 @@ class CreateCakeModelRequest(BaseModel):
 
 class UpdateCakeModelRequest(BaseModel):
     name: Optional[str] = None
+    description: Optional[str] = None
     category_id: Optional[str] = None
     category: Optional[str] = None
     category_name: Optional[str] = None
@@ -1619,6 +2331,7 @@ def get_sales_catalog_cakes():
                     c.cake_name,
                     c.image_url,
                     c.base_price,
+                    c.description,
                     c.daily_stock,
                     c.fulfillment_type,
                     c.prep_time_minutes,
@@ -1647,13 +2360,14 @@ def get_sales_catalog_cakes():
                 "id": cid,
                 "cake_id": cid,
                 "name": r["cake_name"],
+                "description": r.get("description") or "Artisanal atelier recipe baked fresh daily with premium ingredients.",
                 "flavor": "Artisanal Sponge & Chiffon",
                 "sku": f"ATEL-{cid[:4].upper()}",
                 "category": cat_id,
                 "categoryLabel": cat_name,
                 "category_id": str(r["category_id"]) if r["category_id"] else None,
                 "basePrice": float(r["base_price"]),
-                "priceNote": "+40k / +80k upgrades",
+                "priceNote": "+20k / +40k upgrades",
                 "dailyStock": d_stock,
                 "daily_stock": d_stock,
                 "fulfillmentType": f_type,
@@ -1669,7 +2383,7 @@ def get_sales_catalog_cakes():
 
 
 @router.post("/catalog/cakes", response_model=ApiResponse)
-def create_sales_catalog_cake(req: CreateCakeModelRequest):
+def create_sales_catalog_cake(req: CreateCakeModelRequest, background_tasks: BackgroundTasks):
     import uuid
 
     with get_db() as conn:
@@ -1701,21 +2415,28 @@ def create_sales_catalog_cake(req: CreateCakeModelRequest):
             f_stock = req.daily_stock if req.daily_stock is not None else (req.dailyStock if req.dailyStock is not None else 0)
             f_type = req.fulfillment_type or req.fulfillmentType or "PRE_ORDER"
             f_prep = req.prep_time_minutes if req.prep_time_minutes is not None else (req.prepTimeMinutes if req.prepTimeMinutes is not None else 30)
+            final_desc = req.description.strip() if req.description else "Artisanal atelier recipe baked fresh daily with premium ingredients."
 
             cur.execute(
                 """
                 INSERT INTO cakes (
                     cake_id, category_id, cake_name, image_url, base_price, is_available,
-                    daily_stock, fulfillment_type, prep_time_minutes
+                    daily_stock, fulfillment_type, prep_time_minutes, description
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
-                RETURNING cake_id, cake_name, base_price, is_available, daily_stock, fulfillment_type, prep_time_minutes, created_at;
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING cake_id, cake_name, base_price, is_available, daily_stock, fulfillment_type, prep_time_minutes, description, created_at;
                 """,
-                (new_cake_id, category_id, req.name.strip(), final_img, final_price, req.is_published, f_stock, f_type, f_prep),
+                (new_cake_id, category_id, req.name.strip(), final_img, final_price, req.is_published, f_stock, f_type, f_prep, final_desc),
             )
             inserted = cur.fetchone()
 
     cid = str(inserted["cake_id"])
+    background_tasks.add_task(
+        index_single_cake_embedding,
+        cid,
+        final_img,
+        bool(inserted["is_available"]),
+    )
     log_system_audit(
         actor_name="Catalog Manager",
         actor_role="ADMIN",
@@ -1730,6 +2451,7 @@ def create_sales_catalog_cake(req: CreateCakeModelRequest):
             "id": cid,
             "cake_id": cid,
             "name": inserted["cake_name"],
+            "description": inserted.get("description") or final_desc,
             "flavor": req.flavor or "Artisanal Sponge & Chiffon",
             "sku": f"ATEL-{cid[:4].upper()}",
             "basePrice": float(inserted["base_price"]),
@@ -1751,14 +2473,14 @@ def create_sales_catalog_cake(req: CreateCakeModelRequest):
 
 
 @router.put("/catalog/cakes/{cake_id}", response_model=ApiResponse)
-def update_sales_catalog_cake(cake_id: str, req: UpdateCakeModelRequest):
+def update_sales_catalog_cake(cake_id: str, req: UpdateCakeModelRequest, background_tasks: BackgroundTasks):
     import uuid
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
                 SELECT cake_id, cake_name, category_id, base_price, image_url, is_available,
-                       daily_stock, fulfillment_type, prep_time_minutes
+                       daily_stock, fulfillment_type, prep_time_minutes, description
                 FROM cakes
                 WHERE cake_id::text = %s
                 LIMIT 1;
@@ -1795,17 +2517,19 @@ def update_sales_catalog_cake(cake_id: str, req: UpdateCakeModelRequest):
             new_stock = req.daily_stock if req.daily_stock is not None else (req.dailyStock if req.dailyStock is not None else existing.get("daily_stock", 0))
             new_type = req.fulfillment_type or req.fulfillmentType or existing.get("fulfillment_type", "PRE_ORDER")
             new_prep = req.prep_time_minutes if req.prep_time_minutes is not None else (req.prepTimeMinutes if req.prepTimeMinutes is not None else existing.get("prep_time_minutes", 30))
+            new_desc = req.description.strip() if req.description is not None else existing.get("description", "Artisanal atelier recipe baked fresh daily with premium ingredients.")
 
             cur.execute(
                 """
                 UPDATE cakes
                 SET cake_name = %s, category_id = %s, base_price = %s, image_url = %s,
-                    is_available = %s, daily_stock = %s, fulfillment_type = %s, prep_time_minutes = %s
+                    is_available = %s, daily_stock = %s, fulfillment_type = %s, prep_time_minutes = %s,
+                    description = %s
                 WHERE cake_id = %s
                 RETURNING cake_id, cake_name, base_price, image_url, is_available, category_id,
-                          daily_stock, fulfillment_type, prep_time_minutes;
+                          daily_stock, fulfillment_type, prep_time_minutes, description;
                 """,
-                (new_name, category_id, new_price, new_img, new_pub, new_stock, new_type, new_prep, existing["cake_id"]),
+                (new_name, category_id, new_price, new_img, new_pub, new_stock, new_type, new_prep, new_desc, existing["cake_id"]),
             )
             updated = cur.fetchone()
 
@@ -1817,6 +2541,12 @@ def update_sales_catalog_cake(cake_id: str, req: UpdateCakeModelRequest):
                     cat_label = cr["category_name"]
 
     cid = str(updated["cake_id"])
+    background_tasks.add_task(
+        index_single_cake_embedding,
+        cid,
+        str(updated["image_url"] or ""),
+        bool(updated["is_available"]),
+    )
     log_system_audit(
         actor_name="Catalog Manager",
         actor_role="ADMIN",
@@ -1831,6 +2561,7 @@ def update_sales_catalog_cake(cake_id: str, req: UpdateCakeModelRequest):
             "id": cid,
             "cake_id": cid,
             "name": updated["cake_name"],
+            "description": updated.get("description") or new_desc,
             "flavor": req.flavor or "Artisanal Sponge & Chiffon",
             "sku": f"ATEL-{cid[:4].upper()}",
             "basePrice": float(updated["base_price"]),
@@ -2003,89 +2734,233 @@ async def upload_catalog_image(file: UploadFile = File(...)):
 @router.get("/revenue/overview", response_model=ApiResponse)
 def get_sales_revenue_overview(time_range: Optional[str] = "TODAY"):
     """
-    Returns real-time sales revenue analytics, hourly velocity curve,
-    channel distribution and recent settled transactions from database.
+    Returns 100% real sales revenue analytics, hourly/daily velocity curve,
+    channel distribution and recent settled transactions directly from PostgreSQL.
     """
+    tr = (time_range or "TODAY").upper().strip()
+    if tr == "TODAY":
+        time_clause = "DATE(p.created_at AT TIME ZONE 'Asia/Bangkok') = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bangkok')::date"
+    elif tr == "WEEK":
+        time_clause = "p.created_at >= (DATE_TRUNC('week', CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bangkok') AT TIME ZONE 'Asia/Bangkok')"
+    elif tr == "MONTH":
+        time_clause = "p.created_at >= (DATE_TRUNC('month', CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bangkok') AT TIME ZONE 'Asia/Bangkok')"
+    else:
+        tr = "ALL"
+        time_clause = "TRUE"
+
     with get_db() as conn:
         with conn.cursor() as cur:
-            cur.execute("""
-                SELECT COUNT(*) as settled_count, COALESCE(SUM(amount), 0) as total_amount
-                FROM payments
-                WHERE pay_status = 'SUCCESS';
-            """)
+            cur.execute(
+                f"""
+                SELECT
+                    COUNT(*) as settled_count,
+                    COALESCE(SUM(p.amount), 0) as total_amount,
+                    COALESCE(MIN(p.amount), 0) as min_amount,
+                    COALESCE(MAX(p.amount), 0) as max_amount,
+                    COALESCE(SUM(CASE WHEN p.pay_method LIKE '%VIETQR%' THEN p.amount ELSE 0 END), 0) as vietqr_sum,
+                    COALESCE(SUM(CASE WHEN p.pay_method IN ('CASH', 'COD', 'COD_SALES_CHECKOUT') THEN p.amount ELSE 0 END), 0) as cash_sum,
+                    COUNT(*) FILTER (WHERE UPPER(COALESCE(o.fulfillment_type, '')) LIKE '%COUNTER%' OR o.order_code LIKE '%POS-%') as counter_orders,
+                    COUNT(*) FILTER (WHERE UPPER(COALESCE(o.fulfillment_type, '')) NOT LIKE '%COUNTER%' AND o.order_code NOT LIKE '%POS-%') as online_orders
+                FROM payments p
+                JOIN orders o ON p.order_id = o.order_id
+                WHERE p.pay_status = 'SUCCESS' AND {time_clause};
+                """
+            )
             pay_stat = cur.fetchone()
-            settled_count = int(pay_stat["settled_count"])
-            total_rev = float(pay_stat["total_amount"])
+            settled_count = int(pay_stat["settled_count"] or 0)
+            total_rev = float(pay_stat["total_amount"] or 0.0)
+            min_amount = float(pay_stat["min_amount"] or 0.0)
+            max_amount = float(pay_stat["max_amount"] or 0.0)
+            vietqr_sum = float(pay_stat["vietqr_sum"] or 0.0)
+            cash_sum = float(pay_stat["cash_sum"] or 0.0)
+            counter_orders = int(pay_stat["counter_orders"] or 0)
+            online_orders = int(pay_stat["online_orders"] or 0)
 
-            cur.execute("""
-                SELECT 
-                    COALESCE(SUM(CASE WHEN pay_method LIKE '%VIETQR%' THEN amount ELSE 0 END), 0) as vietqr_sum,
-                    COALESCE(SUM(CASE WHEN pay_method IN ('CASH', 'COD', 'COD_SALES_CHECKOUT') THEN amount ELSE 0 END), 0) as cash_sum
-                FROM payments
-                WHERE pay_status = 'SUCCESS';
-            """)
-            methods = cur.fetchone()
-            vietqr_sum = float(methods["vietqr_sum"])
-            cash_sum = float(methods["cash_sum"])
+            cur.execute(
+                f"""
+                SELECT
+                    COUNT(*) FILTER (WHERE p.pay_status = 'SUCCESS') as paid_cnt,
+                    COUNT(*) FILTER (WHERE p.pay_status != 'SUCCESS') as pending_cnt
+                FROM payments p
+                WHERE {time_clause};
+                """
+            )
+            rec = cur.fetchone()
+            paid_cnt = int(rec["paid_cnt"] or 0)
+            pending_cnt = int(rec["pending_cnt"] or 0)
+            total_attempts = paid_cnt + pending_cnt
+            matching_rate = f"{round((paid_cnt / total_attempts) * 100)}%" if total_attempts > 0 else "0%"
 
-            cur.execute("""
-                SELECT 
+            cur.execute(
+                f"""
+                SELECT
+                    CASE
+                        WHEN UPPER(COALESCE(o.fulfillment_type, '')) LIKE '%COUNTER%' OR o.order_code LIKE '%POS-%' THEN 'Counter Walk-in POS'
+                        WHEN o.blueprint_id IS NOT NULL OR o.order_flow_type IN ('CUSTOM_DESIGN', 'BESPOKE_PREORDER') THEN 'Custom 2D AI Studio'
+                        ELSE 'Menu Cake Catalog'
+                    END as channel,
+                    COUNT(DISTINCT p.payment_id) as orders,
+                    COALESCE(SUM(p.amount), 0) as revenue
+                FROM payments p
+                JOIN orders o ON p.order_id = o.order_id
+                WHERE p.pay_status = 'SUCCESS' AND {time_clause}
+                GROUP BY channel
+                ORDER BY revenue DESC;
+                """
+            )
+            ch_rows = {r["channel"]: {"revenue": float(r["revenue"] or 0), "orders": int(r["orders"] or 0)} for r in cur.fetchall()}
+
+            channel_defs = [
+                ("Custom 2D AI Studio", "#4C0816", "bg-[#4C0816]", "palette"),
+                ("Menu Cake Catalog", "#B45309", "bg-[#B45309]", "menu_book"),
+                ("Counter Walk-in POS", "#C9A45C", "bg-[#C9A45C]", "point_of_sale"),
+            ]
+            channel_metrics = []
+            for cname, color, bar_color, icon in channel_defs:
+                stats = ch_rows.get(cname, {"revenue": 0.0, "orders": 0})
+                pct = round((stats["revenue"] / total_rev) * 100) if total_rev > 0 else 0
+                channel_metrics.append({
+                    "name": cname,
+                    "revenue": round(stats["revenue"]),
+                    "percent": pct,
+                    "orders": stats["orders"],
+                    "color": color,
+                    "barColor": bar_color,
+                    "icon": icon,
+                })
+
+            if tr == "TODAY":
+                cur.execute(
+                    f"""
+                    SELECT
+                        TO_CHAR(DATE_TRUNC('hour', p.created_at AT TIME ZONE 'Asia/Bangkok'), 'HH24:00') as label,
+                        COALESCE(SUM(p.amount), 0) as sales,
+                        COUNT(*) as orders
+                    FROM payments p
+                    WHERE p.pay_status = 'SUCCESS' AND {time_clause}
+                    GROUP BY DATE_TRUNC('hour', p.created_at AT TIME ZONE 'Asia/Bangkok')
+                    ORDER BY DATE_TRUNC('hour', p.created_at AT TIME ZONE 'Asia/Bangkok') ASC;
+                    """
+                )
+            else:
+                cur.execute(
+                    f"""
+                    SELECT
+                        TO_CHAR(DATE(p.created_at AT TIME ZONE 'Asia/Bangkok'), 'DD/MM') as label,
+                        DATE(p.created_at AT TIME ZONE 'Asia/Bangkok') as sort_date,
+                        COALESCE(SUM(p.amount), 0) as sales,
+                        COUNT(*) as orders
+                    FROM payments p
+                    WHERE p.pay_status = 'SUCCESS' AND {time_clause}
+                    GROUP BY DATE(p.created_at AT TIME ZONE 'Asia/Bangkok')
+                    ORDER BY sort_date ASC;
+                    """
+                )
+            curve_rows = cur.fetchall()
+            hourly_data = [
+                {
+                    "hour": r["label"],
+                    "sales": float(r["sales"] or 0),
+                    "orders": int(r["orders"] or 0),
+                }
+                for r in curve_rows
+            ]
+            if hourly_data:
+                peak_bucket = max(hourly_data, key=lambda x: x["sales"])
+                peak_label = f"Peak: {peak_bucket['hour']}"
+            else:
+                peak_label = "No settlements in range"
+
+            cur.execute(
+                f"""
+                SELECT
                     p.payment_id,
                     p.amount,
                     p.pay_method,
-                    p.created_at,
+                    p.created_at AT TIME ZONE 'Asia/Bangkok' as local_created_at,
                     o.order_code,
                     o.fulfillment_type,
-                    COALESCE(u.full_name, 'Atelier Customer') as customer_name
+                    o.blueprint_id,
+                    o.order_flow_type,
+                    o.delivery_address_snapshot,
+                    COALESCE(u.full_name, 'Atelier Customer') as customer_name,
+                    COALESCE(oi.cake_name, s.prompt_text, 'Artisanal Cake Order') as spec_name,
+                    b.diameter_cm,
+                    b.tiers,
+                    b.sponge_flavor
                 FROM payments p
                 JOIN orders o ON p.order_id = o.order_id
                 LEFT JOIN users u ON o.user_id = u.user_id
-                WHERE p.pay_status = 'SUCCESS'
+                LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
+                LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
+                LEFT JOIN LATERAL (
+                    SELECT c1.cake_name
+                    FROM order_items oi1
+                    LEFT JOIN cakes c1 ON oi1.cake_id = c1.cake_id
+                    WHERE oi1.order_id = o.order_id
+                    ORDER BY oi1.order_item_id ASC
+                    LIMIT 1
+                ) oi ON true
+                WHERE p.pay_status = 'SUCCESS' AND {time_clause}
                 ORDER BY p.created_at DESC
-                LIMIT 6;
-            """)
+                LIMIT 50;
+                """
+            )
             tx_rows = cur.fetchall()
-
-    channel_metrics = [
-        {"name": "Custom 2D AI Studio", "revenue": round(total_rev * 0.55), "percent": 55, "orders": round(settled_count * 0.5) or 17, "color": "#4C0816", "barColor": "bg-[#4C0816]", "icon": "palette"},
-        {"name": "Menu Cake Catalog", "revenue": round(total_rev * 0.32), "percent": 32, "orders": round(settled_count * 0.35) or 12, "color": "#B45309", "barColor": "bg-[#B45309]", "icon": "menu_book"},
-        {"name": "Counter Walk-in POS", "revenue": round(total_rev * 0.13), "percent": 13, "orders": round(settled_count * 0.15) or 5, "color": "#C9A45C", "barColor": "bg-[#C9A45C]", "icon": "point_of_sale"},
-    ]
-
-    base_step = total_rev / 6.0 if total_rev > 0 else 1000000.0
-    hourly_data = [
-        {"hour": "08:00", "sales": round(base_step * 0.8), "orders": 2},
-        {"hour": "10:00", "sales": round(base_step * 1.5), "orders": 5},
-        {"hour": "12:00", "sales": round(base_step * 2.8), "orders": 12},
-        {"hour": "14:00", "sales": round(base_step * 2.2), "orders": 9},
-        {"hour": "16:00", "sales": round(base_step * 3.4), "orders": 16},
-        {"hour": "18:00", "sales": round(base_step * 1.8), "orders": 7},
-    ]
 
     transactions = []
     for r in tx_rows:
+        if "COUNTER" in str(r.get("fulfillment_type") or "").upper() or "POS-" in str(r["order_code"]).upper():
+            ch_name = "Counter Walk-in POS"
+        elif r.get("blueprint_id") is not None or r.get("order_flow_type") in ("CUSTOM_DESIGN", "BESPOKE_PREORDER"):
+            ch_name = "Custom 2D AI Studio"
+        else:
+            ch_name = "Menu Cake Catalog"
+
+        customer_name = r["customer_name"] or "Atelier Customer"
+        if r.get("delivery_address_snapshot") and " - " in r["delivery_address_snapshot"]:
+            cand = r["delivery_address_snapshot"].split(" - ")[0].strip()
+            if cand and len(cand) < 50:
+                customer_name = cand
+
+        spec = r.get("spec_name") or "Artisanal Cake Order"
+        if r.get("diameter_cm") and r.get("sponge_flavor"):
+            spec = f"{r.get('tiers') or 1} Tier • {int(r['diameter_cm'])}cm • {r['sponge_flavor']}"
+
+        time_fmt = "%H:%M" if tr == "TODAY" else "%d/%m %H:%M"
         transactions.append({
             "id": str(r["payment_id"])[:8],
             "orderCode": r["order_code"],
-            "time": r["created_at"].strftime("%H:%M") if r["created_at"] else "14:15",
-            "customerName": r["customer_name"],
-            "channel": "Counter Walk-in POS" if "COUNTER" in str(r["fulfillment_type"]).upper() else "Custom 2D AI Studio",
-            "specification": "Artisanal Cake Order (VietQR / Cash)",
-            "paymentMethod": "VietQR SePay" if "VIETQR" in str(r["pay_method"]).upper() else "Counter Cash (COD)",
-            "amount": float(r["amount"]),
-            "status": "SETTLED"
+            "time": r["local_created_at"].strftime(time_fmt) if r.get("local_created_at") else "—",
+            "customerName": customer_name,
+            "channel": ch_name,
+            "specification": spec,
+            "paymentMethod": "VietQR SePay" if "VIETQR" in str(r["pay_method"]).upper() else "Cash (COD / Counter)",
+            "amount": float(r["amount"] or 0),
+            "status": "SETTLED",
         })
 
-    aov = round(total_rev / settled_count) if settled_count > 0 else 160000
+    aov = round(total_rev / settled_count) if settled_count > 0 else 0
 
-    return ApiResponse.success(data={
-        "today_gross": total_rev,
-        "vietqr_sum": vietqr_sum,
-        "cash_sum": cash_sum,
-        "settled_orders": settled_count,
-        "aov": aov,
-        "matching_rate": "100%",
-        "channel_metrics": channel_metrics,
-        "hourly_curve": hourly_data,
-        "transactions": transactions
-    }, message="Sales revenue overview loaded successfully")
+    return ApiResponse.success(
+        data={
+            "time_range": tr,
+            "today_gross": total_rev,
+            "vietqr_sum": vietqr_sum,
+            "cash_sum": cash_sum,
+            "settled_orders": settled_count,
+            "online_orders": online_orders,
+            "counter_orders": counter_orders,
+            "aov": aov,
+            "min_amount": min_amount,
+            "max_amount": max_amount,
+            "matching_rate": matching_rate,
+            "paid_attempts": paid_cnt,
+            "pending_attempts": pending_cnt,
+            "peak_label": peak_label,
+            "channel_metrics": channel_metrics,
+            "hourly_curve": hourly_data,
+            "transactions": transactions,
+        },
+        message="Sales revenue overview loaded successfully",
+    )

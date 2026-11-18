@@ -20,6 +20,7 @@ class CakeResponse(BaseModel):
     cake_name: str
     image_url: str
     base_price: float
+    description: Optional[str] = None
     is_available: bool = True
     created_at: Optional[datetime] = None
 
@@ -72,6 +73,28 @@ class FormConceptRequest(BaseModel):
     frosting_color: str = "Butter Cream"
     lettering_text: Optional[str] = None
     prompt_text: Optional[str] = ""
+    creation_mode: Optional[str] = None
+    recipient_name: Optional[str] = None
+    recipient_phone: Optional[str] = None
+    recipient_email: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
+
+class SketchConceptRequest(BaseModel):
+    tiers: int = 1
+    shape: str = "round"
+    bottom_diameter_cm: float = 24.0
+    top_diameter_cm: Optional[float] = None
+    sponge_flavor: str = "Vanille de Madagascar"
+    frosting_color: str = "Blush Pink"
+    lettering_text: Optional[str] = ""
+    sketch_image_b64: Optional[str] = None
+    sketch_data_url: Optional[str] = None
+    sketch_prompt: Optional[str] = ""
+    view_mode: str = "oblique"
+    variation: int = 1
     recipient_name: Optional[str] = None
     recipient_phone: Optional[str] = None
     recipient_email: Optional[str] = None

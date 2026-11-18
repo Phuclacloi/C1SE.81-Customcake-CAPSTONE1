@@ -1,7 +1,9 @@
 from typing import Optional
+import httpx
 from fastapi import FastAPI, Request, Header
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
+from app.core.database import ensure_order_email_columns, get_db
 from app.api.v1.api_router import api_router
 from app.api.v1.endpoints import voice, sales, webhook, feasibility_production
 from app.services.sepay_service import SepayPaymentService
@@ -67,6 +69,27 @@ app = FastAPI(
     redoc_url="/redoc"
 )
 
+
+@app.on_event("startup")
+def _run_startup_schema_checks():
+    ensure_order_email_columns()
+    # Best-effort sync of persisted 9Router gateway config to AI microservice (port 8001)
+    try:
+        with get_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT setting_value FROM system_settings WHERE setting_key = 'ai_gateway_config';"
+                )
+                row = cur.fetchone()
+        if row and isinstance(row.get("setting_value"), dict):
+            httpx.put(
+                "http://127.0.0.1:8001/api/v1/ai/ai-config",
+                json=row["setting_value"],
+                timeout=2.0,
+            )
+    except Exception:
+        pass
+
 # Cross-Origin Resource Sharing (CORS) Configuration
 app.add_middleware(
     CORSMiddleware,
@@ -83,10 +106,12 @@ app.add_middleware(
 # Include Master API v1 Router (e.g. /api/v1/voice/upload, /api/v1/feasibility/validate)
 app.include_router(api_router, prefix="/api/v1")
 
-# Also alias non-versioned paths directly (matches User Story specs)
+# Also alias non-versioned paths and webhook plural variants directly (matches User Story specs & safeguards)
 app.include_router(voice.router, prefix="/api/voice", tags=["Voice & Audio Pipeline"], include_in_schema=False)
 app.include_router(sales.router, prefix="/api/sales", tags=["Sales Staff (NV-BH)"], include_in_schema=False)
 app.include_router(feasibility_production.router, prefix="/api", tags=["Kitchen & Feasibility Engine (Thông - RQ3)"], include_in_schema=False)
+app.include_router(webhook.router, prefix="/api/v1/webhooks", tags=["Payments & Webhook"], include_in_schema=False)
+app.include_router(webhook.router, prefix="/webhooks", tags=["Payments & Webhook"], include_in_schema=False)
 app.include_router(webhook.router, prefix="/webhook", tags=["Payments & Webhook"], include_in_schema=False)
 app.include_router(webhook.router, prefix="", tags=["Payments & Webhook"], include_in_schema=False)
 

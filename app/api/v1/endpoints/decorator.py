@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Header
 from app.core.database import get_db
 from app.core.security import require_role, decode_token
 from app.schemas import ApiResponse, TaskActionRequest, QaInspectionSubmitRequest
+from app.services.mail_service import MailService
 from app.services.pricing_service import log_system_audit
 
 router = APIRouter()
@@ -29,18 +30,32 @@ def get_decorator_tasks(user: Optional[dict] = Depends(optional_decorator_guard)
                 """
                 SELECT pt.production_task_id, pt.order_id, pt.station_type, pt.task_status, 
                        pt.assigned_staff_id, pt.created_at, pt.completed_at,
-                       o.order_code, o.due_time, o.fulfillment_type, o.grand_total,
+                       o.order_code, o.due_time, o.fulfillment_type, o.grand_total, o.order_flow_type,
                        o.delivery_address_snapshot,
                        COALESCE(u.full_name, 'Valued Client') as customer_name,
                        COALESCE(u.phone, '0905 123 456') as customer_phone,
-                       s.concept_img_url, s.prompt_text,
-                       b.diameter_cm, b.tiers, b.sponge_flavor, b.frosting_color, b.canvas_data,
+                       COALESCE(s.concept_img_url, c.image_url) as concept_img_url,
+                       COALESCE(s.prompt_text, c.cake_name) as prompt_text,
+                       c.cake_name as catalog_cake_name,
+                       COALESCE(b.diameter_cm, oi.selected_size_cm) as diameter_cm,
+                       b.tiers, b.sponge_flavor,
+                       COALESCE(b.frosting_color, oi.frosting_color) as frosting_color,
+                       b.canvas_data,
+                       oi.lettering_text as item_lettering,
                        qi.cake_pic, qi.box_pic, qi.inspected_at
                 FROM production_tasks pt
                 JOIN orders o ON pt.order_id = o.order_id
                 LEFT JOIN users u ON o.user_id = u.user_id
                 LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
                 LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
+                LEFT JOIN LATERAL (
+                    SELECT oi1.cake_id, oi1.lettering_text, oi1.selected_size_cm, oi1.frosting_color
+                    FROM order_items oi1
+                    WHERE oi1.order_id = o.order_id
+                    ORDER BY CASE WHEN oi1.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi1.order_item_id ASC
+                    LIMIT 1
+                ) oi ON true
+                LEFT JOIN cakes c ON oi.cake_id = c.cake_id
                 LEFT JOIN qa_inspections qi ON pt.production_task_id = qi.production_task_id
                 WHERE pt.station_type = 'DECOR'
                 ORDER BY 
@@ -53,19 +68,55 @@ def get_decorator_tasks(user: Optional[dict] = Depends(optional_decorator_guard)
                 """
             )
             rows = cur.fetchall()
+            items_by_order: Dict[str, List[Dict[str, Any]]] = {}
+            if rows:
+                order_ids = [str(r["order_id"]) for r in rows]
+                cur.execute(
+                    """
+                    SELECT oi.order_id::text as order_id, oi.quantity, oi.selected_size_cm,
+                           oi.frosting_color, oi.lettering_text, oi.item_fulfillment_type,
+                           COALESCE(c.cake_name, 'Artisan Cake') as cake_name
+                    FROM order_items oi
+                    LEFT JOIN cakes c ON oi.cake_id = c.cake_id
+                    WHERE oi.order_id = ANY(%s::uuid[])
+                    ORDER BY CASE WHEN oi.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi.order_item_id ASC;
+                    """,
+                    (order_ids,),
+                )
+                for it in cur.fetchall():
+                    oid_key = it["order_id"]
+                    items_by_order.setdefault(oid_key, []).append({
+                        "cake_name": it["cake_name"],
+                        "quantity": int(it["quantity"] or 1),
+                        "selected_size_cm": float(it["selected_size_cm"]) if it.get("selected_size_cm") is not None else None,
+                        "frosting_color": it.get("frosting_color"),
+                        "lettering_text": it.get("lettering_text"),
+                        "item_fulfillment_type": it.get("item_fulfillment_type") or "PRE_ORDER",
+                    })
 
             formatted_tasks: List[Dict[str, Any]] = []
             for r in rows:
                 tid = str(r["production_task_id"])
                 oid = str(r["order_id"])
                 canvas = r.get("canvas_data") or {}
-                lettering_text = ""
-                if isinstance(canvas, dict):
-                    lettering_text = canvas.get("lettering") or canvas.get("text") or canvas.get("boardText") or ""
-                if not lettering_text and r.get("prompt_text"):
+
+                prompt_match = ""
+                if r.get("prompt_text"):
                     match = re.search(r'["“\']([^"”\']+)["”\']', str(r["prompt_text"]))
                     if match:
-                        lettering_text = match.group(1)
+                        prompt_match = match.group(1)
+
+                canvas_lettering = ""
+                if isinstance(canvas, dict):
+                    canvas_lettering = canvas.get("lettering") or canvas.get("text") or canvas.get("boardText") or ""
+
+                item_lettering = (r.get("item_lettering") or "").strip() if r.get("item_lettering") else ""
+
+                custom_lettering = item_lettering or canvas_lettering or prompt_match or "No custom inscription"
+                row_items = items_by_order.get(oid, [])
+                base_name = r.get("catalog_cake_name") or r.get("prompt_text") or f"{int(r['tiers'] or 1)}-Tier Artisanal Cake"
+                if len(row_items) > 1:
+                    base_name = f"{base_name} (+{len(row_items) - 1} more)"
 
                 formatted_tasks.append(
                     {
@@ -80,16 +131,20 @@ def get_decorator_tasks(user: Optional[dict] = Depends(optional_decorator_guard)
                         "grand_total": float(r["grand_total"]) if r["grand_total"] else 0.0,
                         "customer_name": r["customer_name"],
                         "customer_phone": r["customer_phone"],
+                        "cake_name": base_name,
                         "concept_img_url": r["concept_img_url"],
-                        "diameter_cm": float(r["diameter_cm"]) if r["diameter_cm"] else 20.0,
+                        "diameter_cm": float(r["diameter_cm"]) if r["diameter_cm"] else 16.0,
                         "tiers": int(r["tiers"]) if r["tiers"] else 1,
-                        "sponge_flavor": r["sponge_flavor"] or "Valrhona Chocolate 70%",
-                        "frosting_color": r["frosting_color"] or "Butter Cream",
-                        "lettering_text": lettering_text,
+                        "sponge_flavor": r["sponge_flavor"] or "",
+                        "frosting_color": r["frosting_color"] or None,
+                        "lettering_text": custom_lettering,
+                        "custom_lettering": custom_lettering,
                         "canvas_data": r["canvas_data"],
                         "cake_pic": r["cake_pic"],
                         "box_pic": r["box_pic"],
                         "inspected_at": r["inspected_at"].isoformat() if r["inspected_at"] else None,
+                        "order_items": row_items,
+                        "item_count": len(row_items),
                     }
                 )
 
@@ -110,14 +165,28 @@ def get_decorator_cake_detail(identifier: str):
                        o.delivery_address_snapshot, o.order_status,
                        COALESCE(u.full_name, 'Valued Client') as customer_name,
                        COALESCE(u.phone, '0905 123 456') as customer_phone,
-                       s.concept_img_url, s.prompt_text,
-                       b.diameter_cm, b.tiers, b.sponge_flavor, b.frosting_color, b.canvas_data,
+                       COALESCE(s.concept_img_url, c.image_url) as concept_img_url,
+                       COALESCE(s.prompt_text, c.cake_name) as prompt_text,
+                       c.cake_name as catalog_cake_name,
+                       COALESCE(b.diameter_cm, oi.selected_size_cm) as diameter_cm,
+                       b.tiers, b.sponge_flavor,
+                       COALESCE(b.frosting_color, oi.frosting_color) as frosting_color,
+                       b.canvas_data,
+                       oi.lettering_text as item_lettering,
                        qi.cake_pic, qi.box_pic, qi.inspected_at
                 FROM production_tasks pt
                 JOIN orders o ON pt.order_id = o.order_id
                 LEFT JOIN users u ON o.user_id = u.user_id
                 LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
                 LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
+                LEFT JOIN LATERAL (
+                    SELECT oi1.cake_id, oi1.lettering_text, oi1.selected_size_cm, oi1.frosting_color
+                    FROM order_items oi1
+                    WHERE oi1.order_id = o.order_id
+                    ORDER BY CASE WHEN oi1.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi1.order_item_id ASC
+                    LIMIT 1
+                ) oi ON true
+                LEFT JOIN cakes c ON oi.cake_id = c.cake_id
                 LEFT JOIN qa_inspections qi ON pt.production_task_id = qi.production_task_id
                 WHERE pt.production_task_id::text ILIKE %s
                    OR o.order_id::text ILIKE %s
@@ -136,12 +205,26 @@ def get_decorator_cake_detail(identifier: str):
                            o.delivery_address_snapshot, o.order_status,
                            COALESCE(u.full_name, 'Valued Client') as customer_name,
                            COALESCE(u.phone, '0905 123 456') as customer_phone,
-                           s.concept_img_url, s.prompt_text,
-                           b.diameter_cm, b.tiers, b.sponge_flavor, b.frosting_color, b.canvas_data
+                           COALESCE(s.concept_img_url, c.image_url) as concept_img_url,
+                           COALESCE(s.prompt_text, c.cake_name) as prompt_text,
+                           c.cake_name as catalog_cake_name,
+                           COALESCE(b.diameter_cm, oi.selected_size_cm) as diameter_cm,
+                           b.tiers, b.sponge_flavor,
+                           COALESCE(b.frosting_color, oi.frosting_color) as frosting_color,
+                           b.canvas_data,
+                           oi.lettering_text as item_lettering
                     FROM orders o
                     LEFT JOIN users u ON o.user_id = u.user_id
                     LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
                     LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
+                    LEFT JOIN LATERAL (
+                        SELECT oi1.cake_id, oi1.lettering_text, oi1.selected_size_cm, oi1.frosting_color
+                        FROM order_items oi1
+                        WHERE oi1.order_id = o.order_id
+                        ORDER BY CASE WHEN oi1.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi1.order_item_id ASC
+                        LIMIT 1
+                    ) oi ON true
+                    LEFT JOIN cakes c ON oi.cake_id = c.cake_id
                     WHERE o.order_id::text ILIKE %s
                        OR o.order_code ILIKE %s
                        OR o.order_code ILIKE %s
@@ -164,14 +247,45 @@ def get_decorator_cake_detail(identifier: str):
                 r["box_pic"] = None
                 r["inspected_at"] = None
 
+            cur.execute(
+                """
+                SELECT oi.quantity, oi.selected_size_cm, oi.frosting_color, oi.lettering_text,
+                       oi.item_fulfillment_type, COALESCE(c.cake_name, 'Artisan Cake') as cake_name
+                FROM order_items oi
+                LEFT JOIN cakes c ON oi.cake_id = c.cake_id
+                WHERE oi.order_id = %s::uuid
+                ORDER BY CASE WHEN oi.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi.order_item_id ASC;
+                """,
+                (str(r["order_id"]),),
+            )
+            detail_items = [
+                {
+                    "cake_name": it["cake_name"],
+                    "quantity": int(it["quantity"] or 1),
+                    "selected_size_cm": float(it["selected_size_cm"]) if it.get("selected_size_cm") is not None else None,
+                    "frosting_color": it.get("frosting_color"),
+                    "lettering_text": it.get("lettering_text"),
+                    "item_fulfillment_type": it.get("item_fulfillment_type") or "PRE_ORDER",
+                }
+                for it in cur.fetchall()
+            ]
+
             canvas = r.get("canvas_data") or {}
-            lettering_text = ""
-            if isinstance(canvas, dict):
-                lettering_text = canvas.get("lettering") or canvas.get("text") or canvas.get("boardText") or ""
-            if not lettering_text and r.get("prompt_text"):
+            prompt_match = ""
+            if r.get("prompt_text"):
                 match = re.search(r'["“\']([^"”\']+)["”\']', str(r["prompt_text"]))
                 if match:
-                    lettering_text = match.group(1)
+                    prompt_match = match.group(1)
+
+            canvas_lettering = ""
+            if isinstance(canvas, dict):
+                canvas_lettering = canvas.get("lettering") or canvas.get("text") or canvas.get("boardText") or ""
+
+            item_lettering = (r.get("item_lettering") or "").strip() if r.get("item_lettering") else ""
+            custom_lettering = item_lettering or canvas_lettering or prompt_match or "No custom inscription"
+            resolved_cake_name = r.get("catalog_cake_name") or r.get("prompt_text") or f"{int(r['tiers'] or 1)}-Tier Artisanal Cake"
+            if len(detail_items) > 1:
+                resolved_cake_name = f"{resolved_cake_name} (+{len(detail_items) - 1} more)"
 
             payload = {
                 "production_task_id": str(r["production_task_id"]) if r.get("production_task_id") else None,
@@ -186,17 +300,20 @@ def get_decorator_cake_detail(identifier: str):
                 "grand_total": float(r["grand_total"]) if r["grand_total"] else 0.0,
                 "customer_name": r["customer_name"],
                 "customer_phone": r["customer_phone"],
-                "cake_name": f"{int(r['tiers'] or 1)}-Tier Artisanal Showstopper ({r.get('sponge_flavor', 'Vanilla')})",
+                "cake_name": resolved_cake_name,
                 "concept_img_url": r["concept_img_url"],
-                "diameter_cm": float(r["diameter_cm"]) if r["diameter_cm"] else 20.0,
+                "diameter_cm": float(r["diameter_cm"]) if r["diameter_cm"] else 16.0,
                 "tiers": int(r["tiers"]) if r["tiers"] else 1,
-                "sponge_flavor": r["sponge_flavor"] or "Valrhona Chocolate 70%",
-                "frosting_color": r["frosting_color"] or "Butter Cream",
-                "lettering_text": lettering_text or "Happy Celebration",
+                "sponge_flavor": r["sponge_flavor"] or "",
+                "frosting_color": r["frosting_color"] or None,
+                "lettering_text": custom_lettering,
+                "custom_lettering": custom_lettering,
                 "canvas_data": r["canvas_data"],
                 "cake_pic": r.get("cake_pic"),
                 "box_pic": r.get("box_pic"),
                 "inspected_at": r["inspected_at"].isoformat() if r.get("inspected_at") else None,
+                "order_items": detail_items,
+                "item_count": len(detail_items),
             }
 
     return ApiResponse.success(data=payload, message="Technical cake decorating blueprint retrieved")
@@ -268,6 +385,12 @@ def start_decorating(
         details=f"Decorator {decorator_name} started piping frosting and assembling toppers for #{order_code}.",
         severity="INFO",
     )
+    if o_row:
+        MailService.dispatch_order_email_async(
+            order_code=order_code,
+            stage_key="DECORATING_STARTED",
+            actor_name=decorator_name,
+        )
     return ApiResponse.success(message="Claimed task and started cake decoration")
 
 
@@ -360,6 +483,13 @@ def submit_qa_inspection(
         details=f"Decorator {decorator_name} uploaded finished cake & sealed box QA photos (Inspection ID: {inspection_id}). Order #{order_code} advanced to READY_FOR_HANDOFF.",
         severity="SUCCESS",
     )
+    if o_row:
+        MailService.dispatch_order_email_async(
+            order_code=order_code,
+            stage_key="READY_FOR_HANDOFF",
+            actor_name=decorator_name,
+            extra_photos=[req.cake_pic_url, req.box_pic_url],
+        )
     return ApiResponse.success(
         data={"inspection_id": str(inspection_id)},
         message="Dual-photo QA inspection verified. Cake is now READY_FOR_HANDOFF.",

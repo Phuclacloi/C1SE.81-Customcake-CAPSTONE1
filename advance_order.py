@@ -1,6 +1,8 @@
-import io, sys
+import io, sys, os
+from pathlib import Path
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
-sys.path.insert(0, r"c:\CAPSTONE1_THACHHOAITRANG\CODE\BE_cakeAI_1.0")
+BASE_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(BASE_DIR))
 
 from app.core.database import get_db
 

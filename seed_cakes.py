@@ -1,13 +1,20 @@
 import json
 import re
 import os
+import sys
+from pathlib import Path
 import psycopg
 from dotenv import load_dotenv
 
-load_dotenv("c:/CAPSTONE1_THACHHOAITRANG/CODE/BE_cakeAI_1.0/.env")
+BASE_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(BASE_DIR))
+load_dotenv(BASE_DIR / ".env")
+
+from app.core.config import settings
 
 # 1. Parse mockCakes.ts
-with open("c:/CAPSTONE1_THACHHOAITRANG/CODE/FE_cakeAI_1.0/src/data/mockCakes.ts", "r", encoding="utf-8") as f:
+mock_cakes_path = BASE_DIR.parent / "FE_cakeAI_1.0" / "src" / "data" / "mockCakes.ts"
+with open(mock_cakes_path, "r", encoding="utf-8") as f:
     content = f.read()
 
 cakes = []
@@ -21,7 +28,7 @@ for block in raw_blocks[1:]:
     try:
         data = json.loads(block)
         cakes.append(data)
-    except Exception as e:
+    except Exception:
         # Fallback regex
         m_id = re.search(r'"id":\s*"([^"]+)"', block)
         m_name = re.search(r'"name":\s*"([^"]+)"', block)
@@ -39,8 +46,14 @@ for block in raw_blocks[1:]:
 
 print(f"Parsed {len(cakes)} cakes from mockCakes.ts!")
 
-# 2. Connect to PostgreSQL
-conn = psycopg.connect("host=127.0.0.1 port=5432 user=postgres password=postgres dbname=customcakeai_db")
+# 2. Connect to PostgreSQL via .env / settings
+conn = psycopg.connect(
+    host=settings.DB_HOST,
+    port=settings.DB_PORT,
+    user=settings.DB_USERNAME,
+    password=settings.DB_PASSWORD,
+    dbname=settings.DB_DATABASE,
+)
 with conn.cursor() as cur:
     # Ensure categories exist
     cur.execute("SELECT category_id, category_name FROM cake_categories;")
@@ -62,12 +75,39 @@ with conn.cursor() as cur:
         if alias not in cat_map and standard_name in cat_map:
             cat_map[alias] = cat_map[standard_name]
 
+    STUDENT_PRICE_BY_NAME = {
+        "Pure Vanilla Bean Fresh Cream Cake": 95000.0,
+        "Wild Berry Coulis Panna Cotta Cake": 105000.0,
+        "Classic Strawberry Fresh Milk Cream Cake": 110000.0,
+        "Kyoto Uji Matcha Chiffon Mousse Cake": 115000.0,
+        "Tropical Mango Passionfruit Panna Cotta Cake": 115000.0,
+        "Artisan Salted Egg Pork Floss Sponge Cake": 120000.0,
+        "Korean Vintage Pastel Rose Anniversary Cake": 120000.0,
+        "Botanical Floral Garden Anniversary Cake": 125000.0,
+        "Double Cheese Lava Salted Egg Sponge": 125000.0,
+        "San Sebastian Basque Burnt Cheesecake": 125000.0,
+        "Triple Belgian Dark Chocolate Mousse": 130000.0,
+        "Atelier Royal Mango Charlotte": 130000.0,
+        "Italian Espresso Cocoa Tiramisu Cake": 130000.0,
+        "New York Baked Raspberry Cheesecake": 135000.0,
+        "Raspberry Heart Velvet Anniversary Cake": 135000.0,
+        "Teddy Bear Cloud Fantasy Birthday Cake": 135000.0,
+        "Royal Princess Crown Pastel Cake": 140000.0,
+        "French Butter Macaron Gift Box (12 Pcs)": 75000.0,
+        "Parisian Almond Financiers Box (8 Pcs)": 65000.0,
+        "Artisan Chocolate Sable Cookies Jar": 55000.0,
+        "Bridal Ivory Silk 1-Tier Wedding Cake": 150000.0,
+        "Royal Princess 2-Tier Banquet Cake": 180000.0,
+        "Ivory White Pearl 2-Tier Wedding Cake": 195000.0,
+        "Grand Imperial 3-Tier Golden Wedding Cake": 220000.0,
+    }
+
     # Insert cakes
     inserted = 0
     for c in cakes:
         cat_id = cat_map.get(c.get("category"), default_cat_id)
         name = c["name"]
-        price = float(c["price"])
+        price = float(STUDENT_PRICE_BY_NAME.get(name, c["price"]))
         img_url = c["url"]
 
         # Check if already exists

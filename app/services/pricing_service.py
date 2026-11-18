@@ -173,8 +173,8 @@ class PricingCalculationService:
         size_base = base_prices[closest_size]
 
         if base_catalog_price is not None and base_catalog_price > Decimal("0"):
-            standard_20 = base_prices.get(20, Decimal("120000"))
-            size_delta = max(Decimal("0"), size_base - standard_20)
+            standard_16 = base_prices.get(16, Decimal("100000"))
+            size_delta = max(Decimal("0"), size_base - standard_16)
             part1_base_size = base_catalog_price + size_delta
         else:
             part1_base_size = size_base
@@ -455,19 +455,31 @@ class PricingCalculationService:
 
                 cur.execute(
                     """
-                    SELECT COUNT(*) as active_count
+                    SELECT COALESCE(SUM(
+                        CASE
+                            WHEN (
+                                o.blueprint_id IS NOT NULL
+                                OR NOT EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.order_id)
+                                OR EXISTS (
+                                    SELECT 1 FROM order_items oi
+                                    WHERE oi.order_id = o.order_id
+                                      AND COALESCE(oi.item_fulfillment_type, 'PRE_ORDER') = 'PRE_ORDER'
+                                )
+                            ) THEN GREATEST(
+                                1,
+                                COALESCE((
+                                    SELECT SUM(COALESCE(oi2.quantity, 1))
+                                    FROM order_items oi2
+                                    WHERE oi2.order_id = o.order_id
+                                      AND COALESCE(oi2.item_fulfillment_type, 'PRE_ORDER') = 'PRE_ORDER'
+                                ), 0)
+                            )
+                            ELSE 0
+                        END
+                    ), 0) as active_count
                     FROM orders o
                     WHERE (o.due_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = %s
-                      AND o.order_status NOT IN ('CANCELLED', 'REJECTED')
-                      AND (
-                        o.blueprint_id IS NOT NULL 
-                        OR NOT EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.order_id)
-                        OR EXISTS (
-                          SELECT 1 FROM order_items oi 
-                          WHERE oi.order_id = o.order_id 
-                            AND COALESCE(oi.item_fulfillment_type, 'PRE_ORDER') = 'PRE_ORDER'
-                        )
-                      );
+                      AND o.order_status NOT IN ('CANCELLED', 'REJECTED');
                     """,
                     (check_date,),
                 )
@@ -646,7 +658,7 @@ class PricingCalculationService:
             {"name": "Tier Structural Surcharge", "amount": float(item_calc["tier_structural_surcharge"])},
             {"name": "Sponge Flavor Surcharge", "amount": float(item_calc["flavor_surcharge"])},
             {"name": "Artisanal Frosting Surcharge", "amount": float(item_calc["frosting_surcharge"])},
-            {"name": "Refrigerated Courier Shipping", "amount": float(ship_fee)},
+            {"name": "Atelier Metro Delivery", "amount": float(ship_fee)},
         ]
         if acc_total > Decimal("0"):
             line_items.append({"name": "Accessories & Decor", "amount": float(acc_total)})

@@ -9,7 +9,7 @@ import httpx
 import json
 import time
 import uuid
-from app.core.database import get_db_connection
+from app.core.database import get_db, get_db_connection
 
 BASE_URL = "http://127.0.0.1:8000"
 import sys
@@ -319,6 +319,11 @@ if admin_tok:
         "type": "SYSTEM"
     }, headers=admin_hdr)
     record("POST /api/v1/admin/notifications/broadcast", "PASS" if r.status_code == 200 else "FAIL", r.status_code, r.json().get("message", ""))
+    
+    # Auto-cleanup test broadcast notification so live user notifications stay clean
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM notifications WHERE title = 'Swagger Verification Notice';")
 else:
     record("GET /api/v1/admin/users", "FAIL", 401, "Admin login failed")
 

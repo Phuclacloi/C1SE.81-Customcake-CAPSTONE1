@@ -1,0 +1,53 @@
+{
+  "exported_at": "2026-11-18T07:10:30.452931+00:00",
+  "pg_version": "PostgreSQL 16.12 on x86_64-windows, compiled by msvc-19.51.36260, 64-bit",
+  "extensions": [
+    "vector"
+  ],
+  "table_order": [
+    "accessories",
+    "audit_logs",
+    "cake_categories",
+    "password_reset_codes",
+    "system_settings",
+    "users",
+    "vouchers",
+    "ai_design_sessions",
+    "cakes",
+    "customer_addresses",
+    "notifications",
+    "cake_accessories",
+    "cake_embeddings",
+    "design_blueprints",
+    "orders",
+    "order_items",
+    "payments",
+    "production_tasks",
+    "qa_inspections"
+  ],
+  "row_counts": {
+    "accessories": 8,
+    "audit_logs": 1143,
+    "cake_categories": 7,
+    "password_reset_codes": 31,
+    "system_settings": 5,
+    "users": 48,
+    "vouchers": 29,
+    "ai_design_sessions": 316,
+    "cakes": 104,
+    "customer_addresses": 0,
+    "notifications": 176,
+    "cake_accessories": 0,
+    "cake_embeddings": 104,
+    "design_blueprints": 166,
+    "orders": 146,
+    "order_items": 54,
+    "payments": 118,
+    "production_tasks": 79,
+    "qa_inspections": 44
+  },
+  "views": [
+    "cake_designs"
+  ],
+  "total_rows": 2578
+}

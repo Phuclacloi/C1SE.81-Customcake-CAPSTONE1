@@ -41,6 +41,8 @@ class OrderCreateRequest(BaseModel):
     recipient_name: Optional[str] = None
     recipient_phone: Optional[str] = None
     recipient_email: Optional[str] = None
+    send_email_updates: bool = True
+    payment_method: Optional[str] = "VIETQR"
     items: Optional[List[OrderItemCreate]] = []
 
 

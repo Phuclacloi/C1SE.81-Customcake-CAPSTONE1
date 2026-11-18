@@ -26,6 +26,7 @@ from app.schemas.cake_schema import (
     DesignBlueprintCreate,
     DesignBlueprintResponse,
     FormConceptRequest,
+    SketchConceptRequest,
     ExtractSpecsRequest,
 )
 from app.schemas.task_schema import (
@@ -75,6 +76,9 @@ __all__ = [
     "AccessoryResponse",
     "DesignBlueprintCreate",
     "DesignBlueprintResponse",
+    "FormConceptRequest",
+    "SketchConceptRequest",
+    "ExtractSpecsRequest",
     "ProductionTaskResponse",
     "TaskActionRequest",
     "ProductionTaskClaimRequest",

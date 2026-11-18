@@ -75,6 +75,8 @@ class AdminVoucherUpsertRequest(BaseModel):
     discountValue: Optional[float] = None
     min_order_value: Optional[float] = None
     minOrderValue: Optional[float] = None
+    min_order_amount: Optional[float] = None
+    minOrderAmount: Optional[float] = None
     max_discount_amount: Optional[float] = None
     maxDiscountAmount: Optional[float] = None
     usage_limit: Optional[int] = None
@@ -83,6 +85,13 @@ class AdminVoucherUpsertRequest(BaseModel):
     validFrom: Optional[str] = None
     valid_until: Optional[str] = None
     validUntil: Optional[str] = None
+    is_active: Optional[bool] = None
+    isActive: Optional[bool] = None
+    status: Optional[str] = None
+
+
+class VoucherStatusPatchRequest(BaseModel):
+    status: Optional[str] = None
     is_active: Optional[bool] = None
     isActive: Optional[bool] = None
 
@@ -99,8 +108,11 @@ class CapacityDayUpdateRequest(BaseModel):
 class CapacityDefaultsUpdateRequest(BaseModel):
     default_weekday_max: Optional[int] = None
     defaultWeekdayMax: Optional[int] = None
+    weekday_max: Optional[int] = None
     default_weekend_max: Optional[int] = None
     defaultWeekendMax: Optional[int] = None
+    weekend_max: Optional[int] = None
+    auto_pause_threshold_pct: Optional[int] = None
     apply_to_current_month: Optional[bool] = None
     applyToCurrentMonth: Optional[bool] = None
     year: Optional[int] = None
@@ -110,6 +122,8 @@ class CapacityDefaultsUpdateRequest(BaseModel):
 class EmergencyPauseRequest(BaseModel):
     emergency_pause: Optional[bool] = None
     emergencyPause: Optional[bool] = None
+    paused: Optional[bool] = None
+    reason: Optional[str] = None
 
 
 class DrawerUpdateRequest(BaseModel):
@@ -301,8 +315,18 @@ def get_admin_dashboard():
             cur.execute(
                 """
                 SELECT COUNT(*) as total_orders,
-                       COUNT(CASE WHEN order_status IN ('APPROVED_FOR_PRODUCTION', 'BAKING', 'DECORATING', 'READY_FOR_HANDOFF', 'OUT_FOR_DELIVERY', 'COMPLETED') THEN 1 END) as cakes_baked,
-                       COUNT(CASE WHEN order_status = 'PAID_PENDING_APPROVAL' THEN 1 END) as pending_approval,
+                       COUNT(CASE WHEN order_status IN (
+                           'APPROVED_FOR_PRODUCTION', 'BAKING', 'DECORATING',
+                           'READY_FOR_HANDOFF', 'READY_FOR_PICKUP', 'READY_FOR_DELIVERY',
+                           'OUT_FOR_DELIVERY', 'DELIVERED', 'COMPLETED', 'COMPLETED_QA'
+                       ) THEN 1 END) as cakes_baked,
+                       COUNT(CASE WHEN order_status = 'PAID_PENDING_APPROVAL'
+                           OR (order_status = 'SUBMITTED' AND EXISTS (
+                               SELECT 1 FROM payments pc
+                               WHERE pc.order_id = orders.order_id
+                                 AND pc.pay_method = 'COD'
+                                 AND pc.pay_status = 'PENDING'
+                           )) THEN 1 END) as pending_approval,
                        COUNT(CASE WHEN blueprint_id IS NOT NULL THEN 1 END) as custom_count,
                        COUNT(CASE WHEN blueprint_id IS NULL THEN 1 END) as catalog_count
                 FROM orders
@@ -344,15 +368,21 @@ def get_admin_dashboard():
 
             cur.execute(
                 """
-                SELECT COALESCE(cat.category_name, 'Custom 2D Studio Cakes') as category_name,
+                SELECT CASE WHEN o.blueprint_id IS NOT NULL THEN 'Custom 2D Studio Cakes' ELSE COALESCE(cat.category_name, 'Counter & Standard Cakes') END as category_name,
                        COUNT(o.order_id) as order_cnt,
                        COALESCE(SUM(o.grand_total), 0) as rev_sum
                 FROM orders o
-                LEFT JOIN order_items oi ON o.order_id = oi.order_id
+                LEFT JOIN LATERAL (
+                    SELECT oi2.cake_id
+                    FROM order_items oi2
+                    WHERE oi2.order_id = o.order_id
+                    ORDER BY (COALESCE(oi2.price_at_purchase, 0) * COALESCE(oi2.quantity, 1)) DESC NULLS LAST
+                    LIMIT 1
+                ) oi ON TRUE
                 LEFT JOIN cakes c ON oi.cake_id = c.cake_id
                 LEFT JOIN cake_categories cat ON c.category_id = cat.category_id
                 WHERE o.order_status NOT IN ('CANCELLED', 'REJECTED')
-                GROUP BY COALESCE(cat.category_name, 'Custom 2D Studio Cakes')
+                GROUP BY CASE WHEN o.blueprint_id IS NOT NULL THEN 'Custom 2D Studio Cakes' ELSE COALESCE(cat.category_name, 'Counter & Standard Cakes') END
                 ORDER BY rev_sum DESC
                 LIMIT 5;
                 """
@@ -460,6 +490,7 @@ def get_admin_dashboard():
             "catalog_orders_count": catalog_count,
             "active_staff_total": active_staff_total,
             "staff_breakdown": role_counts,
+            "emergency_pause": bool(cap_today.get("emergency_pause", False)),
             "capacity_today": cap_today,
             "trajectory": {
                 "7D": series_7d,
@@ -873,6 +904,7 @@ def list_admin_vouchers():
                 "discountType": "FIXED" if str(r["discount_type"]).upper() == "FIXED" else "PERCENT",
                 "discountValue": float(r["discount_value"]),
                 "minOrderValue": float(r["min_order_value"]),
+                "minOrderAmount": float(r["min_order_value"]),
                 "maxDiscountAmount": float(r["max_discount_amount"]),
                 "usageLimit": int(r["usage_limit"]),
                 "usedCount": int(r["used_count"]),
@@ -895,14 +927,23 @@ def create_admin_voucher(req: AdminVoucherUpsertRequest):
     dtype = "FIXED" if str(raw_dtype).upper() == "FIXED" else "PERCENT"
     dval = float(req.discount_value if req.discount_value is not None else (req.discountValue if req.discountValue is not None else 10.0))
     dpct = dval if dtype == "PERCENT" else 10.0
-    min_order = float(req.min_order_value if req.min_order_value is not None else (req.minOrderValue if req.minOrderValue is not None else 100000.0))
+    raw_min_order = (
+        req.min_order_value
+        if req.min_order_value is not None
+        else (
+            req.minOrderValue
+            if req.minOrderValue is not None
+            else (req.min_order_amount if req.min_order_amount is not None else req.minOrderAmount)
+        )
+    )
+    min_order = float(raw_min_order if raw_min_order is not None else 100000.0)
     max_disc = float(req.max_discount_amount if req.max_discount_amount is not None else (req.maxDiscountAmount if req.maxDiscountAmount is not None else 50000.0))
     u_limit = int(req.usage_limit if req.usage_limit is not None else (req.usageLimit if req.usageLimit is not None else 100))
     raw_until = req.valid_until or req.validUntil
     raw_from = req.valid_from or req.validFrom
     v_until = f"{raw_until[:10]} 23:59:59+07" if raw_until else "2026-12-31 23:59:59+07"
     v_from = f"{raw_from[:10]} 00:00:00+07" if raw_from else datetime.now(VN_TZ).isoformat()
-    active_flag = req.is_active if req.is_active is not None else (req.isActive if req.isActive is not None else True)
+    active_flag = req.is_active if req.is_active is not None else (req.isActive if req.isActive is not None else (str(req.status).upper() == "ACTIVE" if req.status else True))
 
     with get_db() as conn:
         with conn.cursor() as cur:
@@ -979,14 +1020,23 @@ def update_admin_voucher(voucher_id: str, req: AdminVoucherUpsertRequest):
     dtype = "FIXED" if str(raw_dtype).upper() == "FIXED" else "PERCENT"
     dval = float(req.discount_value if req.discount_value is not None else (req.discountValue if req.discountValue is not None else 10.0))
     dpct = dval if dtype == "PERCENT" else 10.0
-    min_order = float(req.min_order_value if req.min_order_value is not None else (req.minOrderValue if req.minOrderValue is not None else 100000.0))
+    raw_min_order = (
+        req.min_order_value
+        if req.min_order_value is not None
+        else (
+            req.minOrderValue
+            if req.minOrderValue is not None
+            else (req.min_order_amount if req.min_order_amount is not None else req.minOrderAmount)
+        )
+    )
+    min_order = float(raw_min_order if raw_min_order is not None else 100000.0)
     max_disc = float(req.max_discount_amount if req.max_discount_amount is not None else (req.maxDiscountAmount if req.maxDiscountAmount is not None else 50000.0))
     u_limit = int(req.usage_limit if req.usage_limit is not None else (req.usageLimit if req.usageLimit is not None else 100))
     raw_until = req.valid_until or req.validUntil
     raw_from = req.valid_from or req.validFrom
     v_until = f"{raw_until[:10]} 23:59:59+07" if raw_until else "2026-12-31 23:59:59+07"
     v_from = f"{raw_from[:10]} 00:00:00+07" if raw_from else datetime.now(VN_TZ).isoformat()
-    active_flag = req.is_active if req.is_active is not None else (req.isActive if req.isActive is not None else True)
+    active_flag = req.is_active if req.is_active is not None else (req.isActive if req.isActive is not None else (str(req.status).upper() == "ACTIVE" if req.status else True))
 
     with get_db() as conn:
         with conn.cursor() as cur:
@@ -1056,6 +1106,50 @@ def toggle_admin_voucher(voucher_id: str):
         action_title=f"Voucher {state_str}",
         target_ref=f"Code {row['code']}",
         details=f"Toggled voucher {row['code']} status to {state_str}.",
+        severity="INFO",
+    )
+    return ApiResponse.success(
+        data={"voucher_id": str(row["voucher_id"]), "code": row["code"], "isActive": row["is_active"], "status": state_str},
+        message=f"Voucher {row['code']} is now {state_str}.",
+    )
+
+
+@router.patch("/vouchers/{voucher_id}/status", response_model=ApiResponse)
+def patch_admin_voucher_status(voucher_id: str, req: VoucherStatusPatchRequest):
+    target_active: Optional[bool] = None
+    if req.is_active is not None:
+        target_active = bool(req.is_active)
+    elif req.isActive is not None:
+        target_active = bool(req.isActive)
+    elif req.status is not None:
+        target_active = str(req.status).strip().upper() == "ACTIVE"
+
+    if target_active is None:
+        return toggle_admin_voucher(voucher_id)
+
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE vouchers
+                SET is_active = %s
+                WHERE voucher_id::text = %s OR UPPER(code) = UPPER(%s)
+                RETURNING voucher_id, code, is_active;
+                """,
+                (target_active, voucher_id, voucher_id),
+            )
+            row = cur.fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="Voucher not found.")
+
+    state_str = "ACTIVE" if row["is_active"] else "PAUSED"
+    log_system_audit(
+        actor_name="Nguyen Huu Phuc",
+        actor_role="ADMIN",
+        action_category="VOUCHER_PROMO",
+        action_title=f"Voucher {state_str}",
+        target_ref=f"Code {row['code']}",
+        details=f"Changed voucher {row['code']} status to {state_str}.",
         severity="INFO",
     )
     return ApiResponse.success(
@@ -1211,6 +1305,7 @@ def get_admin_capacity_calendar(
 
     default_weekday = 15
     default_weekend = 20
+    auto_pause_threshold_pct = 100
     emergency_pause = False
     day_overrides: Dict[str, Any] = {}
 
@@ -1222,6 +1317,7 @@ def get_admin_capacity_calendar(
                 cfg = cfg_row["setting_value"]
                 default_weekday = int(cfg.get("default_weekday_max", 15))
                 default_weekend = int(cfg.get("default_weekend_max", 20))
+                auto_pause_threshold_pct = int(cfg.get("auto_pause_threshold_pct", 100))
                 emergency_pause = bool(cfg.get("emergency_pause", False))
                 day_overrides = cfg.get("day_overrides") or {}
 
@@ -1229,14 +1325,31 @@ def get_admin_capacity_calendar(
             end_date = date(y, m, days_in_month)
             cur.execute(
                 """
-                SELECT (due_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date as due_date,
-                       COUNT(*) as total_booked,
-                       COUNT(CASE WHEN blueprint_id IS NOT NULL THEN 1 END) as custom_cnt,
-                       COUNT(CASE WHEN blueprint_id IS NULL THEN 1 END) as catalog_cnt
-                FROM orders
-                WHERE (due_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date BETWEEN %s AND %s
-                  AND order_status NOT IN ('CANCELLED', 'REJECTED')
-                GROUP BY (due_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date;
+                SELECT (o.due_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date as due_date,
+                       COUNT(*) as total_all_orders,
+                       COALESCE(SUM(CASE WHEN (
+                           o.blueprint_id IS NOT NULL
+                           OR NOT EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.order_id)
+                           OR EXISTS (
+                               SELECT 1 FROM order_items oi
+                               WHERE oi.order_id = o.order_id
+                                 AND COALESCE(oi.item_fulfillment_type, 'PRE_ORDER') = 'PRE_ORDER'
+                           )
+                       ) THEN GREATEST(
+                           1,
+                           COALESCE((
+                               SELECT SUM(COALESCE(oi2.quantity, 1))
+                               FROM order_items oi2
+                               WHERE oi2.order_id = o.order_id
+                                 AND COALESCE(oi2.item_fulfillment_type, 'PRE_ORDER') = 'PRE_ORDER'
+                           ), 0)
+                       ) ELSE 0 END), 0) as oven_booked,
+                       COUNT(CASE WHEN o.blueprint_id IS NOT NULL THEN 1 END) as custom_cnt,
+                       COUNT(CASE WHEN o.blueprint_id IS NULL THEN 1 END) as catalog_cnt
+                FROM orders o
+                WHERE (o.due_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date BETWEEN %s AND %s
+                  AND o.order_status NOT IN ('CANCELLED', 'REJECTED')
+                GROUP BY (o.due_time AT TIME ZONE 'Asia/Ho_Chi_Minh')::date;
                 """,
                 (start_date, end_date),
             )
@@ -1244,12 +1357,14 @@ def get_admin_capacity_calendar(
             for r in cur.fetchall():
                 if r.get("due_date"):
                     booked_map[r["due_date"].isoformat()] = {
-                        "booked": int(r["total_booked"] or 0),
+                        "booked": int(r["oven_booked"] or 0),
+                        "totalAll": int(r["total_all_orders"] or 0),
                         "custom": int(r["custom_cnt"] or 0),
                         "catalog": int(r["catalog_cnt"] or 0),
                     }
 
     days_list = []
+    today_vn_date = now_vn.date()
     for d_num in range(1, days_in_month + 1):
         dt = date(y, m, d_num)
         d_key = dt.isoformat()
@@ -1263,35 +1378,58 @@ def get_admin_capacity_calendar(
             if "is_closed" in ov:
                 is_closed = bool(ov["is_closed"])
 
-        counts = booked_map.get(d_key, {"booked": 0, "custom": 0, "catalog": 0})
+        counts = booked_map.get(d_key, {"booked": 0, "totalAll": 0, "custom": 0, "catalog": 0})
+        booked_cnt = counts["booked"]
+        remaining_slots = 0 if (emergency_pause or is_closed or max_cap <= 0) else max(0, max_cap - booked_cnt)
+        if emergency_pause:
+            day_status = "PAUSED"
+        elif is_closed or max_cap <= 0:
+            day_status = "CLOSED"
+        elif booked_cnt >= max_cap:
+            day_status = "FULL"
+        elif max_cap > 0 and (booked_cnt / max_cap) >= 0.8:
+            day_status = "WARNING"
+        else:
+            day_status = "OPEN"
+
         days_list.append(
             {
                 "day": d_num,
                 "dateStr": dt.strftime("%d/%m/%Y"),
                 "dateKey": d_key,
+                "weekday": dt.strftime("%a"),
                 "isWeekend": is_wknd,
-                "isToday": d_key == now_vn.date().isoformat(),
-                "bookedOrders": counts["booked"],
+                "isToday": d_key == today_vn_date.isoformat(),
+                "isPast": dt < today_vn_date,
+                "bookedOrders": booked_cnt,
+                "totalAllOrders": counts["totalAll"],
                 "maxCapacity": max_cap,
+                "remainingSlots": remaining_slots,
                 "isClosed": is_closed,
+                "status": day_status,
                 "customCakeCount": counts["custom"],
                 "catalogCakeCount": counts["catalog"],
             }
         )
 
-    today_cap = PricingCalculationService.check_workshop_capacity(now_vn.date())
+    today_cap = PricingCalculationService.check_workshop_capacity(today_vn_date)
     return ApiResponse.success(
         data={
             "timezone": "Asia/Ho_Chi_Minh (UTC+7)",
             "current_vn_time": now_vn.strftime("%Y-%m-%d %H:%M:%S UTC+7"),
-            "today_key": now_vn.date().isoformat(),
-            "today_date": now_vn.date().isoformat(),
+            "today_key": today_vn_date.isoformat(),
+            "today_date": today_vn_date.isoformat(),
             "year": y,
             "month": m,
             "month_label": date(y, m, 1).strftime("%B %Y"),
             "first_weekday_offset": first_weekday_sun0,
             "default_weekday_max": default_weekday,
             "default_weekend_max": default_weekend,
+            "default_rules": {
+                "weekday_max": default_weekday,
+                "weekend_max": default_weekend,
+                "auto_pause_threshold_pct": auto_pause_threshold_pct,
+            },
             "emergency_pause": emergency_pause,
             "today_capacity": today_cap,
             "today_check": today_cap,
@@ -1302,6 +1440,7 @@ def get_admin_capacity_calendar(
 
 
 @router.put("/capacity/day", response_model=ApiResponse)
+@router.put("/capacity/override", response_model=ApiResponse)
 def update_admin_capacity_day(req: CapacityDayUpdateRequest):
     d_key = (req.date_key or req.dateKey or datetime.now(VN_TZ).date().isoformat())[:10]
     m_cap = int(req.max_capacity if req.max_capacity is not None else (req.maxCapacity if req.maxCapacity is not None else 15))
@@ -1347,8 +1486,24 @@ def update_admin_capacity_day(req: CapacityDayUpdateRequest):
 
 @router.put("/capacity/defaults", response_model=ApiResponse)
 def update_admin_capacity_defaults(req: CapacityDefaultsUpdateRequest):
-    wkday = int(req.default_weekday_max if req.default_weekday_max is not None else (req.defaultWeekdayMax if req.defaultWeekdayMax is not None else 15))
-    wkend = int(req.default_weekend_max if req.default_weekend_max is not None else (req.defaultWeekendMax if req.defaultWeekendMax is not None else 20))
+    wkday = int(
+        req.default_weekday_max
+        if req.default_weekday_max is not None
+        else (
+            req.defaultWeekdayMax
+            if req.defaultWeekdayMax is not None
+            else (req.weekday_max if req.weekday_max is not None else 15)
+        )
+    )
+    wkend = int(
+        req.default_weekend_max
+        if req.default_weekend_max is not None
+        else (
+            req.defaultWeekendMax
+            if req.defaultWeekendMax is not None
+            else (req.weekend_max if req.weekend_max is not None else 20)
+        )
+    )
     apply_month = bool(req.apply_to_current_month if req.apply_to_current_month is not None else (req.applyToCurrentMonth if req.applyToCurrentMonth is not None else False))
     with get_db() as conn:
         with conn.cursor() as cur:
@@ -1362,6 +1517,8 @@ def update_admin_capacity_defaults(req: CapacityDefaultsUpdateRequest):
             }
             cfg["default_weekday_max"] = max(1, wkday)
             cfg["default_weekend_max"] = max(1, wkend)
+            if req.auto_pause_threshold_pct is not None:
+                cfg["auto_pause_threshold_pct"] = max(10, min(100, int(req.auto_pause_threshold_pct)))
             if apply_month:
                 overrides = dict(cfg.get("day_overrides") or {})
                 now_vn = datetime.now(VN_TZ)
@@ -1396,8 +1553,17 @@ def update_admin_capacity_defaults(req: CapacityDefaultsUpdateRequest):
 
 
 @router.put("/capacity/emergency-pause", response_model=ApiResponse)
+@router.post("/capacity/pause", response_model=ApiResponse)
 def toggle_emergency_pause(req: EmergencyPauseRequest):
-    pause_flag = bool(req.emergency_pause if req.emergency_pause is not None else (req.emergencyPause if req.emergencyPause is not None else False))
+    pause_flag = bool(
+        req.emergency_pause
+        if req.emergency_pause is not None
+        else (
+            req.emergencyPause
+            if req.emergencyPause is not None
+            else (req.paused if req.paused is not None else False)
+        )
+    )
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT setting_value FROM system_settings WHERE setting_key = 'capacity_config';")
@@ -1420,13 +1586,14 @@ def toggle_emergency_pause(req: EmergencyPauseRequest):
             )
 
     state_txt = "PAUSED (Emergency Intake Halt)" if pause_flag else "OPEN (Normal Order Intake)"
+    reason_suffix = f" — {req.reason}" if req.reason else ""
     log_system_audit(
         actor_name="Nguyen Huu Phuc",
         actor_role="ADMIN",
         action_category="CAPACITY_OVERRIDE",
         action_title=f"Store Order Intake {state_txt}",
         target_ref="Global Storefront Checkout",
-        details=f"Emergency Store Pause set to {pause_flag}.",
+        details=f"Emergency Store Pause set to {pause_flag}{reason_suffix}.",
         severity="CRITICAL" if pause_flag else "SUCCESS",
     )
     return ApiResponse.success(data=cfg, message=f"Store intake is now {state_txt}.")
@@ -1653,7 +1820,11 @@ def get_admin_settlement():
                 SELECT p.payment_id, p.order_id, p.pay_method, p.amount, p.pay_status, p.sepay_tx_id, p.created_at,
                        o.order_code, o.fulfillment_type, o.grand_total, o.order_status,
                        COALESCE(u.full_name, 'Valued Customer') as customer_name,
-                       COALESCE(u.phone, '0905 123 456') as customer_phone
+                       COALESCE(u.phone, '0905 123 456') as customer_phone,
+                       EXISTS (
+                           SELECT 1 FROM payments ps
+                           WHERE ps.order_id = o.order_id AND ps.pay_status = 'SUCCESS'
+                       ) as order_already_settled
                 FROM payments p
                 JOIN orders o ON p.order_id = o.order_id
                 LEFT JOIN users u ON o.user_id = u.user_id
@@ -1663,11 +1834,38 @@ def get_admin_settlement():
             )
             pay_rows = cur.fetchall()
 
+            cur.execute(
+                """
+                SELECT o.order_id, o.order_code, o.fulfillment_type, o.grand_total, o.order_status, o.created_at,
+                       COALESCE(u.full_name, 'Valued Customer') as customer_name,
+                       COALESCE(u.phone, '0905 123 456') as customer_phone
+                FROM orders o
+                LEFT JOIN users u ON o.user_id = u.user_id
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM payments ps WHERE ps.order_id = o.order_id AND ps.pay_status = 'SUCCESS'
+                )
+                  AND (
+                    o.order_status IN (
+                        'APPROVED_FOR_PRODUCTION', 'BAKING', 'DECORATING',
+                        'READY_FOR_HANDOFF', 'READY_FOR_PICKUP', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY'
+                    )
+                    OR (o.order_status = 'SUBMITTED' AND EXISTS (
+                        SELECT 1 FROM payments pc
+                        WHERE pc.order_id = o.order_id AND pc.pay_method = 'COD' AND pc.pay_status = 'PENDING'
+                    ))
+                  )
+                ORDER BY o.created_at DESC;
+                """
+            )
+            pending_cod_orders = cur.fetchall()
+            real_cod_pending_sum = sum(float(o_row.get("grand_total") or 0.0) for o_row in pending_cod_orders)
+
     records = []
+    seen_order_ids = set()
     sepay_verified_sum = 0.0
     counter_cash_sum = 0.0
     cod_collected_sum = 0.0
-    cod_pending_sum = 0.0
+    cod_pending_sum = real_cod_pending_sum
 
     for r in pay_rows:
         dt = r["created_at"].astimezone(VN_TZ) if r.get("created_at") else now_vn
@@ -1675,14 +1873,19 @@ def get_admin_settlement():
         pm_raw = str(r.get("pay_method") or "VIETQR_SEPAY").upper()
         tx_ref = r.get("sepay_tx_id") or f"SP-{str(r['payment_id'])[:6].upper()}"
         is_success = str(r.get("pay_status") or "").upper() == "SUCCESS"
+        if not is_success and r.get("order_already_settled"):
+            # Skip superseded retry attempts for an order that already has a verified SUCCESS payment
+            continue
+        if not is_success and ("VIETQR" in pm_raw or "SEPAY" in pm_raw) and str(r.get("order_status") or "").upper() == "SUBMITTED":
+            # Skip abandoned pre-checkout VietQR attempts so AWAITING_REMITTANCE mirrors real pending COD pipeline
+            continue
 
+        seen_order_ids.add(str(r["order_id"]))
         if "VIETQR" in pm_raw or "SEPAY" in pm_raw:
             method_key = "VIETQR_SEPAY"
             status_key = "VERIFIED" if is_success else "AWAITING_REMITTANCE"
             if is_success:
                 sepay_verified_sum += amt
-            else:
-                cod_pending_sum += amt
             staff_handler = "SePay Webhook Auto-Sync"
             bank_note = f"VPBank • 0909322844 • Memo: {r['order_code'].replace('-', '')}"
         elif str(tx_ref).startswith("COD-") or "DELIVERY" in str(r.get("fulfillment_type") or "").upper():
@@ -1690,8 +1893,6 @@ def get_admin_settlement():
             status_key = "REMITTED_TO_SAFE" if is_success else "AWAITING_REMITTANCE"
             if is_success:
                 cod_collected_sum += amt
-            else:
-                cod_pending_sum += amt
             staff_handler = "Ta Quoc Thong (NV-BH)"
             bank_note = f"Courier COD Handoff • {r['fulfillment_type']}"
         else:
@@ -1699,8 +1900,6 @@ def get_admin_settlement():
             status_key = "DRAWER_COUNTED" if is_success else "AWAITING_REMITTANCE"
             if is_success:
                 counter_cash_sum += amt
-            else:
-                cod_pending_sum += amt
             staff_handler = "Ta Quoc Thong (NV-BH)"
             bank_note = "POS-01 Counter Cash Drawer"
 
@@ -1717,6 +1916,28 @@ def get_admin_settlement():
                 "status": status_key,
                 "staffHandler": staff_handler,
                 "bankAccountOrNote": bank_note,
+            }
+        )
+
+    for o_row in pending_cod_orders:
+        oid_str = str(o_row["order_id"])
+        if oid_str in seen_order_ids:
+            continue
+        dt = o_row["created_at"].astimezone(VN_TZ) if o_row.get("created_at") else now_vn
+        o_code = o_row["order_code"]
+        records.append(
+            {
+                "id": f"cod-pending-{oid_str}",
+                "txRef": f"COD-DUE-{o_code}",
+                "orderCode": f"#{o_code}" if not str(o_code).startswith("#") else o_code,
+                "customerName": o_row["customer_name"],
+                "customerPhone": o_row["customer_phone"],
+                "timestamp": dt.strftime("%d/%m/%Y %H:%M"),
+                "method": "COD",
+                "amount": float(o_row["grand_total"] or 0.0),
+                "status": "AWAITING_REMITTANCE",
+                "staffHandler": "Awaiting Handoff / Production",
+                "bankAccountOrNote": f"Pipeline COD ({o_row['order_status']}) • {o_row['fulfillment_type']}",
             }
         )
 
@@ -1971,4 +2192,404 @@ def test_admin_ai_connection(req: Optional[AiGatewayConfigRequest] = None):
             "detail": detail_msg,
         },
         message=detail_msg,
+    )
+
+
+DEFAULT_AI_STUDIO_CONFIG: Dict[str, Dict[str, Any]] = {
+    "form": {"enabled": True, "daily_limit": 200, "maintenance_message": ""},
+    "voice": {"enabled": True, "daily_limit": 100, "maintenance_message": ""},
+    "sketch": {"enabled": True, "daily_limit": 100, "maintenance_message": ""},
+}
+
+STUDIO_OPTION_LABELS: Dict[str, str] = {
+    "form": "Option 1: Guided Form",
+    "voice": "Option 2: Voice & Prompt",
+    "sketch": "Option 3: 2D Canvas",
+}
+
+_STUDIO_MODE_SQL = """
+CASE
+    WHEN b.canvas_data->>'mode' = 'SKETCH_CANVAS' THEN 'sketch'
+    WHEN b.canvas_data->>'mode' = 'PROMPT_VOICE' OR s.voice_stt IS NOT NULL THEN 'voice'
+    ELSE 'form'
+END
+"""
+
+
+class StudioOptionControlPatch(BaseModel):
+    enabled: Optional[bool] = None
+    daily_limit: Optional[int] = None
+    dailyLimit: Optional[int] = None
+    maintenance_message: Optional[str] = None
+    maintenanceMessage: Optional[str] = None
+
+
+class AiStudioOptionsUpdateRequest(BaseModel):
+    form: Optional[StudioOptionControlPatch] = None
+    voice: Optional[StudioOptionControlPatch] = None
+    sketch: Optional[StudioOptionControlPatch] = None
+
+
+def _normalize_ai_studio_config(raw: Optional[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    merged: Dict[str, Dict[str, Any]] = {
+        k: dict(v) for k, v in DEFAULT_AI_STUDIO_CONFIG.items()
+    }
+    if not isinstance(raw, dict):
+        return merged
+    for key in ("form", "voice", "sketch"):
+        entry = raw.get(key)
+        if not isinstance(entry, dict):
+            continue
+        if "enabled" in entry and entry["enabled"] is not None:
+            merged[key]["enabled"] = bool(entry["enabled"])
+        limit_val = entry.get("daily_limit", entry.get("dailyLimit"))
+        if limit_val is not None:
+            merged[key]["daily_limit"] = max(0, int(limit_val))
+        msg_val = entry.get("maintenance_message", entry.get("maintenanceMessage"))
+        if msg_val is not None:
+            merged[key]["maintenance_message"] = str(msg_val).strip()
+    return merged
+
+
+def _load_ai_studio_config(cur) -> Dict[str, Dict[str, Any]]:
+    cur.execute("SELECT setting_value FROM system_settings WHERE setting_key = 'ai_studio_config';")
+    row = cur.fetchone()
+    raw = row.get("setting_value") if row else None
+    return _normalize_ai_studio_config(raw)
+
+
+def _range_cutoff(range_key: str) -> Optional[datetime]:
+    r = (range_key or "7d").strip().lower()
+    now_utc = datetime.now(timezone.utc)
+    if r == "7d":
+        return now_utc - timedelta(days=7)
+    if r == "30d":
+        return now_utc - timedelta(days=30)
+    return None
+
+
+@router.get("/ai-studio/options", response_model=ApiResponse)
+def get_ai_studio_options():
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cfg = _load_ai_studio_config(cur)
+    return ApiResponse.success(data=cfg, message="AI Studio option controls retrieved.")
+
+
+@router.put("/ai-studio/options", response_model=ApiResponse)
+def update_ai_studio_options(req: AiStudioOptionsUpdateRequest):
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            current = _load_ai_studio_config(cur)
+            for key in ("form", "voice", "sketch"):
+                patch = getattr(req, key, None)
+                if patch is None:
+                    continue
+                if patch.enabled is not None:
+                    current[key]["enabled"] = bool(patch.enabled)
+                lim = patch.daily_limit if patch.daily_limit is not None else patch.dailyLimit
+                if lim is not None:
+                    current[key]["daily_limit"] = max(0, int(lim))
+                msg = (
+                    patch.maintenance_message
+                    if patch.maintenance_message is not None
+                    else patch.maintenanceMessage
+                )
+                if msg is not None:
+                    current[key]["maintenance_message"] = msg.strip()
+
+            cur.execute(
+                """
+                INSERT INTO system_settings (setting_key, setting_value, updated_at)
+                VALUES ('ai_studio_config', %s::jsonb, CURRENT_TIMESTAMP)
+                ON CONFLICT (setting_key) DO UPDATE
+                SET setting_value = EXCLUDED.setting_value, updated_at = CURRENT_TIMESTAMP;
+                """,
+                (json.dumps(current),),
+            )
+
+    summary_parts = [
+        f"{k}={'ON' if current[k]['enabled'] else 'OFF'}(limit={current[k]['daily_limit']})"
+        for k in ("form", "voice", "sketch")
+    ]
+    log_system_audit(
+        actor_name="Nguyen Huu Phuc",
+        actor_role="ADMIN",
+        action_category="AI_GATEWAY",
+        action_title="Updated AI Studio Option Controls",
+        target_ref="AI Studio (Form / Voice / Sketch)",
+        details="Updated AI Studio option controls: " + ", ".join(summary_parts),
+        severity="SUCCESS",
+    )
+    return ApiResponse.success(data=current, message="AI Studio option controls updated.")
+
+
+@router.get("/ai-studio/overview", response_model=ApiResponse)
+def get_ai_studio_overview(range: str = Query(default="7d")):
+    range_norm = range.strip().lower() if range and range.strip().lower() in ("7d", "30d", "all") else "7d"
+    cutoff = _range_cutoff(range_norm)
+
+    gateway_cfg = {
+        "proxy_url": "http://127.0.0.1:20128/v1",
+        "llm_model": "ag/gemini-3.8-flash-high",
+        "image_model": "ag/gemini-3.1-flash-image",
+        "fallback_llm_model": "gpt-4o-mini",
+    }
+
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            studio_cfg = _load_ai_studio_config(cur)
+
+            cur.execute("SELECT setting_value FROM system_settings WHERE setting_key = 'ai_gateway_config';")
+            gw_row = cur.fetchone()
+            if gw_row and isinstance(gw_row.get("setting_value"), dict):
+                for gk in ("proxy_url", "llm_model", "image_model", "fallback_llm_model"):
+                    if gw_row["setting_value"].get(gk):
+                        gateway_cfg[gk] = gw_row["setting_value"][gk]
+
+            # Today's session counts (always Asia/Ho_Chi_Minh date, independent of range filter)
+            cur.execute(
+                f"""
+                SELECT mode_key, COUNT(DISTINCT session_id) AS cnt
+                FROM (
+                    SELECT s.session_id, ({_STUDIO_MODE_SQL}) AS mode_key
+                    FROM ai_design_sessions s
+                    LEFT JOIN design_blueprints b ON b.session_id = s.session_id
+                    WHERE (s.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                          = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                ) t
+                GROUP BY mode_key;
+                """
+            )
+            today_by_mode = {str(r["mode_key"]): int(r["cnt"] or 0) for r in cur.fetchall()}
+
+            # Range-filtered session + order + payment conversion stats
+            session_where = "WHERE s.created_at >= %s" if cutoff is not None else ""
+            session_params: tuple = (cutoff,) if cutoff is not None else ()
+            cur.execute(
+                f"""
+                SELECT
+                    mode_key,
+                    COUNT(DISTINCT session_id) AS sessions,
+                    COUNT(DISTINCT order_id) AS orders_created,
+                    COUNT(DISTINCT CASE WHEN is_paid THEN order_id ELSE NULL END) AS orders_paid
+                FROM (
+                    SELECT
+                        s.session_id,
+                        ({_STUDIO_MODE_SQL}) AS mode_key,
+                        o.order_id,
+                        EXISTS (
+                            SELECT 1 FROM payments p
+                            WHERE p.order_id = o.order_id AND p.pay_status = 'SUCCESS'
+                        ) AS is_paid
+                    FROM ai_design_sessions s
+                    LEFT JOIN design_blueprints b ON b.session_id = s.session_id
+                    LEFT JOIN orders o ON o.blueprint_id = b.blueprint_id
+                    {session_where}
+                ) t
+                GROUP BY mode_key;
+                """,
+                session_params,
+            )
+            stats_by_mode = {str(r["mode_key"]): r for r in cur.fetchall()}
+
+            # Range-filtered AI_STUDIO rejections & errors from audit_logs
+            audit_where = "WHERE action_category = 'AI_STUDIO'"
+            audit_params: tuple = ()
+            if cutoff is not None:
+                audit_where += " AND created_at >= %s"
+                audit_params = (cutoff,)
+
+            cur.execute(
+                f"""
+                SELECT
+                    LOWER(COALESCE(target_ref, 'form')) AS mode_key,
+                    SUM(CASE WHEN severity = 'WARNING' THEN 1 ELSE 0 END) AS rejections,
+                    SUM(CASE WHEN severity = 'ERROR' THEN 1 ELSE 0 END) AS errors
+                FROM audit_logs
+                {audit_where}
+                GROUP BY 1;
+                """,
+                audit_params,
+            )
+            audit_by_mode = {str(r["mode_key"]): r for r in cur.fetchall()}
+
+            cur.execute(
+                f"""
+                SELECT
+                    LOWER(COALESCE(target_ref, 'form')) AS mode_key,
+                    COALESCE(NULLIF(TRIM(details), ''), action_title) AS reason,
+                    COUNT(*) AS cnt
+                FROM audit_logs
+                {audit_where} AND severity IN ('WARNING', 'ERROR')
+                GROUP BY 1, 2
+                ORDER BY 1, cnt DESC;
+                """,
+                audit_params,
+            )
+            top_reasons_by_mode: Dict[str, List[Dict[str, Any]]] = {}
+            for rr in cur.fetchall():
+                mk = str(rr["mode_key"])
+                bucket = top_reasons_by_mode.setdefault(mk, [])
+                if len(bucket) < 5:
+                    bucket.append({"reason": str(rr["reason"]), "count": int(rr["cnt"] or 0)})
+
+    ai_service_online = False
+    try:
+        resp = httpx.get("http://127.0.0.1:8001/api/v1/ai/ai-config", timeout=1.5)
+        ai_service_online = resp.status_code == 200
+    except Exception:
+        ai_service_online = False
+
+    options_out: Dict[str, Dict[str, Any]] = {}
+    total_sessions = 0
+    total_today = 0
+    total_rejections = 0
+    total_orders_created = 0
+
+    for key in ("form", "voice", "sketch"):
+        opt_cfg = studio_cfg[key]
+        s_row = stats_by_mode.get(key, {})
+        a_row = audit_by_mode.get(key, {})
+
+        sessions_cnt = int(s_row.get("sessions") or 0)
+        orders_created = int(s_row.get("orders_created") or 0)
+        orders_paid = int(s_row.get("orders_paid") or 0)
+        today_cnt = int(today_by_mode.get(key, 0))
+        daily_limit = int(opt_cfg.get("daily_limit", 100))
+        remaining_today = max(0, daily_limit - today_cnt)
+
+        rejections = int(a_row.get("rejections") or 0)
+        errors = int(a_row.get("errors") or 0)
+        attempts = sessions_cnt + rejections
+        rejection_rate = round((rejections / attempts) * 100.0, 1) if attempts > 0 else 0.0
+        conversion_rate = round((orders_created / sessions_cnt) * 100.0, 1) if sessions_cnt > 0 else 0.0
+
+        options_out[key] = {
+            "key": key,
+            "label": STUDIO_OPTION_LABELS[key],
+            "enabled": bool(opt_cfg.get("enabled", True)),
+            "daily_limit": daily_limit,
+            "maintenance_message": opt_cfg.get("maintenance_message", ""),
+            "today_sessions": today_cnt,
+            "remaining_today": remaining_today,
+            "sessions": sessions_cnt,
+            "rejections": rejections,
+            "errors": errors,
+            "rejection_rate": rejection_rate,
+            "orders_created": orders_created,
+            "orders_paid": orders_paid,
+            "conversion_rate": conversion_rate,
+            "top_rejections": top_reasons_by_mode.get(key, []),
+        }
+
+        total_sessions += sessions_cnt
+        total_today += today_cnt
+        total_rejections += rejections
+        total_orders_created += orders_created
+
+    overall_conversion_rate = (
+        round((total_orders_created / total_sessions) * 100.0, 1)
+        if total_sessions > 0
+        else 0.0
+    )
+
+    return ApiResponse.success(
+        data={
+            "range": range_norm,
+            "summary": {
+                "total_sessions": total_sessions,
+                "today_sessions": total_today,
+                "total_rejections": total_rejections,
+                "overall_conversion_rate": overall_conversion_rate,
+                "ai_service_online": ai_service_online,
+                "ai_microservice_url": "http://127.0.0.1:8001",
+                "proxy_url": gateway_cfg["proxy_url"],
+                "llm_model": gateway_cfg["llm_model"],
+                "image_model": gateway_cfg["image_model"],
+                "fallback_llm_model": gateway_cfg["fallback_llm_model"],
+            },
+            "options": options_out,
+        },
+        message="AI Studio overview loaded.",
+    )
+
+
+@router.get("/ai-studio/sessions", response_model=ApiResponse)
+def get_ai_studio_sessions(
+    mode: str = Query(default="all"),
+    limit: int = Query(default=30, ge=1, le=200),
+):
+    mode_norm = (mode or "all").strip().lower()
+    if mode_norm not in ("all", "form", "voice", "sketch"):
+        mode_norm = "all"
+
+    mode_filter_sql = ""
+    params: List[Any] = []
+    if mode_norm != "all":
+        mode_filter_sql = f"WHERE ({_STUDIO_MODE_SQL}) = %s"
+        params.append(mode_norm)
+    params.append(limit)
+
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"""
+                SELECT
+                    s.session_id::text AS session_id,
+                    ({_STUDIO_MODE_SQL}) AS mode,
+                    s.prompt_text,
+                    s.voice_stt,
+                    s.concept_img_url,
+                    COALESCE(u.full_name, 'Guest Patron') AS customer_name,
+                    b.diameter_cm,
+                    b.tiers,
+                    b.sponge_flavor,
+                    b.frosting_color,
+                    o.order_code,
+                    o.order_status,
+                    EXISTS (
+                        SELECT 1 FROM payments p
+                        WHERE p.order_id = o.order_id AND p.pay_status = 'SUCCESS'
+                    ) AS paid,
+                    s.created_at
+                FROM ai_design_sessions s
+                LEFT JOIN users u ON u.user_id = s.user_id
+                LEFT JOIN design_blueprints b ON b.session_id = s.session_id
+                LEFT JOIN orders o ON o.blueprint_id = b.blueprint_id
+                {mode_filter_sql}
+                ORDER BY s.created_at DESC
+                LIMIT %s;
+                """,
+                tuple(params),
+            )
+            rows = cur.fetchall()
+
+    sessions_out: List[Dict[str, Any]] = []
+    for r in rows:
+        mk = str(r.get("mode") or "form")
+        dt = r["created_at"].astimezone(VN_TZ) if r.get("created_at") else None
+        sessions_out.append(
+            {
+                "session_id": str(r["session_id"]),
+                "mode": mk,
+                "mode_label": STUDIO_OPTION_LABELS.get(mk, mk),
+                "prompt_text": r.get("prompt_text"),
+                "voice_stt": r.get("voice_stt"),
+                "concept_img_url": r.get("concept_img_url"),
+                "customer_name": r.get("customer_name") or "Guest Patron",
+                "diameter_cm": float(r["diameter_cm"]) if r.get("diameter_cm") is not None else None,
+                "tiers": int(r["tiers"]) if r.get("tiers") is not None else None,
+                "sponge_flavor": r.get("sponge_flavor"),
+                "frosting_color": r.get("frosting_color"),
+                "order_code": r.get("order_code"),
+                "order_status": r.get("order_status"),
+                "paid": bool(r.get("paid")),
+                "created_at": dt.isoformat() if dt else None,
+            }
+        )
+
+    return ApiResponse.success(
+        data={"sessions": sessions_out, "total": len(sessions_out)},
+        message=f"Loaded {len(sessions_out)} AI Studio sessions.",
     )

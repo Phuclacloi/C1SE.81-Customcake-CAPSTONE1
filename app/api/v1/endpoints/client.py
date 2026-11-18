@@ -9,6 +9,7 @@ def _is_valid_uuid(val):
     except (ValueError, AttributeError):
         return False
 
+import json
 import jwt
 import random
 import string
@@ -17,7 +18,7 @@ from decimal import Decimal
 from datetime import datetime, timedelta, timezone
 from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status, Body
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.core.config import settings
 from app.core.database import get_db
@@ -39,6 +40,7 @@ from app.schemas import (
     OrderCreateRequest,
     OrderTrackQueryRequest,
     FormConceptRequest,
+    SketchConceptRequest,
     ExtractSpecsRequest,
 )
 from app.core.config import settings
@@ -363,9 +365,9 @@ def google_auth(req: GoogleAuthRequest):
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT user_id, full_name, email, role, is_active, auth_provider
+                SELECT user_id, full_name, email, phone, role, is_active, auth_provider
                 FROM users
-                WHERE email = %s
+                WHERE LOWER(email) = %s
                 """,
                 (google_email,)
             )
@@ -375,10 +377,11 @@ def google_auth(req: GoogleAuthRequest):
                 cur.execute(
                     """
                     UPDATE users
-                    SET is_active  = TRUE,
-                        updated_at = CURRENT_TIMESTAMP
+                    SET is_active     = TRUE,
+                        auth_provider = CASE WHEN auth_provider = 'LOCAL' THEN 'LOCAL_GOOGLE' ELSE auth_provider END,
+                        updated_at    = CURRENT_TIMESTAMP
                     WHERE user_id = %s
-                    RETURNING user_id, full_name, email, role, is_active, auth_provider;
+                    RETURNING user_id, full_name, email, phone, role, is_active, auth_provider;
                     """,
                     (existing["user_id"],)
                 )
@@ -386,6 +389,7 @@ def google_auth(req: GoogleAuthRequest):
                 user_id   = str(updated["user_id"])
                 full_name = updated["full_name"]
                 email_out = updated["email"]
+                phone_out = updated.get("phone") or ""
                 role      = updated["role"]
                 provider  = updated["auth_provider"]
                 is_new    = False
@@ -394,7 +398,7 @@ def google_auth(req: GoogleAuthRequest):
                     """
                     INSERT INTO users (full_name, email, password_hash, role, auth_provider, is_active)
                     VALUES (%s, %s, NULL, 'CUSTOMER', 'GOOGLE', TRUE)
-                    RETURNING user_id, full_name, email, role, is_active, auth_provider;
+                    RETURNING user_id, full_name, email, phone, role, is_active, auth_provider;
                     """,
                     (google_name, google_email)
                 )
@@ -402,6 +406,7 @@ def google_auth(req: GoogleAuthRequest):
                 user_id   = str(new_user["user_id"])
                 full_name = new_user["full_name"]
                 email_out = new_user["email"]
+                phone_out = new_user.get("phone") or ""
                 role      = new_user["role"]
                 provider  = new_user["auth_provider"]
                 is_new    = True
@@ -421,6 +426,7 @@ def google_auth(req: GoogleAuthRequest):
                 "user_id":       user_id,
                 "full_name":     full_name,
                 "email":         email_out,
+                "phone":         phone_out,
                 "role":          role,
                 "is_active":     True,
                 "auth_provider": provider,
@@ -578,13 +584,23 @@ def get_profile(user: dict = Depends(get_current_user)):
 
 @router.get("/catalog/categories", response_model=ApiResponse)
 def get_categories():
-    """Retrieve artisanal cake categories."""
+    """Retrieve artisanal cake categories with live available cake counts."""
     with get_db() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT category_id, category_name, icon FROM cake_categories ORDER BY category_name;")
+            cur.execute("""
+                SELECT cc.category_id, cc.category_name, cc.icon,
+                       COUNT(c.cake_id)::int AS cake_count
+                FROM cake_categories cc
+                LEFT JOIN cakes c
+                    ON c.category_id = cc.category_id
+                    AND c.is_available = TRUE
+                GROUP BY cc.category_id, cc.category_name, cc.icon
+                ORDER BY cake_count DESC, cc.category_name ASC;
+            """)
             rows = cur.fetchall()
             for r in rows:
                 r["category_id"] = str(r["category_id"])
+                r["cake_count"] = int(r.get("cake_count") or 0)
     return ApiResponse.success(data=rows)
 
 
@@ -594,7 +610,8 @@ def get_cakes():
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute("""
-                SELECT c.cake_id, c.category_id, cat.category_name, c.cake_name, c.image_url, c.base_price, c.is_available,
+                SELECT c.cake_id, c.category_id, cat.category_name, cat.icon AS category_icon,
+                       c.cake_name, c.image_url, c.base_price, c.description, c.is_available,
                        c.daily_stock, c.fulfillment_type, c.prep_time_minutes
                 FROM cakes c
                 LEFT JOIN cake_categories cat ON c.category_id = cat.category_id
@@ -606,7 +623,9 @@ def get_cakes():
                 r["cake_id"] = str(r["cake_id"])
                 r["category_id"] = str(r["category_id"]) if r.get("category_id") else None
                 r["category_name"] = r.get("category_name")
+                r["category_icon"] = r.get("category_icon")
                 r["base_price"] = float(r["base_price"])
+                r["description"] = r.get("description") or "Artisanal atelier recipe baked fresh daily with premium ingredients."
                 r["daily_stock"] = int(r.get("daily_stock") or 0)
                 r["fulfillment_type"] = str(r.get("fulfillment_type") or "PRE_ORDER")
                 r["prep_time_minutes"] = int(r.get("prep_time_minutes") or 30)
@@ -653,6 +672,149 @@ def check_feasibility(req: PriceEstimateRequest):
     return ApiResponse.success(data=result, message=result["smart_suggestion"])
 
 
+DEFAULT_STUDIO_AVAILABILITY_CONFIG: dict = {
+    "form": {"enabled": True, "daily_limit": 200, "maintenance_message": ""},
+    "voice": {"enabled": True, "daily_limit": 100, "maintenance_message": ""},
+    "sketch": {"enabled": True, "daily_limit": 100, "maintenance_message": ""},
+}
+
+_CLIENT_STUDIO_MODE_SQL = """
+CASE
+    WHEN b.canvas_data->>'mode' = 'SKETCH_CANVAS' THEN 'sketch'
+    WHEN b.canvas_data->>'mode' = 'PROMPT_VOICE' OR s.voice_stt IS NOT NULL THEN 'voice'
+    ELSE 'form'
+END
+"""
+
+
+def resolve_studio_mode(
+    creation_mode: Optional[str] = None,
+    voice_stt: Optional[str] = None,
+) -> tuple[str, str]:
+    """Resolve client creation mode into (gate_key, canvas_data_mode)."""
+    raw = (creation_mode or "").strip().upper()
+    if raw in ("SKETCH", "SKETCH_CANVAS"):
+        return ("sketch", "SKETCH_CANVAS")
+    if raw in ("VOICE", "PROMPT_VOICE") or (voice_stt and str(voice_stt).strip()):
+        return ("voice", "PROMPT_VOICE")
+    return ("form", "FORM_SPECS")
+
+
+def _get_studio_availability_snapshot() -> dict:
+    cfg = {k: dict(v) for k, v in DEFAULT_STUDIO_AVAILABILITY_CONFIG.items()}
+    today_counts = {"form": 0, "voice": 0, "sketch": 0}
+
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT setting_value FROM system_settings WHERE setting_key = 'ai_studio_config';")
+            row = cur.fetchone()
+            raw = row.get("setting_value") if row else None
+            if isinstance(raw, dict):
+                for key in ("form", "voice", "sketch"):
+                    entry = raw.get(key)
+                    if isinstance(entry, dict):
+                        if entry.get("enabled") is not None:
+                            cfg[key]["enabled"] = bool(entry["enabled"])
+                        lim = entry.get("daily_limit", entry.get("dailyLimit"))
+                        if lim is not None:
+                            cfg[key]["daily_limit"] = max(0, int(lim))
+                        msg = entry.get("maintenance_message", entry.get("maintenanceMessage"))
+                        if msg is not None:
+                            cfg[key]["maintenance_message"] = str(msg).strip()
+
+            cur.execute(
+                f"""
+                SELECT mode_key, COUNT(DISTINCT session_id) AS cnt
+                FROM (
+                    SELECT s.session_id, ({_CLIENT_STUDIO_MODE_SQL}) AS mode_key
+                    FROM ai_design_sessions s
+                    LEFT JOIN design_blueprints b ON b.session_id = s.session_id
+                    WHERE (s.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                          = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                ) t
+                GROUP BY mode_key;
+                """
+            )
+            for r in cur.fetchall():
+                mk = str(r["mode_key"])
+                if mk in today_counts:
+                    today_counts[mk] = int(r["cnt"] or 0)
+
+    snapshot = {}
+    for key in ("form", "voice", "sketch"):
+        c = cfg[key]
+        used = today_counts[key]
+        lim = int(c["daily_limit"])
+        remaining = max(0, lim - used)
+        msg = c["maintenance_message"]
+        if not c["enabled"] and not msg:
+            msg = f"Studio {key} option is temporarily under maintenance."
+        elif c["enabled"] and remaining <= 0 and not msg:
+            msg = f"Daily limit ({lim}) reached for Studio {key} option. Please try again tomorrow."
+        snapshot[key] = {
+            "enabled": bool(c["enabled"]),
+            "daily_limit": lim,
+            "used_today": used,
+            "remaining_today": remaining,
+            "message": msg,
+        }
+    return snapshot
+
+
+def check_studio_gate(mode_key: str) -> Optional[JSONResponse]:
+    """Enforce Admin AI Studio enablement & daily quota BEFORE hitting port 8001."""
+    try:
+        snapshot = _get_studio_availability_snapshot()
+    except Exception as exc:
+        logger.warning(f"[STUDIO GATE DB FALLBACK] {exc}")
+        return None
+
+    opt = snapshot.get(mode_key)
+    if not opt:
+        return None
+
+    if not opt["enabled"]:
+        msg = opt["message"] or f"Studio {mode_key} option is currently disabled by Admin."
+        log_system_audit(
+            actor_name="Customer Studio Gate",
+            actor_role="CUSTOMER",
+            action_category="AI_STUDIO",
+            action_title="Studio Option Disabled",
+            target_ref=mode_key,
+            details=msg,
+            severity="WARNING",
+        )
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={"status": 0, "code": "STUDIO_OPTION_DISABLED", "message": msg},
+        )
+
+    if opt["daily_limit"] >= 0 and opt["used_today"] >= opt["daily_limit"]:
+        msg = opt["message"] or f"Daily quota ({opt['daily_limit']}) reached for Studio {mode_key}."
+        log_system_audit(
+            actor_name="Customer Studio Gate",
+            actor_role="CUSTOMER",
+            action_category="AI_STUDIO",
+            action_title="Studio Daily Limit Reached",
+            target_ref=mode_key,
+            details=msg,
+            severity="WARNING",
+        )
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={"status": 0, "code": "STUDIO_DAILY_LIMIT", "message": msg},
+        )
+
+    return None
+
+
+@router.get("/studio/availability", response_model=ApiResponse)
+def get_studio_availability():
+    """Return live enablement & remaining daily quota for all 3 AI Studio options."""
+    snapshot = _get_studio_availability_snapshot()
+    return ApiResponse.success(data=snapshot, message="Studio availability retrieved.")
+
+
 @router.post("/studio/intercept-scope", response_model=ApiResponse)
 async def intercept_scope(req: dict):
     """
@@ -660,6 +822,7 @@ async def intercept_scope(req: dict):
     Validates user prompt directly at Stage 1 before allowing transition to Stage 2.
     """
     text_to_check = req.get("text", "")
+    mode_key, _ = resolve_studio_mode(req.get("creation_mode") or req.get("mode"))
     ai_url = f"{settings.AI_SERVICE_URL.rstrip('/')}/api/v1/ai/intercept-scope"
     try:
         async with httpx.AsyncClient(timeout=10.0) as http_client:
@@ -668,8 +831,19 @@ async def intercept_scope(req: dict):
                 data = resp.json()
                 if data.get("allowed") is False or data.get("status") == 0:
                     violation = data.get("violation", {})
+                    msg = violation.get("message_en") or violation.get("message_vi", "Request declined due to bakery confectionery standards.")
+                    policy_id = violation.get("policy_id") or violation.get("code") or msg
+                    log_system_audit(
+                        actor_name="Customer Studio",
+                        actor_role="CUSTOMER",
+                        action_category="AI_STUDIO",
+                        action_title="OKF Scope Interception",
+                        target_ref=mode_key,
+                        details=str(policy_id),
+                        severity="WARNING",
+                    )
                     return ApiResponse.error(
-                        message=violation.get("message_en") or violation.get("message_vi", "Request declined due to bakery confectionery standards."),
+                        message=msg,
                         errors=violation
                     )
                 return ApiResponse.success(message="Content conforms to Atelier confectionery policies.")
@@ -687,6 +861,10 @@ async def extract_studio_specs(req: ExtractSpecsRequest = Body(default_factory=E
     Forwards customer voice/prompt to AI Microservice (Port 8001 / 9Router)
     with local domain-grounded fallback.
     """
+    gate_resp = check_studio_gate("voice")
+    if gate_resp is not None:
+        return gate_resp
+
     text_to_extract = (req.prompt_text or req.text or "").strip()
     ai_url = f"{settings.AI_SERVICE_URL.rstrip('/')}/api/v1/ai/extract-specs"
     try:
@@ -753,6 +931,11 @@ async def generate_form_concept(req: FormConceptRequest, user: Optional[dict] = 
     Enforces OKF Police Chief gate (Cash-pull interception) & Physics feasibility.
     Persists session and blueprint into PostgreSQL 16 3NF database.
     """
+    mode_key, canvas_mode = resolve_studio_mode(req.creation_mode)
+    gate_resp = check_studio_gate(mode_key)
+    if gate_resp is not None:
+        return gate_resp
+
     user_id = user["sub"] if user else None
     ai_url = f"{settings.AI_SERVICE_URL.rstrip('/')}/api/v1/ai/generate-form-concept"
 
@@ -771,22 +954,60 @@ async def generate_form_concept(req: FormConceptRequest, user: Optional[dict] = 
             resp = await http_client.post(ai_url, json=payload)
             if resp.status_code == 400:
                 err_data = resp.json()
-                return ApiResponse.error(message=err_data.get("detail", "Request declined due to bakery confectionery standards."))
+                detail_msg = err_data.get("detail", "Request declined due to bakery confectionery standards.")
+                log_system_audit(
+                    actor_name="Customer Studio",
+                    actor_role="CUSTOMER",
+                    action_category="AI_STUDIO",
+                    action_title="Form/Voice Concept Policy Rejection",
+                    target_ref=mode_key,
+                    details=str(detail_msg),
+                    severity="WARNING",
+                )
+                return ApiResponse.error(message=detail_msg)
             elif resp.status_code == 422:
                 err_data = resp.json()
                 warnings = err_data.get("detail", {}).get("warnings", ["Structural physics criteria not met."])
-                return ApiResponse.error(message=" ".join(warnings), errors=err_data.get("detail"))
+                warn_msg = " ".join(warnings)
+                log_system_audit(
+                    actor_name="Customer Studio",
+                    actor_role="CUSTOMER",
+                    action_category="AI_STUDIO",
+                    action_title="Form/Voice Physics Rejection",
+                    target_ref=mode_key,
+                    details=warn_msg,
+                    severity="WARNING",
+                )
+                return ApiResponse.error(message=warn_msg, errors=err_data.get("detail"))
             elif resp.status_code != 200:
                 try:
                     err_data = resp.json()
                     err_msg = err_data.get("detail", f"AI Atelier service error: {resp.status_code}")
                 except Exception:
                     err_msg = f"AI Atelier service error: {resp.status_code}"
+                log_system_audit(
+                    actor_name="Customer Studio",
+                    actor_role="CUSTOMER",
+                    action_category="AI_STUDIO",
+                    action_title="Form/Voice AI Service Error",
+                    target_ref=mode_key,
+                    details=str(err_msg),
+                    severity="ERROR",
+                )
                 return ApiResponse.error(message=err_msg)
 
             ai_data = resp.json()
     except Exception as e:
         logger.error(f"[STUDIO AI CONNECTION ERROR] {e}")
+        log_system_audit(
+            actor_name="Customer Studio",
+            actor_role="CUSTOMER",
+            action_category="AI_STUDIO",
+            action_title="Form/Voice AI Service Error",
+            target_ref=mode_key,
+            details=str(e),
+            severity="ERROR",
+        )
         return ApiResponse.error(message=f"Unable to connect to AI Atelier service (Port 8001): {e}")
 
     session_id = ai_data.get("session_id")
@@ -842,13 +1063,225 @@ async def generate_form_concept(req: FormConceptRequest, user: Optional[dict] = 
                 effective_tiers,
                 req.sponge_flavor,
                 req.frosting_color,
-                '{"mode": "FORM_AI_GROUNDED", "concepts_count": 3}'
+                json.dumps({"mode": canvas_mode, "concepts_count": len(concepts) or 3}),
             ))
             bp = cur.fetchone()
             blueprint_id = str(bp["blueprint_id"]) if bp else None
 
     ai_data["blueprint_id"] = blueprint_id
     return ApiResponse.success(data=ai_data, message="AI cake concept generated successfully!")
+
+
+@router.post("/studio/generate-sketch-concept", response_model=ApiResponse)
+async def generate_sketch_concept(req: SketchConceptRequest, user: Optional[dict] = Depends(get_optional_current_user)):
+    """
+    Option 3: 2D Canvas Sketch -> OKF + RAG + 9router AI synthesis via dedicated AI Microservice (Port 8001).
+    Enforces scribble rejection (422), OKF policy scope (400), fail-loudly 9router status (503),
+    exact deterministic pricing via PricingCalculationService, and PostgreSQL 16 session/blueprint persistence.
+    """
+    gate_resp = check_studio_gate("sketch")
+    if gate_resp is not None:
+        return gate_resp
+
+    user_id = user["sub"] if user else None
+    ai_url = f"{settings.AI_SERVICE_URL.rstrip('/')}/api/v1/ai/generate-sketch-concept"
+
+    effective_top = (
+        req.top_diameter_cm
+        if (req.tiers >= 2 and req.top_diameter_cm is not None)
+        else (max(12.0, req.bottom_diameter_cm - 6.0) if req.tiers >= 2 else None)
+    )
+
+    payload = {
+        "tiers": req.tiers,
+        "shape": req.shape,
+        "bottom_diameter_cm": req.bottom_diameter_cm,
+        "top_diameter_cm": effective_top,
+        "sponge_flavor": req.sponge_flavor,
+        "frosting_color": req.frosting_color,
+        "lettering_text": req.lettering_text or "",
+        "sketch_image_b64": req.sketch_image_b64 or req.sketch_data_url or "",
+        "sketch_prompt": req.sketch_prompt or "",
+        "view_mode": req.view_mode or "oblique",
+        "variation": req.variation or 1,
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(65.0, connect=2.5)) as http_client:
+            resp = await http_client.post(ai_url, json=payload)
+            if resp.status_code in (400, 413, 422, 503):
+                try:
+                    err_body = resp.json()
+                    detail = err_body.get("detail", err_body)
+                except Exception:
+                    detail = {"message": f"AI Atelier returned HTTP {resp.status_code}."}
+
+                if isinstance(detail, dict):
+                    msg = (
+                        detail.get("message_en")
+                        or detail.get("message")
+                        or detail.get("message_vi")
+                        or f"Request declined (HTTP {resp.status_code})."
+                    )
+                    code = detail.get("code") or detail.get("policy_id") or f"HTTP_{resp.status_code}"
+                    tips = detail.get("tips", [])
+                    reasons = detail.get("reasons", "")
+                else:
+                    msg = str(detail)
+                    code = f"HTTP_{resp.status_code}"
+                    tips = []
+                    reasons = ""
+
+                log_system_audit(
+                    actor_name="Customer Studio",
+                    actor_role="CUSTOMER",
+                    action_category="AI_STUDIO",
+                    action_title="Sketch AI Service Unavailable" if resp.status_code == 503 else "Sketch Concept Rejected",
+                    target_ref="sketch",
+                    details=f"{code}: {msg}",
+                    severity="ERROR" if resp.status_code == 503 else "WARNING",
+                )
+                return JSONResponse(
+                    status_code=resp.status_code,
+                    content={
+                        "status": 0,
+                        "code": code,
+                        "message": msg,
+                        "tips": tips,
+                        "reasons": reasons,
+                        "errors": detail,
+                    },
+                )
+            elif resp.status_code != 200:
+                log_system_audit(
+                    actor_name="Customer Studio",
+                    actor_role="CUSTOMER",
+                    action_category="AI_STUDIO",
+                    action_title="Sketch AI Service Error",
+                    target_ref="sketch",
+                    details=f"AI_SERVICE_ERROR: HTTP {resp.status_code}",
+                    severity="ERROR",
+                )
+                return JSONResponse(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    content={
+                        "status": 0,
+                        "code": "AI_SERVICE_ERROR",
+                        "message": f"AI Atelier service returned unexpected HTTP {resp.status_code}. Please try again.",
+                    },
+                )
+
+            ai_data = resp.json()
+    except Exception as e:
+        logger.error(f"[STUDIO SKETCH AI CONNECTION ERROR] {e}")
+        log_system_audit(
+            actor_name="Customer Studio",
+            actor_role="CUSTOMER",
+            action_category="AI_STUDIO",
+            action_title="Sketch AI Service Unreachable",
+            target_ref="sketch",
+            details=str(e),
+            severity="ERROR",
+        )
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={
+                "status": 0,
+                "code": "AI_SERVICE_UNREACHABLE",
+                "message": "Unable to reach the Atelier AI service right now. Please try again in a moment.",
+            },
+        )
+
+    session_id = ai_data.get("session_id") or str(uuid.uuid4())
+    concepts = ai_data.get("concepts", [])
+    feasibility = ai_data.get("feasibility", {})
+    sketch_analysis = ai_data.get("sketch_analysis", {})
+    effective_tiers = int(feasibility.get("tiers", req.tiers))
+    effective_diameter = float(feasibility.get("base_diameter_cm", req.bottom_diameter_cm))
+    primary_img_url = concepts[0]["concept_img_url"] if concepts else None
+
+    pricing_breakdown = PricingCalculationService.calculate_item_unit_price(
+        size_cm=effective_diameter,
+        tiers=effective_tiers,
+        sponge_flavor=req.sponge_flavor,
+        frosting_color=req.frosting_color,
+        lettering_text=req.lettering_text,
+    )
+    if concepts:
+        concepts[0]["cake_price_estimate"] = pricing_breakdown["unit_price"]
+        concepts[0]["pricing_breakdown"] = pricing_breakdown
+
+    canvas_payload = {
+        "mode": "SKETCH_CANVAS",
+        "shape": req.shape,
+        "tiers": effective_tiers,
+        "bottom_diameter_cm": effective_diameter,
+        "top_diameter_cm": effective_top,
+        "view_mode": req.view_mode or "oblique",
+        "lettering": req.lettering_text or "",
+        "motifs": [m.get("label") for m in (sketch_analysis.get("motifs") or []) if isinstance(m, dict) and m.get("label")],
+        "rag_matched_docs": sketch_analysis.get("rag_matched_docs", []),
+        "sketch_img_url": ai_data.get("sketch_img_url"),
+    }
+    prompt_summary = (
+        f"2D Sketch ({req.shape}, {effective_tiers}T, {effective_diameter:.0f}cm): "
+        + (", ".join(canvas_payload["motifs"]) or "custom hand-drawn design")
+    )
+
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            recipient_phone_clean = (req.recipient_phone or "").strip()
+            recipient_email_clean = (req.recipient_email or "").strip().lower()
+            recipient_name_clean = (req.recipient_name or "").strip()
+
+            if user_id:
+                if recipient_phone_clean:
+                    cur.execute("UPDATE users SET phone = %s WHERE user_id = %s;", (recipient_phone_clean, user_id))
+            else:
+                if recipient_email_clean:
+                    cur.execute("SELECT user_id FROM users WHERE email = %s;", (recipient_email_clean,))
+                    existing = cur.fetchone()
+                    if existing:
+                        user_id = existing["user_id"]
+                        if recipient_phone_clean:
+                            cur.execute("UPDATE users SET phone = %s WHERE user_id = %s;", (recipient_phone_clean, user_id))
+                    else:
+                        cur.execute("""
+                            INSERT INTO users (full_name, email, phone, role, auth_provider, is_active)
+                            VALUES (%s, %s, %s, 'CUSTOMER', 'LOCAL', TRUE)
+                            RETURNING user_id;
+                        """, (recipient_name_clean or "Valued Guest Patron", recipient_email_clean, recipient_phone_clean))
+                        user_id = cur.fetchone()["user_id"]
+                else:
+                    cur.execute("SELECT user_id FROM users WHERE role = 'CUSTOMER' ORDER BY created_at ASC LIMIT 1;")
+                    default_user = cur.fetchone()
+                    user_id = default_user["user_id"] if default_user else None
+
+            cur.execute("""
+                INSERT INTO ai_design_sessions (session_id, user_id, prompt_text, concept_img_url)
+                VALUES (%s, %s, %s, %s)
+                ON CONFLICT (session_id) DO UPDATE SET concept_img_url = EXCLUDED.concept_img_url;
+            """, (session_id, user_id, prompt_summary, primary_img_url))
+
+            cur.execute("""
+                INSERT INTO design_blueprints (
+                    session_id, diameter_cm, tiers, sponge_flavor, frosting_color, canvas_data
+                ) VALUES (%s, %s, %s, %s, %s, %s)
+                RETURNING blueprint_id;
+            """, (
+                session_id,
+                effective_diameter,
+                effective_tiers,
+                req.sponge_flavor,
+                req.frosting_color,
+                json.dumps(canvas_payload),
+            ))
+            bp = cur.fetchone()
+            blueprint_id = str(bp["blueprint_id"]) if bp else None
+
+    ai_data["blueprint_id"] = blueprint_id
+    ai_data["pricing_breakdown"] = pricing_breakdown
+    return ApiResponse.success(data=ai_data, message="2D sketch concept generated successfully!")
 
 
 @router.get("/pricing-config", response_model=ApiResponse)
@@ -938,6 +1371,7 @@ def validate_client_voucher(
             "min_order_value": min_ord,
             "max_discount_amount": max_disc,
             "discount_amount": disc_amount,
+            "final_subtotal": max(0, round(subtotal - disc_amount)),
             "description": desc,
         },
         message=f"Voucher applied: {desc} (-{disc_amount:,.0f} VND)",
@@ -954,7 +1388,8 @@ def get_client_notifications(user: Optional[dict] = Depends(get_optional_current
                     """
                     SELECT notification_id, user_id, title, message, type, link_url, created_at
                     FROM notifications
-                    WHERE user_id IS NULL OR user_id = %s::uuid
+                    WHERE (user_id = %s::uuid OR (user_id IS NULL AND type != 'SYSTEM'))
+                      AND title NOT ILIKE '%Swagger%' AND message NOT ILIKE '%test suite%'
                     ORDER BY created_at DESC
                     LIMIT 30;
                     """,
@@ -965,7 +1400,8 @@ def get_client_notifications(user: Optional[dict] = Depends(get_optional_current
                     """
                     SELECT notification_id, user_id, title, message, type, link_url, created_at
                     FROM notifications
-                    WHERE user_id IS NULL
+                    WHERE user_id IS NULL AND type != 'SYSTEM'
+                      AND title NOT ILIKE '%Swagger%' AND message NOT ILIKE '%test suite%'
                     ORDER BY created_at DESC
                     LIMIT 25;
                     """
@@ -995,10 +1431,16 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
     target_due_dt = req.due_time
     if target_due_dt:
         if target_due_dt.tzinfo is not None:
-            target_date = target_due_dt.astimezone(VN_TZ).date()
+            target_due_vn = target_due_dt.astimezone(VN_TZ)
         else:
-            target_date = target_due_dt.date()
-            target_due_dt = target_due_dt.replace(tzinfo=VN_TZ)
+            target_due_vn = target_due_dt.replace(tzinfo=VN_TZ)
+        target_date = target_due_vn.date()
+        target_due_dt = target_due_vn
+        if target_due_vn < (now_vn - timedelta(minutes=2)):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Cannot schedule an order in the past ({target_due_vn.strftime('%Y-%m-%d %H:%M UTC+7')}). Current atelier time is {now_vn.strftime('%H:%M UTC+7')}.",
+            )
     else:
         target_date = now_vn.date()
         target_due_dt = now_vn + timedelta(hours=4)
@@ -1010,6 +1452,7 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
     has_blueprint = bool(req.blueprint_id)
     ready_to_eat_count = 0
     bespoke_preorder_count = 0
+    requested_oven_cakes = 0
     if has_blueprint:
         bespoke_preorder_count += 1
 
@@ -1031,16 +1474,18 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                     c_type = target_c.get("fulfillment_type") if target_c else "PRE_ORDER"
                     c_stock = int(target_c.get("daily_stock") or 0) if target_c else 0
                     c_name = target_c.get("cake_name") if target_c else (it.cake_name or "Showcase Cake")
+                    item_qty = max(1, int(getattr(it, "quantity", 1) or 1))
 
                     if c_type == "READY_TO_EAT":
                         ready_to_eat_count += 1
-                        if c_stock < it.quantity:
+                        if c_stock < item_qty:
                             raise HTTPException(
                                 status_code=400,
                                 detail=f"Showcase cake '{c_name}' only has {c_stock} item(s) available in the chilled display today. Please adjust quantity or choose another delicacy."
                             )
                     else:
                         bespoke_preorder_count += 1
+                        requested_oven_cakes += item_qty
 
     if ready_to_eat_count > 0 and bespoke_preorder_count > 0:
         order_flow_type = "MIXED_CONSOLIDATED"
@@ -1050,41 +1495,55 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
         order_flow_type = "BESPOKE_PREORDER"
 
     requires_oven = (order_flow_type != "READY_TO_EAT_ONLY")
+    if requires_oven and requested_oven_cakes <= 0:
+        requested_oven_cakes = 1
 
-    if requires_oven:
-        cap_check = PricingCalculationService.check_workshop_capacity(target_date)
-        if not cap_check["is_available"]:
-            log_system_audit(
-                actor_name=req.recipient_name or "Customer",
-                actor_role="CUSTOMER",
-                action_category="CAPACITY_GATE",
-                action_title="Order Blocked by Capacity Gate (UTC+7)",
-                target_ref=f"Date {cap_check['target_date']}",
-                details=f"Order attempt blocked for {cap_check['target_date']}: {cap_check['message']}",
-                severity="WARNING",
-            )
-            raise HTTPException(status_code=400, detail=cap_check["message"])
+    cap_check = PricingCalculationService.check_workshop_capacity(target_date)
+    remaining_slots = int(cap_check.get("remaining_slots", 0) or 0)
+    if cap_check.get("emergency_pause") or cap_check.get("is_closed") or (requires_oven and (not cap_check["is_available"] or requested_oven_cakes > remaining_slots)):
+        block_msg = (
+            cap_check["message"]
+            if (cap_check.get("emergency_pause") or cap_check.get("is_closed") or not cap_check["is_available"])
+            else f"Only {remaining_slots}/{cap_check['max_capacity']} baking slot(s) remaining for {cap_check['target_date']} (requested {requested_oven_cakes} cakes). Please adjust quantity or select another date."
+        )
+        log_system_audit(
+            actor_name=req.recipient_name or "Customer",
+            actor_role="CUSTOMER",
+            action_category="CAPACITY_GATE",
+            action_title="Order Blocked by Capacity Gate (UTC+7)",
+            target_ref=f"Date {cap_check['target_date']}",
+            details=f"Order attempt blocked for {cap_check['target_date']}: {block_msg}",
+            severity="WARNING",
+        )
+        raise HTTPException(status_code=429, detail=block_msg)
 
     order_code = f"CAKE-{now_vn.strftime('%Y%m%d')}-{uuid.uuid4().hex[:4].upper()}"
     fulfillment_norm = "PICKUP" if "PICKUP" in req.fulfillment_type.upper() else "DELIVERY"
     recipient_phone_clean = (req.recipient_phone or "").strip()
     recipient_email_clean = (req.recipient_email or "").strip().lower()
     recipient_name_clean = (req.recipient_name or "").strip()
+    resolved_notification_email: Optional[str] = recipient_email_clean or None
 
     with get_db() as conn:
         with conn.cursor() as cur:
             if user_id:
+                cur.execute("SELECT email, phone FROM users WHERE user_id = %s;", (user_id,))
+                auth_user_row = cur.fetchone()
+                if auth_user_row and auth_user_row.get("email"):
+                    if not resolved_notification_email or "@" not in resolved_notification_email:
+                        resolved_notification_email = str(auth_user_row["email"]).strip().lower()
                 if recipient_name_clean:
                     cur.execute("UPDATE users SET full_name = %s WHERE user_id = %s;", (recipient_name_clean, user_id))
                 if recipient_phone_clean:
                     cur.execute("UPDATE users SET phone = %s WHERE user_id = %s;", (recipient_phone_clean, user_id))
             else:
                 if recipient_email_clean:
-                    cur.execute("SELECT user_id FROM users WHERE email = %s;", (recipient_email_clean,))
+                    cur.execute("SELECT user_id, email, phone FROM users WHERE LOWER(email) = %s;", (recipient_email_clean,))
                     existing = cur.fetchone()
                     if existing:
                         user_id = existing["user_id"]
-                        if recipient_phone_clean:
+                        resolved_notification_email = recipient_email_clean or str(existing.get("email") or "").strip().lower() or None
+                        if recipient_phone_clean and not existing.get("phone"):
                             cur.execute("UPDATE users SET phone = %s WHERE user_id = %s;", (recipient_phone_clean, user_id))
                     else:
                         cur.execute(
@@ -1096,10 +1555,12 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                             (recipient_name_clean or "Valued Guest Patron", recipient_email_clean, recipient_phone_clean),
                         )
                         user_id = cur.fetchone()["user_id"]
+                        resolved_notification_email = recipient_email_clean
                 else:
                     cur.execute("SELECT user_id FROM users WHERE role = 'CUSTOMER' ORDER BY created_at ASC LIMIT 1;")
                     default_user = cur.fetchone()
                     user_id = default_user["user_id"] if default_user else None
+                    resolved_notification_email = None
 
             voucher_id = None
             voucher_row = None
@@ -1167,11 +1628,12 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                             target_cake = cur.fetchone()
 
                         base_cat_price = Decimal(str(target_cake["base_price"])) if target_cake else Decimal("150000")
+                        clean_frosting = (it.frosting_color or "").strip()
                         item_calc = PricingCalculationService.calculate_item_unit_price(
-                            size_cm=float(it.selected_size_cm or 20.0),
+                            size_cm=float(it.selected_size_cm or 16.0),
                             tiers=1,
                             sponge_flavor="Vanille de Madagascar",
-                            frosting_color=it.frosting_color or "Butter Cream",
+                            frosting_color=clean_frosting,
                             base_catalog_price=base_cat_price,
                         )
                         cake_revenue += float(item_calc["unit_price"]) * it.quantity
@@ -1211,8 +1673,8 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                 INSERT INTO orders (
                     user_id, blueprint_id, voucher_id, order_code, fulfillment_type, order_flow_type,
                     delivery_address_snapshot, cake_revenue, shipping_fee, discount_amount,
-                    grand_total, due_time, order_status
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'SUBMITTED')
+                    grand_total, due_time, order_status, notification_email, send_email_updates
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'SUBMITTED', %s, %s)
                 RETURNING order_id, order_code, grand_total, order_status, order_flow_type;
                 """,
                 (
@@ -1236,6 +1698,8 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                     discount_amount,
                     grand_total,
                     target_due_dt,
+                    resolved_notification_email,
+                    bool(req.send_email_updates),
                 ),
             )
             new_order = cur.fetchone()
@@ -1273,11 +1737,12 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                         )
 
                     base_cat_price = Decimal(str(target_cake["base_price"])) if target_cake else Decimal("150000")
+                    clean_frosting = (it.frosting_color or "").strip()
                     item_calc = PricingCalculationService.calculate_item_unit_price(
-                        size_cm=float(it.selected_size_cm or 20.0),
+                        size_cm=float(it.selected_size_cm or 16.0),
                         tiers=1,
                         sponge_flavor="Vanille de Madagascar",
-                        frosting_color=it.frosting_color or "Butter Cream",
+                        frosting_color=clean_frosting,
                         base_catalog_price=base_cat_price,
                     )
                     item_price = float(item_calc["unit_price"])
@@ -1296,12 +1761,23 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                                 resolved_cake_id,
                                 it.quantity,
                                 item_price,
-                                it.selected_size_cm or 20.0,
-                                it.frosting_color,
+                                it.selected_size_cm or 16.0,
+                                clean_frosting or None,
                                 it.lettering_text,
                                 c_type,
                             ),
                         )
+
+            pay_m = (req.payment_method or "VIETQR").upper()
+            if pay_m == "COD":
+                cur.execute(
+                    """
+                    INSERT INTO payments (order_id, pay_method, amount, pay_status)
+                    VALUES (%s, 'COD', %s, 'PENDING')
+                    ON CONFLICT DO NOTHING;
+                    """,
+                    (order_id, grand_total),
+                )
 
     log_system_audit(
         actor_name=recipient_name_clean or "Customer",
@@ -1312,6 +1788,14 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
         details=f"Customer placed Order #{order_code} (Cake Revenue: {cake_revenue:,.0f} VND, Discount: -{discount_amount:,.0f} VND, Grand Total: {grand_total:,.0f} VND, Due: {target_date.isoformat()}).",
         severity="INFO",
     )
+
+    if bool(req.send_email_updates) and resolved_notification_email:
+        MailService.dispatch_order_email_async(
+            order_code=order_code,
+            stage_key="SUBMITTED",
+            to_email=resolved_notification_email,
+            actor_name="Atelier Concierge",
+        )
 
     vietqr_info = SepayPaymentService.generate_vietqr_info(order_code, grand_total)
 
@@ -1325,6 +1809,8 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
             "discount_amount": discount_amount,
             "order_status": "SUBMITTED",
             "order_flow_type": order_flow_type,
+            "notification_email": resolved_notification_email,
+            "send_email_updates": bool(req.send_email_updates),
             "payment_vietqr": vietqr_info,
         },
         message="Order submitted successfully! Please scan the VietQR code to complete your payment.",
@@ -1522,18 +2008,18 @@ def _build_tracking_payload(cur, order):
             },
             {
                 "step": 2,
-                "title": "2. Showcase Chilled Packaging",
-                "subtitle": "Showcase items retrieved from chilled display and packaged in thermal insulated boxes with chill packs." if is_step2_done else ("Sales Staff (NV-BH) verifying chilled showcase stock and packaging." if is_paid else "Showcase stock allocated. Pending payment confirmation."),
+                "title": "2. Showcase Packaging",
+                "subtitle": "Showcase items retrieved from daily display and packaged in luxury atelier boxes." if is_step2_done else ("Sales Staff (NV-BH) verifying showcase stock and presentation packaging." if is_paid else "Showcase stock allocated. Pending order settlement."),
                 "actor": "Sales Staff (NV-BH)",
                 "time": "Packaged" if is_step2_done else ("In Queue" if is_paid else "Pending"),
                 "done": is_step2_done,
                 "current": order_status == "PAID_PENDING_APPROVAL",
-                "detail_badge": "Chilled Packaging Ready" if is_step2_done else "Display Stock Reserved"
+                "detail_badge": "Showcase Packaging Ready" if is_step2_done else "Display Stock Reserved"
             },
             {
                 "step": 3,
                 "title": "3. Out for Delivery / Counter Pickup",
-                "subtitle": "Handed over safely to patron at destination." if is_step3_done else ("Courier in transit with refrigerated thermal carrier..." if order_status == "OUT_FOR_DELIVERY" else ("Ready for pickup at atelier counter." if fulfillment_type == "PICKUP" else "Packaged in thermal box and staged for courier handover.")),
+                "subtitle": "Handed over safely to patron at destination." if is_step3_done else ("Courier in transit with presentation carrier..." if order_status == "OUT_FOR_DELIVERY" else ("Ready for pickup at atelier counter." if fulfillment_type == "PICKUP" else "Packaged in presentation box and staged for courier handover.")),
                 "actor": "Atelier Logistics",
                 "time": "Delivered" if is_step3_done else ("In Transit" if order_status == "OUT_FOR_DELIVERY" else ("Ready for Pickup" if order_status in ["READY_FOR_HANDOFF", "READY_FOR_PICKUP"] else f"Due: {due_str}")),
                 "done": is_step3_done,
@@ -1646,10 +2132,10 @@ def _build_tracking_payload(cur, order):
         ]
         consolidated_notice = {
             "is_consolidated": True,
-            "badge_text": "Consolidated Delivery • 1 Single Trip",
-            "notice_title": "Consolidated Shared Delivery Notice",
-            "notice_message": "This order combines your custom celebration cake with ready-to-eat chilled delicacies. All items will be consolidated into 1 single refrigerated delivery trip on your scheduled celebration cake time, saving you duplicate delivery fees.",
-            "chilled_items_status": "Chilled Showcase Stored at 4°C",
+            "badge_text": "Consolidated Handover • 1 Single Trip",
+            "notice_title": "Consolidated Handover Notice",
+            "notice_message": "This order combines your celebration cake with ready-to-eat showcase pastries. All items are staged and handed over together in 1 single trip on your scheduled slot.",
+            "chilled_items_status": "Reserved in Atelier Showcase",
             "chilled_items": chilled_items,
         }
 
@@ -1695,10 +2181,233 @@ def _build_tracking_payload(cur, order):
     }
 
 
-@router.get("/orders/track/{order_code}", response_model=ApiResponse)
-def track_order(order_code: str, phone: Optional[str] = Query(None)):
+@router.get("/orders/history", response_model=ApiResponse)
+def get_order_history(
+    phone: Optional[str] = Query(None),
+    codes: Optional[str] = Query(None),
+    user: Optional[dict] = Depends(get_optional_current_user),
+):
     """
-    Public order progress tracking via Order Code + 10-digit Phone Number.
+    Retrieve real PostgreSQL order history (both in-progress & completed orders)
+    for the signed-in patron (Google Auth or Email) and/or matching 10-digit guest phone
+    or browser-placed order codes. Never returns arbitrary unrelated users' orders.
+    """
+    user_id = str(user.get("sub")) if user and user.get("sub") else None
+    user_email = str(user.get("email") or "").strip().lower() if user else ""
+    clean_phone = re.sub(r"\D", "", phone or "")
+    code_list = [
+        c.strip().upper().replace("#", "")
+        for c in (codes or "").split(",")
+        if c.strip()
+    ][:25]
+
+    where_clauses = []
+    params: list = []
+
+    if user_id and _is_valid_uuid(user_id):
+        where_clauses.append("o.user_id = %s::uuid")
+        params.append(user_id)
+        if not user_email:
+            with get_db() as conn_u:
+                with conn_u.cursor() as cur_u:
+                    cur_u.execute("SELECT email FROM users WHERE user_id = %s::uuid LIMIT 1;", (user_id,))
+                    u_row = cur_u.fetchone()
+                    if u_row and u_row.get("email"):
+                        user_email = str(u_row["email"]).strip().lower()
+
+    if user_email:
+        where_clauses.append("(LOWER(COALESCE(o.notification_email, '')) = %s OR LOWER(COALESCE(u.email, '')) = %s)")
+        params.extend([user_email, user_email])
+
+    if clean_phone and len(clean_phone) >= 9:
+        tail9 = clean_phone[-9:]
+        where_clauses.append(
+            "(RIGHT(REGEXP_REPLACE(COALESCE(u.phone, ''), '\\D', '', 'g'), 9) = %s OR COALESCE(o.delivery_address_snapshot, '') LIKE %s)"
+        )
+        params.extend([tail9, f"%{clean_phone}%"])
+
+    if code_list:
+        where_clauses.append("UPPER(REPLACE(o.order_code, '#', '')) = ANY(%s)")
+        params.append(code_list)
+
+    if not where_clauses:
+        return ApiResponse.success(data=[], message="No account or phone criteria provided.")
+
+    where_sql = " OR ".join(where_clauses)
+
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"""
+                SELECT o.order_id, o.order_code, o.order_status, o.order_flow_type,
+                       o.fulfillment_type, o.delivery_address_snapshot,
+                       o.grand_total, o.cake_revenue, o.shipping_fee, o.discount_amount,
+                       o.due_time, o.created_at, o.blueprint_id,
+                       u.full_name as customer_name, u.phone as customer_phone,
+                       p.pay_method, p.pay_status,
+                       b.diameter_cm, b.sponge_flavor, b.frosting_color,
+                       COALESCE(s.concept_img_url, c_lead.image_url) as lead_image,
+                       COALESCE(s.prompt_text, c_lead.cake_name) as lead_name
+                FROM orders o
+                JOIN users u ON o.user_id = u.user_id
+                LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
+                LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
+                LEFT JOIN LATERAL (
+                    SELECT p1.pay_method, p1.pay_status
+                    FROM payments p1
+                    WHERE p1.order_id = o.order_id
+                    ORDER BY p1.created_at DESC
+                    LIMIT 1
+                ) p ON true
+                LEFT JOIN LATERAL (
+                    SELECT oi1.cake_id
+                    FROM order_items oi1
+                    WHERE oi1.order_id = o.order_id
+                    ORDER BY CASE WHEN oi1.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi1.order_item_id ASC
+                    LIMIT 1
+                ) oi_lead ON true
+                LEFT JOIN cakes c_lead ON oi_lead.cake_id = c_lead.cake_id
+                WHERE {where_sql}
+                ORDER BY o.created_at DESC
+                LIMIT 50;
+                """,
+                tuple(params),
+            )
+            orders = cur.fetchall()
+
+            items_map: dict = {}
+            if orders:
+                order_ids = [str(r["order_id"]) for r in orders]
+                cur.execute(
+                    """
+                    SELECT oi.order_id::text as order_id, oi.quantity, oi.price_at_purchase,
+                           oi.selected_size_cm, oi.frosting_color, oi.lettering_text,
+                           oi.item_fulfillment_type,
+                           COALESCE(c.cake_name, 'Artisanal Cake') as cake_name,
+                           c.image_url
+                    FROM order_items oi
+                    LEFT JOIN cakes c ON oi.cake_id = c.cake_id
+                    WHERE oi.order_id = ANY(%s::uuid[])
+                    ORDER BY CASE WHEN oi.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi.order_item_id ASC;
+                    """,
+                    (order_ids,),
+                )
+                for it in cur.fetchall():
+                    oid_k = it["order_id"]
+                    items_map.setdefault(oid_k, []).append(
+                        {
+                            "cake_name": it["cake_name"],
+                            "quantity": int(it["quantity"] or 1),
+                            "price": float(it["price_at_purchase"] or 0),
+                            "size_cm": float(it["selected_size_cm"]) if it.get("selected_size_cm") is not None else None,
+                            "frosting_color": it.get("frosting_color"),
+                            "lettering_text": it.get("lettering_text"),
+                            "item_fulfillment_type": it.get("item_fulfillment_type") or "PRE_ORDER",
+                            "image_url": it.get("image_url"),
+                        }
+                    )
+
+            history_out = []
+            for r in orders:
+                oid_s = str(r["order_id"])
+                status_raw = (r.get("order_status") or "SUBMITTED").upper()
+                flow_raw = (r.get("order_flow_type") or "BESPOKE_PREORDER").upper()
+                is_rte = flow_raw == "READY_TO_EAT_ONLY"
+                total_steps = 3 if is_rte else 5
+
+                if status_raw in ("SUBMITTED", "PENDING_PAYMENT"):
+                    cur_step = 1
+                    st_text = "COD Submitted • Awaiting Review" if (r.get("pay_method") == "COD") else "Awaiting Payment"
+                elif status_raw == "PAID_PENDING_APPROVAL":
+                    cur_step = 2
+                    st_text = "Paid • Pending Sales Review"
+                elif status_raw == "APPROVED_FOR_PRODUCTION":
+                    cur_step = 2 if is_rte else 3
+                    st_text = "Showcase Packaging" if is_rte else "Approved for Kitchen"
+                elif status_raw == "BAKING":
+                    cur_step = 3
+                    st_text = "Baking in Deck Oven"
+                elif status_raw in ("DECORATING", "COMPLETED_QA"):
+                    cur_step = 4
+                    st_text = "Decorating & QA Check"
+                elif status_raw in ("READY_FOR_HANDOFF", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY"):
+                    cur_step = total_steps
+                    st_text = "Ready for Pickup" if r.get("fulfillment_type") == "PICKUP" else "Out for Delivery"
+                elif status_raw in ("DELIVERED", "COMPLETED"):
+                    cur_step = total_steps
+                    st_text = "Delivered & Completed"
+                elif status_raw in ("CANCELLED", "REJECTED"):
+                    cur_step = 1
+                    st_text = "Cancelled" if status_raw == "CANCELLED" else "Rejected"
+                else:
+                    cur_step = 2
+                    st_text = status_raw.replace("_", " ").title()
+
+                is_completed = status_raw in ("DELIVERED", "COMPLETED")
+                is_cancelled = status_raw in ("CANCELLED", "REJECTED")
+                is_active = not is_completed and not is_cancelled
+
+                row_items = items_map.get(oid_s, [])
+                primary_name = (
+                    row_items[0]["cake_name"]
+                    if row_items
+                    else (r.get("lead_name") or "Artisanal Celebration Cake")
+                )
+                primary_img = (
+                    (row_items[0].get("image_url") if row_items else None)
+                    or r.get("lead_image")
+                    or "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600"
+                )
+                total_units = sum(it["quantity"] for it in row_items) if row_items else 1
+                addr_raw = r.get("delivery_address_snapshot") or ""
+                phone_match = re.search(r"Phone:\s*(\d{9,11})", addr_raw)
+                extracted_phone = (
+                    phone_match.group(1)
+                    if phone_match
+                    else re.sub(r"\D", "", r.get("customer_phone") or "")
+                )
+
+                history_out.append(
+                    {
+                        "order_id": oid_s,
+                        "order_code": r["order_code"],
+                        "order_status": status_raw,
+                        "order_flow_type": flow_raw,
+                        "fulfillment_type": (r.get("fulfillment_type") or "DELIVERY").lower(),
+                        "grand_total": float(r["grand_total"] or 0),
+                        "created_at": r["created_at"].astimezone(VN_TZ).strftime("%b %d, %Y • %I:%M %p") if r.get("created_at") else "",
+                        "created_at_iso": r["created_at"].isoformat() if r.get("created_at") else "",
+                        "due_time": r["due_time"].astimezone(VN_TZ).strftime("%b %d • %I:%M %p") if r.get("due_time") else "",
+                        "pay_method": r.get("pay_method") or "COD",
+                        "pay_status": r.get("pay_status") or "PENDING",
+                        "primary_item_name": primary_name,
+                        "primary_item_image": primary_img,
+                        "total_items_count": len(row_items) or 1,
+                        "total_units": total_units,
+                        "items_preview": row_items,
+                        "current_step": cur_step,
+                        "total_steps": total_steps,
+                        "status_text": st_text,
+                        "is_active": is_active,
+                        "is_completed": is_completed,
+                        "is_cancelled": is_cancelled,
+                        "customer_name": r.get("customer_name") or "Valued Patron",
+                        "tracking_phone": extracted_phone,
+                    }
+                )
+
+    return ApiResponse.success(data=history_out, message="Order history retrieved successfully.")
+
+
+@router.get("/orders/track/{order_code}", response_model=ApiResponse)
+def track_order(
+    order_code: str,
+    phone: Optional[str] = Query(None),
+    user: Optional[dict] = Depends(get_optional_current_user),
+):
+    """
+    Public order progress tracking via Order Code + 10-digit Phone Number,
+    or direct one-click tracking when requested by the authenticated owner.
     Strictly queries PostgreSQL 16 3NF tables without mock data.
     """
     clean_code = order_code.strip().upper().replace("#", "")
@@ -1710,7 +2419,7 @@ def track_order(order_code: str, phone: Optional[str] = Query(None)):
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute("""
-                SELECT o.order_id, o.order_code, o.fulfillment_type, o.order_flow_type, o.delivery_address_snapshot,
+                SELECT o.order_id, o.user_id, o.notification_email, o.order_code, o.fulfillment_type, o.order_flow_type, o.delivery_address_snapshot,
                        o.cake_revenue, o.shipping_fee, o.discount_amount, o.grand_total,
                        o.due_time, o.created_at, o.order_status, o.blueprint_id,
                        u.full_name as customer_name, u.email as customer_email, u.phone as customer_phone
@@ -1726,7 +2435,19 @@ def track_order(order_code: str, phone: Optional[str] = Query(None)):
             if not order:
                 return ApiResponse.error(message="Order code not found in our records. Please verify your tracking code.")
 
-            if phone:
+            is_owner = False
+            if user and user.get("sub"):
+                u_sub = str(user.get("sub"))
+                u_email = str(user.get("email") or "").strip().lower()
+                if u_sub == str(order.get("user_id")):
+                    is_owner = True
+                elif u_email and u_email in (
+                    str(order.get("customer_email") or "").strip().lower(),
+                    str(order.get("notification_email") or "").strip().lower(),
+                ):
+                    is_owner = True
+
+            if phone and not is_owner:
                 if len(clean_phone) != 10:
                     return ApiResponse.error(message="Phone number must be exactly 10 digits (e.g. 0774568612).")
 
@@ -1744,9 +2465,12 @@ def track_order(order_code: str, phone: Optional[str] = Query(None)):
 
 
 @router.post("/orders/track", response_model=ApiResponse)
-def track_order_post(req: OrderTrackQueryRequest):
+def track_order_post(
+    req: OrderTrackQueryRequest,
+    user: Optional[dict] = Depends(get_optional_current_user),
+):
     """Public order tracking via POST body (Order Code + Phone Number)."""
-    return track_order(order_code=req.order_code, phone=req.phone)
+    return track_order(order_code=req.order_code, phone=req.phone, user=user)
 
 
 @router.post("/orders/{order_code}/simulate-payment", response_model=ApiResponse)
@@ -1793,13 +2517,15 @@ def simulate_order_payment(order_code: str):
 def resend_order_email(order_code: str, phone: Optional[str] = Query(None)):
     """
     On-demand email receipt resend for tracked orders.
-    Verifies phone match and triggers MailService.send_order_confirmation via real Google SMTP.
+    Verifies phone match and triggers Cinema-Ticket Invoice/Stage email via Google SMTP.
     """
     clean_code = order_code.strip().upper().replace("#", "")
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute("""
-                SELECT o.order_id, o.order_code, o.grand_total, u.email as customer_email, u.phone as customer_phone, o.delivery_address_snapshot
+                SELECT o.order_id, o.order_code, o.grand_total,
+                       COALESCE(NULLIF(o.notification_email, ''), u.email) as customer_email,
+                       u.phone as customer_phone, o.delivery_address_snapshot
                 FROM orders o
                 JOIN users u ON o.user_id = u.user_id
                 WHERE REPLACE(UPPER(o.order_code), '-', '') = REPLACE(%s, '-', '')
@@ -1818,12 +2544,11 @@ def resend_order_email(order_code: str, phone: Optional[str] = Query(None)):
                     return ApiResponse.error(message="Phone number does not match this order.")
             
             dest_email = order.get("customer_email") or settings.MAIL_USERNAME
-            grand_total = float(order.get("grand_total") or 0.0)
 
-    sent = MailService.send_order_confirmation(
-        to_email=dest_email,
+    sent = MailService.dispatch_order_email(
         order_code=order["order_code"],
-        grand_total=grand_total
+        to_email=dest_email,
+        force_send=True,
     )
 
     if sent:

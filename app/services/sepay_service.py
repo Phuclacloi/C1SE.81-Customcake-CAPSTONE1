@@ -103,6 +103,7 @@ class SepayPaymentService:
                     cur.execute(
                         """
                         SELECT o.order_id, o.order_code, o.grand_total, o.order_status, o.user_id,
+                               o.fulfillment_type, o.order_flow_type,
                                u.email as customer_email, u.full_name as customer_name
                         FROM orders o
                         JOIN users u ON o.user_id = u.user_id
@@ -119,6 +120,7 @@ class SepayPaymentService:
                     cur.execute(
                         """
                         SELECT o.order_id, o.order_code, o.grand_total, o.order_status, o.user_id,
+                               o.fulfillment_type, o.order_flow_type,
                                u.email as customer_email, u.full_name as customer_name
                         FROM orders o
                         JOIN users u ON o.user_id = u.user_id
@@ -160,14 +162,35 @@ class SepayPaymentService:
                 payment_id = payment_record["payment_id"]
 
                 if is_full_payment:
+                    is_counter_pos = (
+                        str(order_code or "").upper().startswith("CAKE-POS-")
+                        or "POS-" in str(order_code or "").upper()
+                        or "COUNTER" in str(order.get("fulfillment_type") or "").upper()
+                    )
+                    flow_type = str(order.get("order_flow_type") or "BESPOKE_PREORDER").upper()
+                    if is_counter_pos:
+                        target_status = "COMPLETED" if flow_type == "READY_TO_EAT_ONLY" else "APPROVED_FOR_PRODUCTION"
+                    else:
+                        target_status = "PAID_PENDING_APPROVAL"
+
                     cur.execute(
                         """
                         UPDATE orders 
-                        SET order_status = 'PAID_PENDING_APPROVAL', updated_at = CURRENT_TIMESTAMP
+                        SET order_status = %s, updated_at = CURRENT_TIMESTAMP
                         WHERE order_id = %s;
                         """,
-                        (order_id,),
+                        (target_status, order_id),
                     )
+
+                    if is_counter_pos and target_status == "APPROVED_FOR_PRODUCTION":
+                        cur.execute(
+                            """
+                            INSERT INTO production_tasks (order_id, station_type, task_status)
+                            VALUES (%s, 'KITCHEN', 'PENDING')
+                            ON CONFLICT (order_id) DO NOTHING;
+                            """,
+                            (order_id,),
+                        )
 
                     cur.execute(
                         """
@@ -177,16 +200,17 @@ class SepayPaymentService:
                         (
                             user_id,
                             f"Payment Confirmed for Order #{order_code}",
-                            f"CustomCakeAI received {amount:,.0f} VND via VietQR SePay transfer. Your order is now queued for Sales Staff (NV-BH) feasibility approval.",
+                            f"CustomCakeAI received {amount:,.0f} VND via VietQR SePay transfer.",
                             f"/track?code={order_code}",
                         ),
                     )
 
-                    threading.Thread(
-                        target=MailService.send_order_confirmation,
-                        args=(customer_email, order_code, float(amount)),
-                        daemon=True,
-                    ).start()
+                    if not is_counter_pos:
+                        MailService.dispatch_order_email_async(
+                            order_code=order_code,
+                            stage_key="PAID_PENDING_APPROVAL",
+                            actor_name="SePay VietQR Gateway",
+                        )
 
         log_system_audit(
             actor_name="SePay VietQR Webhook",
