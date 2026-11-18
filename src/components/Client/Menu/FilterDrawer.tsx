@@ -2,8 +2,9 @@
 
 import React, { useEffect, useState } from "react";
 import Icon from "@/components/Common/Icon";
-import { FilterState, MainCategoryType } from "./types";
+import { DynamicCategoryOption, FilterState, MainCategoryType } from "./types";
 import { MAIN_CATEGORIES } from "./menuData";
+import { useClientTranslation } from "@/i18n/useClientTranslation";
 
 export interface FilterDrawerProps {
   readonly isOpen: boolean;
@@ -11,6 +12,7 @@ export interface FilterDrawerProps {
   readonly filterState: FilterState;
   readonly onApply: (newState: FilterState) => void;
   readonly onClearAll: () => void;
+  readonly categories?: DynamicCategoryOption[];
 }
 
 export default function FilterDrawer({
@@ -19,7 +21,11 @@ export default function FilterDrawer({
   filterState,
   onApply,
   onClearAll,
+  categories,
 }: FilterDrawerProps) {
+  const { locale, t, formatCategoryLabel } = useClientTranslation();
+  const categoryOptions =
+    categories && categories.length > 0 ? categories : MAIN_CATEGORIES;
   // Local draft state while drawer is open
   const [draftState, setDraftState] = useState<FilterState>(filterState);
 
@@ -95,12 +101,12 @@ export default function FilterDrawer({
           <div className="flex items-center gap-2">
             <Icon name="tune" className="text-[#4C0816] text-[24px]" />
             <h3 className="font-headline font-bold text-[#4C0816] text-lg">
-              Filter Bakery Menu
+              {t.menu.filterDrawerTitle}
             </h3>
           </div>
           <button
             type="button"
-            aria-label="Close filters"
+            aria-label={t.common.close}
             onClick={onClose}
             className="w-10 h-10 rounded-full flex items-center justify-center text-[#544243] hover:bg-[#EDCDBE]/50 transition-colors cursor-pointer"
           >
@@ -115,12 +121,13 @@ export default function FilterDrawer({
             <div className="flex items-center gap-2 mb-1">
               <Icon name="category" className="text-[#4C0816] text-[18px]" />
               <legend className="font-headline text-base font-bold text-[#280006]">
-                Bakery Categories
+                {t.menu.filterCategoriesHeading}
               </legend>
             </div>
             <div className="space-y-2">
-              {MAIN_CATEGORIES.map((cat) => {
-                const isSelected = draftState.mainCategory === cat.value;
+              {categoryOptions.map((cat) => {
+                const isSelected =
+                  draftState.mainCategory.toLowerCase() === cat.value.toLowerCase();
                 return (
                   <button
                     key={cat.value}
@@ -132,9 +139,9 @@ export default function FilterDrawer({
                         : "bg-[#FFF8F4]/50 border-[#7A3E2D]/15 text-[#544243] hover:border-[#4C0816]/40"
                     }`}
                   >
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <div
-                        className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors ${
+                        className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors shrink-0 ${
                           isSelected
                             ? "bg-[#4C0816] text-white"
                             : "bg-[#F3EDE9] text-[#4C0816]"
@@ -142,11 +149,20 @@ export default function FilterDrawer({
                       >
                         <Icon name={cat.icon} className="text-[18px]" />
                       </div>
-                      <span className="text-sm font-semibold">{cat.label}</span>
+                      <span className="text-sm font-semibold truncate">
+                        {formatCategoryLabel(cat.label)}
+                      </span>
                     </div>
-                    {isSelected && (
-                      <Icon name="check" className="text-[#4C0816] text-[18px]" />
-                    )}
+                    <div className="flex items-center gap-2 shrink-0">
+                      {typeof cat.count === "number" && (
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#F3EDE9] text-[#71594D] tabular-nums">
+                          {cat.count}
+                        </span>
+                      )}
+                      {isSelected && (
+                        <Icon name="check" className="text-[#4C0816] text-[18px]" />
+                      )}
+                    </div>
                   </button>
                 );
               })}
@@ -159,10 +175,10 @@ export default function FilterDrawer({
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <span className="font-headline text-base font-bold text-[#280006]">
-                Price Range
+                {t.menu.filterPriceHeading}
               </span>
               <span className="text-sm font-bold text-[#4C0816] tabular-nums">
-                Max {draftState.maxPrice.toLocaleString("vi-VN")} VND
+                {locale === "vi" ? "Tối đa" : "Max"} {draftState.maxPrice.toLocaleString("vi-VN")} VND
               </span>
             </div>
             <div className="pt-2 px-1">
@@ -199,14 +215,14 @@ export default function FilterDrawer({
             onClick={handleClear}
             className="flex-1 h-12 rounded-full bg-white text-[#4C0816] font-bold text-sm border border-[#7A3E2D]/30 hover:bg-[#F9F2EE] transition-colors cursor-pointer"
           >
-            Clear All
+            {t.menu.filterClearAll}
           </button>
           <button
             type="button"
             onClick={handleApply}
             className="flex-1 h-12 rounded-full bg-[#4C0816] text-white font-bold text-sm shadow-[0_2px_0_#280006] hover:bg-[#280006] transition-all cursor-pointer"
           >
-            Apply Filters
+            {t.menu.filterApply}
           </button>
         </div>
       </div>

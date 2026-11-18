@@ -1,6 +1,13 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  webpack: (config) => {
+    config.resolve.alias = {
+      ...(config.resolve.alias || {}),
+      canvas: false,
+    };
+    return config;
+  },
   images: {
     remotePatterns: [
       {
@@ -22,6 +29,50 @@ const nextConfig = {
         port: '9000',
       },
     ],
+  },
+  async redirects() {
+    return [
+      {
+        source: '/decor',
+        destination: '/decorator/board',
+        permanent: false,
+      },
+      {
+        source: '/decor/board',
+        destination: '/decorator/board',
+        permanent: false,
+      },
+      {
+        source: '/decor-board',
+        destination: '/decorator/board',
+        permanent: false,
+      },
+      {
+        source: '/kitchen-board',
+        destination: '/kitchen/board',
+        permanent: false,
+      },
+      {
+        source: '/decorator-board',
+        destination: '/decorator/board',
+        permanent: false,
+      },
+      {
+        source: '/board',
+        destination: '/kitchen/board',
+        permanent: false,
+      },
+      {
+        source: '/boards',
+        destination: '/kitchen/board',
+        permanent: false,
+      },
+      {
+        source: '/decor/:path*',
+        destination: '/decorator/:path*',
+        permanent: false,
+      },
+    ];
   },
 };
 

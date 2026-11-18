@@ -173,7 +173,7 @@ export const PrintableA5DeliverySlip: React.FC<DeliverySlipProps> = ({ orderId }
                 <div className="flex items-start">
                   <span className="w-28 font-bold text-[#71594D] flex-shrink-0">Delivery Window:</span>
                   <span className="font-bold text-[#4C0816]">Today • 14:00 - 15:00</span>
-                  <span className="ml-1 text-[11px] text-[#71594D] font-normal">(Guaranteed Chilled Slot)</span>
+                  <span className="ml-1 text-[11px] text-[#71594D] font-normal">(Scheduled Handover Slot)</span>
                 </div>
                 <div className="flex items-start bg-[#EEE7E3]/60 p-1.5 rounded mt-0.5 border border-[#7A3E2D]/20">
                   <span className="w-28 font-bold text-[#7A3E2D] flex-shrink-0 text-[11px]">Instructions:</span>

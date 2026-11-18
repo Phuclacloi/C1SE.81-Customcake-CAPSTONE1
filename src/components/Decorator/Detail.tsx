@@ -27,12 +27,15 @@ import {
   Phone,
   MapPin,
   Calendar,
-  Sparkles,
+  Eye,
+  CheckCircle2,
+  FileText,
   DollarSign,
   AlertCircle,
   ShieldCheck,
   User,
 } from "lucide-react";
+import { removeVietnameseTones, formatEnglishCakeTitle } from "@/components/Shared/Kanban";
 
 interface DetailProps {
   orderId?: string;
@@ -77,10 +80,10 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
   const displayCode = cakeDetail?.order_code
     ? (cakeDetail.order_code.startsWith("#") ? cakeDetail.order_code : `#${cakeDetail.order_code}`)
     : (orderId.startsWith("#") ? orderId : `#${orderId}`);
-  const displayCustomerName = cakeDetail?.customer_name || "Valued Patron";
+  const displayCustomerName = removeVietnameseTones(cakeDetail?.customer_name || "Valued Patron");
   const displayCustomerPhone = cakeDetail?.customer_phone || "0905 123 456";
   const displayAddress = cakeDetail?.delivery_address || "{displayAddress}";
-  const displayCakeName = cakeDetail?.cake_name || "2-Tier Custom Birthday Showstopper";
+  const displayCakeName = formatEnglishCakeTitle(cakeDetail?.cake_name || "2-Tier Custom Birthday Showstopper");
   const displayConceptImg =
     cakeDetail?.concept_img_url ||
     "https://lh3.googleusercontent.com/aida-public/AB6AXuDMuxIJ5Qi8mdXsb45mssAolGzOEZBnVVy44MBJ8jGX3zBxLzWqDJX3UcNPxq1esnLj5bf0FXSZMRw_ztm7jqpdTNJnXymQsUl75jhh5dx0FyJUpbHc41Flo5NIL6HhzJRslx-S_yvyskLS4J-jCpKjtykYS53LOLctITpodANcO9z02-k_YQxjekx5KG9kwT75tw5O99NbBXe_SRLXBLvPdvgl2sod66DTCI29dLfhbItMPednnmE";
@@ -90,8 +93,8 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
     : "{displayTotal}";
   const displayTiers = cakeDetail?.tiers || 2;
   const displayDiameter = cakeDetail?.diameter_cm || 20;
-  const displaySponge = cakeDetail?.sponge_flavor || "Valrhona Chocolate 70%";
-  const displayFrosting = cakeDetail?.frosting_color || "Pastel Blush Pink";
+  const displaySponge = cakeDetail?.sponge_flavor || "Standard Sponge";
+  const displayFrosting = cakeDetail?.frosting_color || null;
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -226,7 +229,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
             <div className="bg-[#FFFFFF] rounded-2xl p-5 border border-[#7A3E2D]/20 shadow-sm flex flex-col gap-4">
               <div className="flex items-center justify-between gap-2 border-b border-[#7A3E2D]/15 pb-3">
                 <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-[#C9A45C]" />
+                  <Eye className="w-4 h-4 text-[#7A3E2D]" />
                   <h2 className="text-xs uppercase font-bold text-[#71594D] tracking-widest">
                     Approved 2D Design Blueprint
                   </h2>
@@ -264,6 +267,9 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
                 <img
                   src={displayConceptImg}
                   alt="2-tier custom luxury cake blueprint render"
+                  onError={(e) => {
+                    e.currentTarget.src = "/images/cakes/cake_001_15789855.jpg";
+                  }}
                   style={{ transform: `scale(${zoomLevel})` }}
                   className="w-full h-full object-cover transition-transform duration-300"
                 />
@@ -372,7 +378,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
 
               {/* Script Style Instructions */}
               <div className="text-xs text-[#544243] font-medium leading-relaxed bg-[#F9F2EE] p-3.5 rounded-lg border border-[#7A3E2D]/10 flex items-center gap-2.5">
-                <Sparkles className="w-4 h-4 text-[#C9A45C] shrink-0" />
+                <FileText className="w-4 h-4 text-[#7A3E2D] shrink-0" />
                 <span>
                   Piping Style: Pure White Whipped Buttercream cursive script • Centered along the
                   front curve of the cake board.
@@ -385,27 +391,29 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
               <div className="flex items-center gap-2">
                 <Palette className="w-4 h-4 text-[#71594D]" />
                 <span className="text-xs uppercase font-bold text-[#71594D] tracking-wider">
-                  Frosting Color Palette:
+                  {displayFrosting ? "Frosting Color Palette:" : "Recipe Finish Specification:"}
                 </span>
               </div>
-              {/* Swatch Group */}
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="flex items-center gap-2 bg-[#F9F2EE] px-3 py-1.5 rounded-full border border-[#7A3E2D]/15">
-                  <span className="w-5 h-5 rounded-full bg-[#F4C2C2] border border-[#7A3E2D]/30 shadow-sm inline-block shrink-0"></span>
-                  <span className="text-xs font-semibold text-[#1D1B19]">Pastel Blush Pink</span>
-                  <span className="text-[10px] text-[#71594D]">(Outer)</span>
+              {displayFrosting ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex items-center gap-2 bg-[#F9F2EE] px-3 py-1.5 rounded-full border border-[#7A3E2D]/15">
+                    <span className="w-5 h-5 rounded-full bg-[#F4C2C2] border border-[#7A3E2D]/30 shadow-sm inline-block shrink-0"></span>
+                    <span className="text-xs font-semibold text-[#1D1B19]">{displayFrosting}</span>
+                    <span className="text-[10px] text-[#71594D]">(Outer)</span>
+                  </div>
+                  <div className="flex items-center gap-2 bg-[#F9F2EE] px-3 py-1.5 rounded-full border border-[#7A3E2D]/15">
+                    <span className="w-5 h-5 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/30 shadow-sm inline-block shrink-0"></span>
+                    <span className="text-xs font-semibold text-[#1D1B19]">Whipped Buttercream</span>
+                    <span className="text-[10px] text-[#71594D]">(Piping)</span>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2 bg-[#F9F2EE] px-3 py-1.5 rounded-full border border-[#7A3E2D]/15">
-                  <span className="w-5 h-5 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/30 shadow-sm inline-block shrink-0"></span>
-                  <span className="text-xs font-semibold text-[#1D1B19]">Whipped Buttercream</span>
-                  <span className="text-[10px] text-[#71594D]">(Piping)</span>
+              ) : (
+                <div className="flex items-center gap-2 bg-[#F9F2EE] px-3.5 py-1.5 rounded-full border border-[#7A3E2D]/15">
+                  <span className="text-xs font-semibold text-[#1D1B19]">
+                    Standard Catalog Recipe — Follow Reference Photo (No custom frosting color override)
+                  </span>
                 </div>
-                <div className="flex items-center gap-2 bg-[#F9F2EE] px-3 py-1.5 rounded-full border border-[#7A3E2D]/15">
-                  <span className="w-5 h-5 rounded-full bg-[#E8C176] border border-[#7A3E2D]/30 shadow-sm inline-block shrink-0"></span>
-                  <span className="text-xs font-semibold text-[#1D1B19]">Edible Gold Leaf</span>
-                  <span className="text-[10px] text-[#71594D]">(Flecks)</span>
-                </div>
-              </div>
+              )}
             </div>
 
             {/* Card C: In-Stock Accessories & Placement Checklist */}
@@ -425,7 +433,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
               {/* Item 1: Gold Topper */}
               <div className="bg-[#F9F2EE] p-3.5 rounded-xl border border-[#7A3E2D]/15 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
                 <div className="flex items-start gap-3">
-                  <Sparkles className="w-5 h-5 text-[#C9A45C] mt-0.5 shrink-0" />
+                  <CheckCircle2 className="w-5 h-5 text-[#7A3E2D] mt-0.5 shrink-0" />
                   <div className="flex flex-col">
                     <span className="font-bold text-xs text-[#280006]">
                       1x Gold Acrylic ‘Happy Birthday’ Topper

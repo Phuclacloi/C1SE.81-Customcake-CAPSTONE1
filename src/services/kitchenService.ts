@@ -9,6 +9,7 @@
  */
 
 import { KitchenTask, KitchenTaskStatus, SpongeTierSpec } from "@/components/Kitchen/types";
+import { removeVietnameseTones, formatEnglishCakeTitle } from "@/components/Shared/Kanban";
 
 export interface BackendKitchenTask {
   production_task_id: string;
@@ -29,6 +30,19 @@ export interface BackendKitchenTask {
   canvas_data?: any;
   concept_img_url?: string | null;
   prompt_text?: string | null;
+  catalog_cake_name?: string | null;
+  order_items?: Array<{
+    cake_name: string;
+    quantity: number;
+    selected_size_cm?: number | null;
+    frosting_color?: string | null;
+    lettering_text?: string | null;
+    item_fulfillment_type?: string;
+  }>;
+  items_summary?: string;
+  item_count?: number;
+  created_at?: string | null;
+  updated_at?: string | null;
 }
 
 const getApiBaseUrl = () => {
@@ -81,28 +95,48 @@ export const mapBackendTaskToKitchenTask = (t: BackendKitchenTask): KitchenTask 
       layersCount: 3,
       flavor: flavor,
       panGeometry: "Round Springform",
-      formulaNote: `Calibrated 165°C deck oven baking. ${t.frosting_color || "Chantilly"} finish.`,
+      formulaNote: t.frosting_color
+        ? `Calibrated 165°C deck oven baking. ${t.frosting_color} finish.`
+        : "Calibrated 165°C deck oven baking. Standard catalog recipe.",
       targetHeightCm: 8,
     });
   }
 
   const code = t.order_code.startsWith("#") ? t.order_code : `#${t.order_code}`;
+  const itemList = t.order_items || [];
+  const rawTitle =
+    t.catalog_cake_name ||
+    (t.prompt_text ? t.prompt_text.replace(/^\[TEST\]\s*/i, "").trim() : `${tierCount}-Tier Artisanal (${flavor})`);
+  const formattedBase = formatEnglishCakeTitle(rawTitle, tierCount, flavor);
+  const cakeTitle =
+    itemList.length > 1
+      ? `${formattedBase} (+${itemList.length - 1} more)`
+      : formattedBase;
+
+  const noteParts: string[] = [];
+  if (t.frosting_color) noteParts.push(`Frosting: ${t.frosting_color}`);
+  if (itemList.length > 1) {
+    noteParts.push(
+      `All Items (${itemList.length}): ${itemList.map((it) => `${it.quantity}x ${it.cake_name}`).join(" + ")}`
+    );
+  }
 
   return {
     id: t.production_task_id || t.order_id,
     orderCode: code,
-    customerName: t.customer_name || "Valued Patron",
+    customerName: removeVietnameseTones(t.customer_name || "Valued Patron"),
     customerPhone: t.customer_phone || "0905 123 456",
-    dueTime: t.due_time ? new Date(t.due_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Today 16:30",
-    targetHandover: "17:00 Today",
-    cakeTitle: t.prompt_text ? t.prompt_text.slice(0, 45) : `${tierCount}-Tier Artisanal (${flavor})`,
+    dueTime: t.due_time || "",
+    targetHandover: t.due_time || "",
+    cakeTitle,
     tiers,
-    customerNote: t.frosting_color ? `Frosting: ${t.frosting_color}` : undefined,
+    customerNote: noteParts.length > 0 ? noteParts.join(" • ") : undefined,
     frontDeskNote: "Approved by Sales Staff (NV-BH) for deck oven baking",
     status,
     ovenChamber: status === "IN_OVEN" ? "Deck Oven 02" : undefined,
-    ovenTotalSeconds: 2400,
-    ovenRemainingSeconds: status === "IN_OVEN" ? 1800 : 2400,
+    ovenTotalSeconds: 1800,
+    ovenStartTime: status === "IN_OVEN" ? (t.created_at || new Date().toISOString()) : undefined,
+    ovenRemainingSeconds: 1800,
     blueprintImageUrl: t.concept_img_url || "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=800&auto=format&fit=crop&q=80",
     hasTierSupportStructure: tierCount > 1,
   };

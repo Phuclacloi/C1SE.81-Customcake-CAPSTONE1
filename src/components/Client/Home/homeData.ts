@@ -91,8 +91,8 @@ export const WORKFLOW_STEPS: WorkflowStepItem[] = [
   },
   {
     step: "02",
-    icon: "auto_awesome",
-    title: "Choose from 3 AI 2D Concepts",
+    icon: "brush",
+    title: "Choose from 3 2D Cake Concepts",
     desc: "Review 3 clean visual 2D sketches crafted specifically for your occasion. Every draft includes instant, 100% transparent pricing.",
     badgeIcon: "receipt_long",
     badgeText: "Real-time price calculation ledger",
