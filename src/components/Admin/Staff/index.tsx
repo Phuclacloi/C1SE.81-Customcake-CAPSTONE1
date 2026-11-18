@@ -8,7 +8,8 @@ import { UserRole } from "@/types/staff";
 
 const API_BASE = "http://localhost:8000/api/v1";
 
-export type OperationalRoleBadge = "NV-BH" | "NV-BEP" | "NV-DECOR";
+export type OperationalRoleBadge = "ADMIN" | "NV-BH" | "NV-BEP" | "NV-DECOR";
+export type StaffRoleKey = "ADMIN" | "SALES" | "KITCHEN" | "DECORATOR";
 
 export interface StaffRecord {
   id: string;
@@ -16,8 +17,8 @@ export interface StaffRecord {
   fullName: string;
   email: string;
   phone: string;
-  role: "SALES" | "KITCHEN" | "DECORATOR";
-  roleBadge: OperationalRoleBadge;
+  role: StaffRoleKey;
+  roleBadge: string;
   workstation: string;
   specialty: string;
   status: "ACTIVE" | "LOCKED";
@@ -25,6 +26,11 @@ export interface StaffRecord {
 }
 
 const ROLE_WORKSTATION_DEFAULTS: Record<string, { workstation: string; specialty: string; badge: OperationalRoleBadge }> = {
+  ADMIN: {
+    workstation: "Atelier Executive Control",
+    specialty: "System Governance & Financial Oversight",
+    badge: "ADMIN",
+  },
   SALES: {
     workstation: "Front Counter & Consultation Desk",
     specialty: "Custom Order Feasibility & POS Checkout",
@@ -74,7 +80,7 @@ export default function AdminStaffManagementView() {
 
   const [staffList, setStaffList] = useState<StaffRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeFilter, setActiveFilter] = useState<"ALL" | OperationalRoleBadge>("ALL");
+  const [activeFilter, setActiveFilter] = useState<"ALL" | StaffRoleKey>("ALL");
   const [editingStaffId, setEditingStaffId] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -82,7 +88,7 @@ export default function AdminStaffManagementView() {
   const [formEmail, setFormEmail] = useState("");
   const [formPhone, setFormPhone] = useState("");
   const [formPassword, setFormPassword] = useState("1234565");
-  const [formRole, setFormRole] = useState<"SALES" | "KITCHEN" | "DECORATOR">("SALES");
+  const [formRole, setFormRole] = useState<StaffRoleKey>("SALES");
   const [formWorkstation, setFormWorkstation] = useState(ROLE_WORKSTATION_DEFAULTS.SALES.workstation);
   const [formSpecialty, setFormSpecialty] = useState(ROLE_WORKSTATION_DEFAULTS.SALES.specialty);
 
@@ -105,23 +111,36 @@ export default function AdminStaffManagementView() {
   useEffect(() => {
     fetchStaff();
     const onRefresh = () => fetchStaff();
+    window.addEventListener("focus", onRefresh);
     window.addEventListener("admin-refresh", onRefresh);
-    return () => window.removeEventListener("admin-refresh", onRefresh);
+    return () => {
+      window.removeEventListener("focus", onRefresh);
+      window.removeEventListener("admin-refresh", onRefresh);
+    };
   }, [fetchStaff]);
 
   const mapDbRoleToStoreRole = (dbRole: string): UserRole => {
+    if (dbRole === "ADMIN") return "ADMIN";
     if (dbRole === "SALES") return "SALES_STAFF";
     if (dbRole === "KITCHEN") return "KITCHEN_STAFF";
     return "DECORATOR";
   };
 
+  const mapDbRoleToCode = (dbRole: string): OperationalRoleBadge => {
+    if (dbRole === "ADMIN") return "ADMIN";
+    if (dbRole === "SALES") return "NV-BH";
+    if (dbRole === "KITCHEN") return "NV-BEP";
+    return "NV-DECOR";
+  };
+
   const getRolePortalPath = (dbRole: string) => {
+    if (dbRole === "ADMIN") return "/admin/dashboard";
     if (dbRole === "SALES") return "/sales/dashboard";
     if (dbRole === "KITCHEN") return "/kitchen/board";
     return "/decorator/board";
   };
 
-  const handleRoleChangeInForm = (newRole: "SALES" | "KITCHEN" | "DECORATOR") => {
+  const handleRoleChangeInForm = (newRole: StaffRoleKey) => {
     setFormRole(newRole);
     const defaults = ROLE_WORKSTATION_DEFAULTS[newRole];
     setFormWorkstation(defaults.workstation);
@@ -257,7 +276,7 @@ export default function AdminStaffManagementView() {
           setCurrentStaff({
             ...currentStaff,
             role: mapDbRoleToStoreRole(updated.role),
-            roleCode: updated.roleBadge,
+            roleCode: mapDbRoleToCode(updated.role),
             staffCode: updated.staffCode,
             stationName: updated.workstation,
             specialty: updated.specialty,
@@ -329,7 +348,7 @@ export default function AdminStaffManagementView() {
       staffCode: staff.staffCode,
       fullName: staff.fullName,
       role: mapDbRoleToStoreRole(staff.role),
-      roleCode: staff.roleBadge,
+      roleCode: mapDbRoleToCode(staff.role),
       email: staff.email,
       phone: staff.phone,
       stationName: staff.workstation,
@@ -341,18 +360,20 @@ export default function AdminStaffManagementView() {
   };
 
   const totalActive = staffList.filter((s) => s.status === "ACTIVE").length;
-  const salesCount = staffList.filter((s) => s.roleBadge === "NV-BH" && s.status === "ACTIVE").length;
-  const kitchenCount = staffList.filter((s) => s.roleBadge === "NV-BEP" && s.status === "ACTIVE").length;
-  const decorCount = staffList.filter((s) => s.roleBadge === "NV-DECOR" && s.status === "ACTIVE").length;
+  const adminCount = staffList.filter((s) => s.role === "ADMIN" && s.status === "ACTIVE").length;
+  const salesCount = staffList.filter((s) => s.role === "SALES" && s.status === "ACTIVE").length;
+  const kitchenCount = staffList.filter((s) => s.role === "KITCHEN" && s.status === "ACTIVE").length;
+  const decorCount = staffList.filter((s) => s.role === "DECORATOR" && s.status === "ACTIVE").length;
 
   const filteredStaff = staffList.filter((s) => {
     if (activeFilter === "ALL") return true;
-    return s.roleBadge === activeFilter;
+    return s.role === activeFilter;
   });
 
-  const getRoleBadgeColor = (badge: OperationalRoleBadge) => {
-    if (badge === "NV-BH") return "bg-[#4C0816] text-[#FFDEA4] border-[#C9A45C]/40";
-    if (badge === "NV-BEP") return "bg-amber-800 text-amber-50 border-amber-600";
+  const getRoleBadgeColor = (role: string) => {
+    if (role === "ADMIN") return "bg-[#280006] text-[#FFDEA4] border-[#C9A45C]";
+    if (role === "SALES") return "bg-[#4C0816] text-[#FFDEA4] border-[#C9A45C]/40";
+    if (role === "KITCHEN") return "bg-amber-800 text-amber-50 border-amber-600";
     return "bg-emerald-800 text-emerald-50 border-emerald-600";
   };
 
@@ -422,7 +443,7 @@ export default function AdminStaffManagementView() {
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-white rounded-xl p-3.5 border border-[#7A3E2D]/20 shadow-xs">
           <span className="text-[10px] font-bold uppercase tracking-wider text-[#71594D] block">
-            Active Staff
+            Active Staff ({adminCount} Admin)
           </span>
           <span className="text-xl font-bold text-[#280006] font-mono mt-0.5 block">
             {totalActive} / {staffList.length}
@@ -461,18 +482,24 @@ export default function AdminStaffManagementView() {
             Operational Staff Accounts ({filteredStaff.length})
           </h3>
           <div className="inline-flex p-0.5 bg-[#F3EDE9] rounded-lg">
-            {(["ALL", "NV-BH", "NV-BEP", "NV-DECOR"] as const).map((tab) => (
+            {([
+              { id: "ALL", label: "All Roles" },
+              { id: "ADMIN", label: "ADMIN" },
+              { id: "SALES", label: "NV-BH" },
+              { id: "KITCHEN", label: "NV-BEP" },
+              { id: "DECORATOR", label: "NV-DECOR" },
+            ] as const).map((tab) => (
               <button
-                key={tab}
+                key={tab.id}
                 type="button"
-                onClick={() => setActiveFilter(tab)}
+                onClick={() => setActiveFilter(tab.id)}
                 className={`px-3 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
-                  activeFilter === tab
+                  activeFilter === tab.id
                     ? "bg-[#4C0816] text-[#FFF8F4]"
                     : "text-[#71594D] hover:text-[#280006]"
                 }`}
               >
-                {tab === "ALL" ? "All Roles" : tab}
+                {tab.label}
               </button>
             ))}
           </div>
@@ -502,12 +529,13 @@ export default function AdminStaffManagementView() {
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span
                         className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${getRoleBadgeColor(
-                          staff.roleBadge
+                          staff.role
                         )}`}
                       >
                         {staff.roleBadge}
                       </span>
-                      <div className="inline-flex rounded-md border border-[#7A3E2D]/20 p-0.5 bg-[#FFF8F4]">
+                      {staff.role !== "ADMIN" && (
+                        <div className="inline-flex rounded-md border border-[#7A3E2D]/20 p-0.5 bg-[#FFF8F4]">
                         {(["SALES", "KITCHEN", "DECORATOR"] as const).map((rKey) => {
                           const badgeLabel = ROLE_WORKSTATION_DEFAULTS[rKey].badge;
                           const isCur = staff.role === rKey;
@@ -528,7 +556,8 @@ export default function AdminStaffManagementView() {
                             </button>
                           );
                         })}
-                      </div>
+                        </div>
+                      )}
                     </div>
                   </td>
                   <td className="py-3 px-3.5">
@@ -679,10 +708,13 @@ export default function AdminStaffManagementView() {
                   <select
                     value={formRole}
                     onChange={(e) =>
-                      handleRoleChangeInForm(e.target.value as "SALES" | "KITCHEN" | "DECORATOR")
+                      handleRoleChangeInForm(e.target.value as StaffRoleKey)
                     }
                     className="w-full px-3.5 py-2 text-xs font-bold bg-[#FFF8F4] border border-[#7A3E2D]/30 rounded-xl text-[#280006] focus:outline-none focus:border-[#4C0816]"
                   >
+                    {formRole === "ADMIN" && (
+                      <option value="ADMIN">Admin [Atelier Director]</option>
+                    )}
                     <option value="SALES">Sales Staff [NV-BH]</option>
                     <option value="KITCHEN">Pastry Kitchen [NV-BEP]</option>
                     <option value="DECORATOR">Cake Decorator [NV-DECOR]</option>

@@ -1,14 +1,26 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import Icon from "@/components/Common/Icon";
 import { useCakeStudioStore } from "@/stores/cakeStudioStore";
 import { useCartStore } from "@/stores/cartStore";
 import { useAuthStore } from "@/stores/authStore";
 import { VoiceRecordingManager, uploadAndTranscribeAudio } from "@/services/voiceService";
+import { useClientTranslation } from "@/i18n/useClientTranslation";
+import type { SketchGeneratePayload } from "./sketch/SketchCanvas";
+
+const SketchCanvas = dynamic(() => import("./sketch/SketchCanvas"), {
+  ssr: false,
+  loading: () => (
+    <div className="w-full h-[520px] rounded-2xl border border-[#E8D8C3] bg-[#FFFDF9] flex items-center justify-center text-xs font-semibold text-[#7A6363]">
+      Loading interactive 2D Canvas Studio...
+    </div>
+  ),
+});
 
 
 type StudioStep =
@@ -153,41 +165,16 @@ interface AiConceptDraft {
   tag: string;
 }
 
-const AI_CONCEPTS: AiConceptDraft[] = [
-  {
-    id: 1,
-    title: "Concept 1: Princess Crown & Pink Bows",
-    structure: "1 Tier 20cm (8–10 servings)",
-    frostingStyle: "Pastel Blush Buttercream with Shell Border",
-    topper: "Golden Royal Crown & Silk Ribbon Bows",
-    imgUrl:
-      "https://lh3.googleusercontent.com/aida-public/AB6AXuDROPxGQY8B-FVP5MtiSgYbVASIqKnfMuB-T1Iaj0qjNA9kIh4pm-67DK7fRA3bSRrWobTHdaw5NcScWv4YVY0e_GSjiPEbrSxUeo_nkc3N3WeGDuUS333N-rXQc56T7mq2_72erP8xkrPrXWwIxQ4bFHaruWy8QtOKSiySFxXnWJfciaSJb07_zip23QNMHbMNTG4tuBawgVkyx4QdWUq0CQGQ10YM9dH6bNQg1gMAGp5k4Fepig4",
-    cakePrice: 370000,
-    tag: "Recommended Match",
-  },
-  {
-    id: 2,
-    title: "Concept 2: Vintage Pastel Floral & Pearls",
-    structure: "1 Tier 20cm (8–10 servings)",
-    frostingStyle: "Vintage Buttercream Rosettes & Pearl Border",
-    topper: "Acrylic “Happy Birthday” Script",
-    imgUrl:
-      "https://lh3.googleusercontent.com/aida-public/AB6AXuDCludTahikv0phlTqjUxHuxu6lRERwRhlrjzzRhxL_90N5c33Q-Z-OR22LoRmaFwvMwhSSzWP_MjFt98Y4XzdlJ1yq_Wm1IOOrbWrl96Wp73jlxirR9ZPMCPwhw4pfYWOtFdt9nJ9mo1Mf536e9CRzZsUhw4VMqSnOd5utVmYe4z-qXBBgbCZPj0TEn3HEtmp1X4YmE20Fpg4O4GEdu7toCFGioItn5uC2Gf3oqU9h4dae2feJB5U",
-    cakePrice: 355000,
-    tag: "Artisanal Classic",
-  },
-  {
-    id: 3,
-    title: "Concept 3: Modern Minimalist Sweet Heart",
-    structure: "1 Tier 20cm (8–10 servings)",
-    frostingStyle: "Ultra-Smooth Satin Finish",
-    topper: "5 Pastel Taper Candles + Number 5 Candle",
-    imgUrl:
-      "https://lh3.googleusercontent.com/aida-public/AB6AXuCJJ-6XBrTm2MIfc_BaOlHKEsTosAyfs-PDv7ySBxGgCSIVPdzly3qPd-8-juzIQERxBQwxAsxSiBZN_hJoWjOuWU9x7rdvUj_IuOZP08aW53EAQRtXepdCVJHivJxEbp86JmL5gzFcWPtteFlV7rdVJrl01DRLKAc5Qx0K2gheozgeWt6r9IXFRFgdvInHMhwksgJLADWhCrSB45o0zgsvEfiGG6B6lSYpCPWLQAvsR9vZP6Xarz4",
-    cakePrice: 340000,
-    tag: "Minimalist Chic",
-  },
-];
+const EMPTY_CONCEPT: AiConceptDraft = {
+  id: 1,
+  title: "Bespoke Celebration Cake",
+  structure: "1 Tier 20cm (8–10 servings)",
+  frostingStyle: "Smooth Artisan Buttercream",
+  topper: "Custom Confectionery Detailing",
+  imgUrl: "",
+  cakePrice: 200000,
+  tag: "Bespoke Concept",
+};
 
 export type AccessoryCategory =
   | "All"
@@ -443,7 +430,188 @@ const ACCESSORY_CATALOG: AccessoryItem[] = [
   },
 ];
 
+const OCCASION_VI: Record<string, string> = {
+  Birthday: "Sinh nhật",
+  "Wedding Banquet": "Tiệc cưới",
+  Anniversary: "Kỷ niệm",
+  "Teachers' Day Celebration": "Tri ân thầy cô",
+  "Celebration & Party": "Tiệc mừng",
+};
+
+const COLOR_VI: Record<string, string> = {
+  "Blush Pink": "Hồng phấn",
+  "Pastel Rose": "Hồng cánh sen",
+  "Ruby Red": "Đỏ ruby",
+  "Peach Apricot": "Cam đào",
+  "Butter Cream": "Kem bơ vàng nhạt",
+  "Pastel Lemon": "Vàng chanh pastel",
+  "Fresh Mint": "Xanh bạc hà",
+  "Sage Green": "Xanh lá dịu",
+  "Sky Blue": "Xanh da trời",
+  "Baby Lavender": "Tím oải hương",
+  "Dusty Lilac": "Tím khói nhạt",
+  "Pure White": "Trắng tinh khôi",
+  "Soft Ganache": "Sô-cô-la sữa",
+  "Royal Burgundy": "Đỏ rượu vang",
+  "Gold Leaf Dust": "Ánh vàng kim",
+  "Custom Pastel": "Màu tự chọn",
+  "Champagne Gold": "Vàng champagne",
+  "Bordeaux Burgundy": "Đỏ rượu vang",
+  "Sky Baby Blue": "Xanh da trời",
+  "Ivory Cream": "Trắng kem ngà",
+  "Emerald Green": "Xanh ngọc lục bảo",
+  "Lilac Lavender": "Tím oải hương",
+};
+
+const SPONGE_VI: Record<string, { name: string; subtext: string; densityClass: string }> = {
+  "sp-choc": {
+    name: "Sô-cô-la Bỉ Valrhona 70%",
+    subtext: "Cốt sô-cô-la đậm vị 70%, kết cấu chắc chắn phù hợp cho cả bánh nhiều tầng",
+    densityClass: "Độ chắc cao (Hợp bánh nhiều tầng)",
+  },
+  "sp-vani": {
+    name: "Vani Madagascar truyền thống",
+    subtext: "Cốt bông lan vani thơm dịu, mềm mịn và nhẹ xốp dễ ăn cho cả nhà",
+    densityClass: "Độ mềm chuẩn",
+  },
+  "sp-redvelvet": {
+    name: "Red Velvet & Kem phô mai",
+    subtext: "Cốt cacao đỏ nhung quyện cùng lớp kem phô mai béo nhẹ hài hòa",
+    densityClass: "Độ chắc cao (Hợp bánh nhiều tầng)",
+  },
+  "sp-matcha": {
+    name: "Matcha Uji Nhật Bản",
+    subtext: "Trà xanh Uji thanh mát, ít ngọt, kết hợp kem sữa tươi dịu nhẹ",
+    densityClass: "Mềm nhẹ & xốp mịn",
+  },
+  "sp-earlgrey": {
+    name: "Trà bá tước & Hoa oải hương",
+    subtext: "Hương trà đen cam bergamot thơm dịu quyện chút oải hương thư giãn",
+    densityClass: "Độ mềm chuẩn",
+  },
+};
+
+const ACCESSORY_CAT_VI: Record<AccessoryCategory, string> = {
+  All: "Tất cả",
+  "Jams & Raisins": "Mứt & Nho khô",
+  "Fresh Fruits": "Trái cây tươi",
+  "Candies & Sweets": "Kẹo & Bánh ngọt",
+  Stickers: "Hình dán ăn được",
+  Ribbons: "Ruy băng lụa",
+  Candles: "Nến sinh nhật",
+  Toppers: "Phụ kiện cắm bánh",
+};
+
+const ACCESSORY_VI: Record<string, { name: string; stockText: string; description: string }> = {
+  "acc-golden-raisins": {
+    name: "Nho khô vàng dẻo thơm",
+    stockText: "Còn 45 phần",
+    description: "Nho khô chín nắng phủ nhẹ hương quế dịu.",
+  },
+  "acc-wild-berry-jam": {
+    name: "Mứt quả mọng rừng",
+    stockText: "Còn 32 hũ",
+    description: "Mứt phúc bồn tử và việt quất nấu chậm thủ công.",
+  },
+  "acc-candied-citrus": {
+    name: "Vỏ cam dẻo kiểu Pháp",
+    stockText: "Còn 24 phần",
+    description: "Vỏ cam hữu cơ sên đường thơm dịu.",
+  },
+  "acc-strawberries": {
+    name: "Dâu tây tươi Đà Lạt",
+    stockText: "Hái tươi mỗi sáng",
+    description: "Dâu tây Đà Lạt chín mọng, tuyển chọn từng trái.",
+  },
+  "acc-blueberries": {
+    name: "Việt quất tươi hữu cơ",
+    stockText: "Còn 28 hộp",
+    description: "Những trái việt quất căng mọng trang trí mặt bánh.",
+  },
+  "acc-kiwi-slices": {
+    name: "Kiwi vàng cắt hoa",
+    stockText: "Còn 16 phần",
+    description: "Lát kiwi vàng tươi mát, vị chua ngọt dịu.",
+  },
+  "acc-macarons": {
+    name: "Bộ 3 bánh Macaron pastel",
+    stockText: "Còn 22 bộ",
+    description: "Bánh hạnh nhân Pháp vị vani, hạt dẻ cười & hoa hồng.",
+  },
+  "acc-gold-chocolate": {
+    name: "Sô-cô-la hạt dẻ phủ ánh vàng",
+    stockText: "Còn 35 viên",
+    description: "Viên sô-cô-la hạt dẻ giòn rụm điểm vàng ăn được.",
+  },
+  "acc-marshmallows": {
+    name: "Kẹo dẻo Marshmallow pastel",
+    stockText: "Còn 50 gói",
+    description: "Kẹo dẻo mềm xốp vị vani và dâu tây.",
+  },
+  "acc-wafer-butterflies": {
+    name: "Bướm giấy gạo ăn được",
+    stockText: "Còn 48 tờ",
+    description: "Cánh bướm 3D bằng giấy gạo ăn được, nhẹ nhàng bay bổng.",
+  },
+  "acc-gold-decals": {
+    name: "Ngôi sao ánh vàng ăn được",
+    stockText: "Còn 36 bộ",
+    description: "Họa tiết ngôi sao ánh kim an toàn thực phẩm.",
+  },
+  "acc-kawaii-stickers": {
+    name: "Bộ hình dán trái tim & mặt cười",
+    stockText: "Còn 42 bộ",
+    description: "Hình dán giấy đường đáng yêu cho bé và gia đình.",
+  },
+  "acc-silk-bow": {
+    name: "Nơ ruy băng lụa hai mặt",
+    stockText: "Có 7 màu để chọn",
+    description: "Ruy băng lụa mềm mại thắt nơ thủ công quanh bánh.",
+  },
+  "acc-candle-5": {
+    name: "Nến số tạo hình (Số 5)",
+    stockText: "Còn 42 cây",
+    description: "Nến sáp ong thủ công trang nhã.",
+  },
+  "acc-sparkler": {
+    name: "Nến pháo hoa mini (2 cây)",
+    stockText: "Còn 55 bộ",
+    description: "Pháo sáng ít khói an toàn cho khoảnh khắc chụp ảnh.",
+  },
+  "acc-spiral-candles": {
+    name: "Nến xoắn pastel (6 cây)",
+    stockText: "Còn 30 bộ",
+    description: "Nến xoắn dáng mảnh nhiều màu pastel dịu mắt.",
+  },
+  "acc-gold-script": {
+    name: "Chữ mica vàng “Happy Birthday”",
+    stockText: "Còn 18 cái",
+    description: "Chữ nổi ánh vàng gương cắt sắc nét.",
+  },
+  "acc-tiara-crown": {
+    name: "Vương miện công chúa nhỏ",
+    stockText: "Còn 14 cái",
+    description: "Vương miện mini đính đá trang trí đỉnh bánh.",
+  },
+  "acc-laser-plaque": {
+    name: "Bảng tên khắc riêng theo yêu cầu",
+    stockText: "Làm riêng (đặt trước 24h)",
+    description: "Bảng mica khắc tên người nhận theo yêu cầu.",
+  },
+};
+
+function getServingsText(servings: string, locale: "en" | "vi"): string {
+  if (locale !== "vi") return servings;
+  return servings.replace("servings", "phần").replace("serving", "phần");
+}
+
+function getPaxText(paxLabel: string, locale: "en" | "vi"): string {
+  if (locale !== "vi") return paxLabel;
+  return paxLabel.replace("people", "người").replace("(Standard)", "(Tiêu chuẩn)");
+}
+
 export default function StudioView() {
+  const { locale, t, formatCategoryLabel } = useClientTranslation();
   const router = useRouter();
   const addItem = useCartStore((s) => s.addItem);
   const { spec, setSize, setTiers, setFrostingColor, setLettering } = useCakeStudioStore();
@@ -488,12 +656,12 @@ export default function StudioView() {
   const [loadingProgress, setLoadingProgress] = useState(25);
   const [loadingStatusText, setLoadingStatusText] = useState("Shaping cake sponge & measuring tiers...");
 
-  const [concepts, setConcepts] = useState<AiConceptDraft[]>(AI_CONCEPTS);
+  const [concepts, setConcepts] = useState<AiConceptDraft[]>([EMPTY_CONCEPT]);
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [toastNotification, setToastNotification] = useState<{ title: string; detail: string } | null>(null);
   const [policeChiefAlert, setPoliceChiefAlert] = useState<{ title: string; message: string } | null>(null);
 
-  const [chosenConcept, setChosenConcept] = useState<AiConceptDraft>(AI_CONCEPTS[0]);
+  const [chosenConcept, setChosenConcept] = useState<AiConceptDraft>(EMPTY_CONCEPT);
   const [activeAccessoryCategory, setActiveAccessoryCategory] = useState<AccessoryCategory>("All");
   const [ribbonColor, setRibbonColor] = useState<string>("#F8BBD0");
   const [ribbonColorName, setRibbonColorName] = useState<string>("Blush Pink");
@@ -506,65 +674,240 @@ export default function StudioView() {
   const [selectedTopperId, setSelectedTopperId] = useState<string | null>("acrylic");
 
   const [creationMode, setCreationMode] = useState<"FORM_SPECS" | "PROMPT_VOICE" | "SKETCH_CANVAS">("FORM_SPECS");
+  const [isOptionExpanded, setIsOptionExpanded] = useState<boolean>(false);
+  const [studioAvailability, setStudioAvailability] = useState<
+    Record<
+      "form" | "voice" | "sketch",
+      {
+        enabled: boolean;
+        daily_limit: number;
+        used_today: number;
+        remaining_today: number;
+        message?: string;
+      }
+    > | null
+  >(null);
+
+  useEffect(() => {
+    const fetchStudioAvailability = async () => {
+      try {
+        const apiBase =
+          process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+        const res = await fetch(`${apiBase}/client/studio/availability`, {
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        if (json?.status === 1 && json.data) {
+          setStudioAvailability(json.data);
+        }
+      } catch (err) {
+        console.warn("Studio availability check warning:", err);
+      }
+    };
+    fetchStudioAvailability();
+    window.addEventListener("focus", fetchStudioAvailability);
+    return () => window.removeEventListener("focus", fetchStudioAvailability);
+  }, []);
+
+  const getOptionLockState = (key: "form" | "voice" | "sketch") => {
+    const info = studioAvailability?.[key];
+    if (!info) return { locked: false, isMaintenance: false, badge: "", reason: "" };
+    const isDisabled = info.enabled === false;
+    const isLimitReached = info.remaining_today <= 0;
+    if (!isDisabled && !isLimitReached) {
+      return { locked: false, isMaintenance: false, badge: "", reason: "" };
+    }
+    const fallbackMsg = isDisabled
+      ? locale === "vi"
+        ? "Tùy chọn này hiện đang bảo trì. Hẹn gặp lại quý khách!"
+        : "This option is currently under maintenance. See you again soon!"
+      : locale === "vi"
+      ? "Đã hết lượt thiết kế hôm nay. Hẹn gặp lại quý khách vào ngày mai!"
+      : "Today's daily quota has been reached. See you again soon!";
+    return {
+      locked: true,
+      isMaintenance: isDisabled,
+      badge: isDisabled ? t.studio.maintenanceBadge : t.studio.dailyLimitBadge,
+      reason: (info.message || "").trim() || fallbackMsg,
+    };
+  };
   const [savedBlueprintId, setSavedBlueprintId] = useState<string | null>(null);
   const [sketchShape, setSketchShape] = useState<"round" | "heart" | "square">("round");
   const [sketchTiers, setSketchTiers] = useState<1 | 2>(1);
   const [sketchBottomSize, setSketchBottomSize] = useState<number>(24);
   const [sketchTopSize, setSketchTopSize] = useState<number>(18);
   const [sketchFrostingColor, setSketchFrostingColor] = useState<ColorSwatch>(PASTEL_PALETTE[0]);
-  const [sketchLettering, setSketchLettering] = useState<string>("Sweet Celebration");
+  const [sketchLettering, setSketchLettering] = useState<string>("");
   const [sketchSnapshotUrl, setSketchSnapshotUrl] = useState<string | null>(null);
-  const [sketchZoom, setSketchZoom] = useState<number>(100);
+  const [sketchVariation, setSketchVariation] = useState<number>(1);
+  const [lastSketchPayload, setLastSketchPayload] = useState<SketchGeneratePayload | null>(null);
 
-  const isSketchPhysicsValid = sketchTiers === 1 || sketchBottomSize >= sketchTopSize + 4;
-
-  const handleZoomIn = () => setSketchZoom((z) => Math.min(200, z + 20));
-  const handleZoomOut = () => setSketchZoom((z) => Math.max(50, z - 20));
-  const handleResetZoom = () => setSketchZoom(100);
-
-  const handleGenerateFromSketch = () => {
-    if (!isSketchPhysicsValid) {
-      setToastNotification({
-        title: "Structural Physics Warning",
-        detail: `Upper tier (${sketchTopSize}cm) must be at least 4cm smaller than lower tier (${sketchBottomSize}cm) to prevent cake collapse.`,
-      });
-      setTimeout(() => setToastNotification(null), 3000);
-      return;
-    }
-
-    const canvas = drawingCanvasRef.current;
-    if (canvas) {
-      try {
-        const dataUrl = canvas.toDataURL("image/png");
-        setSketchSnapshotUrl(dataUrl);
-      } catch {
-      }
-    }
+  const handleGenerateFromSketch = async (
+    payload: SketchGeneratePayload,
+    overrideVariation?: number
+  ) => {
+    const activeVariation = overrideVariation ?? 1;
+    setLastSketchPayload(payload);
+    setSketchSnapshotUrl(payload.sketchImageB64);
 
     setStage("GENERATING_CONCEPTS");
     window.scrollTo({ top: 0, behavior: "smooth" });
 
-    setLoadingProgress(25);
-    setLoadingStatusText("Capturing 2D sketch contours & analyzing geometry...");
+    setLoadingProgress(20);
+    setLoadingStatusText(
+      locale === "vi"
+        ? "Đang kiểm tra kích thước & kết cấu bánh phù hợp..."
+        : "Validating bakery confectionery scope & structural physics..."
+    );
 
-    setTimeout(() => {
-      setLoadingProgress(55);
-      setLoadingStatusText("AI Style Transfer: Mapping sketch lines to confectionery textures...");
-    }, 700);
+    const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
 
-    setTimeout(() => {
-      setLoadingProgress(80);
-      setLoadingStatusText("Validating structural tier feasibility & color grading...");
-    }, 1400);
+    const progressInterval = setInterval(() => {
+      setLoadingProgress((prev) => {
+        if (prev < 52) {
+          setLoadingStatusText(
+            locale === "vi"
+              ? "Đang xem bản vẽ phác thảo của bạn..."
+              : "Inspecting 2D sketch motifs via 9router Vision & OKF policy gate..."
+          );
+          return prev + 6;
+        } else if (prev < 82) {
+          setLoadingStatusText(
+            locale === "vi"
+              ? "Đang hoàn thiện mẫu bánh từ nét vẽ của bạn..."
+              : "Applying pastry design guidance & rendering single cake concept..."
+          );
+          return prev + 3;
+        }
+        return prev;
+      });
+    }, 1800);
 
-    setTimeout(() => {
+    try {
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("cakeai_token") ||
+            localStorage.getItem("access_token") ||
+            document.cookie
+              .split("; ")
+              .find((row) => row.startsWith("cakeai_token="))
+              ?.split("=")[1]
+          : null;
+
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) {
+        headers["Authorization"] = `Bearer ${token}`;
+      }
+
+      const resp = await fetch(`${apiBase}/client/studio/generate-sketch-concept`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          tiers: payload.tiers,
+          shape: payload.shape,
+          bottom_diameter_cm: payload.bottomDiameterCm,
+          top_diameter_cm: payload.tiers === 2 ? payload.topDiameterCm ?? null : null,
+          sponge_flavor: payload.spongeFlavor,
+          frosting_color: payload.frostingColor,
+          lettering_text: payload.letteringText?.trim() || "",
+          sketch_image_b64: payload.sketchImageB64,
+          sketch_prompt: "",
+          view_mode: payload.viewMode,
+          variation: activeVariation,
+        }),
+      });
+
+      clearInterval(progressInterval);
+      const json = await resp.json().catch(() => ({ status: 0, message: "Invalid server response." }));
+
+      if (!resp.ok || json.status === 0) {
+        setStage("CONFIRM_SPECS");
+        const tipsList: string[] = Array.isArray(json.tips) ? json.tips : [];
+        const formattedTips =
+          tipsList.length > 0
+            ? `\n\n${locale === "vi" ? "Gợi ý" : "Tips"}:\n• ${tipsList.join("\n• ")}`
+            : "";
+        const isUnrecognizable = json.code === "SKETCH_UNRECOGNIZABLE";
+        const isPolicy = json.code?.includes("OKF") || json.code?.includes("POLICY");
+        setPoliceChiefAlert({
+          title: isUnrecognizable
+            ? locale === "vi"
+              ? "Kiểm tra độ rõ nét vẽ"
+              : "Sketch Clarity Check"
+            : isPolicy
+            ? locale === "vi"
+              ? "Lưu ý tiêu chuẩn làm bánh"
+              : "Bakery Policy Gate Notice"
+            : locale === "vi"
+            ? "Thông báo dịch vụ tạo mẫu"
+            : "Image Synthesis Service Notice",
+          message: `${
+            json.message ||
+            (locale === "vi"
+              ? "Hiện chưa xử lý được bản vẽ này, bạn thử lại nhé."
+              : "Unable to process this sketch right now.")
+          }${formattedTips}`,
+        });
+        return;
+      }
+
+      const rawConcepts = json.data?.concepts;
+      if (!Array.isArray(rawConcepts) || rawConcepts.length === 0 || !rawConcepts[0]?.concept_img_url) {
+        setStage("CONFIRM_SPECS");
+        setPoliceChiefAlert({
+          title: locale === "vi" ? "Thông báo dịch vụ tạo mẫu" : "Image Synthesis Service Notice",
+          message:
+            locale === "vi"
+              ? "Chưa nhận được hình mẫu bánh. Bạn vui lòng nhấn Chụp & Tạo mẫu bánh để thử lại nhé."
+              : "No concept image was returned from 9router. Please click Capture & Generate Cake to retry.",
+        });
+        return;
+      }
+
+      const mappedConcept: AiConceptDraft = {
+        id: rawConcepts[0].id ?? 1,
+        title: rawConcepts[0].title,
+        structure: rawConcepts[0].structure,
+        frostingStyle: rawConcepts[0].frosting_style,
+        topper: rawConcepts[0].topper,
+        imgUrl: rawConcepts[0].concept_img_url,
+        cakePrice: rawConcepts[0].cake_price_estimate,
+        tag: rawConcepts[0].tag || "2D Canvas Sketch",
+      };
+
+      // Sync shared spec state so Stage 4 / Decorating / Checkout reflect exact canvas selections
+      setSelectedTiers(payload.tiers);
+      setSelectedSizeCm(payload.bottomDiameterCm);
+      setLetteringTextInput(payload.letteringText || "");
+      const matchedSwatch = PASTEL_PALETTE.find(
+        (c) => c.name.toLowerCase() === payload.frostingColor.toLowerCase()
+      );
+      if (matchedSwatch) setSelectedColor(matchedSwatch);
+      const matchedSponge = SPONGE_FLAVORS.find((s) => s.name === payload.spongeFlavor);
+      if (matchedSponge) setSelectedSponge(matchedSponge);
+      if (json.data?.blueprint_id) setSavedBlueprintId(json.data.blueprint_id);
+
+      setConcepts([mappedConcept]);
+      setChosenConcept(mappedConcept);
       setLoadingProgress(100);
       setStage("CHOOSE_CONCEPT");
       window.scrollTo({ top: 0, behavior: "smooth" });
-    }, 2100);
+    } catch (err) {
+      clearInterval(progressInterval);
+      console.warn("Sketch AI generation network error:", err);
+      setStage("CONFIRM_SPECS");
+      setPoliceChiefAlert({
+        title: locale === "vi" ? "Lỗi kết nối" : "Atelier Connection Notice",
+        message:
+          locale === "vi"
+            ? "Hiện không kết nối được với hệ thống tạo mẫu. Vui lòng kiểm tra mạng và thử lại nhé."
+            : "Unable to reach the AI Gateway right now. Please check your connection and try generating again.",
+      });
+    }
   };
 
-  const [isDrawMode, setIsDrawMode] = useState<boolean>(false);
+  const [isDrawMode, setIsDrawMode] = useState<boolean>(true);
   const [drawTool, setDrawTool] = useState<"pencil" | "eraser">("pencil");
   const [drawColor, setDrawColor] = useState<string>("#F8BBD0");
   const [drawSize, setDrawSize] = useState<number>(5);
@@ -846,7 +1189,7 @@ export default function StudioView() {
       navigator.clipboard.writeText(text);
     }
     setToastNotification({
-      title: "Copied to Clipboard",
+      title: locale === "vi" ? "Đã sao chép" : "Copied to Clipboard",
       detail: label,
     });
     setTimeout(() => setToastNotification(null), 2000);
@@ -921,8 +1264,11 @@ export default function StudioView() {
         }
       } else {
         setToastNotification({
-          title: "Microphone Not Supported",
-          detail: "Your browser does not support audio recording or permissions were denied.",
+          title: locale === "vi" ? "Không hỗ trợ Micro" : "Microphone Not Supported",
+          detail:
+            locale === "vi"
+              ? "Trình duyệt chưa hỗ trợ ghi âm hoặc bạn chưa cấp quyền micro."
+              : "Your browser does not support audio recording or permissions were denied.",
         });
         setTimeout(() => setToastNotification(null), 4000);
       }
@@ -1081,7 +1427,7 @@ export default function StudioView() {
         const resp = await fetch(`${apiBase}/client/studio/intercept-scope`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: promptText }),
+          body: JSON.stringify({ text: promptText, creation_mode: creationMode }),
         });
         const json = await resp.json();
         if (json.status === 0) {
@@ -1099,6 +1445,20 @@ export default function StudioView() {
           body: JSON.stringify({ prompt_text: promptText }),
         });
         const extractJson = await extractResp.json();
+        if (
+          extractJson.status === 0 &&
+          (extractJson.code === "STUDIO_OPTION_DISABLED" ||
+            extractJson.code === "STUDIO_DAILY_LIMIT")
+        ) {
+          setPoliceChiefAlert({
+            title: "Studio Option Unavailable",
+            message:
+              extractJson.message ||
+              "Voice & Prompt studio is currently unavailable.",
+          });
+          setIsValidatingPrompt(false);
+          return;
+        }
         if (extractJson.status === 1 && extractJson.data) {
           const s = extractJson.data;
           if (s.occasion) {
@@ -1153,17 +1513,29 @@ export default function StudioView() {
     window.scrollTo({ top: 0, behavior: "smooth" });
 
     setLoadingProgress(25);
-    setLoadingStatusText("Connecting to Bakery Standards Policy Gate for validation...");
+    setLoadingStatusText(
+      locale === "vi"
+        ? "Đang kiểm tra tiêu chuẩn bánh phù hợp..."
+        : "Connecting to Bakery Standards Policy Gate for validation..."
+    );
 
     const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
 
     const progressInterval = setInterval(() => {
       setLoadingProgress((prev) => {
         if (prev < 60) {
-          setLoadingStatusText("Synthesizing concept via Gemini 3.8 Flash High...");
+          setLoadingStatusText(
+            locale === "vi"
+              ? "Đang lên ý tưởng mẫu bánh theo yêu cầu của bạn..."
+              : "Synthesizing concept via Gemini 3.8 Flash High..."
+          );
           return prev + 5;
         } else if (prev < 82) {
-          setLoadingStatusText("Rendering photorealistic confectionery textures via Atelier AI...");
+          setLoadingStatusText(
+            locale === "vi"
+              ? "Đang hoàn thiện hình ảnh kem phủ & họa tiết bánh..."
+              : "Rendering photorealistic confectionery textures via Atelier AI..."
+          );
           return prev + 2;
         }
         return prev;
@@ -1172,7 +1544,11 @@ export default function StudioView() {
 
     try {
       setLoadingProgress(50);
-      setLoadingStatusText("Validating structural physics & rendering bespoke concept...");
+      setLoadingStatusText(
+        locale === "vi"
+          ? "Đang kiểm tra kết cấu bánh & vẽ mẫu thiết kế..."
+          : "Validating structural physics & rendering bespoke concept..."
+      );
 
       const effectivePrompt =
         creationMode === "FORM_SPECS"
@@ -1187,6 +1563,7 @@ export default function StudioView() {
         frosting_color: selectedColor.name,
         lettering_text: letteringText,
         prompt_text: effectivePrompt,
+        creation_mode: creationMode,
       };
 
       const token =
@@ -1211,21 +1588,42 @@ export default function StudioView() {
       });
 
       clearInterval(progressInterval);
-      const json = await resp.json();
+      const json = await resp
+        .json()
+        .catch(() => ({ status: 0, message: "Invalid server response." }));
 
       if (json.status === 0) {
         setStage("CONFIRM_SPECS");
-        const msg = json.message || "Request declined due to bakery confectionery standards.";
+        const msg =
+          json.message ||
+          (locale === "vi"
+            ? "Yêu cầu chưa phù hợp với tiêu chuẩn làm bánh của tiệm."
+            : "Request declined due to bakery confectionery standards.");
+        const isStudioGate =
+          json.code === "STUDIO_OPTION_DISABLED" ||
+          json.code === "STUDIO_DAILY_LIMIT";
         const isPolicyViolation = msg.includes("CẢNH BÁO") || msg.includes("TỪ CHỐI") || msg.includes("OKF") || msg.includes("quy chuẩn") || msg.includes("vật lý") || msg.includes("Policy") || msg.includes("Declined");
         setPoliceChiefAlert({
-          title: isPolicyViolation ? "Bakery Standards Policy Gate Notice" : "Atelier Generation System Notice",
+          title: isStudioGate
+            ? t.studio.optionUnavailableTitle
+            : isPolicyViolation
+              ? locale === "vi"
+                ? "Lưu ý tiêu chuẩn làm bánh"
+                : "Bakery Standards Policy Gate Notice"
+              : locale === "vi"
+              ? "Thông báo hệ thống tạo mẫu"
+              : "Atelier Generation System Notice",
           message: msg,
         });
         return;
       }
 
       setLoadingProgress(85);
-      setLoadingStatusText("Saving architectural blueprint & computing itemized ledger...");
+      setLoadingStatusText(
+        locale === "vi"
+          ? "Đang lưu bản thiết kế & tính bảng giá chi tiết..."
+          : "Saving architectural blueprint & computing itemized ledger..."
+      );
 
       if (json.data && json.data.concepts && json.data.concepts.length > 0) {
         if (json.data.feasibility) {
@@ -1261,33 +1659,40 @@ export default function StudioView() {
       console.warn("AI generation network error:", err);
       setStage("CONFIRM_SPECS");
       setPoliceChiefAlert({
-        title: "Atelier Connection Notice",
-        message: "Unable to complete AI concept synthesis due to a temporary network timeout or server latency. Please click generate again to retry.",
+        title: locale === "vi" ? "Lỗi kết nối" : "Atelier Connection Notice",
+        message:
+          locale === "vi"
+            ? "Chưa thể hoàn tất tạo mẫu bánh do mạng tạm thời gián đoạn. Bạn vui lòng bấm Tạo mẫu bánh lại nhé."
+            : "Unable to complete AI concept synthesis due to a temporary network timeout or server latency. Please click generate again to retry.",
       });
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   };
 
-  const handleRegenerateVariations = () => {
+  const handleRegenerateVariations = async () => {
+    if (isRegenerating) return;
     setIsRegenerating(true);
-    setTimeout(() => {
+    try {
+      if (creationMode === "SKETCH_CANVAS" && lastSketchPayload) {
+        const nextVar = sketchVariation + 1;
+        setSketchVariation(nextVar);
+        await handleGenerateFromSketch(lastSketchPayload, nextVar);
+      } else {
+        await handleGenerateDrafts();
+      }
+    } finally {
       setIsRegenerating(false);
-      setToastNotification({
-        title: "Fresh Sketches Crafted",
-        detail: "Generated 3 fresh architectural concept sketches with identical pastry metrics.",
-      });
-      setConcepts((prev) => [...prev.slice(1), prev[0]]);
-      setTimeout(() => {
-        setToastNotification(null);
-      }, 3000);
-    }, 800);
+    }
   };
 
   const handleSelectAndDecorate = (concept: AiConceptDraft) => {
     setChosenConcept(concept);
     setToastNotification({
-      title: "Concept Selected",
-      detail: `Proceeding to Size Verification & Dynamic Pricing for ${concept.title}...`,
+      title: locale === "vi" ? "Đã chọn mẫu bánh" : "Concept Selected",
+      detail:
+        locale === "vi"
+          ? `Đang chuyển sang bước kiểm tra kích thước & báo giá cho ${concept.title}...`
+          : `Proceeding to Size Verification & Dynamic Pricing for ${concept.title}...`,
     });
 
     setTimeout(() => {
@@ -1306,16 +1711,22 @@ export default function StudioView() {
   const handleClearAccessories = () => {
     setAttachedAccessories([]);
     setToastNotification({
-      title: "Toppers Cleared",
-      detail: "All attached accessories have been removed from the canvas table.",
+      title: locale === "vi" ? "Đã bỏ hết phụ kiện" : "Toppers Cleared",
+      detail:
+        locale === "vi"
+          ? "Tất cả phụ kiện trang trí đã được gỡ khỏi bàn bánh."
+          : "All attached accessories have been removed from the canvas table.",
     });
     setTimeout(() => setToastNotification(null), 2000);
   };
 
   const handleSaveBlueprintDraft = () => {
     setToastNotification({
-      title: "Draft Blueprint Saved",
-      detail: `Saved ${chosenConcept.title} with custom accessories to your Atelier Blueprints.`,
+      title: locale === "vi" ? "Đã lưu bản nháp" : "Draft Blueprint Saved",
+      detail:
+        locale === "vi"
+          ? `Đã lưu mẫu ${chosenConcept.title} cùng các phụ kiện bạn chọn.`
+          : `Saved ${chosenConcept.title} with custom accessories to your Atelier Blueprints.`,
     });
     setTimeout(() => setToastNotification(null), 3000);
   };
@@ -1655,7 +2066,7 @@ export default function StudioView() {
             onClick={() => setPoliceChiefAlert(null)}
             className="w-full py-3.5 px-6 rounded-full bg-[#4C0816] text-white font-bold text-sm hover:bg-[#280006] transition-all cursor-pointer shadow-md"
           >
-            I Understand, Let Me Adjust
+            {locale === "vi" ? "Đã hiểu, để tôi chỉnh lại" : "I Understand, Let Me Adjust"}
           </button>
         </div>
       </div>
@@ -1680,7 +2091,9 @@ export default function StudioView() {
               {lightboxImage.title}
             </h3>
             <span className="text-[11px] text-white/70">
-              Scroll wheel or buttons to zoom • Drag to pan when zoomed • Double-click to toggle 2x
+              {locale === "vi"
+                ? "Cuộn chuột hoặc bấm nút để phóng to/thu nhỏ • Kéo để di chuyển • Nhấn đúp để phóng to 2x"
+                : "Scroll wheel or buttons to zoom • Drag to pan when zoomed • Double-click to toggle 2x"}
             </span>
           </div>
 
@@ -1689,7 +2102,7 @@ export default function StudioView() {
             type="button"
             onClick={closeLightbox}
             className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/30 text-white flex items-center justify-center transition-all cursor-pointer backdrop-blur-xs border border-white/20"
-            title="Close viewer (ESC)"
+            title={locale === "vi" ? "Đóng (ESC)" : "Close viewer (ESC)"}
           >
             <Icon name="close" className="text-[22px]" />
           </button>
@@ -1900,12 +2313,14 @@ export default function StudioView() {
               className="flex items-center gap-2 text-xs font-semibold text-[#71594D] mb-4"
             >
               <Link href="/home" className="hover:text-[#4C0816] transition-colors">
-                Home
+                {t.header.navHome}
               </Link>
               <span>/</span>
-              <span className="text-[#544243]">Custom Design Studio</span>
+              <span className="text-[#544243]">{t.studio.breadcrumbStudio}</span>
               <span>/</span>
-              <span className="text-[#4C0816] font-bold">1. Describe Your Cake</span>
+              <span className="text-[#4C0816] font-bold">
+                {locale === "vi" ? "1. Mô tả chiếc bánh của bạn" : "1. Describe Your Cake"}
+              </span>
             </nav>
 
             
@@ -1915,7 +2330,7 @@ export default function StudioView() {
                   1
                 </span>
                 <span className="text-xs font-bold whitespace-nowrap truncate">
-                  1. Concept &amp; Details
+                  {t.studio.step1Label}
                 </span>
               </div>
               <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/70 text-[#71594D]">
@@ -1923,7 +2338,7 @@ export default function StudioView() {
                   2
                 </span>
                 <span className="text-xs font-semibold whitespace-nowrap truncate">
-                  2. Confirm Specs
+                  {t.studio.step2Label}
                 </span>
               </div>
               <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/70 text-[#71594D]">
@@ -1931,7 +2346,7 @@ export default function StudioView() {
                   3
                 </span>
                 <span className="text-xs font-semibold whitespace-nowrap truncate">
-                  3. Choose 2D Sketch
+                  {t.studio.step3Label}
                 </span>
               </div>
               <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/70 text-[#71594D]">
@@ -1939,7 +2354,7 @@ export default function StudioView() {
                   4
                 </span>
                 <span className="text-xs font-semibold whitespace-nowrap truncate">
-                  2. Choose Concept
+                  {t.studio.step4Label}
                 </span>
               </div>
             </div>
@@ -1948,594 +2363,319 @@ export default function StudioView() {
             <div className="space-y-1.5 text-left">
               <div className="inline-flex items-center gap-2">
                 <span className="px-3 py-1 rounded-full bg-[#EDCDBE] text-[#4C0816] text-[10px] font-bold uppercase tracking-wider border border-[#7A3E2D]/20">
-                  Bespoke 2D AI Atelier • Da Nang Kitchen
+                  {locale === "vi" ? "Tiệm bánh Đà Nẵng • Thiết kế bánh riêng" : "Bespoke 2D Atelier • Da Nang Kitchen"}
                 </span>
                 <span className="inline-flex items-center gap-1 text-[#C9A45C] text-xs font-bold">
                   <Icon name="palette" className="text-[14px]" />
-                  Direct Generative Studio
+                  {locale === "vi" ? "Góc sáng tạo bánh" : "Custom Cake Studio"}
                 </span>
               </div>
               <h1 className="font-headline text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#4C0816] tracking-tight">
-                Design Your Dream Celebration Cake
+                {t.studio.pageTitle}
               </h1>
-              <p className="text-xs sm:text-sm text-[#71594D] max-w-3xl leading-relaxed">
-                Select your preferred creative path below: use natural language and voice assistance, or sketch your custom cake freely on our 2D canvas (Uniqlo UTme! style) for AI refinement.
+            </div>
+          </div>
+
+          
+          {(() => {
+            const formLock = getOptionLockState("form");
+            const voiceLock = getOptionLockState("voice");
+            const sketchLock = getOptionLockState("sketch");
+            const activeLock =
+              creationMode === "FORM_SPECS"
+                ? formLock
+                : creationMode === "PROMPT_VOICE"
+                  ? voiceLock
+                  : sketchLock;
+
+            return (
+              <>
+          <div className="w-full max-w-5xl mb-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+              
+              <button
+                type="button"
+                aria-disabled={formLock.locked}
+                onClick={() => {
+                  if (isOptionExpanded && creationMode === "FORM_SPECS") {
+                    setIsOptionExpanded(false);
+                  } else {
+                    setCreationMode("FORM_SPECS");
+                    setIsOptionExpanded(true);
+                  }
+                }}
+                className={`group flex items-center justify-between gap-3 py-4 px-5 rounded-2xl text-left transition-all duration-200 border cursor-pointer ${
+                  isOptionExpanded && creationMode === "FORM_SPECS"
+                    ? formLock.locked
+                      ? "bg-[#F3EDE9] text-[#4C0816] border-[#7A3E2D]/40 shadow-sm"
+                      : "bg-[#4C0816] text-[#FFDEA4] shadow-lg border-[#4C0816]"
+                    : formLock.locked
+                      ? "bg-[#F9F2EE]/80 text-[#71594D] border-[#7A3E2D]/20 hover:border-[#7A3E2D]/40"
+                      : "bg-white text-[#4C0816] border-[#7A3E2D]/20 hover:border-[#4C0816]/50 hover:shadow-sm"
+                }`}
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                      formLock.locked
+                        ? "bg-[#E5D7D0] text-[#71594D]"
+                        : isOptionExpanded && creationMode === "FORM_SPECS"
+                          ? "bg-[#280006] text-[#FFDEA4]"
+                          : "bg-[#F9F2EE] text-[#4C0816] group-hover:bg-[#EDCDBE]/50"
+                    }`}
+                  >
+                    <Icon name={formLock.locked ? "build_circle" : "tune"} className="text-[20px]" />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="font-headline font-bold text-sm sm:text-base truncate block">
+                      {t.studio.option1Title}
+                    </span>
+                    {formLock.locked && (
+                      <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold uppercase tracking-wide">
+                        {formLock.badge}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <Icon
+                  name={
+                    isOptionExpanded && creationMode === "FORM_SPECS"
+                      ? "expand_less"
+                      : "expand_more"
+                  }
+                  className="text-[20px] shrink-0 opacity-75"
+                />
+              </button>
+
+              
+              <button
+                type="button"
+                aria-disabled={voiceLock.locked}
+                onClick={() => {
+                  if (isOptionExpanded && creationMode === "PROMPT_VOICE") {
+                    setIsOptionExpanded(false);
+                  } else {
+                    setCreationMode("PROMPT_VOICE");
+                    if (!voiceLock.locked) {
+                      setSelectedTiers(1);
+                      setSelectedSizeCm(20);
+                      setSelectedSponge(SPONGE_FLAVORS[1]);
+                      setSelectedColor(PASTEL_PALETTE[4]);
+                      setLetteringTextInput("");
+                    }
+                    setIsOptionExpanded(true);
+                  }
+                }}
+                className={`group flex items-center justify-between gap-3 py-4 px-5 rounded-2xl text-left transition-all duration-200 border cursor-pointer ${
+                  isOptionExpanded && creationMode === "PROMPT_VOICE"
+                    ? voiceLock.locked
+                      ? "bg-[#F3EDE9] text-[#4C0816] border-[#7A3E2D]/40 shadow-sm"
+                      : "bg-[#4C0816] text-[#FFDEA4] shadow-lg border-[#4C0816]"
+                    : voiceLock.locked
+                      ? "bg-[#F9F2EE]/80 text-[#71594D] border-[#7A3E2D]/20 hover:border-[#7A3E2D]/40"
+                      : "bg-white text-[#4C0816] border-[#7A3E2D]/20 hover:border-[#4C0816]/50 hover:shadow-sm"
+                }`}
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                      voiceLock.locked
+                        ? "bg-[#E5D7D0] text-[#71594D]"
+                        : isOptionExpanded && creationMode === "PROMPT_VOICE"
+                          ? "bg-[#280006] text-[#FFDEA4]"
+                          : "bg-[#F9F2EE] text-[#4C0816] group-hover:bg-[#EDCDBE]/50"
+                    }`}
+                  >
+                    <Icon name={voiceLock.locked ? "build_circle" : "mic"} className="text-[20px]" />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="font-headline font-bold text-sm sm:text-base truncate block">
+                      {t.studio.option2Title}
+                    </span>
+                    {voiceLock.locked && (
+                      <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold uppercase tracking-wide">
+                        {voiceLock.badge}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <Icon
+                  name={
+                    isOptionExpanded && creationMode === "PROMPT_VOICE"
+                      ? "expand_less"
+                      : "expand_more"
+                  }
+                  className="text-[20px] shrink-0 opacity-75"
+                />
+              </button>
+
+              
+              <button
+                type="button"
+                aria-disabled={sketchLock.locked}
+                onClick={() => {
+                  if (isOptionExpanded && creationMode === "SKETCH_CANVAS") {
+                    setIsOptionExpanded(false);
+                  } else {
+                    setCreationMode("SKETCH_CANVAS");
+                    if (!sketchLock.locked) {
+                      setIsDrawMode(true);
+                    }
+                    setIsOptionExpanded(true);
+                  }
+                }}
+                className={`group flex items-center justify-between gap-3 py-4 px-5 rounded-2xl text-left transition-all duration-200 border cursor-pointer ${
+                  isOptionExpanded && creationMode === "SKETCH_CANVAS"
+                    ? sketchLock.locked
+                      ? "bg-[#F3EDE9] text-[#4C0816] border-[#7A3E2D]/40 shadow-sm"
+                      : "bg-[#4C0816] text-[#FFDEA4] shadow-lg border-[#4C0816]"
+                    : sketchLock.locked
+                      ? "bg-[#F9F2EE]/80 text-[#71594D] border-[#7A3E2D]/20 hover:border-[#7A3E2D]/40"
+                      : "bg-white text-[#4C0816] border-[#7A3E2D]/20 hover:border-[#4C0816]/50 hover:shadow-sm"
+                }`}
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                      sketchLock.locked
+                        ? "bg-[#E5D7D0] text-[#71594D]"
+                        : isOptionExpanded && creationMode === "SKETCH_CANVAS"
+                          ? "bg-[#280006] text-[#FFDEA4]"
+                          : "bg-[#F9F2EE] text-[#4C0816] group-hover:bg-[#EDCDBE]/50"
+                    }`}
+                  >
+                    <Icon name={sketchLock.locked ? "build_circle" : "palette"} className="text-[20px]" />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="font-headline font-bold text-sm sm:text-base truncate block">
+                      {t.studio.option3Title}
+                    </span>
+                    {sketchLock.locked && (
+                      <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold uppercase tracking-wide">
+                        {sketchLock.badge}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <Icon
+                  name={
+                    isOptionExpanded && creationMode === "SKETCH_CANVAS"
+                      ? "expand_less"
+                      : "expand_more"
+                  }
+                  className="text-[20px] shrink-0 opacity-75"
+                />
+              </button>
+            </div>
+          </div>
+
+          
+          {!isOptionExpanded ? (
+            <div key="studio-collapsed" className="w-full max-w-5xl rounded-3xl border border-dashed border-[#7A3E2D]/25 bg-white/60 py-12 px-6 text-center space-y-2 client-tab-panel">
+              <div className="mx-auto w-12 h-12 rounded-full bg-[#F3EDE9] text-[#4C0816] flex items-center justify-center">
+                <Icon name="cake" className="text-[22px]" />
+              </div>
+              <p className="font-headline font-bold text-base text-[#4C0816]">
+                {t.studio.chooseMethodTitle}
+              </p>
+              <p className="text-xs text-[#71594D]">
+                {t.studio.chooseMethodSubtitle}
               </p>
             </div>
-          </div>
-
-          
-          <div className="w-full max-w-5xl mb-6">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-1.5 bg-[#F3EDE9] rounded-2xl border border-[#7A3E2D]/20 shadow-xs">
-              
-              <button
-                type="button"
-                onClick={() => setCreationMode("FORM_SPECS")}
-                className={`flex items-center gap-3 py-3.5 px-4 rounded-xl text-left transition-all cursor-pointer ${
-                  creationMode === "FORM_SPECS"
-                    ? "bg-[#4C0816] text-[#FFDEA4] shadow-md border border-[#C9A45C]/40"
-                    : "text-[#71594D] hover:text-[#4C0816] hover:bg-white/60"
-                }`}
-              >
-                <div
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                    creationMode === "FORM_SPECS"
-                      ? "bg-[#280006] text-[#FFDEA4]"
-                      : "bg-[#EDCDBE]/50 text-[#71594D]"
-                  }`}
-                >
-                  <Icon name="tune" className="text-[20px]" />
-                </div>
-                <div className="text-left flex flex-col">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-headline font-bold text-xs sm:text-sm">Option 1: Specs Form (3NF)</span>
-                    <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-[#2D6A4F] text-white">
-                      FORM
-                    </span>
-                  </div>
-                  <span className="text-[10px] font-normal opacity-80">Select tiers, size, sponge flavor &amp; color</span>
-                </div>
-              </button>
-
-              
-              <button
-                type="button"
-                onClick={() => {
-                  setCreationMode("PROMPT_VOICE");
-                  setSelectedTiers(1);
-                  setSelectedSizeCm(20);
-                  setSelectedSponge(SPONGE_FLAVORS[1]);
-                  setSelectedColor(PASTEL_PALETTE[4]);
-                  setLetteringTextInput("");
-                }}
-                className={`flex items-center gap-3 py-3.5 px-4 rounded-xl text-left transition-all cursor-pointer ${
-                  creationMode === "PROMPT_VOICE"
-                    ? "bg-[#4C0816] text-[#FFDEA4] shadow-md border border-[#C9A45C]/40"
-                    : "text-[#71594D] hover:text-[#4C0816] hover:bg-white/60"
-                }`}
-              >
-                <div
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                    creationMode === "PROMPT_VOICE"
-                      ? "bg-[#280006] text-[#FFDEA4]"
-                      : "bg-[#EDCDBE]/50 text-[#71594D]"
-                  }`}
-                >
-                  <Icon name="mic" className="text-[20px]" />
-                </div>
-                <div className="text-left flex flex-col">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-headline font-bold text-xs sm:text-sm">Option 2: Voice &amp; Prompt</span>
-                    <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-[#C9A45C] text-[#280006]">
-                      AI VOICE
-                    </span>
-                  </div>
-                  <span className="text-[10px] font-normal opacity-80">Speak or type freely, AI extracts specs</span>
-                </div>
-              </button>
-
-              
-              <button
-                type="button"
-                onClick={() => {
-                  setCreationMode("SKETCH_CANVAS");
-                  setIsDrawMode(true);
-                }}
-                className={`flex items-center gap-3 py-3.5 px-4 rounded-xl text-left transition-all cursor-pointer ${
-                  creationMode === "SKETCH_CANVAS"
-                    ? "bg-[#4C0816] text-[#FFDEA4] shadow-md border border-[#C9A45C]/40"
-                    : "text-[#71594D] hover:text-[#4C0816] hover:bg-white/60"
-                }`}
-              >
-                <div
-                  className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                    creationMode === "SKETCH_CANVAS"
-                      ? "bg-[#280006] text-[#FFDEA4]"
-                      : "bg-[#EDCDBE]/50 text-[#71594D]"
-                  }`}
-                >
-                  <Icon name="palette" className="text-[20px]" />
-                </div>
-                <div className="text-left flex flex-col">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-headline font-bold text-xs sm:text-sm">Option 3: 2D Canvas Sketch</span>
-                    <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-[#C9A45C] text-[#280006]">
-                      UNIQLO
-                    </span>
-                  </div>
-                  <span className="text-[10px] font-normal opacity-80">Sketch directly &amp; render concept</span>
-                </div>
-              </button>
+          ) : activeLock.locked ? (
+            <div key="studio-maintenance" className="w-full max-w-5xl rounded-3xl border border-[#7A3E2D]/25 bg-white py-14 px-6 text-center space-y-2.5 shadow-sm client-tab-panel">
+              <div className="mx-auto w-12 h-12 rounded-full bg-amber-50 border border-amber-200 text-amber-800 flex items-center justify-center">
+                <Icon name="build_circle" className="text-[24px]" />
+              </div>
+              <p className="font-headline font-bold text-lg text-[#4C0816]">
+                {activeLock.isMaintenance
+                  ? locale === "vi"
+                    ? "Đang bảo trì — Hẹn gặp lại quý khách!"
+                    : "Under Maintenance — See You Again Soon!"
+                  : locale === "vi"
+                  ? "Đã hết lượt hôm nay — Hẹn gặp lại quý khách ngày mai!"
+                  : "Daily Limit Reached — See You Tomorrow!"}
+              </p>
+              <p className="text-xs sm:text-sm text-[#71594D] max-w-md mx-auto">
+                {activeLock.reason}
+              </p>
             </div>
-          </div>
-
-          
-          {creationMode === "SKETCH_CANVAS" ? (
-            <div className="w-full max-w-6xl bg-white rounded-3xl border-[1.5px] border-[#7A3E2D]/20 shadow-xl p-6 sm:p-8 lg:p-10 space-y-6 animate-in fade-in duration-300">
-              
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-[#7A3E2D]/15 gap-3">
+          ) : creationMode === "SKETCH_CANVAS" ? (
+            <div key="studio-sketch" className="w-full max-w-6xl bg-white rounded-3xl border-[1.5px] border-[#7A3E2D]/20 shadow-xl p-5 sm:p-7 space-y-5 client-tab-panel">
+              <div className="flex items-center justify-between pb-3.5 border-b border-[#7A3E2D]/15 gap-3">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-[#4C0816] text-[#FFDEA4] flex items-center justify-center shadow-xs">
                     <Icon name="draw" className="text-[22px]" />
                   </div>
                   <div>
                     <h2 className="font-headline font-bold text-lg sm:text-xl text-[#4C0816]">
-                      2D Freehand Sketch Canvas (Uniqlo UTme! Style)
+                      {locale === "vi" ? "Bảng vẽ bánh 2D" : "2D Canvas Atelier"}
                     </h2>
                     <p className="text-xs text-[#71594D]">
-                      Draw your cake concept freely. Use zoom controls to sketch fine details. CustomCakeAI will synthesize your outlines into an artisanal cake masterpiece.
+                      {locale === "vi" ? "Tự do vẽ phác thảo chiếc bánh của bạn" : "Freehand Custom Sketchpad"}
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-bold px-3 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] border border-[#2D6A4F]/20 flex items-center gap-1">
-                    <Icon name="verified" className="text-[13px]" />
-                    <span>Real-time Physics Guard (RQ3)</span>
-                  </span>
-                </div>
               </div>
 
-              
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                
-                <div className="lg:col-span-4 space-y-4">
-                  
-                  <div className="space-y-3 bg-[#FFF8F4] p-4 rounded-2xl border border-[#7A3E2D]/15">
-                    <label className="text-xs font-bold text-[#4C0816] uppercase tracking-wider block">
-                      1. Cake Mold &amp; Tiers
-                    </label>
-                    
-                    <div className="grid grid-cols-2 gap-2">
-                      {[1, 2].map((t) => (
-                        <button
-                          key={t}
-                          type="button"
-                          onClick={() => setSketchTiers(t as 1 | 2)}
-                          className={`py-2 px-3 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
-                            sketchTiers === t
-                              ? "bg-[#4C0816] text-[#FFDEA4] border-[#4C0816] shadow-xs"
-                              : "bg-white text-[#71594D] border-[#7A3E2D]/20 hover:bg-[#F3EDE9]"
-                          }`}
-                        >
-                          {t === 1 ? "Single Tier" : "Two Tiers"}
-                        </button>
-                      ))}
-                    </div>
-
-                    
-                    <div className="grid grid-cols-3 gap-2 pt-1">
-                      {[
-                        { id: "round", label: "Round ⭕" },
-                        { id: "heart", label: "Heart ❤️" },
-                        { id: "square", label: "Square ⬛" },
-                      ].map((s) => (
-                        <button
-                          key={s.id}
-                          type="button"
-                          onClick={() => setSketchShape(s.id as any)}
-                          className={`py-1.5 px-2 rounded-lg text-xs font-semibold transition-all border cursor-pointer ${
-                            sketchShape === s.id
-                              ? "bg-[#4C0816] text-[#FFDEA4] border-[#4C0816]"
-                              : "bg-white text-[#71594D] border-[#7A3E2D]/20 hover:bg-[#F3EDE9]"
-                          }`}
-                        >
-                          {s.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  
-                  <div className="space-y-3 bg-[#FFF8F4] p-4 rounded-2xl border border-[#7A3E2D]/15">
-                    <div className="flex items-center justify-between">
-                      <label className="text-xs font-bold text-[#4C0816] uppercase tracking-wider block">
-                        2. Dimensions &amp; Feasibility
-                      </label>
-                      <span className="text-[10px] font-mono text-[#71594D]">Δ ≥ 4cm</span>
-                    </div>
-
-                    
-                    <div className="space-y-1">
-                      <div className="flex justify-between text-xs text-[#71594D]">
-                        <span>Lower Tier Diameter</span>
-                        <span className="font-bold text-[#280006] font-mono">{sketchBottomSize} cm</span>
-                      </div>
-                      <div className="grid grid-cols-3 gap-2">
-                        {[20, 24, 28].map((size) => (
-                          <button
-                            key={size}
-                            type="button"
-                            onClick={() => setSketchBottomSize(size)}
-                            className={`py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
-                              sketchBottomSize === size
-                                ? "bg-[#4C0816] text-[#FFDEA4] border-[#4C0816]"
-                                : "bg-white text-[#71594D] border-[#7A3E2D]/20 hover:bg-[#F3EDE9]"
-                            }`}
-                          >
-                            {size} cm
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    
-                    {sketchTiers === 2 && (
-                      <div className="space-y-1 pt-2 border-t border-[#7A3E2D]/10">
-                        <div className="flex justify-between text-xs text-[#71594D]">
-                          <span>Upper Tier Diameter</span>
-                          <span className="font-bold text-[#280006] font-mono">{sketchTopSize} cm</span>
-                        </div>
-                        <div className="grid grid-cols-4 gap-1.5">
-                          {[14, 16, 18, 20].map((size) => (
-                            <button
-                              key={size}
-                              type="button"
-                              onClick={() => setSketchTopSize(size)}
-                              className={`py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
-                                sketchTopSize === size
-                                  ? "bg-[#4C0816] text-[#FFDEA4] border-[#4C0816]"
-                                  : "bg-white text-[#71594D] border-[#7A3E2D]/20 hover:bg-[#F3EDE9]"
-                              }`}
-                            >
-                              {size} cm
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    
-                    <div className="pt-1">
-                      {isSketchPhysicsValid ? (
-                        <div className="p-2.5 bg-[#D8F3DC] border border-[#2D6A4F]/30 rounded-xl flex items-center gap-2 text-xs text-[#2D6A4F] font-semibold">
-                          <Icon name="check_circle" className="text-[16px]" />
-                          <span>Structural feasibility approved</span>
-                        </div>
-                      ) : (
-                        <div className="p-2.5 bg-[#FEE2E2] border border-[#B91C1C]/30 rounded-xl flex items-center gap-2 text-xs text-[#991B1B] font-semibold animate-pulse">
-                          <Icon name="warning" className="text-[16px]" />
-                          <span>Alert: Lower tier must be ≥4cm wider than upper tier!</span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  
-                  <div className="space-y-2 bg-[#FFF8F4] p-4 rounded-2xl border border-[#7A3E2D]/15">
-                    <label className="text-xs font-bold text-[#4C0816] uppercase tracking-wider block">
-                      3. Base Frosting Color
-                    </label>
-                    <div className="grid grid-cols-4 gap-2">
-                      {PASTEL_PALETTE.slice(0, 8).map((p) => {
-                        const isSelected = sketchFrostingColor.hex === p.hex;
-                        return (
-                          <button
-                            key={p.name}
-                            type="button"
-                            onClick={() => setSketchFrostingColor(p)}
-                            className={`p-2 rounded-xl flex flex-col items-center gap-1 border transition-all cursor-pointer ${
-                              isSelected
-                                ? "ring-2 ring-[#4C0816] border-[#4C0816] bg-white shadow-xs"
-                                : "border-[#7A3E2D]/20 bg-white/70 hover:bg-white"
-                            }`}
-                          >
-                            <div
-                              className="w-5 h-5 rounded-full border border-black/10 shadow-xs"
-                              style={{ backgroundColor: p.hex }}
-                            />
-                            <span className="text-[9px] font-bold text-[#71594D] truncate w-full text-center">
-                              {p.name.split(" ")[0]}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  
-                  <div className="space-y-1.5 bg-[#FFF8F4] p-4 rounded-2xl border border-[#7A3E2D]/15">
-                    <label className="text-xs font-bold text-[#4C0816] uppercase tracking-wider block">
-                      4. Inscription on Cake
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={30}
-                      placeholder="e.g. Sweet Birthday An"
-                      value={sketchLettering}
-                      onChange={(e) => setSketchLettering(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-[#7A3E2D]/20 rounded-xl text-xs font-serif italic text-[#4C0816] placeholder-[#71594D]/50 focus:outline-none focus:ring-1 focus:ring-[#4C0816]"
-                    />
-                  </div>
-                </div>
-
-                
-                <div className="lg:col-span-8 space-y-4">
-                  
-                  <div className="bg-[#FFF8F4] p-3 rounded-2xl border border-[#7A3E2D]/20 shadow-xs flex flex-wrap items-center justify-between gap-3">
-                    
-                    <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-[#7A3E2D]/15">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDrawTool("pencil");
-                          setIsDrawMode(true);
-                        }}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-all cursor-pointer ${
-                          drawTool === "pencil"
-                            ? "bg-[#4C0816] text-[#FFDEA4] shadow-xs"
-                            : "text-[#71594D] hover:bg-[#F3EDE9]"
-                        }`}
-                      >
-                        <Icon name="edit" className="text-[14px]" />
-                        <span>Brush</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDrawTool("eraser");
-                          setIsDrawMode(true);
-                        }}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition-all cursor-pointer ${
-                          drawTool === "eraser"
-                            ? "bg-[#4C0816] text-[#FFDEA4] shadow-xs"
-                            : "text-[#71594D] hover:bg-[#F3EDE9]"
-                        }`}
-                      >
-                        <Icon name="ink_eraser" className="text-[14px]" />
-                        <span>Eraser</span>
-                      </button>
-                    </div>
-
-                    
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] font-bold uppercase text-[#71594D]">Size:</span>
-                      {[3, 6, 10].map((sz) => (
-                        <button
-                          key={sz}
-                          type="button"
-                          onClick={() => setDrawSize(sz)}
-                          className={`w-7 h-7 rounded-lg text-xs font-bold border flex items-center justify-center transition-all cursor-pointer ${
-                            drawSize === sz
-                              ? "bg-[#4C0816] text-[#FFDEA4] border-[#4C0816]"
-                              : "bg-white text-[#71594D] border-[#7A3E2D]/20 hover:bg-[#F3EDE9]"
-                          }`}
-                        >
-                          {sz === 3 ? "S" : sz === 6 ? "M" : "L"}
-                        </button>
-                      ))}
-                    </div>
-
-                    
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={handleUndoDraw}
-                        title="Undo stroke"
-                        className="p-1.5 rounded-lg bg-white border border-[#7A3E2D]/20 text-[#71594D] hover:text-[#4C0816] hover:bg-[#F3EDE9] transition-all cursor-pointer"
-                      >
-                        <Icon name="undo" className="text-[16px]" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleRedoDraw}
-                        title="Redo stroke"
-                        className="p-1.5 rounded-lg bg-white border border-[#7A3E2D]/20 text-[#71594D] hover:text-[#4C0816] hover:bg-[#F3EDE9] transition-all cursor-pointer"
-                      >
-                        <Icon name="redo" className="text-[16px]" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleClearDrawings}
-                        title="Clear all drawings"
-                        className="p-1.5 rounded-lg bg-white border border-[#7A3E2D]/20 text-[#991B1B] hover:bg-[#FEE2E2] transition-all cursor-pointer"
-                      >
-                        <Icon name="delete_sweep" className="text-[16px]" />
-                      </button>
-                    </div>
-
-                    
-                    <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-[#7A3E2D]/15">
-                      <button
-                        type="button"
-                        onClick={handleZoomOut}
-                        disabled={sketchZoom <= 50}
-                        title="Zoom Out"
-                        className="w-7 h-7 rounded-lg flex items-center justify-center text-[#71594D] hover:text-[#4C0816] hover:bg-[#F3EDE9] disabled:opacity-40 transition-all cursor-pointer"
-                      >
-                        <Icon name="remove" className="text-[16px]" />
-                      </button>
-                      <span className="text-xs font-mono font-bold text-[#4C0816] px-1.5 select-none min-w-[42px] text-center">
-                        {sketchZoom}%
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleZoomIn}
-                        disabled={sketchZoom >= 200}
-                        title="Zoom In"
-                        className="w-7 h-7 rounded-lg flex items-center justify-center text-[#71594D] hover:text-[#4C0816] hover:bg-[#F3EDE9] disabled:opacity-40 transition-all cursor-pointer"
-                      >
-                        <Icon name="add" className="text-[16px]" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleResetZoom}
-                        title="Reset 100%"
-                        className="px-2 py-1 text-[10px] font-bold text-[#71594D] hover:text-[#4C0816] hover:bg-[#F3EDE9] rounded transition-all cursor-pointer"
-                      >
-                        Fit
-                      </button>
-                    </div>
-                  </div>
-
-                  
-                  <div className="flex flex-wrap items-center gap-2 p-2.5 bg-[#FFF8F4] rounded-xl border border-[#7A3E2D]/15">
-                    <span className="text-[10px] font-bold text-[#71594D] uppercase">Palette:</span>
-                    {DRAWING_PASTEL_PALETTE.map((c) => (
-                      <button
-                        key={c.hex}
-                        type="button"
-                        onClick={() => {
-                          setDrawColor(c.hex);
-                          setDrawTool("pencil");
-                          setIsDrawMode(true);
-                        }}
-                        title={c.name}
-                        className={`w-6 h-6 rounded-full border transition-all cursor-pointer ${
-                          drawColor === c.hex
-                            ? "ring-2 ring-[#4C0816] scale-110 shadow-xs"
-                            : "border-black/20 hover:scale-105"
-                        }`}
-                        style={{ backgroundColor: c.hex }}
-                      />
-                    ))}
-                  </div>
-
-                  
-                  <div className="relative w-full h-[560px] bg-gradient-to-b from-[#FFFDFB] to-[#F7ECE4] rounded-3xl border-2 border-[#7A3E2D]/25 shadow-inner overflow-hidden flex items-center justify-center select-none">
-                    
-                    <div
-                      className="relative w-[640px] h-[520px] flex items-center justify-center transition-transform duration-150 ease-out"
-                      style={{
-                        transform: `scale(${sketchZoom / 100})`,
-                        transformOrigin: "center center",
-                      }}
-                    >
-                      
-                      <div className="absolute bottom-6 w-96 h-10 bg-neutral-300 rounded-full shadow-lg border border-neutral-400/40 z-0 flex items-center justify-center">
-                        <div className="w-64 h-4 bg-neutral-200 rounded-full shadow-inner" />
-                      </div>
-
-                      
-                      <canvas
-                        ref={drawingCanvasRef}
-                        width={640}
-                        height={520}
-                        onPointerDown={handleStartDrawing}
-                        onPointerMove={handleDraw}
-                        onPointerUp={handleEndDrawing}
-                        onPointerLeave={handleEndDrawing}
-                        className="absolute inset-0 w-full h-full z-20 touch-none cursor-crosshair"
-                      />
-
-                      
-                      <div className="relative z-10 flex flex-col items-center mb-10 pointer-events-none">
-                        
-                        {sketchTiers === 2 && (
-                          <div className="relative flex flex-col items-center -mb-2 z-10">
-                            <div
-                              className="shadow-md border-x border-t border-[#7A3E2D]/20 flex items-center justify-center transition-all duration-300"
-                              style={{
-                                width: `${sketchTopSize * 14}px`,
-                                height: "85px",
-                                background: `linear-gradient(to bottom, ${sketchFrostingColor.hex}ee, ${sketchFrostingColor.hex})`,
-                                borderRadius: sketchShape === "round" ? "20px 20px 6px 6px" : "8px 8px 3px 3px",
-                              }}
-                            >
-                              <span className="text-xs font-bold text-[#4C0816]/70 uppercase font-mono">
-                                Tier 2 • {sketchTopSize} cm
-                              </span>
-                            </div>
-                          </div>
-                        )}
-
-                        
-                        <div className="relative flex flex-col items-center">
-                          <div
-                            className="shadow-lg border border-[#7A3E2D]/25 flex flex-col items-center justify-center transition-all duration-300"
-                            style={{
-                              width: `${sketchBottomSize * 14}px`,
-                              height: sketchTiers === 2 ? "120px" : "160px",
-                              background: `linear-gradient(to bottom, ${sketchFrostingColor.hex}, #E9A797)`,
-                              borderRadius: sketchShape === "round" ? "24px 24px 10px 10px" : "10px 10px 4px 4px",
-                            }}
-                          >
-                            <span className="text-sm font-extrabold text-[#4C0816]/80 uppercase font-mono">
-                              Tier {sketchTiers === 2 ? "1" : "Base"} • {sketchBottomSize} cm
-                            </span>
-                            {sketchLettering && (
-                              <span className="text-sm font-serif font-bold text-[#4C0816] italic mt-1.5 drop-shadow-xs">
-                                "{sketchLettering}"
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  
-                  <div className="p-4 bg-[#FFF8F4] rounded-2xl border border-[#7A3E2D]/20 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
-                    <div className="flex items-center gap-2.5 text-xs text-[#71594D]">
-                      <span className="w-8 h-8 rounded-full bg-[#EDCDBE] text-[#4C0816] flex items-center justify-center shrink-0">
-                        <Icon name="draw" className="text-[18px]" />
-                      </span>
-                      <p className="leading-snug">
-                        Draw your cake freely. When satisfied, click below to capture your canvas sketch. AI will refine it into <strong>3 realistic confectionery concepts</strong>.
-                      </p>
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={!isSketchPhysicsValid}
-                      onClick={handleGenerateFromSketch}
-                      className="w-full sm:w-auto px-7 h-12 rounded-full bg-[#4C0816] hover:bg-[#58111A] disabled:opacity-50 text-[#FFDEA4] font-headline font-bold text-xs sm:text-sm shadow-md hover:shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap border border-[#C9A45C]/30"
-                    >
-                      <Icon name="palette" className="text-[18px] text-[#C9A45C]" />
-                      <span>Capture &amp; AI Generate Cake →</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <SketchCanvas
+                shape={sketchShape}
+                onShapeChange={setSketchShape}
+                tiers={sketchTiers}
+                onTiersChange={setSketchTiers}
+                bottomDiameterCm={sketchBottomSize}
+                onBottomDiameterChange={setSketchBottomSize}
+                topDiameterCm={sketchTopSize}
+                onTopDiameterChange={setSketchTopSize}
+                frostingColor={sketchFrostingColor}
+                onFrostingColorChange={(sw) => {
+                  const found = PASTEL_PALETTE.find((c) => c.name === sw.name) || PASTEL_PALETTE[0];
+                  setSketchFrostingColor(found);
+                }}
+                frostingPalette={PASTEL_PALETTE}
+                spongeFlavors={SPONGE_FLAVORS}
+                selectedSponge={selectedSponge}
+                onSpongeChange={(sp) => {
+                  const found = SPONGE_FLAVORS.find((item) => item.id === sp.id);
+                  if (found) setSelectedSponge(found);
+                }}
+                letteringText={sketchLettering}
+                onLetteringTextChange={setSketchLettering}
+                onGenerateSketch={handleGenerateFromSketch}
+                onCancelToStudio={() => setIsOptionExpanded(false)}
+              />
             </div>
           ) : creationMode === "FORM_SPECS" ? (
           
-          <div className="w-full max-w-5xl bg-white rounded-3xl border-[1.5px] border-[#7A3E2D]/20 shadow-xl p-6 sm:p-8 lg:p-10 space-y-8 animate-in fade-in duration-300">
+          <div key="studio-form" className="w-full max-w-5xl bg-white rounded-3xl border-[1.5px] border-[#7A3E2D]/20 shadow-xl p-6 sm:p-8 lg:p-10 space-y-8 client-tab-panel">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
               
               <div className="lg:col-span-7 space-y-6">
-                <div className="flex items-center justify-between pb-3 border-b border-[#7A3E2D]/15">
+                <div className="flex items-center pb-3 border-b border-[#7A3E2D]/15">
                   <h2 className="font-headline font-bold text-lg text-[#4C0816] flex items-center gap-2">
                     <div className="w-7 h-7 rounded-lg bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
                       <Icon name="tune" className="text-[18px]" />
                     </div>
-                    <span>Option 1: Culinary Cake Specifications (3NF Schema)</span>
+                    <span>{t.studio.option1Title}</span>
                   </h2>
-                  <span className="text-xs text-[#71594D]">Atelier Kitchen Standards</span>
                 </div>
 
                 
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
-                      Sponge Flavor &amp; Crumb Density
+                      {locale === "vi" ? "Hương vị & Độ mềm cốt bánh" : "Sponge Flavor & Crumb Density"}
                     </label>
                     <span className="text-[10px] font-bold text-[#4C0816] bg-[#fddccc] px-2 py-0.5 rounded-full">
-                      {selectedSponge.densityClass}
+                      {locale === "vi"
+                        ? SPONGE_VI[selectedSponge.id]?.densityClass ?? selectedSponge.densityClass
+                        : selectedSponge.densityClass}
                     </span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {SPONGE_FLAVORS.map((sp) => {
                       const isSelected = selectedSponge.id === sp.id;
+                      const spVi = SPONGE_VI[sp.id];
                       return (
                         <button
                           key={sp.id}
@@ -2550,7 +2690,7 @@ export default function StudioView() {
                           <div className="flex items-center justify-between w-full mb-1">
                             <span className="font-headline font-bold text-xs sm:text-sm flex items-center gap-1.5 truncate">
                               <Icon name={sp.icon} className={`text-[16px] ${isSelected ? "text-[#C9A45C]" : "text-[#71594D]"}`} />
-                              {sp.name}
+                              {locale === "vi" ? spVi?.name ?? sp.name : sp.name}
                             </span>
                             {sp.surcharge > 0 && (
                               <span className={`text-[10px] font-bold shrink-0 ml-1 ${isSelected ? "text-[#FFDEA4]" : "text-[#4C0816]"}`}>
@@ -2559,7 +2699,7 @@ export default function StudioView() {
                             )}
                           </div>
                           <p className={`text-[11px] leading-tight line-clamp-2 ${isSelected ? "text-white/80" : "text-[#71594D]"}`}>
-                            {sp.subtext}
+                            {locale === "vi" ? spVi?.subtext ?? sp.subtext : sp.subtext}
                           </p>
                         </button>
                       );
@@ -2570,7 +2710,7 @@ export default function StudioView() {
                 
                 <div className="space-y-2">
                   <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
-                    Cake Structure &amp; Tiers
+                    {locale === "vi" ? "Kiểu dáng & Số tầng bánh" : "Cake Structure & Tiers"}
                   </label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <button
@@ -2585,14 +2725,16 @@ export default function StudioView() {
                       <div className="flex items-center justify-between mb-1">
                         <span className="font-headline font-bold text-sm text-[#4C0816] flex items-center gap-1.5">
                           <Icon name="layers" className="text-[18px]" />
-                          1 Tier Cake
+                          {locale === "vi" ? "Bánh 1 tầng" : "1 Tier Cake"}
                         </span>
                         <span className="px-2 py-0.5 rounded-full bg-white text-[#4C0816] text-[10px] font-bold">
-                          Default
+                          {locale === "vi" ? "Tiêu chuẩn" : "Default"}
                         </span>
                       </div>
                       <p className="text-xs text-[#71594D]">
-                        Standard celebration cake. Ideal for centerpieces and family birthdays.
+                        {locale === "vi"
+                          ? "Bánh kem 1 tầng gọn đẹp, ấm cúng cho tiệc sinh nhật gia đình."
+                          : "Standard celebration cake. Ideal for centerpieces and family birthdays."}
                       </p>
                     </button>
 
@@ -2608,12 +2750,14 @@ export default function StudioView() {
                       <div className="flex items-center justify-between mb-1">
                         <span className="font-headline font-bold text-sm text-[#280006] flex items-center gap-1.5">
                           <Icon name="dynamic_feed" className="text-[18px]" />
-                          2 Tiers Cake
+                          {locale === "vi" ? "Bánh 2 tầng" : "2 Tiers Cake"}
                         </span>
                         <span className="font-bold text-xs text-[#4C0816]">+40,000 VND</span>
                       </div>
                       <p className="text-xs text-[#71594D]">
-                        Artisanal double-layer architecture (16cm top + 22cm base tier).
+                        {locale === "vi"
+                          ? "Bánh 2 tầng sang trọng (tầng trên 16cm + tầng dưới 22cm)."
+                          : "Artisanal double-layer architecture (16cm top + 22cm base tier)."}
                       </p>
                     </button>
                   </div>
@@ -2623,10 +2767,10 @@ export default function StudioView() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
-                      Cake Diameter &amp; Serving Size
+                      {locale === "vi" ? "Kích thước bánh & Số người ăn" : "Cake Diameter & Serving Size"}
                     </label>
                     <span className="text-[10px] font-bold text-[#C9A45C] bg-[#FFF8F4] px-2 py-0.5 rounded border border-[#7A3E2D]/20">
-                      Standard Recipe Matrix
+                      {locale === "vi" ? "Kích thước chuẩn" : "Standard Recipe Matrix"}
                     </span>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -2651,7 +2795,7 @@ export default function StudioView() {
                               isSelected ? "text-[#EDCDBE]" : "text-[#71594D]"
                             }`}
                           >
-                            {sz.servings}
+                            {getServingsText(sz.servings, locale)}
                           </span>
                           <span
                             className={`text-xs font-bold block mt-1 ${
@@ -2670,7 +2814,7 @@ export default function StudioView() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
-                      Pastel Color Palette
+                      {locale === "vi" ? "Bảng màu kem pastel" : "Pastel Color Palette"}
                     </label>
                     <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/20">
                       <span
@@ -2678,7 +2822,7 @@ export default function StudioView() {
                         style={{ backgroundColor: selectedColor.hex }}
                       />
                       <span className="text-[11px] font-bold text-[#4C0816]">
-                        {selectedColor.name}
+                        {locale === "vi" ? COLOR_VI[selectedColor.name] ?? selectedColor.name : selectedColor.name}
                       </span>
                     </div>
                   </div>
@@ -2687,12 +2831,13 @@ export default function StudioView() {
                   <div className="p-3 rounded-2xl bg-[#FFF8F4] border border-[#7A3E2D]/20 flex flex-wrap items-center gap-2">
                     {PASTEL_PALETTE.map((swatch) => {
                       const isSelected = selectedColor.hex.toLowerCase() === swatch.hex.toLowerCase();
+                      const swatchLabel = locale === "vi" ? COLOR_VI[swatch.name] ?? swatch.name : swatch.name;
                       return (
                         <button
                           key={swatch.name}
                           type="button"
                           onClick={() => setSelectedColor(swatch)}
-                          title={`${swatch.name} (${swatch.hex})`}
+                          title={`${swatchLabel} (${swatch.hex})`}
                           className={`relative w-8 h-8 rounded-full transition-all flex items-center justify-center cursor-pointer ${
                             swatch.border ? "border border-[#7A3E2D]/30" : "border border-black/5"
                           } ${
@@ -2716,7 +2861,7 @@ export default function StudioView() {
 
                     
                     <label
-                      title="Custom shade picker..."
+                      title={locale === "vi" ? "Chọn màu tùy ý..." : "Custom shade picker..."}
                       className="relative w-8 h-8 rounded-full border border-dashed border-[#7A3E2D]/40 bg-white hover:border-[#4C0816] hover:bg-[#F3EDE9] flex items-center justify-center cursor-pointer transition-all hover:scale-105"
                     >
                       <input
@@ -2743,10 +2888,12 @@ export default function StudioView() {
                       htmlFor="board-lettering-input"
                       className="text-xs font-bold text-[#280006] uppercase tracking-wider block"
                     >
-                      Lettering on Cake Board (Free Piped Message)
+                      {locale === "vi"
+                        ? "Chữ viết trên bánh (Miễn phí)"
+                        : "Lettering on Cake Board (Free Piped Message)"}
                     </label>
                     <span className="text-[11px] text-[#71594D]">
-                      {letteringText.length}/35 characters
+                      {letteringText.length}/35 {locale === "vi" ? "ký tự" : "characters"}
                     </span>
                   </div>
                   <div className="relative">
@@ -2756,7 +2903,11 @@ export default function StudioView() {
                       maxLength={35}
                       value={letteringText}
                       onChange={(e) => setLetteringTextInput(e.target.value)}
-                      placeholder="e.g. Happy 5th Birthday An"
+                      placeholder={
+                        locale === "vi"
+                          ? "VD: Chúc mừng sinh nhật Bé An"
+                          : "e.g. Happy 5th Birthday An"
+                      }
                       className="w-full h-11 px-4 pr-10 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/30 text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816] focus:ring-1 focus:ring-[#C9A45C]"
                     />
                     <Icon
@@ -2772,55 +2923,79 @@ export default function StudioView() {
                 <div className="flex items-center gap-2 pb-3 border-b border-[#7A3E2D]/15">
                   <Icon name="receipt_long" className="text-[20px] text-[#4C0816]" />
                   <h3 className="font-headline font-bold text-base text-[#4C0816]">
-                    Technical Summary (Option 1)
+                    {locale === "vi" ? "Tóm tắt lựa chọn (Cách 1)" : "Technical Summary (Option 1)"}
                   </h3>
                 </div>
 
                 <ul className="space-y-3 text-xs text-[#544243]">
                   <li className="flex justify-between pb-2 border-b border-[#7A3E2D]/10">
-                    <span className="text-[#71594D]">Tier Architecture:</span>
-                    <strong className="text-[#280006]">{selectedTiers === 1 ? "1 Tier" : "2 Tiers"}</strong>
+                    <span className="text-[#71594D]">{locale === "vi" ? "Số tầng:" : "Tier Architecture:"}</span>
+                    <strong className="text-[#280006]">
+                      {locale === "vi"
+                        ? selectedTiers === 1
+                          ? "1 tầng"
+                          : "2 tầng"
+                        : selectedTiers === 1
+                        ? "1 Tier"
+                        : "2 Tiers"}
+                    </strong>
                   </li>
                   <li className="flex justify-between pb-2 border-b border-[#7A3E2D]/10">
-                    <span className="text-[#71594D]">Diameter &amp; Servings:</span>
-                    <strong className="text-[#280006]">{selectedSizeCm} cm ({currentSizeObj.servings})</strong>
+                    <span className="text-[#71594D]">{locale === "vi" ? "Kích thước & khẩu phần:" : "Diameter & Servings:"}</span>
+                    <strong className="text-[#280006]">
+                      {selectedSizeCm} cm ({getServingsText(currentSizeObj.servings, locale)})
+                    </strong>
                   </li>
                   <li className="flex justify-between pb-2 border-b border-[#7A3E2D]/10">
-                    <span className="text-[#71594D]">Sponge Flavor:</span>
-                    <strong className="text-[#280006]">{selectedSponge.name}</strong>
+                    <span className="text-[#71594D]">{locale === "vi" ? "Hương vị cốt bánh:" : "Sponge Flavor:"}</span>
+                    <strong className="text-[#280006]">
+                      {locale === "vi" ? SPONGE_VI[selectedSponge.id]?.name ?? selectedSponge.name : selectedSponge.name}
+                    </strong>
                   </li>
                   <li className="flex justify-between pb-2 border-b border-[#7A3E2D]/10">
-                    <span className="text-[#71594D]">Frosting Tone:</span>
+                    <span className="text-[#71594D]">{locale === "vi" ? "Màu kem phủ:" : "Frosting Tone:"}</span>
                     <div className="flex items-center gap-1.5">
                       <span className="w-3 h-3 rounded-full border border-black/10" style={{ backgroundColor: selectedColor.hex }} />
-                      <strong className="text-[#280006]">{selectedColor.name}</strong>
+                      <strong className="text-[#280006]">
+                        {locale === "vi" ? COLOR_VI[selectedColor.name] ?? selectedColor.name : selectedColor.name}
+                      </strong>
                     </div>
                   </li>
                   <li className="flex justify-between pb-2 border-b border-[#7A3E2D]/10">
-                    <span className="text-[#71594D]">Board Lettering:</span>
+                    <span className="text-[#71594D]">{locale === "vi" ? "Chữ viết trên bánh:" : "Board Lettering:"}</span>
                     <strong className="text-[#4C0816] italic">&ldquo;{letteringText}&rdquo;</strong>
                   </li>
                 </ul>
 
                 <div className="space-y-2 pt-2 border-t border-[#7A3E2D]/15">
                   <div className="flex justify-between text-xs text-[#544243]">
-                    <span>Base Tier ({selectedSizeCm}cm):</span>
+                    <span>
+                      {locale === "vi" ? `Bánh nền (${selectedSizeCm}cm):` : `Base Tier (${selectedSizeCm}cm):`}
+                    </span>
                     <span className="font-bold">{currentSizeObj.basePrice.toLocaleString("vi-VN")} VND</span>
                   </div>
                   {tierExtraFee > 0 && (
                     <div className="flex justify-between text-xs text-[#544243]">
-                      <span>2-Tier Dowel Reinforcement:</span>
+                      <span>
+                        {locale === "vi" ? "Phụ thu bánh 2 tầng (trụ đỡ):" : "2-Tier Dowel Reinforcement:"}
+                      </span>
                       <span className="font-bold">+{tierExtraFee.toLocaleString("vi-VN")} VND</span>
                     </div>
                   )}
                   {spongeSurcharge > 0 && (
                     <div className="flex justify-between text-xs text-[#544243]">
-                      <span>Sponge Surcharge ({selectedSponge.name}):</span>
+                      <span>
+                        {locale === "vi"
+                          ? `Phụ thu vị (${SPONGE_VI[selectedSponge.id]?.name ?? selectedSponge.name}):`
+                          : `Sponge Surcharge (${selectedSponge.name}):`}
+                      </span>
                       <span className="font-bold">+{spongeSurcharge.toLocaleString("vi-VN")} VND</span>
                     </div>
                   )}
                   <div className="pt-3 border-t border-[#7A3E2D]/15 flex justify-between items-baseline">
-                    <span className="font-headline font-bold text-sm text-[#4C0816]">Estimated Subtotal:</span>
+                    <span className="font-headline font-bold text-sm text-[#4C0816]">
+                      {locale === "vi" ? "Tạm tính:" : "Estimated Subtotal:"}
+                    </span>
                     <span className="font-headline font-extrabold text-2xl text-[#4C0816] tabular-nums">
                       {baseCakeTotal.toLocaleString("vi-VN")} VND
                     </span>
@@ -2833,7 +3008,11 @@ export default function StudioView() {
                   className="w-full h-12 rounded-full bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] font-headline font-bold text-sm shadow-md hover:shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer mt-4"
                 >
                   <Icon name="palette" className="text-[18px] text-[#C9A45C]" />
-                  <span>Confirm Culinary Specifications →</span>
+                  <span>
+                    {locale === "vi"
+                      ? "Xác nhận thông số bánh →"
+                      : "Confirm Culinary Specifications →"}
+                  </span>
                 </button>
               </div>
             </div>
@@ -2841,30 +3020,22 @@ export default function StudioView() {
           </div>
           ) : (
           
-          <div className="w-full max-w-4xl bg-white rounded-3xl border-[1.5px] border-[#7A3E2D]/20 shadow-xl p-6 sm:p-8 lg:p-10 space-y-6 animate-in fade-in duration-300">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-[#7A3E2D]/15 gap-2">
+          <div key="studio-voice" className="w-full max-w-4xl bg-white rounded-3xl border-[1.5px] border-[#7A3E2D]/20 shadow-xl p-6 sm:p-8 lg:p-10 space-y-6 client-tab-panel">
+            <div className="flex items-center pb-4 border-b border-[#7A3E2D]/15 gap-3">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-[#4C0816] text-[#FFDEA4] flex items-center justify-center shadow-xs">
                   <Icon name="mic" className="text-[22px]" />
                 </div>
-                <div>
-                  <h2 className="font-headline font-bold text-lg sm:text-xl text-[#4C0816]">
-                    Option 2: Natural Voice &amp; Creative Prompt (Dual-Path Studio)
-                  </h2>
-                  <p className="text-xs text-[#71594D]">
-                    No complex forms needed. Simply speak or describe your celebration cake in natural language, and our system will analyze and draft your bespoke design!
-                  </p>
-                </div>
+                <h2 className="font-headline font-bold text-lg sm:text-xl text-[#4C0816]">
+                  {t.studio.option2Title}
+                </h2>
               </div>
-              <span className="text-[10px] font-bold px-3 py-1 rounded-full bg-[#fddccc] text-[#4C0816] border border-[#7A3E2D]/20 flex items-center gap-1 shrink-0">
-                <span>PhoWhisper &amp; Gemini 3.8</span>
-              </span>
             </div>
 
             
             <div className="relative rounded-2xl bg-gradient-to-b from-[#FFF8F4] to-[#F9F2EE] border-[1.5px] border-[#7A3E2D]/25 p-8 flex flex-col items-center text-center shadow-sm overflow-hidden">
               <span className="px-3 py-0.5 rounded-full bg-white text-[#4C0816] text-[10px] font-bold border border-[#7A3E2D]/15 mb-4 shadow-xs">
-                Natural Voice Input (Web Speech / PhoWhisper DSP)
+                {locale === "vi" ? "Nói ý tưởng bằng giọng nói" : "Natural Voice Input"}
               </span>
 
               
@@ -2880,7 +3051,7 @@ export default function StudioView() {
                       ? "bg-[#BA1A1A] text-white animate-pulse"
                       : "bg-[#4C0816] text-[#FFF8F4] hover:bg-[#280006]"
                   }`}
-                  title={isRecording ? "Stop Recording" : "Start Voice Input"}
+                  title={isRecording ? t.studio.stopRecordingBtn : t.studio.recordVoiceBtn}
                 >
                   <Icon
                     name={isRecording ? "stop" : "mic"}
@@ -2892,7 +3063,11 @@ export default function StudioView() {
               
               <p className="text-sm font-bold text-[#4C0816]">
                 {isRecording
-                  ? `Listening... (${recordingSeconds}s)`
+                  ? locale === "vi"
+                    ? `Đang nghe... (${recordingSeconds}s)`
+                    : `Listening... (${recordingSeconds}s)`
+                  : locale === "vi"
+                  ? "Nhấn vào micro để nói ý tưởng chiếc bánh của bạn"
                   : "Tap microphone to speak your cake idea"}
               </p>
 
@@ -2917,7 +3092,9 @@ export default function StudioView() {
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
-                  Or Type Your Creative Prompt (Text Prompt)
+                  {locale === "vi"
+                    ? "Hoặc nhập mô tả chiếc bánh bạn muốn"
+                    : "Or Type Your Cake Idea"}
                 </label>
                 {promptText && (
                   <button
@@ -2925,7 +3102,7 @@ export default function StudioView() {
                     onClick={() => setPromptText("")}
                     className="text-xs text-[#BA1A1A] hover:underline cursor-pointer"
                   >
-                    Clear
+                    {locale === "vi" ? "Xóa nội dung" : "Clear"}
                   </button>
                 )}
               </div>
@@ -2933,7 +3110,11 @@ export default function StudioView() {
                 rows={4}
                 value={promptText}
                 onChange={(e) => setPromptText(e.target.value)}
-                placeholder="Describe your cake concept (e.g. 2-tier pastel pink cake with golden crown and roses)..."
+                placeholder={
+                  locale === "vi"
+                    ? "Mô tả chiếc bánh bạn mong muốn (VD: Bánh 2 tầng màu hồng pastel có vương miện vàng và hoa hồng)..."
+                    : "Describe your cake concept (e.g. 2-tier pastel pink cake with golden crown and roses)..."
+                }
                 className="w-full p-4 rounded-2xl bg-[#FFF8F4] border border-[#7A3E2D]/30 text-xs sm:text-sm text-[#1D1B19] placeholder:text-[#877273] focus:outline-none focus:border-[#4C0816] focus:ring-1 focus:ring-[#C9A45C] leading-relaxed shadow-xs"
               />
             </div>
@@ -2946,11 +3127,20 @@ export default function StudioView() {
                 disabled={isValidatingPrompt}
                 className="w-full sm:w-auto h-12 px-8 rounded-full bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] font-headline font-bold text-sm shadow-md hover:shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0 disabled:opacity-60"
               >
-                <span>{isValidatingPrompt ? "Extracting Smart Recommendations..." : "Confirm & Generate Cake Concept →"}</span>
+                <span>
+                  {isValidatingPrompt
+                    ? locale === "vi"
+                      ? "Đang đọc ý tưởng của bạn..."
+                      : "Reading your cake idea..."
+                    : t.studio.proceedToSpecsBtn}
+                </span>
               </button>
             </div>
           </div>
           )}
+              </>
+            );
+          })()}
         </div>
       </main>
     );
@@ -2965,7 +3155,7 @@ export default function StudioView() {
           <div className="w-full max-w-2xl mb-6 flex items-center justify-between text-xs font-semibold text-[#71594D]">
             <nav aria-label="Breadcrumb" className="flex items-center gap-2">
               <Link href="/home" className="hover:text-[#4C0816] transition-colors">
-                Home
+                {t.header.navHome}
               </Link>
               <span>/</span>
               <button
@@ -2973,14 +3163,14 @@ export default function StudioView() {
                 onClick={() => setStage("QUICK_FORM_VOICE_TEXT")}
                 className="hover:text-[#4C0816] transition-colors cursor-pointer"
               >
-                Custom Design Studio
+                {t.studio.breadcrumbStudio}
               </button>
               <span>/</span>
-              <span className="text-[#4C0816] font-bold">2. Confirm Specs</span>
+              <span className="text-[#4C0816] font-bold">{t.studio.step2Label}</span>
             </nav>
             <div className="hidden sm:flex items-center gap-1.5 text-[#2D6A4F]">
               <Icon name="verified" className="text-[16px]" />
-              <span>Da Nang Central Kitchen #09</span>
+              <span>{locale === "vi" ? "Tiệm bánh Đà Nẵng" : "Da Nang Central Kitchen #09"}</span>
             </div>
           </div>
 
@@ -2995,25 +3185,25 @@ export default function StudioView() {
                 <div className="w-5 h-5 rounded-full bg-[#D8F3DC] text-[#2D6A4F] flex items-center justify-center">
                   <Icon name="check" className="text-[14px]" />
                 </div>
-                <span className="text-xs font-semibold truncate">1. Concept</span>
+                <span className="text-xs font-semibold truncate">{t.studio.step1Label}</span>
               </button>
               <div className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-[#4C0816] text-white shadow-sm">
                 <div className="w-5 h-5 rounded-full bg-[#C9A45C] text-[#280006] flex items-center justify-center font-bold text-xs">
                   2
                 </div>
-                <span className="text-xs font-bold truncate">2. Confirm Specs</span>
+                <span className="text-xs font-bold truncate">{t.studio.step2Label}</span>
               </div>
               <div className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-[#877273] opacity-60">
                 <div className="w-5 h-5 rounded-full bg-[#E5D7D0] flex items-center justify-center font-bold text-xs">
                   3
                 </div>
-                <span className="text-xs truncate">3. 2D Sketch</span>
+                <span className="text-xs truncate">{t.studio.step3Label}</span>
               </div>
               <div className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-[#877273] opacity-60">
                 <div className="w-5 h-5 rounded-full bg-[#E5D7D0] flex items-center justify-center font-bold text-xs">
                   4
                 </div>
-                <span className="text-xs truncate">4. Decorate</span>
+                <span className="text-xs truncate">{t.studio.step4Label}</span>
               </div>
             </div>
           </div>
@@ -3025,15 +3215,16 @@ export default function StudioView() {
               <div className="inline-flex items-center gap-1.5 bg-[#FFF8F4] px-4 py-1.5 rounded-full border border-[#7A3E2D]/20 shadow-xs">
                 <Icon name="rule" className="text-[#4C0816] text-[16px]" />
                 <span className="text-xs font-bold text-[#4C0816] uppercase tracking-wider">
-                  Step 2 of 4 • Specification Check
+                  {locale === "vi" ? "Bước 2 / 4 • Kiểm tra thông số" : "Step 2 of 4 • Specification Check"}
                 </span>
               </div>
               <h1 className="font-headline font-extrabold text-2xl sm:text-3xl text-[#4C0816] tracking-tight">
-                Confirm Your Cake Design Details
+                {locale === "vi" ? "Xác nhận thông tin chiếc bánh" : "Confirm Your Cake Design Details"}
               </h1>
               <p className="text-xs sm:text-sm text-[#71594D] max-w-lg leading-relaxed">
-                Review your custom selections before our AI crafts 3 clean 2D concept sketches tailored
-                for your Da Nang celebration.
+                {locale === "vi"
+                  ? "Hãy kiểm tra lại các lựa chọn trước khi tiệm tạo các mẫu bánh phác thảo 2D dành riêng cho bạn."
+                  : "Review your custom selections before we craft clean 2D concept sketches tailored for your Da Nang celebration."}
               </p>
             </div>
 
@@ -3047,49 +3238,75 @@ export default function StudioView() {
                     <span className="text-xs font-bold text-[#4C0816] uppercase tracking-wider flex items-center gap-1.5">
                       <Icon name="psychology" className="text-[16px] text-[#4C0816]" />
                       {creationMode === "FORM_SPECS"
-                        ? "Derived from Option 1: Culinary Specs (3NF Form)"
-                        : "Derived from Option 2: Natural Voice & Prompt (AI Dual-Path)"}
+                        ? locale === "vi"
+                          ? "Từ Cách 1: Chọn theo mẫu form"
+                          : "Derived from Option 1: Form Specs"
+                        : locale === "vi"
+                        ? "Từ Cách 2: Giọng nói & Mô tả"
+                        : "Derived from Option 2: Natural Voice & Prompt"}
                     </span>
                   </div>
                   <span className="px-2.5 py-0.5 rounded-full bg-[#4C0816] text-[#FFDEA4] text-[10px] font-bold">
-                    {creationMode === "FORM_SPECS" ? "3NF Verified" : "Smart Recommendation"}
+                    {creationMode === "FORM_SPECS"
+                      ? locale === "vi"
+                        ? "Đã chọn"
+                        : "Verified"
+                      : locale === "vi"
+                      ? "Gợi ý phù hợp"
+                      : "Smart Recommendation"}
                   </span>
                 </div>
 
                 {creationMode === "PROMPT_VOICE" && (
                   <>
                     <p className="text-xs sm:text-sm font-semibold text-[#280006] italic bg-white/90 p-3 rounded-xl border border-[#7A3E2D]/15">
-                      &ldquo;{promptText || "No prompt entered"}&rdquo;
+                      &ldquo;{promptText || (locale === "vi" ? "Chưa nhập mô tả" : "No prompt entered")}&rdquo;
                     </p>
                     <div className="bg-[#D8F3DC]/70 p-3 rounded-xl border border-[#2D6A4F]/20 text-xs text-[#2D6A4F] flex items-start gap-2">
                       <Icon name="tips_and_updates" className="text-[18px] shrink-0 mt-0.5" />
                       <div className="leading-relaxed">
-                        <strong>Smart Parameter Extraction &amp; Suggestions:</strong>
+                        <strong>
+                          {locale === "vi"
+                            ? "Gợi ý thông số từ mô tả của bạn:"
+                            : "Extracted Details & Suggestions:"}
+                        </strong>
                         <ul className="list-disc list-inside mt-1 space-y-0.5 text-[11px] text-[#2D6A4F]">
                           <li>
-                            Celebration Occasion: <strong>{effectiveOccasion}</strong>{" "}
-                            <em>({specExplanations.occasion || "Theme matched to celebration"})</em>
+                            {locale === "vi" ? "Dịp kỷ niệm:" : "Celebration Occasion:"}{" "}
+                            <strong>{locale === "vi" ? OCCASION_VI[effectiveOccasion] ?? effectiveOccasion : effectiveOccasion}</strong>{" "}
+                            <em>({specExplanations.occasion || (locale === "vi" ? "Phù hợp theo dịp lễ" : "Theme matched to celebration")})</em>
                           </li>
                           <li>
-                            Board Inscription:{" "}
+                            {locale === "vi" ? "Chữ viết trên bánh:" : "Board Inscription:"}{" "}
                             {letteringText ? (
                               <strong>&ldquo;{letteringText}&rdquo;</strong>
                             ) : (
-                              <em>None (Optional — leave empty or customize below)</em>
+                              <em>
+                                {locale === "vi"
+                                  ? "Không có (Tuỳ chọn — có thể để trống hoặc nhập bên dưới)"
+                                  : "None (Optional — leave empty or customize below)"}
+                              </em>
                             )}{" "}
                             {specExplanations.lettering && <em>({specExplanations.lettering})</em>}
                           </li>
                           <li>
-                            Frosting Tone: <strong>{selectedColor.name}</strong>{" "}
-                            <em>({specExplanations.frosting || "Matched to theme & natural palette"})</em>
+                            {locale === "vi" ? "Màu kem phủ:" : "Frosting Tone:"}{" "}
+                            <strong>{locale === "vi" ? COLOR_VI[selectedColor.name] ?? selectedColor.name : selectedColor.name}</strong>{" "}
+                            <em>({specExplanations.frosting || (locale === "vi" ? "Màu sắc hài hòa tự nhiên" : "Matched to theme & natural palette")})</em>
                           </li>
                           <li>
-                            Sponge Flavor: <strong>{selectedSponge.name}</strong>{" "}
-                            <em>({specExplanations.sponge || "Standard airy chiffon base"})</em>
+                            {locale === "vi" ? "Hương vị cốt bánh:" : "Sponge Flavor:"}{" "}
+                            <strong>{locale === "vi" ? SPONGE_VI[selectedSponge.id]?.name ?? selectedSponge.name : selectedSponge.name}</strong>{" "}
+                            <em>({specExplanations.sponge || (locale === "vi" ? "Cốt bánh bông lan mềm xốp" : "Standard airy chiffon base")})</em>
                           </li>
                           <li>
-                            Architecture: <strong>{selectedTiers === 1 ? "1 Tier" : "2 Tiers"} ({selectedSizeCm}cm)</strong>{" "}
-                            <em>({specExplanations.architecture || "Standard celebration sizing"})</em>
+                            {locale === "vi" ? "Kiểu dáng:" : "Architecture:"}{" "}
+                            <strong>
+                              {locale === "vi"
+                                ? `${selectedTiers === 1 ? "1 tầng" : "2 tầng"} (${selectedSizeCm}cm)`
+                                : `${selectedTiers === 1 ? "1 Tier" : "2 Tiers"} (${selectedSizeCm}cm)`}
+                            </strong>{" "}
+                            <em>({specExplanations.architecture || (locale === "vi" ? "Kích thước tiêu chuẩn" : "Standard celebration sizing")})</em>
                           </li>
                         </ul>
                       </div>
@@ -3104,7 +3321,9 @@ export default function StudioView() {
                   <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
                     <Icon name="celebration" className="text-[18px]" />
                   </div>
-                  <span className="text-xs font-semibold text-[#71594D]">Celebration Occasion</span>
+                  <span className="text-xs font-semibold text-[#71594D]">
+                    {locale === "vi" ? "Dịp kỷ niệm" : "Celebration Occasion"}
+                  </span>
                 </div>
                 <select
                   value={effectiveOccasion}
@@ -3112,14 +3331,17 @@ export default function StudioView() {
                     setSelectedOccasion(e.target.value);
                     setSpecExplanations((prev) => ({
                       ...prev,
-                      occasion: `Customized celebration theme tailored for ${e.target.value}`,
+                      occasion:
+                        locale === "vi"
+                          ? `Chủ đề riêng cho dịp ${OCCASION_VI[e.target.value] ?? e.target.value}`
+                          : `Customized celebration theme tailored for ${e.target.value}`,
                     }));
                   }}
                   className="px-3 py-1.5 rounded-xl border border-[#7A3E2D]/20 bg-[#FFF8F4] text-xs font-bold text-[#4C0816] outline-none focus:border-[#4C0816] cursor-pointer"
                 >
                   {OCCASIONS.map((o) => (
                     <option key={o.id} value={o.name}>
-                      {o.name}
+                      {locale === "vi" ? OCCASION_VI[o.name] ?? o.name : o.name}
                     </option>
                   ))}
                 </select>
@@ -3131,7 +3353,9 @@ export default function StudioView() {
                   <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
                     <Icon name="cake" className="text-[18px]" />
                   </div>
-                  <span className="text-xs font-semibold text-[#71594D]">Size &amp; Architecture</span>
+                  <span className="text-xs font-semibold text-[#71594D]">
+                    {locale === "vi" ? "Kích thước & Số tầng" : "Size & Architecture"}
+                  </span>
                 </div>
                 <select
                   value={`${selectedTiers}-${selectedSizeCm}`}
@@ -3143,18 +3367,35 @@ export default function StudioView() {
                     setSelectedSizeCm(sizeVal);
                     setSpecExplanations((prev) => ({
                       ...prev,
-                      architecture: `Customized sizing: ${tiersVal} Tier (${sizeVal}cm) celebration architecture`,
+                      architecture:
+                        locale === "vi"
+                          ? `Kích thước đã chọn: ${tiersVal} tầng (${sizeVal}cm)`
+                          : `Customized sizing: ${tiersVal} Tier (${sizeVal}cm) celebration architecture`,
                     }));
                   }}
                   className="px-3 py-1.5 rounded-xl border border-[#7A3E2D]/20 bg-[#FFF8F4] text-xs font-bold text-[#280006] outline-none focus:border-[#4C0816] cursor-pointer"
                 >
-                  <option value="1-16">1 Tier • 16cm (4–6 servings)</option>
-                  <option value="1-20">1 Tier • 20cm (8–10 servings)</option>
-                  <option value="1-24">1 Tier • 24cm (12–15 servings)</option>
-                  <option value="1-28">1 Tier • 28cm (16–20 servings)</option>
-                  <option value="2-20">2 Tiers • 16+20cm (+40,000 VND)</option>
-                  <option value="2-24">2 Tiers • 16+24cm (+40,000 VND)</option>
-                  <option value="2-28">2 Tiers • 20+28cm (+40,000 VND)</option>
+                  <option value="1-16">
+                    {locale === "vi" ? "1 tầng • 16cm (4–6 phần)" : "1 Tier • 16cm (4–6 servings)"}
+                  </option>
+                  <option value="1-20">
+                    {locale === "vi" ? "1 tầng • 20cm (8–10 phần)" : "1 Tier • 20cm (8–10 servings)"}
+                  </option>
+                  <option value="1-24">
+                    {locale === "vi" ? "1 tầng • 24cm (12–15 phần)" : "1 Tier • 24cm (12–15 servings)"}
+                  </option>
+                  <option value="1-28">
+                    {locale === "vi" ? "1 tầng • 28cm (16–20 phần)" : "1 Tier • 28cm (16–20 servings)"}
+                  </option>
+                  <option value="2-20">
+                    {locale === "vi" ? "2 tầng • 16+20cm (+40,000 VND)" : "2 Tiers • 16+20cm (+40,000 VND)"}
+                  </option>
+                  <option value="2-24">
+                    {locale === "vi" ? "2 tầng • 16+24cm (+40,000 VND)" : "2 Tiers • 16+24cm (+40,000 VND)"}
+                  </option>
+                  <option value="2-28">
+                    {locale === "vi" ? "2 tầng • 20+28cm (+40,000 VND)" : "2 Tiers • 20+28cm (+40,000 VND)"}
+                  </option>
                 </select>
               </div>
 
@@ -3164,7 +3405,9 @@ export default function StudioView() {
                   <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
                     <Icon name="bakery_dining" className="text-[18px]" />
                   </div>
-                  <span className="text-xs font-semibold text-[#71594D]">Sponge Flavor</span>
+                  <span className="text-xs font-semibold text-[#71594D]">
+                    {locale === "vi" ? "Hương vị cốt bánh" : "Sponge Flavor"}
+                  </span>
                 </div>
                 <select
                   value={selectedSponge.id}
@@ -3174,7 +3417,10 @@ export default function StudioView() {
                       setSelectedSponge(sp);
                       setSpecExplanations((prev) => ({
                         ...prev,
-                        sponge: `Custom internal crumb: ${sp.name} — exterior celebratory theme fully preserved`,
+                        sponge:
+                          locale === "vi"
+                            ? `Cốt bánh: ${SPONGE_VI[sp.id]?.name ?? sp.name}`
+                            : `Custom internal crumb: ${sp.name} — exterior celebratory theme fully preserved`,
                       }));
                     }
                   }}
@@ -3182,7 +3428,12 @@ export default function StudioView() {
                 >
                   {SPONGE_FLAVORS.map((sp) => (
                     <option key={sp.id} value={sp.id}>
-                      {sp.name} {sp.surcharge > 0 ? `(+${sp.surcharge.toLocaleString("vi-VN")} VND)` : "(Standard +0 VND)"}
+                      {locale === "vi" ? SPONGE_VI[sp.id]?.name ?? sp.name : sp.name}{" "}
+                      {sp.surcharge > 0
+                        ? `(+${sp.surcharge.toLocaleString("vi-VN")} VND)`
+                        : locale === "vi"
+                        ? "(Tiêu chuẩn +0 VND)"
+                        : "(Standard +0 VND)"}
                     </option>
                   ))}
                 </select>
@@ -3194,7 +3445,9 @@ export default function StudioView() {
                   <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
                     <Icon name="palette" className="text-[18px]" />
                   </div>
-                  <span className="text-xs font-semibold text-[#71594D]">Artisanal Frosting</span>
+                  <span className="text-xs font-semibold text-[#71594D]">
+                    {locale === "vi" ? "Màu kem phủ" : "Artisanal Frosting"}
+                  </span>
                 </div>
                 <div className="flex items-center gap-2">
                   <span
@@ -3209,7 +3462,10 @@ export default function StudioView() {
                         setSelectedColor(clr);
                         setSpecExplanations((prev) => ({
                           ...prev,
-                          frosting: `Custom exterior tone: ${clr.name} buttercream base coat`,
+                          frosting:
+                            locale === "vi"
+                              ? `Màu kem phủ: ${COLOR_VI[clr.name] ?? clr.name}`
+                              : `Custom exterior tone: ${clr.name} buttercream base coat`,
                         }));
                       }
                     }}
@@ -3217,7 +3473,7 @@ export default function StudioView() {
                   >
                     {PASTEL_PALETTE.map((c) => (
                       <option key={c.name} value={c.name}>
-                        {c.name}
+                        {locale === "vi" ? COLOR_VI[c.name] ?? c.name : c.name}
                       </option>
                     ))}
                   </select>
@@ -3230,7 +3486,9 @@ export default function StudioView() {
                   <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
                     <Icon name="draw" className="text-[18px]" />
                   </div>
-                  <span className="text-xs font-semibold text-[#71594D]">Lettering on Board</span>
+                  <span className="text-xs font-semibold text-[#71594D]">
+                    {locale === "vi" ? "Chữ viết trên bánh" : "Lettering on Board"}
+                  </span>
                 </div>
                 <input
                   type="text"
@@ -3239,10 +3497,20 @@ export default function StudioView() {
                     setLetteringTextInput(e.target.value);
                     setSpecExplanations((prev) => ({
                       ...prev,
-                      lettering: e.target.value.trim() ? `Custom plaque inscription: "${e.target.value.trim()}"` : "None (Optional board inscription)",
+                      lettering: e.target.value.trim()
+                        ? locale === "vi"
+                          ? `Chữ viết trên bánh: "${e.target.value.trim()}"`
+                          : `Custom plaque inscription: "${e.target.value.trim()}"`
+                        : locale === "vi"
+                        ? "Không có (Tuỳ chọn)"
+                        : "None (Optional board inscription)",
                     }));
                   }}
-                  placeholder="None (Leave empty or type custom text)"
+                  placeholder={
+                    locale === "vi"
+                      ? "Không có (Để trống hoặc nhập lời chúc)"
+                      : "None (Leave empty or type custom text)"
+                  }
                   maxLength={35}
                   className="px-3 py-1.5 rounded-xl border border-[#7A3E2D]/20 bg-[#FFF8F4] text-xs font-headline text-[#4C0816] font-bold outline-none focus:border-[#4C0816] text-right w-full max-w-[240px] sm:max-w-[280px] placeholder:text-[#71594D]/60 placeholder:font-normal placeholder:italic"
                 />
@@ -3252,14 +3520,20 @@ export default function StudioView() {
             
             <div className="p-4 rounded-2xl bg-[#FFF8F4] border border-[#7A3E2D]/20 space-y-2">
               <div className="flex justify-between text-xs text-[#544243]">
-                <span>Base Handcrafted Cake ({selectedSizeCm}cm):</span>
+                <span>
+                  {locale === "vi"
+                    ? `Bánh nền thủ công (${selectedSizeCm}cm):`
+                    : `Base Handcrafted Cake (${selectedSizeCm}cm):`}
+                </span>
                 <span className="font-bold tabular-nums">
                   {currentSizeObj.basePrice.toLocaleString("vi-VN")} VND
                 </span>
               </div>
               {tierExtraFee > 0 && (
                 <div className="flex justify-between text-xs text-[#544243]">
-                  <span>Structural Tiers Upgrade (2 Tiers):</span>
+                  <span>
+                    {locale === "vi" ? "Nâng cấp bánh 2 tầng:" : "Structural Tiers Upgrade (2 Tiers):"}
+                  </span>
                   <span className="font-bold tabular-nums">
                     +{tierExtraFee.toLocaleString("vi-VN")} VND
                   </span>
@@ -3267,7 +3541,11 @@ export default function StudioView() {
               )}
               {spongeSurcharge > 0 && (
                 <div className="flex justify-between text-xs text-[#544243]">
-                  <span>Sponge Surcharge ({selectedSponge.name}):</span>
+                  <span>
+                    {locale === "vi"
+                      ? `Phụ thu vị (${SPONGE_VI[selectedSponge.id]?.name ?? selectedSponge.name}):`
+                      : `Sponge Surcharge (${selectedSponge.name}):`}
+                  </span>
                   <span className="font-bold tabular-nums">
                     +{spongeSurcharge.toLocaleString("vi-VN")} VND
                   </span>
@@ -3275,15 +3553,16 @@ export default function StudioView() {
               )}
               <div className="pt-2 border-t border-[#7A3E2D]/15 flex items-baseline justify-between">
                 <span className="font-headline font-bold text-sm text-[#4C0816]">
-                  Total Estimated Amount:
+                  {locale === "vi" ? "Tổng ước tính:" : "Total Estimated Amount:"}
                 </span>
                 <span className="font-headline font-extrabold text-xl text-[#4C0816] tabular-nums">
                   {grandTotalEstimate.toLocaleString("vi-VN")} VND
                 </span>
               </div>
               <p className="text-[10px] text-[#71594D] pt-1">
-                * Free instant 2D sketch generation. You can freely customize candles, artisanal
-                toppers, and satin ribbons in the subsequent decorating studio.
+                {locale === "vi"
+                  ? "* Tạo bản phác thảo 2D hoàn toàn miễn phí. Bạn có thể tùy chọn thêm nến, phụ kiện và ruy băng ở bước tiếp theo."
+                  : "* Free instant 2D sketch generation. You can freely customize candles, artisanal toppers, and satin ribbons in the subsequent decorating studio."}
               </p>
             </div>
 
@@ -3295,7 +3574,7 @@ export default function StudioView() {
                 className="w-full sm:w-auto h-12 px-6 rounded-full border border-[#7A3E2D]/30 text-[#71594D] hover:text-[#4C0816] hover:bg-[#FFF8F4] text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Icon name="arrow_back" className="text-[16px]" />
-                <span>Edit Details</span>
+                <span>{locale === "vi" ? "Chỉnh lại thông tin" : "Edit Details"}</span>
               </button>
 
               <button
@@ -3304,7 +3583,7 @@ export default function StudioView() {
                 className="w-full sm:w-auto h-12 px-8 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-xs sm:text-sm font-headline font-bold shadow-lg hover:shadow-xl active:translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Icon name="palette" className="text-[18px] text-[#C9A45C]" />
-                <span>Generate 2D Cake Drafts</span>
+                <span>{t.studio.generateConceptsBtn}</span>
                 <Icon name="arrow_forward" className="text-[16px]" />
               </button>
             </div>
@@ -3314,15 +3593,21 @@ export default function StudioView() {
           <div className="w-full max-w-2xl mt-8 grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
             <div className="flex items-center justify-center gap-2 p-3 bg-white rounded-xl border border-[#7A3E2D]/15 shadow-xs">
               <Icon name="palette" className="text-[#4C0816] text-[18px]" />
-              <span className="text-xs font-bold text-[#280006]">Zero Cost for Sketches</span>
+              <span className="text-xs font-bold text-[#280006]">
+                {locale === "vi" ? "Miễn phí tạo phác thảo" : "Zero Cost for Sketches"}
+              </span>
             </div>
             <div className="flex items-center justify-center gap-2 p-3 bg-white rounded-xl border border-[#7A3E2D]/15 shadow-xs">
               <Icon name="verified_user" className="text-[#4C0816] text-[18px]" />
-              <span className="text-xs font-bold text-[#280006]">Baker Feasibility Checked</span>
+              <span className="text-xs font-bold text-[#280006]">
+                {locale === "vi" ? "Thợ bánh kiểm duyệt" : "Baker Feasibility Checked"}
+              </span>
             </div>
             <div className="flex items-center justify-center gap-2 p-3 bg-white rounded-xl border border-[#7A3E2D]/15 shadow-xs">
               <Icon name="qr_code_2" className="text-[#4C0816] text-[18px]" />
-              <span className="text-xs font-bold text-[#280006]">Verified VietQR Deposit</span>
+              <span className="text-xs font-bold text-[#280006]">
+                {locale === "vi" ? "Thanh toán VietQR an toàn" : "Verified VietQR Deposit"}
+              </span>
             </div>
           </div>
         </div>
@@ -3389,7 +3674,7 @@ export default function StudioView() {
                     <Icon name="check" className="text-[18px] text-[#2D6A4F] font-bold" />
                   </div>
                   <span className="text-xs font-semibold text-[#544243] whitespace-nowrap mt-1.5 hidden sm:block">
-                    1. Concept &amp; Details
+                    {t.studio.step1Label}
                   </span>
                 </div>
 
@@ -3399,7 +3684,7 @@ export default function StudioView() {
                     <Icon name="check" className="text-[18px] text-[#2D6A4F] font-bold" />
                   </div>
                   <span className="text-xs font-semibold text-[#544243] whitespace-nowrap mt-1.5 hidden sm:block">
-                    2. Confirm Specs
+                    {t.studio.step2Label}
                   </span>
                 </div>
 
@@ -3410,10 +3695,10 @@ export default function StudioView() {
                       name="cake"
                       className="text-[18px] text-[#C9A45C]"
                     />
-                    <span className="text-xs font-bold tracking-wide">Step 3: 2D Sketch Drafts</span>
+                    <span className="text-xs font-bold tracking-wide">{t.studio.step3Label}</span>
                   </div>
                   <span className="text-xs font-bold text-[#4C0816] whitespace-nowrap mt-1.5 sm:hidden">
-                    Drafting
+                    {locale === "vi" ? "Đang vẽ" : "Drafting"}
                   </span>
                 </div>
 
@@ -3423,7 +3708,7 @@ export default function StudioView() {
                     <span className="text-xs font-bold text-[#544243]">4</span>
                   </div>
                   <span className="text-xs text-[#877273] whitespace-nowrap mt-1.5 hidden sm:block">
-                    2. Choose Concept
+                    {t.studio.step4Label}
                   </span>
                 </div>
               </div>
@@ -3588,10 +3873,12 @@ export default function StudioView() {
 
               
               <h2 className="font-headline text-2xl font-bold text-[#4C0816] tracking-tight">
-                Sketching Your Sweet Idea...
+                {locale === "vi" ? "Đang phác thảo chiếc bánh của bạn..." : "Sketching Your Sweet Idea..."}
               </h2>
               <p className="text-xs sm:text-sm text-[#544243] max-w-sm mx-auto mt-1.5 leading-relaxed">
-                Our digital bakery team is preparing 3 custom 2D concept drafts for your celebration.
+                {locale === "vi"
+                  ? "Tiệm bánh đang chuẩn bị các bản phác thảo 2D xinh xắn cho buổi tiệc của bạn."
+                  : "Our digital bakery team is preparing custom 2D concept drafts for your celebration."}
               </p>
 
               
@@ -3620,13 +3907,21 @@ export default function StudioView() {
               
               <div className="bg-[#FFF8F4] rounded-xl p-3.5 mx-auto max-w-md border border-[#7A3E2D]/15 shadow-xs mb-4">
                 <div className="flex items-center justify-center gap-2 flex-wrap text-xs">
-                  <span className="text-[#4C0816] font-bold">{selectedColor.name} Theme</span>
-                  <span className="text-[#71594D]">•</span>
-                  <span className="text-[#1D1B19] font-semibold">
-                    {selectedTiers} Tier {selectedSizeCm}cm
+                  <span className="text-[#4C0816] font-bold">
+                    {locale === "vi"
+                      ? `Màu ${COLOR_VI[selectedColor.name] ?? selectedColor.name}`
+                      : `${selectedColor.name} Theme`}
                   </span>
                   <span className="text-[#71594D]">•</span>
-                  <span className="text-[#1D1B19] font-semibold">{effectiveOccasion}</span>
+                  <span className="text-[#1D1B19] font-semibold">
+                    {locale === "vi"
+                      ? `${selectedTiers} tầng ${selectedSizeCm}cm`
+                      : `${selectedTiers} Tier ${selectedSizeCm}cm`}
+                  </span>
+                  <span className="text-[#71594D]">•</span>
+                  <span className="text-[#1D1B19] font-semibold">
+                    {locale === "vi" ? OCCASION_VI[effectiveOccasion] ?? effectiveOccasion : effectiveOccasion}
+                  </span>
                 </div>
               </div>
 
@@ -3638,7 +3933,11 @@ export default function StudioView() {
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#71594D] hover:text-[#4C0816] transition-colors hover:underline cursor-pointer"
                 >
                   <Icon name="edit_note" className="text-[16px]" />
-                  <span>Need to change something? Edit Specifications</span>
+                  <span>
+                    {locale === "vi"
+                      ? "Cần chỉnh lại? Quay lại sửa thông số"
+                      : "Need to change something? Edit Specifications"}
+                  </span>
                 </button>
               </div>
             </div>
@@ -3648,15 +3947,15 @@ export default function StudioView() {
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-6 text-xs text-[#544243] text-center">
                 <div className="flex items-center gap-1">
                   <Icon name="check_circle" className="text-[16px] text-[#2D6A4F]" />
-                  <span>Zero Upfront Cost for Sketches</span>
+                  <span>{locale === "vi" ? "Miễn phí tạo bản phác thảo" : "Zero Upfront Cost for Sketches"}</span>
                 </div>
                 <div className="flex items-center gap-1">
                   <Icon name="check_circle" className="text-[16px] text-[#2D6A4F]" />
-                  <span>Real Baker Feasibility Checked</span>
+                  <span>{locale === "vi" ? "Thợ bánh kiểm duyệt kỹ" : "Real Baker Feasibility Checked"}</span>
                 </div>
                 <div className="flex items-center gap-1">
                   <Icon name="check_circle" className="text-[16px] text-[#2D6A4F]" />
-                  <span>Ready in Seconds</span>
+                  <span>{locale === "vi" ? "Hoàn thành trong vài giây" : "Ready in Seconds"}</span>
                 </div>
               </div>
             </div>
@@ -3690,7 +3989,7 @@ export default function StudioView() {
               <li>
                 <Link href="/home" className="hover:text-[#4C0816] transition-colors flex items-center gap-1">
                   <Icon name="home" className="text-[16px]" />
-                  <span>Home</span>
+                  <span>{t.header.navHome}</span>
                 </Link>
               </li>
               <li className="opacity-50">/</li>
@@ -3700,11 +3999,11 @@ export default function StudioView() {
                   onClick={() => setStage("CONFIRM_SPECS")}
                   className="hover:text-[#4C0816] transition-colors cursor-pointer"
                 >
-                  Custom Design Studio
+                  {t.studio.breadcrumbStudio}
                 </button>
               </li>
               <li className="opacity-50">/</li>
-              <li className="text-[#4C0816] font-bold">3. Choose 2D Sketch</li>
+              <li className="text-[#4C0816] font-bold">{t.studio.step3Label}</li>
             </ol>
           </nav>
 
@@ -3716,7 +4015,7 @@ export default function StudioView() {
                 <div className="w-5 h-5 rounded-full bg-[#D8F3DC] text-[#2D6A4F] flex items-center justify-center shrink-0">
                   <Icon name="check" className="text-[14px] font-bold" />
                 </div>
-                <span className="text-xs font-medium truncate">1. Concept &amp; Details</span>
+                <span className="text-xs font-medium truncate">{t.studio.step1Label}</span>
               </div>
 
               
@@ -3724,7 +4023,7 @@ export default function StudioView() {
                 <div className="w-5 h-5 rounded-full bg-[#D8F3DC] text-[#2D6A4F] flex items-center justify-center shrink-0">
                   <Icon name="check" className="text-[14px] font-bold" />
                 </div>
-                <span className="text-xs font-medium truncate">2. Confirm Specs</span>
+                <span className="text-xs font-medium truncate">{t.studio.step2Label}</span>
               </div>
 
               
@@ -3732,7 +4031,7 @@ export default function StudioView() {
                 <div className="w-5 h-5 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center shrink-0">
                   <Icon name="palette" className="text-[14px]" />
                 </div>
-                <span className="text-xs font-bold truncate">3. Choose 2D Sketch</span>
+                <span className="text-xs font-bold truncate">{t.studio.step3Label}</span>
               </div>
 
               
@@ -3740,7 +4039,7 @@ export default function StudioView() {
                 <div className="w-5 h-5 rounded-full bg-[#dfd9d5] text-[#71594D] flex items-center justify-center shrink-0 text-[11px] font-bold">
                   4
                 </div>
-                <span className="text-xs font-medium truncate">2. Choose Concept</span>
+                <span className="text-xs font-medium truncate">{t.studio.step4Label}</span>
               </div>
             </div>
           </div>
@@ -3750,38 +4049,35 @@ export default function StudioView() {
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#fddccc] text-[#4C0816] text-xs font-bold mb-2">
               <Icon name="palette" className="text-[15px] text-[#C9A45C]" />
               <span className="whitespace-nowrap uppercase tracking-wider">
-                ATELIER ARCHITECTURE • Bespoke 2D Concept Elevation
+                {locale === "vi" ? "Bản phác thảo 2D • Thiết kế riêng cho bạn" : "Atelier Design • Bespoke 2D Concept"}
               </span>
             </div>
-            <h1 className="font-headline text-2xl sm:text-4xl font-extrabold text-[#4C0816] mb-2">
-              Master Artisanal Cake Elevation Blueprint
+            <h1 className="font-headline text-2xl sm:text-4xl font-extrabold text-[#4C0816] mb-3">
+              {locale === "vi" ? "Mẫu phác thảo chiếc bánh của bạn" : "Master Artisanal Cake Elevation Blueprint"}
             </h1>
-            <p className="text-xs sm:text-base text-[#71594D] mb-4">
-              Our atelier diffusion engine has rendered your custom celebration cake based on your confirmed specifications.
-            </p>
-
-            {creationMode === "SKETCH_CANVAS" && (
-              <div className="mb-4 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#D1FAE5] text-[#065F46] border border-[#A7F3D0] text-xs font-bold shadow-xs animate-in fade-in">
-                <Icon name="draw" className="text-[16px]" />
-                <span>Synthesized from your 2D Canvas freehand sketch</span>
-              </div>
-            )}
 
             
             <div className="inline-flex flex-wrap items-center justify-center gap-2 px-4 py-1.5 bg-[#f3ede9] rounded-full text-[#544243] text-xs">
               <span className="flex items-center gap-1 text-[#4C0816] font-semibold">
                 <Icon name="palette" className="text-[16px] text-[#C9A45C]" />
-                Tone: {selectedColor.name}
+                {locale === "vi" ? "Màu:" : "Tone:"} {locale === "vi" ? COLOR_VI[selectedColor.name] ?? selectedColor.name : selectedColor.name}
               </span>
               <span className="hidden sm:inline text-[#71594D]">•</span>
               <span className="flex items-center gap-1">
                 <Icon name="straighten" className="text-[16px] text-[#71594D]" />
-                {selectedTiers === 1 ? "Single Tier" : "Double Tier"} • {selectedSizeCm}cm
+                {locale === "vi"
+                  ? selectedTiers === 1
+                    ? "1 tầng"
+                    : "2 tầng"
+                  : selectedTiers === 1
+                  ? "Single Tier"
+                  : "Double Tier"}{" "}
+                • {selectedSizeCm}cm
               </span>
               <span className="hidden sm:inline text-[#71594D]">•</span>
               <span className="flex items-center gap-1">
                 <Icon name="bakery_dining" className="text-[16px] text-[#71594D]" />
-                {selectedSponge.name}
+                {locale === "vi" ? SPONGE_VI[selectedSponge.id]?.name ?? selectedSponge.name : selectedSponge.name}
               </span>
             </div>
           </header>
@@ -3794,20 +4090,26 @@ export default function StudioView() {
                 <div
                   onClick={() => openLightbox(concepts[0].imgUrl, concepts[0].title)}
                   className="relative min-w-0 w-full aspect-square bg-[#FFF8F4] p-4 sm:p-6 flex items-center justify-center overflow-hidden border-b md:border-b-0 md:border-r border-[#7A3E2D]/15 cursor-zoom-in group/zoomimg"
-                  title="Click to expand & zoom"
+                  title={locale === "vi" ? "Nhấn để phóng to" : "Click to expand & zoom"}
                 >
                   <div className="relative w-full h-full flex items-center justify-center">
-                    <Image
-                      src={concepts[0].imgUrl}
-                      alt={concepts[0].title}
-                      fill
-                      unoptimized={true}
-                      className="object-contain p-2 transition-transform duration-500 group-hover/zoomimg:scale-105"
-                      sizes="(max-width: 768px) 100vw, 50vw"
-                    />
+                    {concepts[0].imgUrl ? (
+                      <Image
+                        src={concepts[0].imgUrl}
+                        alt={concepts[0].title}
+                        fill
+                        unoptimized={true}
+                        className="object-contain p-2 transition-transform duration-500 group-hover/zoomimg:scale-105"
+                        sizes="(max-width: 768px) 100vw, 50vw"
+                      />
+                    ) : (
+                      <span className="text-xs font-medium text-[#7A6363]">
+                        {locale === "vi" ? "Chưa có hình xem trước" : "Concept preview unavailable"}
+                      </span>
+                    )}
                     <div className="absolute bottom-3 right-3 bg-black/75 backdrop-blur-xs text-white text-[11px] font-bold px-3 py-1.5 rounded-full flex items-center gap-1.5 shadow-md pointer-events-none group-hover/zoomimg:bg-black/90 transition-all">
                       <Icon name="zoom_in" className="text-[16px] text-[#FFDEA4]" />
-                      <span>Click to Zoom</span>
+                      <span>{locale === "vi" ? "Nhấn để phóng to" : "Click to Zoom"}</span>
                     </div>
                   </div>
                 </div>
@@ -3817,10 +4119,10 @@ export default function StudioView() {
                   <div className="space-y-4">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-bold text-[#C9A45C] uppercase tracking-wider">
-                        Bespoke Atelier Design
+                        {locale === "vi" ? "Mẫu thiết kế riêng" : "Bespoke Atelier Design"}
                       </span>
                       <span className="text-xs font-bold text-[#2D6A4F] bg-[#D8F3DC] px-2.5 py-0.5 rounded-full">
-                        Structural Stability Verified
+                        {locale === "vi" ? "Đạt chuẩn làm bánh" : "Structural Stability Verified"}
                       </span>
                     </div>
 
@@ -3832,29 +4134,44 @@ export default function StudioView() {
                       <li className="flex items-start gap-2.5">
                         <Icon name="cake" className="text-[20px] text-[#4C0816] shrink-0 mt-0.5" />
                         <span>
-                          <strong>Tier Architecture:</strong>{" "}
-                          {selectedTiers === 1 ? "1 Tier" : "2 Tiers"} ({selectedSizeCm}cm) • {currentSizeObj.servings}
+                          <strong>{locale === "vi" ? "Số tầng & kích thước:" : "Tier Architecture:"}</strong>{" "}
+                          {locale === "vi"
+                            ? selectedTiers === 1
+                              ? "1 tầng"
+                              : "2 tầng"
+                            : selectedTiers === 1
+                            ? "1 Tier"
+                            : "2 Tiers"}{" "}
+                          ({selectedSizeCm}cm) • {getServingsText(currentSizeObj.servings, locale)}
                         </span>
                       </li>
                       <li className="flex items-start gap-2.5">
                         <Icon name="bakery_dining" className="text-[20px] text-[#4C0816] shrink-0 mt-0.5" />
-                        <span><strong>Sponge Flavor:</strong> {selectedSponge.name}</span>
+                        <span>
+                          <strong>{locale === "vi" ? "Cốt bánh:" : "Sponge Flavor:"}</strong>{" "}
+                          {locale === "vi" ? SPONGE_VI[selectedSponge.id]?.name ?? selectedSponge.name : selectedSponge.name}
+                        </span>
                       </li>
                       <li className="flex items-start gap-2.5">
                         <Icon name="brush" className="text-[20px] text-[#4C0816] shrink-0 mt-0.5" />
                         <span>
-                          <strong>Frosting Palette:</strong> {selectedColor.name}
+                          <strong>{locale === "vi" ? "Màu kem phủ:" : "Frosting Palette:"}</strong>{" "}
+                          {locale === "vi" ? COLOR_VI[selectedColor.name] ?? selectedColor.name : selectedColor.name}
                           {concepts[0].frostingStyle && !concepts[0].frostingStyle.includes("Kem bơ") ? ` (${concepts[0].frostingStyle})` : ""}
                         </span>
                       </li>
                       <li className="flex items-start gap-2.5">
                         <Icon name="star" className="text-[20px] text-[#C9A45C] shrink-0 mt-0.5" />
-                        <span><strong>Artisan Accents:</strong> {concepts[0].topper}</span>
+                        <span>
+                          <strong>{locale === "vi" ? "Trang trí nổi bật:" : "Artisan Accents:"}</strong> {concepts[0].topper}
+                        </span>
                       </li>
                       {letteringText && (
                         <li className="flex items-start gap-2.5">
                           <Icon name="draw" className="text-[20px] text-[#4C0816] shrink-0 mt-0.5" />
-                          <span><strong>Board Inscription:</strong> &ldquo;{letteringText}&rdquo;</span>
+                          <span>
+                            <strong>{locale === "vi" ? "Chữ viết trên bánh:" : "Board Inscription:"}</strong> &ldquo;{letteringText}&rdquo;
+                          </span>
                         </li>
                       )}
                     </ul>
@@ -3864,8 +4181,14 @@ export default function StudioView() {
                   <div className="pt-4 border-t border-[#7A3E2D]/15 space-y-4">
                     <div className="bg-[#F9F2EE] p-4 rounded-2xl flex items-baseline justify-between border border-[#7A3E2D]/10">
                       <div>
-                        <span className="text-xs font-semibold text-[#71594D] block">Estimated Blueprint Total:</span>
-                        <span className="text-[10px] text-[#71594D]">Includes sponge crumb, outer frosting &amp; decor accents</span>
+                        <span className="text-xs font-semibold text-[#71594D] block">
+                          {locale === "vi" ? "Giá ước tính mẫu bánh:" : "Estimated Blueprint Total:"}
+                        </span>
+                        <span className="text-[10px] text-[#71594D]">
+                          {locale === "vi"
+                            ? "Đã bao gồm cốt bánh, kem phủ & trang trí cơ bản"
+                            : "Includes sponge crumb, outer frosting & decor accents"}
+                        </span>
                       </div>
                       <span className="font-headline font-extrabold text-2xl text-[#4C0816] tabular-nums">
                         {concepts[0].cakePrice.toLocaleString("vi-VN")} VND
@@ -3878,7 +4201,11 @@ export default function StudioView() {
                       className="w-full py-4 px-6 rounded-full bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] font-headline font-bold text-sm sm:text-base shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer border border-[#C9A45C]/40"
                     >
                       <Icon name="palette" className="text-[20px] text-[#C9A45C]" />
-                      <span>Select This Concept &amp; Proceed to 2D Canvas →</span>
+                      <span>
+                        {locale === "vi"
+                          ? "Chọn mẫu này & Xem báo giá →"
+                          : "Select This Concept & Proceed to Pricing →"}
+                      </span>
                     </button>
                   </div>
                 </div>
@@ -3904,7 +4231,7 @@ export default function StudioView() {
                   {isRecommended && (
                     <div className="absolute top-4 right-4 z-10">
                       <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#C9A45C] text-white text-[11px] font-bold whitespace-nowrap shadow-sm">
-                        Recommended Match
+                        {locale === "vi" ? "Gợi ý phù hợp nhất" : "Recommended Match"}
                       </span>
                     </div>
                   )}
@@ -3913,7 +4240,7 @@ export default function StudioView() {
                   <div
                     onClick={() => openLightbox(concept.imgUrl, concept.title)}
                     className="relative w-full aspect-square bg-[#FFF8F4] overflow-hidden flex items-center justify-center p-3 cursor-zoom-in group/cardzoom"
-                    title="Click to expand & zoom"
+                    title={locale === "vi" ? "Nhấn để phóng to" : "Click to expand & zoom"}
                   >
                     <Image
                       src={concept.imgUrl}
@@ -3924,7 +4251,7 @@ export default function StudioView() {
                     />
                     <div className="absolute bottom-3 right-3 bg-black/75 backdrop-blur-xs text-white text-[10px] font-bold px-2.5 py-1 rounded-full flex items-center gap-1 shadow-md pointer-events-none group-hover/cardzoom:bg-black/90 transition-all">
                       <Icon name="zoom_in" className="text-[14px] text-[#FFDEA4]" />
-                      <span>Zoom</span>
+                      <span>{locale === "vi" ? "Phóng to" : "Zoom"}</span>
                     </div>
                   </div>
 
@@ -3940,19 +4267,27 @@ export default function StudioView() {
                         <li className="flex items-start gap-2">
                           <Icon name="cake" className="text-[18px] text-[#71594D] shrink-0 mt-0.5" />
                           <span>
-                            <strong>Structure:</strong> {selectedTiers === 1 ? "1 Tier" : "2 Tiers"} • {selectedSizeCm}cm ({currentSizeObj.servings})
+                            <strong>{locale === "vi" ? "Kết cấu:" : "Structure:"}</strong>{" "}
+                            {locale === "vi"
+                              ? selectedTiers === 1
+                                ? "1 tầng"
+                                : "2 tầng"
+                              : selectedTiers === 1
+                              ? "1 Tier"
+                              : "2 Tiers"}{" "}
+                            • {selectedSizeCm}cm ({getServingsText(currentSizeObj.servings, locale)})
                           </span>
                         </li>
                         <li className="flex items-start gap-2">
                           <Icon name="brush" className="text-[18px] text-[#71594D] shrink-0 mt-0.5" />
                           <span>
-                            <strong>Frosting Style:</strong> {concept.frostingStyle}
+                            <strong>{locale === "vi" ? "Kiểu kem:" : "Frosting Style:"}</strong> {concept.frostingStyle}
                           </span>
                         </li>
                         <li className="flex items-start gap-2">
                           <Icon name="draw" className="text-[18px] text-[#71594D] shrink-0 mt-0.5" />
                           <span>
-                            <strong>Topper:</strong> {concept.topper}
+                            <strong>{locale === "vi" ? "Trang trí:" : "Topper:"}</strong> {concept.topper}
                           </span>
                         </li>
                       </ul>
@@ -3961,7 +4296,9 @@ export default function StudioView() {
                     
                     <div className="pt-4 mt-4 border-t border-[#7A3E2D]/15 space-y-3">
                       <div className="bg-[#F9F2EE] p-3 rounded-xl flex items-baseline justify-between">
-                        <span className="text-xs font-semibold text-[#71594D]">Atelier Base Cake</span>
+                        <span className="text-xs font-semibold text-[#71594D]">
+                          {locale === "vi" ? "Giá bánh cơ bản" : "Atelier Base Cake"}
+                        </span>
                         <span className="font-headline font-extrabold text-base text-[#4C0816] tabular-nums">
                           {concept.cakePrice.toLocaleString("vi-VN")} VND
                         </span>
@@ -3973,7 +4310,7 @@ export default function StudioView() {
                         onClick={() => handleSelectAndDecorate(concept)}
                         className="w-full h-11 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition-all active:translate-y-0.5 cursor-pointer whitespace-nowrap"
                       >
-                        <span>Select Concept &amp; Pricing</span>
+                        <span>{locale === "vi" ? "Chọn mẫu & Xem giá" : "Select Concept & Pricing"}</span>
                         <Icon name="arrow_forward" className="text-[18px]" />
                       </button>
                     </div>
@@ -3998,7 +4335,15 @@ export default function StudioView() {
                   name="autorenew"
                   className={`text-[18px] text-[#C9A45C] ${isRegenerating ? "animate-spin" : ""}`}
                 />
-                <span>Generate 3 New Variations</span>
+                <span>
+                  {isRegenerating
+                    ? locale === "vi"
+                      ? "Đang tạo lại..."
+                      : "Regenerating..."
+                    : locale === "vi"
+                    ? "Tạo mẫu khác"
+                    : "Regenerate"}
+                </span>
               </button>
 
               
@@ -4008,24 +4353,10 @@ export default function StudioView() {
                 className="inline-flex items-center gap-1.5 text-[#4C0816] hover:text-[#280006] hover:underline text-xs font-bold transition-colors py-2 cursor-pointer"
               >
                 <Icon name="arrow_back" className="text-[18px]" />
-                <span>Change Specifications or Theme</span>
+                <span>
+                  {locale === "vi" ? "Đổi thông số hoặc chủ đề" : "Change Specifications or Theme"}
+                </span>
               </button>
-            </div>
-
-            
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-2 text-[#71594D] text-xs">
-              <div className="flex items-center gap-1.5 bg-[#f3ede9] px-3 py-1.5 rounded-full whitespace-nowrap">
-                <Icon name="verified" className="text-[#2D6A4F] text-[16px]" />
-                <span>Zero Commitment Until Final Order</span>
-              </div>
-              <div className="flex items-center gap-1.5 bg-[#f3ede9] px-3 py-1.5 rounded-full whitespace-nowrap">
-                <Icon name="task_alt" className="text-[#2D6A4F] text-[16px]" />
-                <span>Real Baker Feasibility Approved</span>
-              </div>
-              <div className="flex items-center gap-1.5 bg-[#f3ede9] px-3 py-1.5 rounded-full whitespace-nowrap">
-                <Icon name="tune" className="text-[#2D6A4F] text-[16px]" />
-                <span>Adjust Anything on Next Canvas</span>
-              </div>
             </div>
           </div>
         </div>
@@ -4061,7 +4392,7 @@ export default function StudioView() {
             
             <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs font-semibold text-[#71594D]">
               <Link href="/home" className="hover:text-[#4C0816] transition-colors">
-                Home
+                {t.header.navHome}
               </Link>
               <Icon name="chevron_right" className="text-[14px]" />
               <button
@@ -4069,10 +4400,10 @@ export default function StudioView() {
                 onClick={() => setStage("CHOOSE_CONCEPT")}
                 className="hover:text-[#4C0816] transition-colors cursor-pointer"
               >
-                Custom Design Studio
+                {t.studio.breadcrumbStudio}
               </button>
               <Icon name="chevron_right" className="text-[14px]" />
-              <span className="text-[#4C0816] font-bold">2. Choose Concept</span>
+              <span className="text-[#4C0816] font-bold">{t.studio.step4Label}</span>
             </nav>
 
             
@@ -4082,14 +4413,14 @@ export default function StudioView() {
                 <span className="w-4 h-4 rounded-full bg-[#2D6A4F] text-white flex items-center justify-center text-[10px] font-bold">
                   ✓
                 </span>
-                <span className="text-xs font-semibold hidden sm:inline text-[#544243]">1. Concept</span>
+                <span className="text-xs font-semibold hidden sm:inline text-[#544243]">{t.studio.step1Label}</span>
               </div>
               
               <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#eee7e3] text-[#1D1B19]">
                 <span className="w-4 h-4 rounded-full bg-[#2D6A4F] text-white flex items-center justify-center text-[10px] font-bold">
                   ✓
                 </span>
-                <span className="text-xs font-semibold hidden sm:inline text-[#544243]">2. Specs</span>
+                <span className="text-xs font-semibold hidden sm:inline text-[#544243]">{t.studio.step2Label}</span>
               </div>
               
               <button
@@ -4100,12 +4431,12 @@ export default function StudioView() {
                 <span className="w-4 h-4 rounded-full bg-[#2D6A4F] text-white flex items-center justify-center text-[10px] font-bold">
                   ✓
                 </span>
-                <span className="text-xs font-semibold hidden sm:inline text-[#544243]">3. 2D Sketch</span>
+                <span className="text-xs font-semibold hidden sm:inline text-[#544243]">{t.studio.step3Label}</span>
               </button>
               
               <div className="flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#4C0816] text-[#FFF8F4] shadow-sm">
                 <Icon name="palette" className="text-[15px] text-[#C9A45C]" />
-                <span className="text-xs font-bold tracking-wide">2. Choose Concept</span>
+                <span className="text-xs font-bold tracking-wide">{t.studio.step4Label}</span>
               </div>
             </div>
           </div>
@@ -4117,14 +4448,16 @@ export default function StudioView() {
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-[#4C0816]" />
               <span className="text-xs uppercase tracking-widest text-[#71594D] font-bold">
-                AI 2D Atelier • Interactive Decorating Table
+                {locale === "vi" ? "Bàn trang trí bánh 2D" : "2D Interactive Decorating Table"}
               </span>
             </div>
             <h1 className="font-headline text-2xl sm:text-4xl font-extrabold text-[#4C0816] leading-tight">
-              Personalize Your 2D Birthday Cake
+              {locale === "vi" ? "Trang trí thêm cho chiếc bánh của bạn" : "Personalize Your 2D Birthday Cake"}
             </h1>
             <p className="text-xs sm:text-sm text-[#544243]">
-              Drag and drop in-stock candles, toppers, and fresh accents onto your cake canvas. Atelier pricing calculates in real time.
+              {locale === "vi"
+                ? "Chọn thêm nến, phụ kiện và trái cây tươi có sẵn tại tiệm. Giá bánh được cập nhật ngay lập tức."
+                : "Add in-stock candles, toppers, and fresh accents onto your cake canvas. Pricing calculates in real time."}
             </p>
           </div>
         </div>
@@ -4135,12 +4468,18 @@ export default function StudioView() {
           <aside className="lg:col-span-3 flex flex-col gap-4 bg-white rounded-3xl p-4 sm:p-5 border border-[#7A3E2D]/15 shadow-sm">
             <div className="flex flex-col gap-1 pb-2 bg-[#F9F2EE] p-3 rounded-2xl">
               <div className="flex items-center justify-between">
-                <span className="font-headline font-bold text-base text-[#4C0816]">In-Stock Toppings</span>
+                <span className="font-headline font-bold text-base text-[#4C0816]">
+                  {locale === "vi" ? "Phụ kiện & Topping có sẵn" : "In-Stock Toppings"}
+                </span>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#D8F3DC] text-[#2D6A4F]">
-                  Fresh &amp; Ready
+                  {locale === "vi" ? "Tươi & Sẵn có" : "Fresh & Ready"}
                 </span>
               </div>
-              <p className="text-[11px] text-[#71594D]">Physical atelier accessories &amp; toppings ready for attachment.</p>
+              <p className="text-[11px] text-[#71594D]">
+                {locale === "vi"
+                  ? "Phụ kiện và trái cây tươi sẵn sàng gắn lên bánh."
+                  : "Physical atelier accessories & toppings ready for attachment."}
+              </p>
             </div>
 
             
@@ -4165,7 +4504,7 @@ export default function StudioView() {
                       : "bg-[#f3ede9] text-[#544243] hover:bg-[#EDCDBE]"
                   }`}
                 >
-                  {cat}
+                  {locale === "vi" ? ACCESSORY_CAT_VI[cat] : cat}
                 </button>
               ))}
             </div>
@@ -4174,6 +4513,9 @@ export default function StudioView() {
             <div className="flex flex-col gap-2.5 max-h-[560px] overflow-y-auto pr-1 scrollbar-thin">
               {filteredAccessories.map((item) => {
                 const isPlaced = attachedAccessories.includes(item.id);
+                const itemVi = ACCESSORY_VI[item.id];
+                const itemName = locale === "vi" ? itemVi?.name ?? item.name : item.name;
+                const itemStock = locale === "vi" ? itemVi?.stockText ?? item.stockText : item.stockText;
                 return (
                   <div
                     key={item.id}
@@ -4189,15 +4531,15 @@ export default function StudioView() {
                           {item.iconVisual ? (
                             <span className="text-2xl select-none">{item.iconVisual}</span>
                           ) : (
-                            <Image src={item.imgUrl} alt={item.name} fill className="object-cover" />
+                            <Image src={item.imgUrl} alt={itemName} fill className="object-cover" />
                           )}
                         </div>
                         <div className="flex flex-col text-left">
-                          <span className="text-xs font-bold text-[#1D1B19] leading-snug">{item.name}</span>
+                          <span className="text-xs font-bold text-[#1D1B19] leading-snug">{itemName}</span>
                           <span className="text-xs font-semibold text-[#4C0816] mt-0.5">
                             +{item.price.toLocaleString("vi-VN")} VND
                           </span>
-                          <span className="text-[10px] text-[#2D6A4F] font-medium">{item.stockText}</span>
+                          <span className="text-[10px] text-[#2D6A4F] font-medium">{itemStock}</span>
                         </div>
                       </div>
 
@@ -4209,17 +4551,25 @@ export default function StudioView() {
                             ? "bg-[#4C0816] text-white shadow-xs"
                             : "bg-white text-[#4C0816] border border-[#7A3E2D]/20 hover:bg-[#4C0816] hover:text-white"
                         }`}
-                        title={isPlaced ? "Remove from cake" : "Add to cake"}
+                        title={
+                          isPlaced
+                            ? locale === "vi"
+                              ? "Gỡ khỏi bánh"
+                              : "Remove from cake"
+                            : locale === "vi"
+                            ? "Thêm vào bánh"
+                            : "Add to cake"
+                        }
                       >
                         {isPlaced ? (
                           <>
                             <Icon name="check" className="text-[14px]" />
-                            <span>Placed</span>
+                            <span>{locale === "vi" ? "Đã chọn" : "Placed"}</span>
                           </>
                         ) : (
                           <>
                             <Icon name="add" className="text-[16px]" />
-                            <span>Add</span>
+                            <span>{locale === "vi" ? "Thêm" : "Add"}</span>
                           </>
                         )}
                       </button>
@@ -4229,8 +4579,12 @@ export default function StudioView() {
                     {item.category === "Ribbons" && (
                       <div className="pt-2 border-t border-[#7A3E2D]/15 flex flex-col gap-1.5 w-full">
                         <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-bold text-[#71594D]">Select Ribbon Color:</span>
-                          <span className="font-semibold text-[#4C0816]">{ribbonColorName}</span>
+                          <span className="font-bold text-[#71594D]">
+                            {locale === "vi" ? "Chọn màu ruy băng:" : "Select Ribbon Color:"}
+                          </span>
+                          <span className="font-semibold text-[#4C0816]">
+                            {locale === "vi" ? COLOR_VI[ribbonColorName] ?? ribbonColorName : ribbonColorName}
+                          </span>
                         </div>
                         <div className="flex items-center gap-1.5 flex-wrap">
                           {RIBBON_COLOR_OPTIONS.map((rc) => (
@@ -4242,7 +4596,7 @@ export default function StudioView() {
                                 setRibbonColor(rc.hex);
                                 setRibbonColorName(rc.name);
                               }}
-                              title={rc.name}
+                              title={locale === "vi" ? COLOR_VI[rc.name] ?? rc.name : rc.name}
                               className={`w-5 h-5 rounded-full border transition-all cursor-pointer ${
                                 ribbonColor === rc.hex
                                   ? "ring-2 ring-offset-1 ring-[#4C0816] scale-110 border-white"
@@ -4263,7 +4617,9 @@ export default function StudioView() {
             <div className="p-3 bg-[#F9F2EE] rounded-2xl flex items-start gap-2 mt-2 border border-[#7A3E2D]/15">
               <Icon name="construction" className="text-[#71594D] text-[18px] shrink-0 mt-0.5" />
               <p className="text-[11px] text-[#71594D] leading-snug">
-                Need a custom acrylic name topper? Our team crafts custom laser-cut toppers with 24h advance notice.
+                {locale === "vi"
+                  ? "Cần bảng tên mica khắc riêng? Tiệm nhận làm bảng tên theo yêu cầu khi đặt trước 24 giờ."
+                  : "Need a custom acrylic name topper? Our team crafts custom laser-cut toppers with 24h advance notice."}
               </p>
             </div>
           </aside>
@@ -4277,7 +4633,7 @@ export default function StudioView() {
                   type="button"
                   onClick={handleUndoDraw}
                   className="w-8 h-8 rounded-xl bg-white text-[#1D1B19] flex items-center justify-center hover:bg-[#eee7e3] transition-colors shadow-xs cursor-pointer"
-                  title="Undo Stroke"
+                  title={locale === "vi" ? "Hoàn tác nét vẽ" : "Undo Stroke"}
                 >
                   <Icon name="undo" className="text-[18px]" />
                 </button>
@@ -4285,7 +4641,7 @@ export default function StudioView() {
                   type="button"
                   onClick={handleRedoDraw}
                   className="w-8 h-8 rounded-xl bg-white text-[#1D1B19] flex items-center justify-center hover:bg-[#eee7e3] transition-colors shadow-xs cursor-pointer"
-                  title="Redo Stroke"
+                  title={locale === "vi" ? "Làm lại nét vẽ" : "Redo Stroke"}
                 >
                   <Icon name="redo" className="text-[18px]" />
                 </button>
@@ -4294,7 +4650,7 @@ export default function StudioView() {
                   type="button"
                   onClick={() => setZoomLevel((prev) => Math.max(prev - 10, 70))}
                   className="w-8 h-8 rounded-xl bg-white text-[#1D1B19] flex items-center justify-center hover:bg-[#eee7e3] transition-colors text-xs font-bold shadow-xs cursor-pointer"
-                  title="Zoom Out"
+                  title={locale === "vi" ? "Thu nhỏ" : "Zoom Out"}
                 >
                   -
                 </button>
@@ -4303,7 +4659,7 @@ export default function StudioView() {
                   type="button"
                   onClick={() => setZoomLevel((prev) => Math.min(prev + 10, 130))}
                   className="w-8 h-8 rounded-xl bg-white text-[#1D1B19] flex items-center justify-center hover:bg-[#eee7e3] transition-colors text-xs font-bold shadow-xs cursor-pointer"
-                  title="Zoom In"
+                  title={locale === "vi" ? "Phóng to" : "Zoom In"}
                 >
                   +
                 </button>
@@ -4314,7 +4670,7 @@ export default function StudioView() {
                   type="button"
                   onClick={() => setZoomLevel(100)}
                   className="w-8 h-8 rounded-xl bg-white text-[#1D1B19] flex items-center justify-center hover:bg-[#eee7e3] transition-colors shadow-xs cursor-pointer"
-                  title="Snap to Center"
+                  title={locale === "vi" ? "Căn giữa" : "Snap to Center"}
                 >
                   <Icon name="filter_center_focus" className="text-[18px]" />
                 </button>
@@ -4326,8 +4682,11 @@ export default function StudioView() {
                     setIsDrawMode((prev) => !prev);
                     if (!isDrawMode) {
                       setToastNotification({
-                        title: "Pastel Sketch Studio Active",
-                        detail: "Draw & color on the cake with our recommended pastel palette.",
+                        title: locale === "vi" ? "Đã bật chế độ vẽ màu pastel" : "Pastel Sketch Studio Active",
+                        detail:
+                          locale === "vi"
+                            ? "Vẽ & tô màu trực tiếp lên bánh bằng bảng màu pastel."
+                            : "Draw & color on the cake with our recommended pastel palette.",
                       });
                       setTimeout(() => setToastNotification(null), 2500);
                     }
@@ -4337,7 +4696,7 @@ export default function StudioView() {
                       ? "bg-[#4C0816] text-[#FFF8F4] ring-2 ring-[#C9A45C] shadow-md"
                       : "bg-white text-[#1D1B19] hover:bg-[#eee7e3]"
                   }`}
-                  title="Draw & Color with Recommended Pastel Palette"
+                  title={locale === "vi" ? "Vẽ & tô màu pastel" : "Draw & Color with Recommended Pastel Palette"}
                 >
                   <Icon name="palette" className="text-[18px]" />
                 </button>
@@ -4346,7 +4705,7 @@ export default function StudioView() {
                   type="button"
                   onClick={handleClearAccessories}
                   className="w-8 h-8 rounded-xl bg-white text-[#ba1a1a] flex items-center justify-center hover:bg-[#ffdad6] transition-colors shadow-xs cursor-pointer"
-                  title="Clear Toppings"
+                  title={locale === "vi" ? "Xóa tất cả phụ kiện" : "Clear Toppings"}
                 >
                   <Icon name="delete" className="text-[18px]" />
                 </button>
@@ -4362,7 +4721,7 @@ export default function StudioView() {
                         : "text-[#544243] hover:text-[#1D1B19]"
                     }`}
                   >
-                    Front
+                    {locale === "vi" ? "Mặt trước" : "Front"}
                   </button>
                   <button
                     type="button"
@@ -4373,7 +4732,7 @@ export default function StudioView() {
                         : "text-[#544243] hover:text-[#1D1B19]"
                     }`}
                   >
-                    Bird&apos;s-Eye
+                    {locale === "vi" ? "Nhìn từ trên" : "Bird's-Eye"}
                   </button>
                 </div>
               </div>
@@ -4387,10 +4746,12 @@ export default function StudioView() {
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-bold text-[#4C0816] flex items-center gap-1.5 uppercase tracking-wider font-headline">
                       <Icon name="draw" className="text-[18px] text-[#C9A45C]" />
-                      Pastel Pencil &amp; Piping
+                      {locale === "vi" ? "Bút vẽ & Bắt kem pastel" : "Pastel Pencil & Piping"}
                     </span>
                     <span className="text-[11px] text-[#71594D] hidden md:inline">
-                      (Draw directly on the cake surface with curated pastel shades)
+                      {locale === "vi"
+                        ? "(Vẽ trực tiếp lên mặt bánh với màu pastel dịu mắt)"
+                        : "(Draw directly on the cake surface with curated pastel shades)"}
                     </span>
                   </div>
 
@@ -4406,7 +4767,7 @@ export default function StudioView() {
                       }`}
                     >
                       <Icon name="edit" className="text-[15px]" />
-                      <span>Pencil</span>
+                      <span>{locale === "vi" ? "Bút vẽ" : "Pencil"}</span>
                     </button>
 
                     
@@ -4420,7 +4781,7 @@ export default function StudioView() {
                       }`}
                     >
                       <Icon name="ink_eraser" className="text-[15px]" />
-                      <span>Eraser</span>
+                      <span>{locale === "vi" ? "Tẩy" : "Eraser"}</span>
                     </button>
 
                     <div className="w-px h-4 bg-[#7A3E2D]/20 mx-1" />
@@ -4433,7 +4794,7 @@ export default function StudioView() {
                         className={`w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold transition-all cursor-pointer ${
                           drawSize === 2 ? "bg-white text-[#4C0816] shadow-xs" : "text-[#71594D]"
                         }`}
-                        title="Fine Pencil (2px)"
+                        title={locale === "vi" ? "Nét mảnh (2px)" : "Fine Pencil (2px)"}
                       >
                         <div className="w-1 h-1 rounded-full bg-current" />
                       </button>
@@ -4443,7 +4804,7 @@ export default function StudioView() {
                         className={`w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold transition-all cursor-pointer ${
                           drawSize === 5 ? "bg-white text-[#4C0816] shadow-xs" : "text-[#71594D]"
                         }`}
-                        title="Medium Piping (5px)"
+                        title={locale === "vi" ? "Nét vừa (5px)" : "Medium Piping (5px)"}
                       >
                         <div className="w-2 h-2 rounded-full bg-current" />
                       </button>
@@ -4453,7 +4814,7 @@ export default function StudioView() {
                         className={`w-6 h-6 rounded-md flex items-center justify-center text-xs font-bold transition-all cursor-pointer ${
                           drawSize === 12 ? "bg-white text-[#4C0816] shadow-xs" : "text-[#71594D]"
                         }`}
-                        title="Cream Swirl (12px)"
+                        title={locale === "vi" ? "Nét kem to (12px)" : "Cream Swirl (12px)"}
                       >
                         <div className="w-3 h-3 rounded-full bg-current" />
                       </button>
@@ -4466,10 +4827,10 @@ export default function StudioView() {
                       type="button"
                       onClick={handleClearDrawings}
                       className="h-7 px-2 rounded-lg bg-[#fff0ed] text-[#ba1a1a] hover:bg-[#ffd9d4] flex items-center gap-1 text-[11px] font-bold transition-all cursor-pointer"
-                      title="Clear all hand-drawn sketch strokes"
+                      title={locale === "vi" ? "Xóa hết nét vẽ tay" : "Clear all hand-drawn sketch strokes"}
                     >
                       <Icon name="delete_sweep" className="text-[16px]" />
-                      <span className="hidden sm:inline">Clear Lines</span>
+                      <span className="hidden sm:inline">{locale === "vi" ? "Xóa nét" : "Clear Lines"}</span>
                     </button>
 
                     
@@ -4479,7 +4840,7 @@ export default function StudioView() {
                       className="h-7 px-2.5 rounded-lg bg-[#2D6A4F] text-white hover:bg-[#1E4D38] flex items-center gap-1 text-[11px] font-bold transition-all cursor-pointer ml-1"
                     >
                       <Icon name="check" className="text-[15px]" />
-                      <span>Done</span>
+                      <span>{locale === "vi" ? "Xong" : "Done"}</span>
                     </button>
                   </div>
                 </div>
@@ -4488,7 +4849,7 @@ export default function StudioView() {
                 <div className="flex items-center gap-2 overflow-x-auto py-1 scrollbar-thin">
                   <span className="text-[11px] font-bold text-[#71594D] uppercase tracking-wider shrink-0 mr-1 flex items-center gap-1">
                     <Icon name="palette" className="text-[14px]" />
-                    Pastel Palette:
+                    {locale === "vi" ? "Màu pastel:" : "Pastel Palette:"}
                   </span>
                   <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
                     {DRAWING_PASTEL_PALETTE.map((swatch) => {
@@ -4565,7 +4926,11 @@ export default function StudioView() {
                     />
                     <span>
                       {drawTool === "eraser"
-                        ? "Eraser Active — drag on lines to erase"
+                        ? locale === "vi"
+                          ? "Đang dùng Tẩy — kéo lên nét vẽ để xóa"
+                          : "Eraser Active — drag on lines to erase"
+                        : locale === "vi"
+                        ? `Đang vẽ màu ${COLOR_VI[DRAWING_PASTEL_PALETTE.find((p) => p.hex === drawColor)?.name || ""] || "Pastel"}`
                         : `Drawing with ${DRAWING_PASTEL_PALETTE.find((p) => p.hex === drawColor)?.name || "Pastel"}`}
                     </span>
                   </div>
@@ -4815,7 +5180,9 @@ export default function StudioView() {
                     <div className="absolute inset-2 rounded-full border border-dashed border-[#4C0816]/30" />
                     <div className="text-center z-10 space-y-1">
                       <span className="text-[11px] font-bold text-[#4C0816] block uppercase tracking-wider">
-                        Top-Down View ({selectedSizeCm}cm)
+                        {locale === "vi"
+                          ? `Góc nhìn từ trên (${selectedSizeCm}cm)`
+                          : `Top-Down View (${selectedSizeCm}cm)`}
                       </span>
                       <p className="font-headline italic text-xs text-[#280006] font-bold">
                         &ldquo;{letteringText}&rdquo;
@@ -4844,7 +5211,9 @@ export default function StudioView() {
               
               <div className="absolute bottom-2 inset-x-0 flex justify-center pointer-events-none">
                 <span className="text-[10px] bg-white/90 backdrop-blur-md px-4 py-1 rounded-full text-[#71594D] shadow-xs border border-[#7A3E2D]/10">
-                  Interactive 2D Canvas • Click toppers to attach or detach • Live real-time pricing
+                  {locale === "vi"
+                    ? "Bảng trang trí 2D • Chọn phụ kiện bên trái để gắn lên bánh • Giá cập nhật trực tiếp"
+                    : "Interactive 2D Canvas • Click toppers to attach or detach • Live real-time pricing"}
                 </span>
               </div>
             </div>
@@ -4855,27 +5224,37 @@ export default function StudioView() {
             
             <div className="flex flex-col gap-2 bg-[#F9F2EE] p-4 rounded-2xl border border-[#7A3E2D]/10">
               <div className="flex items-center justify-between pb-1">
-                <span className="font-headline font-bold text-base text-[#4C0816]">Selected Specifications</span>
+                <span className="font-headline font-bold text-base text-[#4C0816]">
+                  {locale === "vi" ? "Thông số bánh đã chọn" : "Selected Specifications"}
+                </span>
                 <Icon name="layers" className="text-[#71594D] text-[20px]" />
               </div>
               <div className="space-y-1.5 text-xs">
                 <div className="flex justify-between">
-                  <span className="text-[#71594D]">Structure:</span>
+                  <span className="text-[#71594D]">{locale === "vi" ? "Kết cấu:" : "Structure:"}</span>
                   <span className="font-semibold text-[#1D1B19]">
-                    {selectedTiers} Tier • {selectedSizeCm}cm (8–10 pax)
+                    {locale === "vi"
+                      ? `${selectedTiers} tầng • ${selectedSizeCm}cm (8–10 người)`
+                      : `${selectedTiers} Tier • ${selectedSizeCm}cm (8–10 pax)`}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#71594D]">Sponge Core:</span>
-                  <span className="font-semibold text-[#1D1B19]">Vanilla Chiffon (Airy)</span>
+                  <span className="text-[#71594D]">{locale === "vi" ? "Cốt bánh:" : "Sponge Core:"}</span>
+                  <span className="font-semibold text-[#1D1B19]">
+                    {locale === "vi" ? SPONGE_VI[selectedSponge.id]?.name ?? selectedSponge.name : selectedSponge.name}
+                  </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#71594D]">Frosting:</span>
-                  <span className="font-semibold text-[#1D1B19]">{selectedColor.name} Buttercream</span>
+                  <span className="text-[#71594D]">{locale === "vi" ? "Kem phủ:" : "Frosting:"}</span>
+                  <span className="font-semibold text-[#1D1B19]">
+                    {locale === "vi" ? COLOR_VI[selectedColor.name] ?? selectedColor.name : selectedColor.name}
+                  </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#71594D]">Board Piping:</span>
-                  <span className="font-semibold text-[#2D6A4F]">Free (Included)</span>
+                  <span className="text-[#71594D]">{locale === "vi" ? "Viết chữ lên bánh:" : "Board Piping:"}</span>
+                  <span className="font-semibold text-[#2D6A4F]">
+                    {locale === "vi" ? "Miễn phí (Đã gồm)" : "Free (Included)"}
+                  </span>
                 </div>
               </div>
             </div>
@@ -4883,39 +5262,47 @@ export default function StudioView() {
             
             <div className="flex flex-col gap-2">
               <span className="text-[11px] uppercase tracking-wider text-[#71594D] font-bold">
-                Attached Accessories ({attachedItemsList.length})
+                {locale === "vi"
+                  ? `Phụ kiện đã chọn (${attachedItemsList.length})`
+                  : `Attached Accessories (${attachedItemsList.length})`}
               </span>
               <div className="flex flex-col gap-2">
                 {attachedItemsList.length > 0 ? (
-                  attachedItemsList.map((acc) => (
-                    <div
-                      key={acc.id}
-                      className="flex items-center justify-between p-2.5 rounded-xl bg-[#F9F2EE] text-xs border border-[#7A3E2D]/10"
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-[#4C0816]" />
-                        <span className="font-semibold text-[#1D1B19]">
-                          {acc.id === "acc-silk-bow" ? `${acc.name} (${ribbonColorName})` : acc.name}
-                        </span>
+                  attachedItemsList.map((acc) => {
+                    const accName = locale === "vi" ? ACCESSORY_VI[acc.id]?.name ?? acc.name : acc.name;
+                    const rColor = locale === "vi" ? COLOR_VI[ribbonColorName] ?? ribbonColorName : ribbonColorName;
+                    return (
+                      <div
+                        key={acc.id}
+                        className="flex items-center justify-between p-2.5 rounded-xl bg-[#F9F2EE] text-xs border border-[#7A3E2D]/10"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="w-2 h-2 rounded-full bg-[#4C0816]" />
+                          <span className="font-semibold text-[#1D1B19]">
+                            {acc.id === "acc-silk-bow" ? `${accName} (${rColor})` : accName}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-[#4C0816]">
+                            +{acc.price.toLocaleString("vi-VN")} VND
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleAccessory(acc.id)}
+                            className="text-[#71594D] hover:text-[#ba1a1a] transition-colors cursor-pointer"
+                            title={locale === "vi" ? "Gỡ phụ kiện" : "Remove accessory"}
+                          >
+                            <Icon name="close" className="text-[16px]" />
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-[#4C0816]">
-                          +{acc.price.toLocaleString("vi-VN")} VND
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleAccessory(acc.id)}
-                          className="text-[#71594D] hover:text-[#ba1a1a] transition-colors cursor-pointer"
-                          title="Remove accessory"
-                        >
-                          <Icon name="close" className="text-[16px]" />
-                        </button>
-                      </div>
-                    </div>
-                  ))
+                    );
+                  })
                 ) : (
                   <p className="text-xs text-[#71594D] italic py-2">
-                    None attached. Click any topping on the left table to place it.
+                    {locale === "vi"
+                      ? "Chưa chọn phụ kiện nào. Nhấn Thêm ở danh sách bên trái để gắn lên bánh."
+                      : "None attached. Click any topping on the left table to place it."}
                   </p>
                 )}
               </div>
@@ -4924,23 +5311,33 @@ export default function StudioView() {
             
             <div className="pt-2 flex flex-col gap-2 border-t border-[#7A3E2D]/15">
               <span className="text-[11px] uppercase tracking-wider text-[#71594D] font-bold">
-                Live Atelier Calculation
+                {locale === "vi" ? "Bảng tính giá trực tiếp" : "Live Atelier Calculation"}
               </span>
               <div className="flex justify-between text-xs text-[#544243]">
-                <span>{selectedSizeCm}cm Custom Chiffon Cake:</span>
+                <span>
+                  {locale === "vi"
+                    ? `Bánh kem size ${selectedSizeCm}cm:`
+                    : `${selectedSizeCm}cm Custom Chiffon Cake:`}
+                </span>
                 <span className="font-semibold text-[#1D1B19]">
                   {chosenConcept.cakePrice.toLocaleString("vi-VN")} VND
                 </span>
               </div>
               <div className="flex justify-between text-xs text-[#544243]">
-                <span>Decorations Subtotal ({attachedItemsList.length} items):</span>
+                <span>
+                  {locale === "vi"
+                    ? `Phụ kiện trang trí (${attachedItemsList.length} món):`
+                    : `Decorations Subtotal (${attachedItemsList.length} items):`}
+                </span>
                 <span className="font-semibold text-[#1D1B19]">
                   +{decorationsTotal.toLocaleString("vi-VN")} VND
                 </span>
               </div>
               
               <div className="flex justify-between items-center py-2 px-3 rounded-xl bg-[#f3ede9] text-xs">
-                <span className="font-bold text-[#4C0816]">Bakery Product Total:</span>
+                <span className="font-bold text-[#4C0816]">
+                  {locale === "vi" ? "Tổng tiền bánh:" : "Bakery Product Total:"}
+                </span>
                 <span className="font-headline font-extrabold text-sm text-[#4C0816]">
                   {canvasBakeryTotal.toLocaleString("vi-VN")} VND
                 </span>
@@ -4949,14 +5346,18 @@ export default function StudioView() {
               
               <div className="mt-2 p-4 rounded-2xl bg-[#4C0816] text-[#FFF8F4] flex flex-col gap-1.5 shadow-md">
                 <div className="flex justify-between items-baseline">
-                  <span className="text-xs uppercase tracking-wider opacity-85 font-semibold">Checkout Total</span>
+                  <span className="text-xs uppercase tracking-wider opacity-85 font-semibold">
+                    {locale === "vi" ? "Tổng thanh toán" : "Checkout Total"}
+                  </span>
                   <span className="font-headline text-2xl font-extrabold text-white tabular-nums">
                     {canvasBakeryTotal.toLocaleString("vi-VN")} VND
                   </span>
                 </div>
                 <span className="text-[11px] text-[#C9A45C] flex items-center gap-1 font-medium">
                   <Icon name="store" className="text-[14px]" />
-                  Free pickup at 09 Le Duan, Da Nang
+                  {locale === "vi"
+                    ? "Miễn phí nhận bánh tại 09 Lê Duẩn, Đà Nẵng"
+                    : "Free pickup at 09 Le Duan, Da Nang"}
                 </span>
               </div>
             </div>
@@ -4971,7 +5372,7 @@ export default function StudioView() {
               className="text-xs font-bold text-[#71594D] hover:text-[#4C0816] transition-colors flex items-center gap-1 group"
             >
               <Icon name="arrow_back" className="text-[16px] group-hover:-translate-x-1 transition-transform" />
-              <span>See Similar Cakes We&apos;ve Baked</span>
+              <span>{locale === "vi" ? "Xem các mẫu bánh có sẵn" : "See Similar Cakes We've Baked"}</span>
             </Link>
             <div className="hidden md:block w-px h-4 bg-[#7A3E2D]/20" />
             <button
@@ -4980,7 +5381,7 @@ export default function StudioView() {
               className="text-xs font-bold text-[#71594D] hover:text-[#4C0816] transition-colors flex items-center gap-1 cursor-pointer"
             >
               <Icon name="bookmark_border" className="text-[16px]" />
-              <span>Save Draft to Atelier Blueprints</span>
+              <span>{locale === "vi" ? "Lưu bản nháp" : "Save Draft to Atelier Blueprints"}</span>
             </button>
           </div>
 
@@ -4990,7 +5391,11 @@ export default function StudioView() {
               onClick={handleFinalOrderFromCanvas}
               className="w-full sm:w-auto h-12 px-8 bg-[#4C0816] hover:bg-[#280006] text-white text-xs sm:text-sm font-headline font-bold rounded-full shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer group active:translate-y-0.5"
             >
-              <span>Check Size &amp; Continue to Order ({canvasBakeryTotal.toLocaleString("vi-VN")} VND)</span>
+              <span>
+                {locale === "vi"
+                  ? `Kiểm tra kích thước & Đặt bánh (${canvasBakeryTotal.toLocaleString("vi-VN")} VND)`
+                  : `Check Size & Continue to Order (${canvasBakeryTotal.toLocaleString("vi-VN")} VND)`}
+              </span>
               <Icon name="arrow_forward" className="text-[18px] group-hover:translate-x-1 transition-transform" />
             </button>
           </div>
@@ -5022,7 +5427,7 @@ export default function StudioView() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#7a3e2d]/15 pb-3">
             <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#71594D] flex-wrap">
               <Link href="/home" className="hover:text-[#4C0816] transition-colors">
-                Home
+                {t.header.navHome}
               </Link>
               <span className="select-none">/</span>
               <button
@@ -5030,7 +5435,7 @@ export default function StudioView() {
                 onClick={() => setStage("CHOOSE_CONCEPT")}
                 className="hover:text-[#4C0816] transition-colors cursor-pointer"
               >
-                Custom Design Studio
+                {t.studio.breadcrumbStudio}
               </button>
               <span className="select-none">/</span>
               <button
@@ -5038,10 +5443,12 @@ export default function StudioView() {
                 onClick={() => setStage("CHOOSE_CONCEPT")}
                 className="hover:text-[#4C0816] transition-colors cursor-pointer"
               >
-                2. Choose Concept
+                {t.studio.step4Label}
               </button>
               <span className="select-none">/</span>
-              <span className="text-[#4C0816] font-bold">Size Check &amp; Price Breakdown</span>
+              <span className="text-[#4C0816] font-bold">
+                {locale === "vi" ? "Kiểm tra kích thước & Báo giá" : "Size Check & Price Breakdown"}
+              </span>
             </nav>
             <button
               type="button"
@@ -5052,7 +5459,7 @@ export default function StudioView() {
               className="inline-flex items-center gap-1.5 text-[#71594D] hover:text-[#4C0816] text-xs font-semibold transition-colors whitespace-nowrap self-start sm:self-auto cursor-pointer"
             >
               <Icon name="arrow_back" className="text-[16px]" />
-              Return to Concept Selection
+              {locale === "vi" ? "Quay lại chọn mẫu bánh" : "Return to Concept Selection"}
             </button>
           </div>
 
@@ -5068,35 +5475,39 @@ export default function StudioView() {
                 <div className="w-9 h-9 rounded-full bg-[#4C0816] text-[#FFF8F4] flex items-center justify-center font-bold text-xs shadow-sm">
                   <Icon name="check" className="text-[18px]" />
                 </div>
-                <span className="text-xs text-[#4C0816] font-bold whitespace-nowrap">1. Concept</span>
+                <span className="text-xs text-[#4C0816] font-bold whitespace-nowrap">{t.studio.step1Label}</span>
               </div>
               
               <div className="relative z-10 flex flex-col items-center gap-1">
                 <div className="w-9 h-9 rounded-full bg-[#4C0816] text-[#FFF8F4] flex items-center justify-center font-bold text-xs shadow-sm">
                   <Icon name="check" className="text-[18px]" />
                 </div>
-                <span className="text-xs text-[#4C0816] font-bold whitespace-nowrap">2. Confirm Specs</span>
+                <span className="text-xs text-[#4C0816] font-bold whitespace-nowrap">{t.studio.step2Label}</span>
               </div>
               
               <div className="relative z-10 flex flex-col items-center gap-1">
                 <div className="w-9 h-9 rounded-full bg-[#4C0816] text-[#FFF8F4] flex items-center justify-center font-bold text-xs shadow-sm">
                   <Icon name="check" className="text-[18px]" />
                 </div>
-                <span className="text-xs text-[#4C0816] font-bold whitespace-nowrap">3. 2D Sketch</span>
+                <span className="text-xs text-[#4C0816] font-bold whitespace-nowrap">{t.studio.step3Label}</span>
               </div>
               
               <div className="relative z-10 flex flex-col items-center gap-1">
                 <div className="w-9 h-9 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center font-bold text-xs border-2 border-[#4C0816] shadow-sm ring-4 ring-[#fddccc]/40">
                   <Icon name="straighten" className="text-[18px]" />
                 </div>
-                <span className="text-xs text-[#4C0816] font-bold whitespace-nowrap">4. Size &amp; Pricing</span>
+                <span className="text-xs text-[#4C0816] font-bold whitespace-nowrap">
+                  {locale === "vi" ? "4. Kích thước & Giá" : "4. Size & Pricing"}
+                </span>
               </div>
               
               <div className="relative z-10 flex flex-col items-center gap-1">
                 <div className="w-9 h-9 rounded-full bg-[#e8e1dd] text-[#544243] flex items-center justify-center font-bold text-xs border border-[#7a3e2d]/20">
                   <Icon name="verified" className="text-[18px]" />
                 </div>
-                <span className="text-xs text-[#544243] whitespace-nowrap">5. Order Verification</span>
+                <span className="text-xs text-[#544243] whitespace-nowrap">
+                  {locale === "vi" ? "5. Xác nhận đặt bánh" : "5. Order Verification"}
+                </span>
               </div>
             </div>
           </div>
@@ -5104,10 +5515,12 @@ export default function StudioView() {
           
           <div className="flex flex-col gap-1">
             <h1 className="font-headline text-2xl sm:text-3xl font-bold text-[#4C0816] tracking-tight">
-              Review Your Custom Cake Design
+              {locale === "vi" ? "Xem lại mẫu bánh thiết kế riêng" : "Review Your Custom Cake Design"}
             </h1>
             <p className="text-xs sm:text-sm text-[#544243] max-w-2xl leading-relaxed">
-              Please verify your cake proportions, selected flavor, and pricing details before confirming your order.
+              {locale === "vi"
+                ? "Vui lòng kiểm tra lại kích thước, hương vị và bảng giá chi tiết trước khi đặt bánh."
+                : "Please verify your cake proportions, selected flavor, and pricing details before confirming your order."}
             </p>
           </div>
 
@@ -5120,12 +5533,14 @@ export default function StudioView() {
                 
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#7a3e2d]/15">
                   <div className="flex flex-col">
-                    <span className="text-[11px] uppercase tracking-wider text-[#71594D] font-bold">Atelier Spec ID</span>
+                    <span className="text-[11px] uppercase tracking-wider text-[#71594D] font-bold">
+                      {locale === "vi" ? "Mã mẫu bánh" : "Atelier Spec ID"}
+                    </span>
                     <button
                       type="button"
                       onClick={handleCopySpecId}
                       className="flex items-center gap-2 text-left hover:opacity-80 transition-opacity cursor-pointer group"
-                      title="Click to copy Spec ID"
+                      title={locale === "vi" ? "Nhấn để sao chép mã" : "Click to copy Spec ID"}
                     >
                       <h2 className="font-headline text-xl text-[#4C0816] font-bold">#DA-89241</h2>
                       <Icon
@@ -5136,7 +5551,14 @@ export default function StudioView() {
                   </div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-xs px-3 py-1 rounded-full bg-[#fddccc] text-[#785f53] font-semibold whitespace-nowrap border border-[#7a3e2d]/20">
-                      {selectedTiers === 1 ? "Single-Tier" : "Double-Tier"} • {selectedSizeCm}cm
+                      {locale === "vi"
+                        ? selectedTiers === 1
+                          ? "1 tầng"
+                          : "2 tầng"
+                        : selectedTiers === 1
+                        ? "Single-Tier"
+                        : "Double-Tier"}{" "}
+                      • {selectedSizeCm}cm
                     </span>
                   </div>
                 </div>
@@ -5146,7 +5568,7 @@ export default function StudioView() {
                   <div
                     onClick={() => openLightbox(chosenConcept.imgUrl, chosenConcept.title)}
                     className="relative w-full rounded-2xl overflow-hidden aspect-[4/3] bg-[#f9f2ee] border border-[#7a3e2d]/20 shadow-md group cursor-zoom-in"
-                    title="Click to expand & zoom"
+                    title={locale === "vi" ? "Nhấn để phóng to" : "Click to expand & zoom"}
                   >
                     <img
                       src={chosenConcept.imgUrl}
@@ -5156,13 +5578,20 @@ export default function StudioView() {
                     
                     <div className="absolute top-3 left-3 flex items-center gap-2 pointer-events-none">
                       <span className="px-3 py-1 rounded-full bg-[#4C0816]/90 backdrop-blur-md text-[#FFDEA4] text-xs font-bold shadow-md">
-                        {selectedTiers === 1 ? "Single Tier" : "Double Tier"} • {selectedSizeCm}cm
+                        {locale === "vi"
+                          ? selectedTiers === 1
+                            ? "1 tầng"
+                            : "2 tầng"
+                          : selectedTiers === 1
+                          ? "Single Tier"
+                          : "Double Tier"}{" "}
+                        • {selectedSizeCm}cm
                       </span>
                     </div>
                     
                     <div className="absolute top-3 right-3 bg-black/75 backdrop-blur-xs text-white text-[11px] font-bold px-3 py-1.5 rounded-full flex items-center gap-1.5 shadow-md pointer-events-none group-hover:bg-black/90 transition-all">
                       <Icon name="zoom_in" className="text-[16px] text-[#FFDEA4]" />
-                      <span>Click to Zoom</span>
+                      <span>{locale === "vi" ? "Nhấn để phóng to" : "Click to Zoom"}</span>
                     </div>
                     
                     <div className="absolute bottom-0 inset-x-0 p-4 bg-gradient-to-t from-black/80 via-black/40 to-transparent text-white">
@@ -5171,7 +5600,7 @@ export default function StudioView() {
                       </h3>
                       {letteringText && (
                         <p className="text-xs text-[#FFDEA4] italic mt-0.5 font-serif">
-                          Board Inscription: &ldquo;{letteringText}&rdquo;
+                          {locale === "vi" ? "Chữ trên bánh:" : "Board Inscription:"} &ldquo;{letteringText}&rdquo;
                         </p>
                       )}
                     </div>
@@ -5184,9 +5613,11 @@ export default function StudioView() {
                         <Icon name="group" className="text-[18px]" />
                       </div>
                       <div>
-                        <span className="text-[11px] text-[#71594D] block">Proportion Guidance</span>
+                        <span className="text-[11px] text-[#71594D] block">
+                          {locale === "vi" ? "Khẩu phần gợi ý" : "Proportion Guidance"}
+                        </span>
                         <span className="text-xs sm:text-sm font-bold text-[#4C0816]">
-                          {currentSizeObj.servings} ({currentSizeObj.paxLabel})
+                          {getServingsText(currentSizeObj.servings, locale)} ({getPaxText(currentSizeObj.paxLabel, locale)})
                         </span>
                       </div>
                     </div>
@@ -5195,9 +5626,11 @@ export default function StudioView() {
                         <Icon name="check_circle" className="text-[18px]" />
                       </div>
                       <div>
-                        <span className="text-[11px] text-[#71594D] block">Atelier Standard</span>
+                        <span className="text-[11px] text-[#71594D] block">
+                          {locale === "vi" ? "Chất lượng tiệm bánh" : "Atelier Standard"}
+                        </span>
                         <span className="text-xs sm:text-sm font-bold text-[#2d6a4f]">
-                          100% Food-Grade Confectionery
+                          {locale === "vi" ? "100% Nguyên liệu tươi sạch" : "100% Food-Grade Confectionery"}
                         </span>
                       </div>
                     </div>
@@ -5208,35 +5641,45 @@ export default function StudioView() {
                 <div className="flex flex-col gap-3">
                   <h3 className="font-headline text-base text-[#4C0816] font-bold flex items-center gap-2">
                     <Icon name="tune" className="text-[#71594D] text-[18px]" />
-                    Confirmed Culinary Specifications
+                    {locale === "vi" ? "Thông số bánh đã xác nhận" : "Confirmed Culinary Specifications"}
                   </h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7a3e2d]/15 flex flex-col">
-                      <span className="text-[11px] text-[#71594D]">Tier &amp; Size Structure</span>
+                      <span className="text-[11px] text-[#71594D]">
+                        {locale === "vi" ? "Số tầng & Kích thước" : "Tier & Size Structure"}
+                      </span>
                       <span className="text-xs font-semibold text-[#1d1b19] mt-0.5">
-                        {selectedTiers} Tier • {selectedSizeCm}cm ({currentSizeObj.servings})
+                        {locale === "vi"
+                          ? `${selectedTiers} tầng • ${selectedSizeCm}cm (${getServingsText(currentSizeObj.servings, locale)})`
+                          : `${selectedTiers} Tier • ${selectedSizeCm}cm (${currentSizeObj.servings})`}
                       </span>
                     </div>
                     <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7a3e2d]/15 flex flex-col">
-                      <span className="text-[11px] text-[#71594D]">Sponge &amp; Crumb Filling</span>
+                      <span className="text-[11px] text-[#71594D]">
+                        {locale === "vi" ? "Cốt bánh & Nhân kem" : "Sponge & Crumb Filling"}
+                      </span>
                       <span className="text-xs font-semibold text-[#1d1b19] mt-0.5">
-                        Classic Vanilla Chiffon (Diplomat Cream)
+                        {locale === "vi" ? SPONGE_VI[selectedSponge.id]?.name ?? selectedSponge.name : selectedSponge.name}
                       </span>
                     </div>
                     <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7a3e2d]/15 flex flex-col">
-                      <span className="text-[11px] text-[#71594D]">Frosting Tone Palette</span>
+                      <span className="text-[11px] text-[#71594D]">
+                        {locale === "vi" ? "Màu kem phủ" : "Frosting Tone Palette"}
+                      </span>
                       <div className="flex items-center gap-2 mt-0.5">
                         <div
                           className="w-4 h-4 rounded-full border border-[#7a3e2d]/30 shadow-xs"
                           style={{ backgroundColor: selectedColor.hex }}
                         />
                         <span className="text-xs font-semibold text-[#1d1b19]">
-                          {selectedColor.name} Buttercream
+                          {locale === "vi" ? COLOR_VI[selectedColor.name] ?? selectedColor.name : selectedColor.name}
                         </span>
                       </div>
                     </div>
                     <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7a3e2d]/15 flex flex-col">
-                      <span className="text-[11px] text-[#71594D]">Board Calligraphy Script</span>
+                      <span className="text-[11px] text-[#71594D]">
+                        {locale === "vi" ? "Chữ viết trên bánh" : "Board Calligraphy Script"}
+                      </span>
                       <span className="text-xs font-semibold text-[#4C0816] italic mt-0.5">
                         &quot;{letteringText}&quot;
                       </span>
@@ -5247,10 +5690,20 @@ export default function StudioView() {
                   <div className="p-3 rounded-xl bg-[#f3ede9] border border-[#7a3e2d]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <Icon name="extension" className="text-[#71594D] text-[18px]" />
-                      <span className="text-xs font-semibold text-[#1d1b19]">Installed Decor Accents:</span>
+                      <span className="text-xs font-semibold text-[#1d1b19]">
+                        {locale === "vi" ? "Phụ kiện đi kèm:" : "Installed Decor Accents:"}
+                      </span>
                       <span className="text-xs text-[#544243] truncate max-w-xs">
                         {attachedItemsList.length > 0
-                          ? attachedItemsList.map((a) => (a.id === "acc-silk-bow" ? `${a.name} (${ribbonColorName})` : a.name)).join(", ")
+                          ? attachedItemsList
+                              .map((a) => {
+                                const aName = locale === "vi" ? ACCESSORY_VI[a.id]?.name ?? a.name : a.name;
+                                const rName = locale === "vi" ? COLOR_VI[ribbonColorName] ?? ribbonColorName : ribbonColorName;
+                                return a.id === "acc-silk-bow" ? `${aName} (${rName})` : aName;
+                              })
+                              .join(", ")
+                          : locale === "vi"
+                          ? "Không có"
                           : "None attached"}
                       </span>
                     </div>
@@ -5271,7 +5724,7 @@ export default function StudioView() {
                     className="inline-flex items-center justify-center gap-2 w-full sm:w-auto px-6 h-11 rounded-full border-2 border-[#7a3e2d] text-[#4C0816] text-xs font-bold hover:bg-[#7a3e2d]/10 transition-colors cursor-pointer"
                   >
                     <Icon name="edit_note" className="text-[18px]" />
-                    Change Selected Concept or Design
+                    {locale === "vi" ? "Đổi mẫu bánh hoặc thiết kế khác" : "Change Selected Concept or Design"}
                   </button>
                 </div>
               </div>
@@ -5283,11 +5736,15 @@ export default function StudioView() {
               <div className="w-full bg-white rounded-3xl border border-[#7a3e2d]/25 shadow-md p-5 sm:p-6 flex flex-col gap-4">
                 <div className="flex items-center justify-between border-b border-[#7a3e2d]/15 pb-3">
                   <div>
-                    <h3 className="font-headline text-lg text-[#4C0816] font-bold">Transparent Ledger</h3>
-                    <p className="text-[11px] text-[#71594D]">Immutable VND Atelier Rates</p>
+                    <h3 className="font-headline text-lg text-[#4C0816] font-bold">
+                      {locale === "vi" ? "Bảng giá chi tiết" : "Transparent Ledger"}
+                    </h3>
+                    <p className="text-[11px] text-[#71594D]">
+                      {locale === "vi" ? "Giá niêm yết minh bạch (VNĐ)" : "Immutable VND Atelier Rates"}
+                    </p>
                   </div>
                   <span className="text-[11px] px-2.5 py-1 rounded-full bg-[#fddccc] text-[#785f53] font-bold whitespace-nowrap">
-                    Fixed Schedule
+                    {locale === "vi" ? "Giá chuẩn" : "Fixed Schedule"}
                   </span>
                 </div>
 
@@ -5296,9 +5753,9 @@ export default function StudioView() {
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="border-b border-[#7a3e2d]/20 text-[#71594D] text-[11px]">
-                        <th className="py-2 pr-3 font-semibold">ITEM DESCRIPTION</th>
-                        <th className="py-2 px-2 font-semibold text-center whitespace-nowrap">QTY</th>
-                        <th className="py-2 pl-3 font-semibold text-right whitespace-nowrap">SUBTOTAL</th>
+                        <th className="py-2 pr-3 font-semibold">{locale === "vi" ? "MỤC CHI TIẾT" : "ITEM DESCRIPTION"}</th>
+                        <th className="py-2 px-2 font-semibold text-center whitespace-nowrap">{locale === "vi" ? "SL" : "QTY"}</th>
+                        <th className="py-2 pl-3 font-semibold text-right whitespace-nowrap">{locale === "vi" ? "THÀNH TIỀN" : "SUBTOTAL"}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#7a3e2d]/10">
@@ -5306,10 +5763,14 @@ export default function StudioView() {
                       <tr>
                         <td className="py-3 pr-3">
                           <span className="font-semibold text-[#1d1b19] block">
-                            Size {selectedSizeCm}cm Vanilla Chiffon Cake
+                            {locale === "vi"
+                              ? `Bánh kem thiết kế size ${selectedSizeCm}cm`
+                              : `Size ${selectedSizeCm}cm Vanilla Chiffon Cake`}
                           </span>
                           <span className="text-[11px] text-[#71594D] block">
-                            Three-layer sponge • Diplomat cream • {selectedColor.name} frosting
+                            {locale === "vi"
+                              ? `${SPONGE_VI[selectedSponge.id]?.name ?? selectedSponge.name} • Kem ${COLOR_VI[selectedColor.name] ?? selectedColor.name}`
+                              : `Three-layer sponge • Diplomat cream • ${selectedColor.name} frosting`}
                           </span>
                         </td>
                         <td className="py-3 px-2 text-center text-[#544243] font-mono">1</td>
@@ -5319,31 +5780,37 @@ export default function StudioView() {
                       </tr>
 
                       
-                      {attachedItemsList.map((item) => (
-                        <tr key={item.id}>
-                          <td className="py-3 pr-3">
-                            <span className="font-semibold text-[#1d1b19] block">
-                              {item.id === "acc-silk-bow" ? `${item.name} (${ribbonColorName})` : item.name}
-                            </span>
-                            <span className="text-[11px] text-[#71594D] block truncate max-w-[200px]">
-                              {item.description}
-                            </span>
-                          </td>
-                          <td className="py-3 px-2 text-center text-[#544243] font-mono">1</td>
-                          <td className="py-3 pl-3 text-right font-bold text-[#1d1b19] whitespace-nowrap font-mono">
-                            +{item.price.toLocaleString("vi-VN")} VND
-                          </td>
-                        </tr>
-                      ))}
+                      {attachedItemsList.map((item) => {
+                        const itemVi = ACCESSORY_VI[item.id];
+                        const itemName = locale === "vi" ? itemVi?.name ?? item.name : item.name;
+                        const itemDesc = locale === "vi" ? itemVi?.description ?? item.description : item.description;
+                        const rName = locale === "vi" ? COLOR_VI[ribbonColorName] ?? ribbonColorName : ribbonColorName;
+                        return (
+                          <tr key={item.id}>
+                            <td className="py-3 pr-3">
+                              <span className="font-semibold text-[#1d1b19] block">
+                                {item.id === "acc-silk-bow" ? `${itemName} (${rName})` : itemName}
+                              </span>
+                              <span className="text-[11px] text-[#71594D] block truncate max-w-[200px]">
+                                {itemDesc}
+                              </span>
+                            </td>
+                            <td className="py-3 px-2 text-center text-[#544243] font-mono">1</td>
+                            <td className="py-3 pl-3 text-right font-bold text-[#1d1b19] whitespace-nowrap font-mono">
+                              +{item.price.toLocaleString("vi-VN")} VND
+                            </td>
+                          </tr>
+                        );
+                      })}
 
                       
                       <tr>
                         <td className="py-3 pr-3">
                           <span className="font-semibold text-[#1d1b19] block">
-                            Refrigerated Express Dispatch
+                            {locale === "vi" ? "Giao bánh tận nơi nội thành Đà Nẵng" : "Atelier Metro Express Delivery"}
                           </span>
                           <span className="text-[11px] text-[#71594D] block">
-                            Da Nang Metro: Hai Chau / Son Tra cold-chain
+                            {locale === "vi" ? "Giao giữ lạnh khu vực Hải Châu / Sơn Trà" : "Da Nang Metro: Hai Chau / Son Tra handover courier"}
                           </span>
                         </td>
                         <td className="py-3 px-2 text-center text-[#544243] font-mono">1</td>
@@ -5356,15 +5823,15 @@ export default function StudioView() {
                       <tr>
                         <td className="py-3 pr-3">
                           <span className="font-semibold text-[#1d1b19] block">
-                            Artisan Board Calligraphy Script
+                            {locale === "vi" ? "Viết chữ lên bánh thủ công" : "Artisan Board Calligraphy Script"}
                           </span>
                           <span className="text-[11px] text-[#71594D] block">
-                            White chocolate piped by hand
+                            {locale === "vi" ? "Viết tay bằng sô-cô-la trắng" : "White chocolate piped by hand"}
                           </span>
                         </td>
                         <td className="py-3 px-2 text-center text-[#544243] font-mono">1</td>
                         <td className="py-3 pl-3 text-right text-xs font-bold text-[#2d6a4f] whitespace-nowrap">
-                          COMPLIMENTARY
+                          {locale === "vi" ? "MIỄN PHÍ" : "COMPLIMENTARY"}
                         </td>
                       </tr>
                     </tbody>
@@ -5373,7 +5840,9 @@ export default function StudioView() {
 
                 
                 <div className="p-3 rounded-xl bg-[#f3ede9] flex items-center justify-between border border-[#7a3e2d]/15">
-                  <span className="text-xs font-bold text-[#4C0816]">Subtotal Culinary Confection:</span>
+                  <span className="text-xs font-bold text-[#4C0816]">
+                    {locale === "vi" ? "Tổng cộng đơn bánh:" : "Subtotal Culinary Confection:"}
+                  </span>
                   <span className="text-sm font-bold text-[#4C0816] whitespace-nowrap font-mono">
                     {gd16PreviewTotal.toLocaleString("vi-VN")} VND
                   </span>
@@ -5383,7 +5852,7 @@ export default function StudioView() {
                 <div className="rounded-2xl p-4 sm:p-5 bg-[#4C0816] text-[#FFF8F4] flex flex-col gap-2 shadow-lg">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] tracking-wider uppercase text-[#dac1c1] font-semibold">
-                      Total Amount Due
+                      {locale === "vi" ? "Tổng cần thanh toán" : "Total Amount Due"}
                     </span>
                     <span className="text-[10px] px-2 py-0.5 rounded bg-white/15 text-white font-mono">
                       VIETNAM DONG (VND)
@@ -5397,13 +5866,13 @@ export default function StudioView() {
                   </div>
                   <div className="pt-2 border-t border-white/20 flex flex-col gap-1 text-[#dac1c1] text-xs">
                     <div className="flex justify-between">
-                      <span>Atelier Culinary Bake:</span>
+                      <span>{locale === "vi" ? "Tiền bánh:" : "Atelier Culinary Bake:"}</span>
                       <span className="font-mono text-white">
                         {canvasBakeryTotal.toLocaleString("vi-VN")} VND
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span>Refrigerated Courier Dispatch:</span>
+                      <span>{locale === "vi" ? "Phí giao hàng:" : "Atelier Metro Dispatch:"}</span>
                       <span className="font-mono text-white">25,000 VND</span>
                     </div>
                   </div>
@@ -5416,7 +5885,11 @@ export default function StudioView() {
                     onClick={handleProceedToCheckout}
                     className="inline-flex items-center justify-center gap-2 w-full h-12 px-6 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-xs sm:text-sm font-headline font-bold shadow-md hover:shadow-lg active:translate-y-0.5 transition-all cursor-pointer"
                   >
-                    <span>Proceed to Delivery &amp; Payment ({gd16PreviewTotal.toLocaleString("vi-VN")} VND)</span>
+                    <span>
+                      {locale === "vi"
+                        ? `Tiếp tục giao hàng & thanh toán (${gd16PreviewTotal.toLocaleString("vi-VN")} VND)`
+                        : `Proceed to Delivery & Payment (${gd16PreviewTotal.toLocaleString("vi-VN")} VND)`}
+                    </span>
                     <Icon name="arrow_forward" className="text-[18px]" />
                   </button>
                 </div>
@@ -5436,7 +5909,7 @@ export default function StudioView() {
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-[#7a3e2d]/15 pb-3">
             <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#71594D] overflow-x-auto whitespace-nowrap">
               <Link href="/home" className="hover:text-[#4C0816] transition-colors">
-                Home
+                {t.header.navHome}
               </Link>
               <span>/</span>
               <button
@@ -5444,7 +5917,7 @@ export default function StudioView() {
                 onClick={() => setStage("CHOOSE_CONCEPT")}
                 className="hover:text-[#4C0816] transition-colors cursor-pointer"
               >
-                Custom Design Studio
+                {t.studio.breadcrumbStudio}
               </button>
               <span>/</span>
               <button
@@ -5452,14 +5925,18 @@ export default function StudioView() {
                 onClick={() => setStage("SIZE_CHECK_PRICING")}
                 className="hover:text-[#4C0816] transition-colors cursor-pointer"
               >
-                Size Check &amp; Price Breakdown
+                {locale === "vi" ? "Kiểm tra kích thước & Giá" : "Size Check & Price Breakdown"}
               </button>
               <span>/</span>
-              <span className="text-[#4C0816] font-bold">Checkout</span>
+              <span className="text-[#4C0816] font-bold">{t.checkout.pageTitle}</span>
             </nav>
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-xs font-semibold whitespace-nowrap self-start md:self-auto shadow-xs">
               <Icon name="verified_user" className="text-[16px]" />
-              <span>Encrypted 256-Bit SSL Checkout • Guest &amp; Member Friendly</span>
+              <span>
+                {locale === "vi"
+                  ? "Thanh toán bảo mật • Khách vãng lai & Thành viên"
+                  : "Encrypted 256-Bit SSL Checkout • Guest & Member Friendly"}
+              </span>
             </div>
           </div>
 
@@ -5476,7 +5953,7 @@ export default function StudioView() {
                     <Icon name="check" className="text-[19px] font-bold" />
                   </div>
                   <span className="text-xs sm:text-[13px] text-[#280006] font-semibold mt-2.5 whitespace-nowrap">
-                    1. Concept
+                    {t.studio.step1Label}
                   </span>
                 </div>
                 
@@ -5485,7 +5962,7 @@ export default function StudioView() {
                     <Icon name="check" className="text-[19px] font-bold" />
                   </div>
                   <span className="text-xs sm:text-[13px] text-[#280006] font-semibold mt-2.5 whitespace-nowrap">
-                    2. Confirm Specs
+                    {t.studio.step2Label}
                   </span>
                 </div>
                 
@@ -5494,7 +5971,7 @@ export default function StudioView() {
                     <Icon name="check" className="text-[19px] font-bold" />
                   </div>
                   <span className="text-xs sm:text-[13px] text-[#280006] font-semibold mt-2.5 whitespace-nowrap">
-                    3. 2D Sketch
+                    {t.studio.step3Label}
                   </span>
                 </div>
                 
@@ -5503,7 +5980,7 @@ export default function StudioView() {
                     <Icon name="check" className="text-[19px] font-bold" />
                   </div>
                   <span className="text-xs sm:text-[13px] text-[#280006] font-semibold mt-2.5 whitespace-nowrap">
-                    4. Size &amp; Pricing
+                    {locale === "vi" ? "4. Kích thước & Giá" : "4. Size & Pricing"}
                   </span>
                 </div>
                 
@@ -5512,7 +5989,7 @@ export default function StudioView() {
                     <Icon name="verified" className="text-[20px]" />
                   </div>
                   <span className="text-xs sm:text-[13px] text-[#4C0816] font-bold mt-2.5 whitespace-nowrap">
-                    5. Order Verification
+                    {locale === "vi" ? "5. Xác nhận đơn hàng" : "5. Order Verification"}
                   </span>
                 </div>
               </div>
@@ -5525,7 +6002,12 @@ export default function StudioView() {
               <Icon name="oven_gen" className="text-[20px]" />
             </div>
             <p className="text-xs sm:text-sm text-[#523300] leading-snug">
-              <strong className="font-semibold text-[#8f4900]">Fresh Daily Bake Note:</strong> Kitchen ovens operating normally for Da Nang deliveries from 439 Phan Chau Trinh. Same-day orders cut off at 11:00 AM.
+              <strong className="font-semibold text-[#8f4900]">
+                {locale === "vi" ? "Lưu ý làm bánh tươi mỗi ngày:" : "Fresh Daily Bake Note:"}
+              </strong>{" "}
+              {locale === "vi"
+                ? "Bếp bánh tại 439 Phan Châu Trinh, Đà Nẵng đang hoạt động bình thường. Đơn giao trong ngày nhận trước 11:00 sáng."
+                : "Kitchen ovens operating normally for Da Nang deliveries from 439 Phan Chau Trinh. Same-day orders cut off at 11:00 AM."}
             </p>
           </div>
 
@@ -5536,9 +6018,11 @@ export default function StudioView() {
               <div className="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-[#7a3e2d]/20 flex flex-col gap-5">
                 <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#f3ede9]">
                   <div>
-                    <span className="text-[11px] uppercase tracking-wider text-[#71594D] font-bold">Step 1 of 2</span>
+                    <span className="text-[11px] uppercase tracking-wider text-[#71594D] font-bold">
+                      {locale === "vi" ? "Bước 1 / 2" : "Step 1 of 2"}
+                    </span>
                     <h2 className="font-headline text-xl text-[#4C0816] font-bold mt-0.5">
-                      1. Fulfillment Method &amp; Recipient
+                      {locale === "vi" ? "1. Hình thức nhận bánh & Người nhận" : "1. Fulfillment Method & Recipient"}
                     </h2>
                   </div>
                   <div className="w-10 h-10 rounded-full bg-[#f3ede9] flex items-center justify-center text-[#4C0816] shrink-0">
@@ -5572,16 +6056,22 @@ export default function StudioView() {
                           {fulfillmentType === "delivery" && <Icon name="check" className="text-[14px]" />}
                         </div>
                       </div>
-                      <h3 className="font-headline text-base text-[#4C0816] font-bold mb-1">Home Delivery</h3>
+                      <h3 className="font-headline text-base text-[#4C0816] font-bold mb-1">
+                        {t.checkout.deliveryOption}
+                      </h3>
                       <p className="text-xs text-[#544243] leading-tight mb-3">
-                        Fresh delivery to your door • Free within 2 km
+                        {locale === "vi"
+                          ? "Giao bánh tươi tận nhà • Miễn phí trong 2 km"
+                          : "Fresh delivery to your door • Free within 2 km"}
                       </p>
                     </div>
                     <div className="pt-2 flex items-center justify-between border-t border-[#dac1c1]/40">
                       <span className="px-2.5 py-1 rounded-full bg-[#4C0816] text-white text-[11px] font-semibold whitespace-nowrap shadow-xs">
                         +25,000 VND (4.5 km)
                       </span>
-                      <span className="text-[11px] text-[#71594D] font-medium whitespace-nowrap">Van Dispatch</span>
+                      <span className="text-[11px] text-[#71594D] font-medium whitespace-nowrap">
+                        {locale === "vi" ? "Giao giữ lạnh" : "Van Dispatch"}
+                      </span>
                     </div>
                   </label>
 
@@ -5609,16 +6099,22 @@ export default function StudioView() {
                           {fulfillmentType === "pickup" && <Icon name="check" className="text-[14px]" />}
                         </div>
                       </div>
-                      <h3 className="font-headline text-base text-[#1D1B19] font-bold mb-1">Self Pickup</h3>
+                      <h3 className="font-headline text-base text-[#1D1B19] font-bold mb-1">
+                        {t.checkout.pickupOption}
+                      </h3>
                       <p className="text-xs text-[#544243] leading-tight mb-3">
-                        Collect at 439 Phan Chau Trinh • Free (0 VND)
+                        {locale === "vi"
+                          ? "Nhận tại 439 Phan Châu Trinh • Miễn phí (0đ)"
+                          : "Collect at 439 Phan Chau Trinh • Free (0 VND)"}
                       </p>
                     </div>
                     <div className="pt-2 flex items-center justify-between border-t border-[#dac1c1]/40">
                       <span className="px-2.5 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-[11px] font-bold whitespace-nowrap">
-                        Free Pickup
+                        {locale === "vi" ? "Nhận miễn phí" : "Free Pickup"}
                       </span>
-                      <span className="text-[11px] text-[#71594D] font-medium whitespace-nowrap">Hai Chau Atelier</span>
+                      <span className="text-[11px] text-[#71594D] font-medium whitespace-nowrap">
+                        {locale === "vi" ? "Tiệm Hải Châu" : "Hai Chau Atelier"}
+                      </span>
                     </div>
                   </label>
                 </div>
@@ -5627,12 +6123,14 @@ export default function StudioView() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="flex flex-col">
                     <label className="text-xs font-semibold text-[#1d1b19] mb-1.5 flex items-center justify-between">
-                      <span>Recipient Full Name <span className="text-[#ba1a1a]">*</span></span>
-                      <span className="text-[#71594D] font-normal text-[11px]">For verification</span>
+                      <span>{t.profile.fullNameLabel} <span className="text-[#ba1a1a]">*</span></span>
+                      <span className="text-[#71594D] font-normal text-[11px]">
+                        {locale === "vi" ? "Để xác nhận đơn" : "For verification"}
+                      </span>
                     </label>
                     <input
                       className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFF8F4] text-xs sm:text-sm text-[#1d1b19] border-[1.5px] border-[#7A3E2D]/40 focus:outline-none focus:border-[#4C0816]"
-                      placeholder="Recipient's full name"
+                      placeholder={locale === "vi" ? "Họ và tên người nhận" : "Recipient's full name"}
                       type="text"
                       value={recipientName}
                       onChange={(e) => setRecipientName(e.target.value)}
@@ -5640,8 +6138,10 @@ export default function StudioView() {
                   </div>
                   <div className="flex flex-col">
                     <label className="text-xs font-semibold text-[#1d1b19] mb-1.5 flex items-center justify-between">
-                      <span>Phone Number (10 digits) <span className="text-[#ba1a1a]">*</span></span>
-                      <span className="text-[#71594D] font-normal text-[11px]">10-digit format</span>
+                      <span>{t.profile.phoneLabel} <span className="text-[#ba1a1a]">*</span></span>
+                      <span className="text-[#71594D] font-normal text-[11px]">
+                        {locale === "vi" ? "10 chữ số" : "10-digit format"}
+                      </span>
                     </label>
                     <input
                       className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFF8F4] text-xs sm:text-sm text-[#1d1b19] border-[1.5px] border-[#7A3E2D]/40 focus:outline-none focus:border-[#4C0816]"
@@ -5656,8 +6156,10 @@ export default function StudioView() {
                 
                 <div className="flex flex-col">
                   <label className="text-xs font-semibold text-[#1d1b19] mb-1.5 flex items-center justify-between">
-                    <span>Email Address <span className="text-[#ba1a1a]">*</span></span>
-                    <span className="text-[#71594D] font-normal text-[11px]">For order receipt</span>
+                    <span>{t.auth.emailLabel} <span className="text-[#ba1a1a]">*</span></span>
+                    <span className="text-[#71594D] font-normal text-[11px]">
+                      {locale === "vi" ? "Để gửi hóa đơn" : "For order receipt"}
+                    </span>
                   </label>
                   <div className="relative flex items-center">
                     <Icon name="mail" className="text-[18px] text-[#71594D] absolute left-3 pointer-events-none" />
@@ -5670,7 +6172,9 @@ export default function StudioView() {
                     />
                   </div>
                   <span className="text-[11px] text-[#544243] mt-1.5">
-                    Automated invoice receipt and baking updates will be sent to this email.
+                    {locale === "vi"
+                      ? "Hóa đơn và cập nhật tiến độ làm bánh sẽ được gửi tự động qua email này."
+                      : "Automated invoice receipt and baking updates will be sent to this email."}
                   </span>
                 </div>
 
@@ -5679,16 +6183,20 @@ export default function StudioView() {
                   <div className="flex flex-col gap-4">
                     <div className="flex flex-col">
                       <label className="text-xs font-semibold text-[#1d1b19] mb-1.5 flex items-center justify-between">
-                        <span>Delivery Street Address in Da Nang <span className="text-[#ba1a1a]">*</span></span>
+                        <span>
+                          {locale === "vi" ? "Địa chỉ giao bánh tại Đà Nẵng" : "Delivery Street Address in Da Nang"}{" "}
+                          <span className="text-[#ba1a1a]">*</span>
+                        </span>
                         <span className="text-[#2D6A4F] font-medium text-[11px] flex items-center gap-1">
-                          <Icon name="check_circle" className="text-[14px]" /> Verified Zone
+                          <Icon name="check_circle" className="text-[14px]" />{" "}
+                          {locale === "vi" ? "Khu vực hỗ trợ" : "Verified Zone"}
                         </span>
                       </label>
                       <div className="relative flex items-center">
                         <Icon name="pin_drop" className="text-[20px] text-[#71594D] absolute left-3 pointer-events-none" />
                         <input
                           className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#FFF8F4] text-xs sm:text-sm text-[#1d1b19] border-[1.5px] border-[#7A3E2D]/40 focus:outline-none focus:border-[#4C0816]"
-                          placeholder="Specific house number and street name"
+                          placeholder={locale === "vi" ? "Số nhà và tên đường cụ thể" : "Specific house number and street name"}
                           type="text"
                           value={deliveryStreet}
                           onChange={(e) => setDeliveryStreet(e.target.value)}
@@ -5698,7 +6206,7 @@ export default function StudioView() {
 
                     <div className="flex flex-col">
                       <label className="text-xs font-semibold text-[#1d1b19] mb-1.5">
-                        District / City <span className="text-[#ba1a1a]">*</span>
+                        {locale === "vi" ? "Quận / Thành phố" : "District / City"} <span className="text-[#ba1a1a]">*</span>
                       </label>
                       <div className="relative">
                         <select
@@ -5706,12 +6214,12 @@ export default function StudioView() {
                           value={deliveryDistrict}
                           onChange={(e) => setDeliveryDistrict(e.target.value)}
                         >
-                          <option>Hai Chau District, Da Nang City</option>
-                          <option>Thanh Khe District, Da Nang City</option>
-                          <option>Son Tra District, Da Nang City</option>
-                          <option>Ngu Hanh Son District, Da Nang City</option>
-                          <option>Cam Le District, Da Nang City</option>
-                          <option>Lien Chieu District, Da Nang City</option>
+                          <option value="Hai Chau District, Da Nang City">{locale === "vi" ? "Quận Hải Châu, TP. Đà Nẵng" : "Hai Chau District, Da Nang City"}</option>
+                          <option value="Thanh Khe District, Da Nang City">{locale === "vi" ? "Quận Thanh Khê, TP. Đà Nẵng" : "Thanh Khe District, Da Nang City"}</option>
+                          <option value="Son Tra District, Da Nang City">{locale === "vi" ? "Quận Sơn Trà, TP. Đà Nẵng" : "Son Tra District, Da Nang City"}</option>
+                          <option value="Ngu Hanh Son District, Da Nang City">{locale === "vi" ? "Quận Ngũ Hành Sơn, TP. Đà Nẵng" : "Ngu Hanh Son District, Da Nang City"}</option>
+                          <option value="Cam Le District, Da Nang City">{locale === "vi" ? "Quận Cẩm Lệ, TP. Đà Nẵng" : "Cam Le District, Da Nang City"}</option>
+                          <option value="Lien Chieu District, Da Nang City">{locale === "vi" ? "Quận Liên Chiểu, TP. Đà Nẵng" : "Lien Chieu District, Da Nang City"}</option>
                         </select>
                         <Icon name="expand_more" className="text-[20px] text-[#71594D] absolute right-3 top-2.5 pointer-events-none" />
                       </div>
@@ -5726,22 +6234,31 @@ export default function StudioView() {
                         <div>
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="text-xs sm:text-sm font-bold text-[#4C0816]">
-                              Distance: 4.5 km from bakery (439 Phan Chau Trinh) • Fee: +25,000 VND
+                              {locale === "vi"
+                                ? "Khoảng cách: 4.5 km từ tiệm (439 Phan Châu Trinh) • Phí giao: +25,000 VND"
+                                : "Distance: 4.5 km from bakery (439 Phan Chau Trinh) • Fee: +25,000 VND"}
                             </span>
                             <span className="px-2 py-0.5 rounded-full bg-[#fddccc] text-[#785f53] text-[10px] font-bold whitespace-nowrap">
-                              Hai Chau Hub
+                              {locale === "vi" ? "Chi nhánh Hải Châu" : "Hai Chau Hub"}
                             </span>
                           </div>
                           <p className="text-[11px] text-[#544243] leading-relaxed mt-1">
-                            Distance Policy: &lt;= 2 km FREE (0 VND) • Over 2 km: +10,000 VND / km<br />
+                            {locale === "vi"
+                              ? "Chính sách giao: <= 2 km MIỄN PHÍ (0đ) • Trên 2 km: +10,000 VND / km"
+                              : "Distance Policy: <= 2 km FREE (0 VND) • Over 2 km: +10,000 VND / km"}
+                            <br />
                             <span className="text-[#1d1b19] font-medium">
-                              (First 2 km Free + 2.5 km x 10,000 VND = 25,000 VND)
+                              {locale === "vi"
+                                ? "(2 km đầu miễn phí + 2.5 km x 10,000 VND = 25,000 VND)"
+                                : "(First 2 km Free + 2.5 km x 10,000 VND = 25,000 VND)"}
                             </span>
                           </p>
                         </div>
                       </div>
                       <div className="shrink-0 text-right sm:border-l sm:pl-4 sm:border-[#dac1c1]/50">
-                        <span className="text-[10px] text-[#71594D] uppercase font-semibold block">Calculated Fee</span>
+                        <span className="text-[10px] text-[#71594D] uppercase font-semibold block">
+                          {locale === "vi" ? "Phí tính toán" : "Calculated Fee"}
+                        </span>
                         <span className="text-sm font-bold text-[#4C0816] font-mono">+25,000 VND</span>
                       </div>
                     </div>
@@ -5753,14 +6270,20 @@ export default function StudioView() {
                       <Icon name="storefront" className="text-[22px] text-[#4C0816] shrink-0 mt-0.5" />
                       <div>
                         <h4 className="font-headline text-sm font-bold text-[#4C0816] mb-1">
-                          Pick up directly at our Da Nang Atelier
+                          {locale === "vi"
+                            ? "Nhận bánh trực tiếp tại tiệm Đà Nẵng"
+                            : "Pick up directly at our Da Nang Atelier"}
                         </h4>
                         <p className="text-xs text-[#544243] mb-2 leading-relaxed">
-                          439 Phan Chau Trinh, Hai Chau District, Da Nang City (Near Nguyen Van Troi Bridge roundabout)
+                          {locale === "vi"
+                            ? "439 Phan Châu Trinh, Quận Hải Châu, TP. Đà Nẵng (Gần vòng xoay cầu Nguyễn Văn Trỗi)"
+                            : "439 Phan Chau Trinh, Hai Chau District, Da Nang City (Near Nguyen Van Troi Bridge roundabout)"}
                         </p>
                         <div className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-lg bg-[#D8F3DC] text-[#2D6A4F]">
                           <Icon name="schedule" className="text-[14px]" />
-                          Ready in safe refrigeration chiller 30 mins prior to selected time slot
+                          {locale === "vi"
+                            ? "Bánh được bảo quản mát sẵn sàng trước giờ hẹn 30 phút"
+                            : "Ready in safe refrigeration chiller 30 mins prior to selected time slot"}
                         </div>
                       </div>
                     </div>
@@ -5771,8 +6294,10 @@ export default function StudioView() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="flex flex-col">
                     <label className="text-xs font-semibold text-[#1d1b19] mb-1.5 flex items-center justify-between">
-                      <span>Delivery Date <span className="text-[#ba1a1a]">*</span></span>
-                      <span className="text-[#71594D] font-normal text-[11px]">Fresh Morning Batch</span>
+                      <span>{t.checkout.deliveryDateLabel} <span className="text-[#ba1a1a]">*</span></span>
+                      <span className="text-[#71594D] font-normal text-[11px]">
+                        {locale === "vi" ? "Mẻ bánh tươi mỗi sáng" : "Fresh Morning Batch"}
+                      </span>
                     </label>
                     <div className="relative flex items-center">
                       <Icon name="calendar_today" className="text-[18px] text-[#71594D] absolute left-3 pointer-events-none" />
@@ -5787,21 +6312,59 @@ export default function StudioView() {
 
                   <div className="flex flex-col">
                     <label className="text-xs font-semibold text-[#1d1b19] mb-1.5 flex items-center justify-between">
-                      <span>Preferred Time Slot <span className="text-[#ba1a1a]">*</span></span>
-                      <span className="text-[#71594D] font-normal text-[11px]">Cold-chain guarantee</span>
+                      <span>{t.checkout.deliverySlotLabel} <span className="text-[#ba1a1a]">*</span></span>
+                      <span className="text-[#71594D] font-normal text-[11px]">
+                        {locale === "vi" ? "Giao giữ lạnh an toàn" : "Cold-chain guarantee"}
+                      </span>
                     </label>
                     <div className="relative">
-                      <select
-                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFF8F4] text-xs sm:text-sm text-[#1d1b19] border border-[#dac1c1]/60 focus:outline-none appearance-none pr-10 cursor-pointer"
-                        value={deliveryTimeSlot}
-                        onChange={(e) => setDeliveryTimeSlot(e.target.value)}
-                      >
-                        <option>09:00 - 10:30 (Morning Batch)</option>
-                        <option>10:30 - 12:00 (Lunch Celebrations)</option>
-                        <option>14:00 - 15:00 (Afternoon Celebration)</option>
-                        <option>16:00 - 17:30 (Tea &amp; Gathering)</option>
-                        <option>18:00 - 19:30 (Evening Dinner)</option>
-                      </select>
+                      {(() => {
+                        const nowParts = new Intl.DateTimeFormat("en-CA", {
+                          timeZone: "Asia/Ho_Chi_Minh",
+                          year: "numeric",
+                          month: "2-digit",
+                          day: "2-digit",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          hour12: false,
+                        }).formatToParts(new Date());
+                        const mp: Record<string, string> = {};
+                        for (const p of nowParts) if (p.type !== "literal") mp[p.type] = p.value;
+                        const todayIso = `${mp.year}-${mp.month}-${mp.day}`;
+                        const todayDmy = `${mp.day}/${mp.month}/${mp.year}`;
+                        const todayDot = `${mp.day}.${mp.month}.${mp.year}`;
+                        const curMins = Number(mp.hour === "24" ? 0 : mp.hour || 0) * 60 + Number(mp.minute || 0);
+                        const dLow = (deliveryDate || "").toLowerCase();
+                        const isStudioToday =
+                          dLow.includes("today") ||
+                          deliveryDate.includes(todayIso) ||
+                          deliveryDate.includes(todayDmy) ||
+                          deliveryDate.includes(todayDot);
+                        const slotOpts = [
+                          { label: "09:00 - 10:30 (Morning Batch)", labelVi: "09:00 - 10:30 (Buổi sáng)", mins: 9 * 60 },
+                          { label: "10:30 - 12:00 (Lunch Celebrations)", labelVi: "10:30 - 12:00 (Buổi trưa)", mins: 10 * 60 + 30 },
+                          { label: "14:00 - 15:00 (Afternoon Celebration)", labelVi: "14:00 - 15:00 (Buổi chiều)", mins: 14 * 60 },
+                          { label: "16:00 - 17:30 (Tea & Gathering)", labelVi: "16:00 - 17:30 (Chiều trà)", mins: 16 * 60 },
+                          { label: "18:00 - 19:30 (Evening Dinner)", labelVi: "18:00 - 19:30 (Buổi tối)", mins: 18 * 60 },
+                        ];
+                        return (
+                          <select
+                            className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFF8F4] text-xs sm:text-sm text-[#1d1b19] border border-[#dac1c1]/60 focus:outline-none appearance-none pr-10 cursor-pointer"
+                            value={deliveryTimeSlot}
+                            onChange={(e) => setDeliveryTimeSlot(e.target.value)}
+                          >
+                            {slotOpts.map((opt) => {
+                              const isPast = isStudioToday && opt.mins < curMins;
+                              const text = locale === "vi" ? opt.labelVi : opt.label;
+                              return (
+                                <option key={opt.label} value={opt.label} disabled={isPast}>
+                                  {text}{isPast ? (locale === "vi" ? " (Đã qua)" : " (Passed)") : ""}
+                                </option>
+                              );
+                            })}
+                          </select>
+                        );
+                      })()}
                       <Icon name="schedule" className="text-[20px] text-[#71594D] absolute right-3 top-2.5 pointer-events-none" />
                     </div>
                   </div>
@@ -5810,11 +6373,15 @@ export default function StudioView() {
                 
                 <div className="flex flex-col">
                   <label className="text-xs font-semibold text-[#1d1b19] mb-1.5">
-                    Special Delivery Notes (Optional)
+                    {locale === "vi" ? "Ghi chú giao hàng (Tuỳ chọn)" : "Special Delivery Notes (Optional)"}
                   </label>
                   <textarea
                     className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFF8F4] text-xs sm:text-sm text-[#1d1b19] border border-[#dac1c1]/60 focus:outline-none"
-                    placeholder="Gate codes, delivery recipient instructions, or surprise notes..."
+                    placeholder={
+                      locale === "vi"
+                        ? "Ghi chú cổng vào, người nhận hộ hoặc lời nhắn bất ngờ..."
+                        : "Gate codes, delivery recipient instructions, or surprise notes..."
+                    }
                     rows={2}
                     value={deliveryNotes}
                     onChange={(e) => setDeliveryNotes(e.target.value)}
@@ -5831,7 +6398,12 @@ export default function StudioView() {
                       type="checkbox"
                     />
                     <div className="text-xs text-[#1d1b19] leading-relaxed">
-                      <span className="font-semibold text-[#4C0816]">Complimentary Presentation Packaging:</span> Includes luxury transparent keepsake box with silk ribbon, matchbox, and cake knife.
+                      <span className="font-semibold text-[#4C0816]">
+                        {locale === "vi" ? "Hộp quà tặng kèm miễn phí:" : "Complimentary Presentation Packaging:"}
+                      </span>{" "}
+                      {locale === "vi"
+                        ? "Bao gồm hộp mica trong suốt kèm ruy băng lụa, nến diêm và dao cắt bánh."
+                        : "Includes luxury transparent keepsake box with silk ribbon, matchbox, and cake knife."}
                     </div>
                   </label>
 
@@ -5843,20 +6415,17 @@ export default function StudioView() {
                       type="checkbox"
                     />
                     <div className="text-xs text-[#1d1b19] leading-relaxed">
-                      <span className="font-semibold text-[#4C0816]">Email Order Invoice &amp; Baking Updates:</span> Receive real-time baking stage updates and tax receipt directly via email.
+                      <span className="font-semibold text-[#4C0816]">
+                        {locale === "vi" ? "Nhận hóa đơn & cập nhật qua Email:" : "Email Order Invoice & Baking Updates:"}
+                      </span>{" "}
+                      {locale === "vi"
+                        ? "Nhận thông báo từng bước làm bánh và hóa đơn qua email."
+                        : "Receive real-time baking stage updates and tax receipt directly via email."}
                     </div>
                   </label>
                 </div>
 
                 
-                <div className="p-3.5 rounded-2xl bg-[#f3ede9] border border-[#dac1c1]/40 flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-[#4C0816]/10 flex items-center justify-center text-[#4C0816] shrink-0">
-                    <Icon name="verified" className="text-[18px]" />
-                  </div>
-                  <p className="text-xs text-[#544243] leading-snug">
-                    <strong className="text-[#1d1b19] font-semibold">100% Culinary Fulfilment Guarantee:</strong> If our kitchen cannot fulfill your custom design after atelier review, 100% is refunded to your account within the day.
-                  </p>
-                </div>
               </div>
             </div>
 
@@ -5865,8 +6434,12 @@ export default function StudioView() {
               <div className="bg-white rounded-3xl p-5 sm:p-6 shadow-md border border-[#7a3e2d]/20 flex flex-col gap-4">
                 <div className="flex items-center justify-between gap-3 pb-2 border-b border-[#f3ede9]">
                   <div>
-                    <span className="text-[11px] uppercase tracking-wider text-[#71594D] font-bold">Step 2 of 2</span>
-                    <h2 className="font-headline text-xl text-[#4C0816] font-bold mt-0.5">2. Order Review &amp; Ledger</h2>
+                    <span className="text-[11px] uppercase tracking-wider text-[#71594D] font-bold">
+                      {locale === "vi" ? "Bước 2 / 2" : "Step 2 of 2"}
+                    </span>
+                    <h2 className="font-headline text-xl text-[#4C0816] font-bold mt-0.5">
+                      {locale === "vi" ? "2. Kiểm tra đơn & Thanh toán" : "2. Order Review & Ledger"}
+                    </h2>
                   </div>
                   <span className="px-2.5 py-1 rounded-full bg-[#fddccc] text-[#785f53] text-xs font-bold whitespace-nowrap">
                     ID: #CC-2609-881
@@ -5890,18 +6463,20 @@ export default function StudioView() {
                       {chosenConcept.title}
                     </h4>
                     <p className="text-xs text-[#544243] leading-snug mt-1">
-                      {selectedColor.name} • {selectedTiers} Tier ({currentSizeObj.servings})<br />
-                      Vanilla Chiffon &amp; Diplomat Cream
+                      {locale === "vi" ? COLOR_VI[selectedColor.name] ?? selectedColor.name : selectedColor.name} •{" "}
+                      {locale === "vi" ? `${selectedTiers} tầng` : `${selectedTiers} Tier`} ({getServingsText(currentSizeObj.servings, locale)})
+                      <br />
+                      {locale === "vi" ? SPONGE_VI[selectedSponge.id]?.name ?? selectedSponge.name : selectedSponge.name}
                     </p>
                     <div className="mt-1.5 flex flex-wrap gap-1">
                       {attachedItemsList.slice(0, 2).map((item) => (
                         <span key={item.id} className="px-2 py-0.5 rounded-md bg-[#f3ede9] text-[10px] text-[#71594D] font-medium">
-                          {item.name}
+                          {locale === "vi" ? ACCESSORY_VI[item.id]?.name ?? item.name : item.name}
                         </span>
                       ))}
                       {hasDrawings && (
                         <span className="px-2 py-0.5 rounded-md bg-[#f3ede9] text-[10px] text-[#71594D] font-medium">
-                          Custom Drawing
+                          {locale === "vi" ? "Hình vẽ riêng" : "Custom Drawing"}
                         </span>
                       )}
                     </div>
@@ -5929,13 +6504,19 @@ export default function StudioView() {
                           : "bg-[#4C0816] text-white"
                       }`}
                     >
-                      {isVoucherApplied ? "Applied (10% OFF)" : "Apply Code"}
+                      {isVoucherApplied
+                        ? locale === "vi"
+                          ? "Đã áp dụng (-10%)"
+                          : "Applied (10% OFF)"
+                        : t.cart.applyVoucherBtn}
                     </button>
                   </div>
                   {isVoucherApplied && (
                     <p className="text-xs text-[#2D6A4F] font-medium flex items-center gap-1 mt-0.5">
                       <Icon name="check_circle" className="text-[14px]" />
-                      Code &apos;BANHNGOT10&apos; applied: 10% off cake value (-{voucherDiscount.toLocaleString("vi-VN")} VND).
+                      {locale === "vi"
+                        ? `Đã áp dụng mã 'BANHNGOT10': Giảm 10% giá bánh (-${voucherDiscount.toLocaleString("vi-VN")} VND).`
+                        : `Code 'BANHNGOT10' applied: 10% off cake value (-${voucherDiscount.toLocaleString("vi-VN")} VND).`}
                     </p>
                   )}
                 </div>
@@ -5943,39 +6524,57 @@ export default function StudioView() {
                 
                 <div className="space-y-2 py-2 text-xs text-[#1d1b19] border-t border-b border-[#f3ede9]">
                   <div className="flex items-center justify-between text-[#544243]">
-                    <span>Size {selectedSizeCm}cm Vanilla Chiffon Cake</span>
+                    <span>
+                      {locale === "vi"
+                        ? `Bánh kem size ${selectedSizeCm}cm`
+                        : `Size ${selectedSizeCm}cm Vanilla Chiffon Cake`}
+                    </span>
                     <span className="font-semibold text-[#1d1b19] font-mono">
                       {chosenConcept.cakePrice.toLocaleString("vi-VN")} VND
                     </span>
                   </div>
 
-                  {attachedItemsList.map((item) => (
-                    <div key={item.id} className="flex items-center justify-between text-[#544243]">
-                      <span>{item.id === "acc-silk-bow" ? `${item.name} (${ribbonColorName})` : item.name}</span>
-                      <span className="font-semibold text-[#1d1b19] font-mono">
-                        +{item.price.toLocaleString("vi-VN")} VND
-                      </span>
-                    </div>
-                  ))}
+                  {attachedItemsList.map((item) => {
+                    const itemName = locale === "vi" ? ACCESSORY_VI[item.id]?.name ?? item.name : item.name;
+                    const rName = locale === "vi" ? COLOR_VI[ribbonColorName] ?? ribbonColorName : ribbonColorName;
+                    return (
+                      <div key={item.id} className="flex items-center justify-between text-[#544243]">
+                        <span>{item.id === "acc-silk-bow" ? `${itemName} (${rName})` : itemName}</span>
+                        <span className="font-semibold text-[#1d1b19] font-mono">
+                          +{item.price.toLocaleString("vi-VN")} VND
+                        </span>
+                      </div>
+                    );
+                  })}
 
                   <div className="flex items-center justify-between pt-1 text-[#1d1b19] font-semibold">
-                    <span>Subtotal Cake &amp; Accents</span>
+                    <span>{locale === "vi" ? "Tạm tính bánh & phụ kiện" : "Subtotal Cake & Accents"}</span>
                     <span className="font-mono">{canvasBakeryTotal.toLocaleString("vi-VN")} VND</span>
                   </div>
 
                   {isVoucherApplied && (
                     <div className="flex items-center justify-between text-[#2D6A4F] font-medium">
-                      <span>Voucher Discount (10% off Cake)</span>
+                      <span>{t.cart.discountLabel}</span>
                       <span className="font-bold font-mono">-{voucherDiscount.toLocaleString("vi-VN")} VND</span>
                     </div>
                   )}
 
                   <div className="flex items-center justify-between text-[#544243]">
                     <span className="flex items-center gap-1">
-                      {fulfillmentType === "delivery" ? "Refrigerated Van Delivery (4.5 km)" : "Self Pickup at Atelier"}
+                      {fulfillmentType === "delivery"
+                        ? locale === "vi"
+                          ? "Phí giao hàng tận nơi (4.5 km)"
+                          : "Atelier Courier Delivery (4.5 km)"
+                        : locale === "vi"
+                        ? "Nhận bánh tại tiệm"
+                        : "Self Pickup at Atelier"}
                     </span>
                     <span className={`font-semibold font-mono ${deliveryFee === 0 ? "text-[#2D6A4F]" : "text-[#1d1b19]"}`}>
-                      {deliveryFee === 0 ? "0 VND (Free Pickup)" : `+${deliveryFee.toLocaleString("vi-VN")} VND`}
+                      {deliveryFee === 0
+                        ? locale === "vi"
+                          ? "0 VND (Miễn phí)"
+                          : "0 VND (Free Pickup)"
+                        : `+${deliveryFee.toLocaleString("vi-VN")} VND`}
                     </span>
                   </div>
                 </div>
@@ -5984,10 +6583,10 @@ export default function StudioView() {
                 <div className="p-4 rounded-2xl bg-[#4C0816] text-white shadow-md flex items-center justify-between">
                   <div>
                     <span className="text-[11px] uppercase tracking-wider text-[#ffdadb] opacity-90 block">
-                      Total Due
+                      {t.cart.totalLabel}
                     </span>
                     <span className="text-[11px] text-white opacity-80">
-                      Includes 8% VAT &amp; Cold-chain courier
+                      {locale === "vi" ? "Đã gồm VAT & bảo quản lạnh" : "Includes 8% VAT & Cold-chain courier"}
                     </span>
                   </div>
                   <div className="text-right">
@@ -6000,7 +6599,7 @@ export default function StudioView() {
 
                 
                 <div className="space-y-3">
-                  <span className="text-xs font-bold text-[#4C0816] block">Payment Method</span>
+                  <span className="text-xs font-bold text-[#4C0816] block">{t.checkout.paymentHeading}</span>
 
                   
                   <label
@@ -6018,15 +6617,17 @@ export default function StudioView() {
                         </div>
                         <span className="font-headline text-sm font-bold text-[#4C0816] flex items-center gap-1.5">
                           <Icon name="qr_code_2" className="text-[18px] text-[#4C0816]" />
-                          VietQR Bank Transfer (Instant Webhook Verification)
+                          {t.checkout.vietqrOption}
                         </span>
                       </div>
                       <span className="px-2 py-0.5 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-[10px] font-bold whitespace-nowrap">
-                        Instant Webhook
+                        {locale === "vi" ? "Xác nhận tức thì" : "Instant Webhook"}
                       </span>
                     </div>
                     <p className="text-xs text-[#544243] leading-relaxed pl-7">
-                      Generates dynamic VietQR code with zero transaction fees and instant automated verification.
+                      {locale === "vi"
+                        ? "Tạo mã VietQR tự động, không mất phí chuyển khoản và xác nhận ngay lập tức."
+                        : "Generates dynamic VietQR code with zero transaction fees and instant automated verification."}
                     </p>
                     <div className="pl-7 flex items-center gap-1.5 flex-wrap pt-1">
                       {["Vietcombank", "MB Bank", "Techcombank", "MoMo", "Napas 247"].map((bank) => (
@@ -6053,15 +6654,17 @@ export default function StudioView() {
                         </div>
                         <span className="font-headline text-sm font-bold text-[#1D1B19] flex items-center gap-1.5">
                           <Icon name="payments" className="text-[18px] text-[#71594D]" />
-                          Cash on Delivery (COD) / Pay at Atelier Counter
+                          {t.checkout.codOption}
                         </span>
                       </div>
                       <span className="px-2 py-0.5 rounded-full bg-[#fddccc] text-[#785f53] text-[10px] font-bold whitespace-nowrap">
-                        Pay upon receipt
+                        {locale === "vi" ? "Trả khi nhận" : "Pay upon receipt"}
                       </span>
                     </div>
                     <p className="text-xs text-[#544243] leading-relaxed pl-7">
-                      Pay cash upon delivery after inspecting cake condition, or settle at atelier counter during pickup.
+                      {locale === "vi"
+                        ? "Thanh toán tiền mặt khi nhận bánh và kiểm tra bánh xong, hoặc thanh toán tại quầy."
+                        : "Pay cash upon delivery after inspecting cake condition, or settle at atelier counter during pickup."}
                     </p>
                   </label>
                 </div>
@@ -6072,22 +6675,15 @@ export default function StudioView() {
                   onClick={handleProceedToCheckout}
                   className="w-full h-12 rounded-full bg-[#4C0816] hover:bg-[#38040f] text-white font-headline text-xs sm:text-sm font-bold shadow-lg hover:shadow-xl transition-all duration-200 flex items-center justify-center gap-2 group active:translate-y-0.5 cursor-pointer"
                 >
-                  <span>Confirm Order &amp; Pay ({finalDue.toLocaleString("vi-VN")} VND)</span>
+                  <span>
+                    {locale === "vi"
+                      ? `Xác nhận đặt bánh & Thanh toán (${finalDue.toLocaleString("vi-VN")} VND)`
+                      : `Confirm Order & Pay (${finalDue.toLocaleString("vi-VN")} VND)`}
+                  </span>
                   <Icon name="arrow_forward" className="text-[20px] group-hover:translate-x-1 transition-transform" />
                 </button>
 
                 
-                <div className="pt-2 text-center">
-                  <p className="text-[11px] text-[#71594D] flex items-center justify-center gap-2 flex-wrap">
-                    <span className="flex items-center gap-1">
-                      <Icon name="lock" className="text-[14px] text-[#2D6A4F]" /> 256-Bit TLS Bank Encryption
-                    </span>
-                    <span>•</span>
-                    <span>Zero Hidden Fees</span>
-                    <span>•</span>
-                    <span>Direct Cold-Chain Dispatch</span>
-                  </p>
-                </div>
               </div>
             </div>
           </div>
@@ -6129,17 +6725,21 @@ export default function StudioView() {
                 className="inline-flex items-center gap-1 font-bold text-[#4C0816] hover:underline mr-2 cursor-pointer"
               >
                 <Icon name="arrow_back" className="text-[16px]" />
-                <span>Back to Order Details</span>
+                <span>{locale === "vi" ? "Quay lại thông tin đơn hàng" : "Back to Order Details"}</span>
               </button>
               <span className="text-[#dac1c1]">/</span>
-              <Link href="/home" className="hover:text-[#4C0816]">Home</Link>
+              <Link href="/home" className="hover:text-[#4C0816]">{t.header.navHome}</Link>
               <Icon name="chevron_right" className="text-[14px]" />
-              <span className="font-bold text-[#4C0816]">VietQR Payment (SePay)</span>
+              <span className="font-bold text-[#4C0816]">
+                {locale === "vi" ? "Thanh toán VietQR (SePay)" : "VietQR Payment (SePay)"}
+              </span>
             </div>
 
             <div className="flex items-center gap-2 text-xs text-[#2D6A4F] font-semibold bg-[#D8F3DC] px-3.5 py-1 rounded-full border border-[#2D6A4F]/20 w-fit">
               <Icon name="verified_user" className="text-[15px]" />
-              <span>NAPAS 24/7 Fast Transfer (SePay Gateway)</span>
+              <span>
+                {locale === "vi" ? "Chuyển khoản nhanh NAPAS 24/7 (SePay)" : "NAPAS 24/7 Fast Transfer (SePay Gateway)"}
+              </span>
             </div>
           </div>
         </section>
@@ -6149,15 +6749,20 @@ export default function StudioView() {
           <div className="w-full text-center mb-2">
             <div className="inline-flex items-center gap-2 bg-[#F3EDE9] px-4 py-1.5 rounded-full mb-3 border border-[#7A3E2D]/20">
               <span className="text-xs font-bold text-[#71594D] tracking-wider uppercase">
-                ORDER REFERENCE:
+                {locale === "vi" ? "MÃ ĐƠN HÀNG:" : "ORDER REFERENCE:"}
               </span>
               <span className="font-mono text-sm font-bold text-[#4C0816]">
                 {displayCode}
               </span>
               <button
                 type="button"
-                aria-label="Copy order reference"
-                onClick={() => handleCopyClipboardText(displayCode.replace("#", ""), "Order reference copied!")}
+                aria-label={locale === "vi" ? "Sao chép mã đơn hàng" : "Copy order reference"}
+                onClick={() =>
+                  handleCopyClipboardText(
+                    displayCode.replace("#", ""),
+                    locale === "vi" ? "Đã sao chép mã đơn hàng!" : "Order reference copied!"
+                  )
+                }
                 className="text-[#4C0816] hover:text-[#280006] transition-colors inline-flex items-center cursor-pointer"
               >
                 <Icon name="content_copy" className="text-[15px]" />
@@ -6168,7 +6773,9 @@ export default function StudioView() {
               {finalDue.toLocaleString("vi-VN")} VND
             </h1>
             <p className="text-xs sm:text-sm text-[#544243] max-w-lg mx-auto mt-2 leading-relaxed">
-              Open your mobile banking app or e-wallet (VPBank, Vietcombank, MB Bank, Techcombank, MoMo, etc.) and scan the dynamic VietQR code below. System verifies payment automatically via NAPAS 24/7 webhook.
+              {locale === "vi"
+                ? "Mở ứng dụng ngân hàng hoặc ví điện tử (VPBank, Vietcombank, MB Bank, Techcombank, MoMo...) để quét mã VietQR bên dưới. Hệ thống sẽ tự động xác nhận ngay khi bạn chuyển khoản."
+                : "Open your mobile banking app or e-wallet (VPBank, Vietcombank, MB Bank, Techcombank, MoMo, etc.) and scan the dynamic VietQR code below. System verifies payment automatically via NAPAS 24/7 webhook."}
             </p>
           </div>
 
@@ -6179,7 +6786,9 @@ export default function StudioView() {
               <div className="flex items-center gap-2 shrink-0">
                 <span className="text-xs font-bold text-[#4C0816] tracking-wider">VietQR</span>
                 <span className="w-1.5 h-1.5 rounded-full bg-[#71594D]"></span>
-                <span className="text-xs text-[#71594D] font-medium">NAPAS 24/7 Real-Time</span>
+                <span className="text-xs text-[#71594D] font-medium">
+                  {locale === "vi" ? "NAPAS 24/7 Tự động" : "NAPAS 24/7 Real-Time"}
+                </span>
               </div>
               <div className="flex items-center gap-2 shrink-0 text-xs font-bold">
                 <span className="px-2 py-0.5 rounded bg-white text-[#008744] border border-[#7A3E2D]/15">VPBank</span>
@@ -6211,15 +6820,20 @@ export default function StudioView() {
                     className="flex items-center gap-1.5 text-xs font-bold text-[#4C0816] bg-[#F3EDE9] px-4 py-2 rounded-full hover:bg-[#EDCDBE] transition-all border border-[#7A3E2D]/20 cursor-pointer"
                   >
                     <Icon name="download" className="text-[16px]" />
-                    <span>Save QR Code</span>
+                    <span>{locale === "vi" ? "Lưu mã QR" : "Save QR Code"}</span>
                   </a>
                   <button
                     type="button"
-                    onClick={() => handleCopyClipboardText(displayCode.replace("#", ""), "Order reference copied!")}
+                    onClick={() =>
+                      handleCopyClipboardText(
+                        displayCode.replace("#", ""),
+                        locale === "vi" ? "Đã sao chép mã đơn hàng!" : "Order reference copied!"
+                      )
+                    }
                     className="flex items-center gap-1.5 text-xs font-bold text-[#4C0816] bg-[#F3EDE9] px-4 py-2 rounded-full hover:bg-[#EDCDBE] transition-all border border-[#7A3E2D]/20 cursor-pointer"
                   >
                     <Icon name="share" className="text-[16px]" />
-                    <span>Share</span>
+                    <span>{locale === "vi" ? "Sao chép mã" : "Share"}</span>
                   </button>
                 </div>
               </div>
@@ -6229,10 +6843,17 @@ export default function StudioView() {
                 <div className="inline-flex items-center gap-2 bg-[#FEF3C7] text-[#B45309] px-4 py-1.5 rounded-full text-xs font-bold shadow-xs border border-[#B45309]/20">
                   <span className="w-2 h-2 rounded-full bg-[#B45309] animate-ping"></span>
                   <Icon name="schedule" className="text-[16px]" />
-                  <span>Waiting for SePay webhook... (Code valid for <span className="font-mono">{formatCountdown(vietQrCountdown)}</span>)</span>
+                  <span>
+                    {locale === "vi"
+                      ? "Đang chờ xác nhận chuyển khoản... (Mã có hiệu lực trong "
+                      : "Waiting for SePay webhook... (Code valid for "}
+                    <span className="font-mono">{formatCountdown(vietQrCountdown)}</span>)
+                  </span>
                 </div>
                 <p className="text-xs text-[#544243] max-w-sm leading-snug">
-                  Do not close this window. As soon as our SePay banking webhook detects your transfer, this page will automatically confirm and load your official invoice.
+                  {locale === "vi"
+                    ? "Vui lòng không đóng trang này. Ngay khi nhận được tiền, hệ thống sẽ tự động xác nhận và hiển thị hóa đơn của bạn."
+                    : "Do not close this window. As soon as our SePay banking webhook detects your transfer, this page will automatically confirm and load your official invoice."}
                 </p>
               </div>
             </div>
@@ -6240,37 +6861,46 @@ export default function StudioView() {
             
             <div className="bg-[#F9F2EE] rounded-xl p-4 border-[1.5px] border-[#7A3E2D] space-y-3">
               <div className="flex items-center justify-between pb-2 border-b border-[#7A3E2D]/15">
-                <span className="font-headline font-bold text-sm text-[#4C0816]">Manual Transfer Details</span>
+                <span className="font-headline font-bold text-sm text-[#4C0816]">
+                  {locale === "vi" ? "Thông tin chuyển khoản thủ công" : "Manual Transfer Details"}
+                </span>
                 <span className="text-xs text-[#71594D] font-medium">VPBank Napas 24/7</span>
               </div>
 
               <div className="divide-y divide-[#7A3E2D]/10 text-xs">
                 <div className="flex items-center justify-between py-2">
-                  <span className="text-[#544243]">Bank Name</span>
+                  <span className="text-[#544243]">{locale === "vi" ? "Ngân hàng" : "Bank Name"}</span>
                   <span className="font-bold text-[#1D1B19] text-right">{vietQrInfo?.bank_name || "VPBank"}</span>
                 </div>
                 <div className="flex items-center justify-between py-2">
-                  <span className="text-[#544243]">Account Holder</span>
+                  <span className="text-[#544243]">{locale === "vi" ? "Chủ tài khoản" : "Account Holder"}</span>
                   <span className="font-bold text-[#1D1B19] uppercase tracking-wide text-right">{vietQrInfo?.account_name || "NGO THI PHUONG UYEN"}</span>
                 </div>
                 <div className="flex items-center justify-between py-2">
-                  <span className="text-[#544243]">Account Number</span>
+                  <span className="text-[#544243]">{locale === "vi" ? "Số tài khoản" : "Account Number"}</span>
                   <div className="flex items-center gap-2">
                     <span className="font-mono font-bold text-[#4C0816] text-sm">{vietQrInfo?.account_number || "0909322844"}</span>
                     <button
                       type="button"
-                      onClick={() => handleCopyClipboardText(vietQrInfo?.account_number || "0909322844", "Account number copied!")}
+                      onClick={() =>
+                        handleCopyClipboardText(
+                          vietQrInfo?.account_number || "0909322844",
+                          locale === "vi" ? "Đã sao chép số tài khoản!" : "Account number copied!"
+                        )
+                      }
                       className="inline-flex items-center text-xs font-bold text-[#4C0816] bg-white px-2 py-0.5 rounded shadow-xs border border-[#7A3E2D]/20 cursor-pointer hover:bg-[#FFF8F4]"
                     >
                       <Icon name="content_copy" className="text-[14px] mr-1" />
-                      <span>Copy</span>
+                      <span>{locale === "vi" ? "Sao chép" : "Copy"}</span>
                     </button>
                   </div>
                 </div>
                 <div className="flex items-center justify-between py-2">
                   <div className="flex flex-col">
-                    <span className="text-[#544243]">Transfer Memo</span>
-                    <span className="text-[10px] text-[#BA1A1A] font-semibold">Must be entered verbatim</span>
+                    <span className="text-[#544243]">{locale === "vi" ? "Nội dung chuyển khoản" : "Transfer Memo"}</span>
+                    <span className="text-[10px] text-[#BA1A1A] font-semibold">
+                      {locale === "vi" ? "Cần nhập đúng chính xác" : "Must be entered verbatim"}
+                    </span>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="font-mono font-bold text-sm text-[#4C0816] bg-white px-2.5 py-0.5 rounded shadow-xs border border-[#7A3E2D]/20">
@@ -6278,11 +6908,16 @@ export default function StudioView() {
                     </span>
                     <button
                       type="button"
-                      onClick={() => handleCopyClipboardText(cleanMemo, "Transfer memo copied!")}
+                      onClick={() =>
+                        handleCopyClipboardText(
+                          cleanMemo,
+                          locale === "vi" ? "Đã sao chép nội dung chuyển khoản!" : "Transfer memo copied!"
+                        )
+                      }
                       className="inline-flex items-center text-xs font-bold text-[#4C0816] bg-white px-2 py-0.5 rounded shadow-xs border border-[#7A3E2D]/20 cursor-pointer hover:bg-[#FFF8F4]"
                     >
                       <Icon name="content_copy" className="text-[14px] mr-1" />
-                      <span>Copy</span>
+                      <span>{locale === "vi" ? "Sao chép" : "Copy"}</span>
                     </button>
                   </div>
                 </div>
@@ -6292,7 +6927,20 @@ export default function StudioView() {
               <div className="p-3 bg-[#FFDAD6]/40 rounded-lg flex items-start gap-2 border border-[#BA1A1A]/20">
                 <Icon name="error" className="text-[18px] text-[#BA1A1A] shrink-0 mt-0.5" />
                 <p className="text-xs text-[#544243] leading-relaxed">
-                  <strong className="text-[#BA1A1A]">Important:</strong> Please ensure your payment description contains strictly <code className="bg-white px-1 py-0.5 rounded font-mono font-bold text-[#BA1A1A] border border-[#BA1A1A]/20">{cleanMemo}</code> so that our SePay system can instantly verify your order in 3 seconds.
+                  <strong className="text-[#BA1A1A]">{locale === "vi" ? "Lưu ý:" : "Important:"}</strong>{" "}
+                  {locale === "vi" ? (
+                    <>
+                      Vui lòng nhập chính xác nội dung chuyển khoản{" "}
+                      <code className="bg-white px-1 py-0.5 rounded font-mono font-bold text-[#BA1A1A] border border-[#BA1A1A]/20">{cleanMemo}</code>{" "}
+                      để hệ thống xác nhận đơn hàng tự động trong vài giây.
+                    </>
+                  ) : (
+                    <>
+                      Please ensure your payment description contains strictly{" "}
+                      <code className="bg-white px-1 py-0.5 rounded font-mono font-bold text-[#BA1A1A] border border-[#BA1A1A]/20">{cleanMemo}</code>{" "}
+                      so that our SePay system can instantly verify your order in 3 seconds.
+                    </>
+                  )}
                 </p>
               </div>
             </div>
@@ -6303,17 +6951,25 @@ export default function StudioView() {
                 <div className="p-4 bg-[#D8F3DC] border border-[#2D6A4F] rounded-xl text-center text-[#2D6A4F] w-full animate-in fade-in">
                   <div className="flex items-center justify-center gap-2 font-bold text-sm">
                     <Icon name="verified" className="text-[20px]" />
-                    <span>Payment Verified! Loading official invoice...</span>
+                    <span>
+                      {locale === "vi"
+                        ? "Đã xác nhận thanh toán! Đang mở hóa đơn..."
+                        : "Payment Verified! Loading official invoice..."}
+                    </span>
                   </div>
                   <p className="text-xs text-[#2D6A4F]/90 mt-1">
-                    Redirecting to invoice &amp; atelier tracker in 2 seconds...
+                    {locale === "vi"
+                      ? "Đang chuyển sang trang hóa đơn & theo dõi đơn trong 2 giây..."
+                      : "Redirecting to invoice & atelier tracker in 2 seconds..."}
                   </p>
                 </div>
               ) : (
                 <div className="flex flex-col items-center gap-2">
                   <div className="flex items-center justify-center gap-2 text-[#2D6A4F] font-bold text-sm">
                     <Icon name="sync" className="text-[18px] animate-spin text-[#2D6A4F]" />
-                    <span>Awaiting payment confirmation...</span>
+                    <span>
+                      {locale === "vi" ? "Đang chờ xác nhận thanh toán..." : "Awaiting payment confirmation..."}
+                    </span>
                   </div>
                   <div className="pt-1">
                     <button
@@ -6321,10 +6977,22 @@ export default function StudioView() {
                       onClick={handleSimulateWebhook}
                       disabled={isSimulatingPayment}
                       className="px-6 py-2.5 rounded-full bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] text-xs font-bold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer border border-[#C9A45C]/40 active:scale-95 disabled:opacity-60"
-                      title="Simulate bank transfer confirmation for testing"
+                      title={
+                        locale === "vi"
+                          ? "Giả lập xác nhận chuyển khoản để kiểm tra"
+                          : "Simulate bank transfer confirmation for testing"
+                      }
                     >
                       <Icon name="check_circle" className="text-[18px] text-[#C9A45C]" />
-                      <span>{isSimulatingPayment ? "Verifying..." : "Simulate Bank Transfer (Pass Order)"}</span>
+                      <span>
+                        {isSimulatingPayment
+                          ? locale === "vi"
+                            ? "Đang xác nhận..."
+                            : "Verifying..."
+                          : locale === "vi"
+                          ? "Mô phỏng đã chuyển khoản (Xác nhận đơn)"
+                          : "Simulate Bank Transfer (Pass Order)"}
+                      </span>
                     </button>
                   </div>
                 </div>
@@ -6342,7 +7010,11 @@ export default function StudioView() {
                 className="w-full h-11 rounded-full border border-[#7a3e2d]/30 text-[#71594D] hover:text-[#4C0816] text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Icon name="arrow_back" className="text-[16px]" />
-                <span>Change Delivery Details or Payment Method</span>
+                <span>
+                  {locale === "vi"
+                    ? "Đổi thông tin giao hàng hoặc cách thanh toán"
+                    : "Change Delivery Details or Payment Method"}
+                </span>
               </button>
             </div>
           </div>
@@ -6362,13 +7034,17 @@ export default function StudioView() {
 
           <div className="flex flex-col gap-1.5">
             <span className="text-xs uppercase tracking-widest text-[#2D6A4F] font-bold">
-              Order Verified &amp; Kitchen Notified
+              {locale === "vi" ? "Đã xác nhận đơn & Gửi đến bếp bánh" : "Order Verified & Kitchen Notified"}
             </span>
             <h1 className="font-headline text-3xl sm:text-4xl font-bold text-[#4C0816] tracking-tight">
-              Thank You! Your Celebration Cake is Scheduled
+              {locale === "vi"
+                ? "Cảm ơn bạn! Đơn bánh của bạn đã được lên lịch"
+                : "Thank You! Your Celebration Cake is Scheduled"}
             </h1>
             <p className="text-xs sm:text-sm text-[#544243] max-w-lg mx-auto leading-relaxed">
-              Our master bakers at Da Nang Atelier (439 Phan Chau Trinh) have received your bespoke specifications and started temperature prep.
+              {locale === "vi"
+                ? "Đội ngũ thợ bánh tại Đà Nẵng (439 Phan Châu Trinh) đã nhận mẫu thiết kế riêng và bắt đầu chuẩn bị cho chiếc bánh của bạn."
+                : "Our master bakers at Da Nang Atelier (439 Phan Chau Trinh) have received your bespoke specifications and started temperature prep."}
             </p>
           </div>
 
@@ -6376,12 +7052,20 @@ export default function StudioView() {
           <div className="w-full bg-white rounded-3xl p-6 border border-[#7a3e2d]/20 shadow-md text-left flex flex-col gap-5">
             <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#f3ede9]">
               <div>
-                <span className="text-[11px] text-[#71594D] uppercase font-bold">Order Reference</span>
+                <span className="text-[11px] text-[#71594D] uppercase font-bold">
+                  {t.orders.orderCodeLabel}
+                </span>
                 <h3 className="font-headline text-xl font-bold text-[#4C0816]">#CC-2609-881</h3>
               </div>
               <div className="flex items-center gap-2">
                 <span className="px-3 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-xs font-bold">
-                  {paymentMethod === "VIETQR" ? "Paid via VietQR Napas 24/7" : "Payment: Cash on Delivery (COD)"}
+                  {paymentMethod === "VIETQR"
+                    ? locale === "vi"
+                      ? "Đã thanh toán qua VietQR Napas 24/7"
+                      : "Paid via VietQR Napas 24/7"
+                    : locale === "vi"
+                    ? "Thanh toán khi nhận hàng (COD)"
+                    : "Payment: Cash on Delivery (COD)"}
                 </span>
               </div>
             </div>
@@ -6389,12 +7073,16 @@ export default function StudioView() {
             
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div className="p-3.5 rounded-2xl bg-[#FFF8F4] border border-[#7a3e2d]/10 flex flex-col gap-1">
-                <span className="text-[11px] text-[#71594D] font-bold">Recipient &amp; Contact:</span>
+                <span className="text-[11px] text-[#71594D] font-bold">
+                  {locale === "vi" ? "Người nhận & Liên hệ:" : "Recipient & Contact:"}
+                </span>
                 <span className="font-bold text-[#1d1b19]">{recipientName}</span>
                 <span className="text-[#544243]">{recipientPhone} • {recipientEmail}</span>
               </div>
               <div className="p-3.5 rounded-2xl bg-[#FFF8F4] border border-[#7a3e2d]/10 flex flex-col gap-1">
-                <span className="text-[11px] text-[#71594D] font-bold">Delivery Slot &amp; Dispatch:</span>
+                <span className="text-[11px] text-[#71594D] font-bold">
+                  {locale === "vi" ? "Ngày & Khung giờ giao:" : "Delivery Slot & Dispatch:"}
+                </span>
                 <span className="font-bold text-[#1d1b19]">{deliveryDate}</span>
                 <span className="text-[#544243]">{deliveryTimeSlot}</span>
               </div>
@@ -6402,15 +7090,25 @@ export default function StudioView() {
 
             <div className="p-3.5 rounded-2xl bg-[#FFF8F4] border border-[#7a3e2d]/10 flex flex-col gap-1 text-xs">
               <span className="text-[11px] text-[#71594D] font-bold">
-                {fulfillmentType === "delivery" ? "Delivery Address:" : "Self Pickup Atelier:"}
+                {fulfillmentType === "delivery"
+                  ? locale === "vi"
+                    ? "Địa chỉ giao bánh:"
+                    : "Delivery Address:"
+                  : locale === "vi"
+                  ? "Địa chỉ nhận tại tiệm:"
+                  : "Self Pickup Atelier:"}
               </span>
               <span className="font-semibold text-[#1d1b19]">
                 {fulfillmentType === "delivery"
                   ? `${deliveryStreet}, ${deliveryDistrict}`
+                  : locale === "vi"
+                  ? "439 Phan Châu Trinh, Quận Hải Châu, TP. Đà Nẵng"
                   : "439 Phan Chau Trinh, Hai Chau District, Da Nang City"}
               </span>
               {deliveryNotes && (
-                <span className="text-[11px] text-[#71594D] italic mt-1">Note: {deliveryNotes}</span>
+                <span className="text-[11px] text-[#71594D] italic mt-1">
+                  {locale === "vi" ? "Ghi chú:" : "Note:"} {deliveryNotes}
+                </span>
               )}
             </div>
 
@@ -6429,12 +7127,14 @@ export default function StudioView() {
                     {chosenConcept.title}
                   </span>
                   <span className="text-[#71594D]">
-                    {selectedSizeCm}cm • {selectedColor.name} • &quot;{letteringText}&quot;
+                    {selectedSizeCm}cm • {locale === "vi" ? COLOR_VI[selectedColor.name] ?? selectedColor.name : selectedColor.name} • &quot;{letteringText}&quot;
                   </span>
                 </div>
               </div>
               <div className="text-right">
-                <span className="text-xs text-[#71594D] block">Total Settled</span>
+                <span className="text-xs text-[#71594D] block">
+                  {locale === "vi" ? "Tổng thanh toán" : "Total Settled"}
+                </span>
                 <span className="font-headline font-bold text-base text-[#4C0816] font-mono">
                   {finalDue.toLocaleString("vi-VN")} VND
                 </span>
@@ -6449,7 +7149,7 @@ export default function StudioView() {
               className="h-12 px-8 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-xs sm:text-sm font-headline font-bold shadow-md hover:shadow-lg transition-all flex items-center gap-2"
             >
               <Icon name="local_shipping" className="text-[20px]" />
-              <span>Track Live Order Status</span>
+              <span>{t.header.trackOrderProgressLink}</span>
             </Link>
 
             <button
@@ -6461,14 +7161,14 @@ export default function StudioView() {
               className="h-12 px-6 rounded-full border-2 border-[#7a3e2d] text-[#4C0816] hover:bg-[#7a3e2d]/10 text-xs sm:text-sm font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
             >
               <Icon name="palette" className="text-[18px]" />
-              <span>Design Another Bespoke Cake</span>
+              <span>{locale === "vi" ? "Thiết kế thêm bánh mới" : "Design Another Bespoke Cake"}</span>
             </button>
 
             <Link
               href="/home"
               className="h-12 px-6 rounded-full bg-[#f3ede9] hover:bg-[#EDCDBE] text-[#71594D] text-xs sm:text-sm font-bold transition-colors flex items-center gap-1.5"
             >
-              <span>Return to Home</span>
+              <span>{locale === "vi" ? "Về trang chủ" : "Return to Home"}</span>
             </Link>
           </div>
         </div>

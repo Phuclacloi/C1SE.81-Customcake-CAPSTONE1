@@ -93,8 +93,12 @@ export default function AdminVouchersManagementView() {
   useEffect(() => {
     fetchVouchers();
     const onRefresh = () => fetchVouchers();
+    window.addEventListener("focus", onRefresh);
     window.addEventListener("admin-refresh", onRefresh);
-    return () => window.removeEventListener("admin-refresh", onRefresh);
+    return () => {
+      window.removeEventListener("focus", onRefresh);
+      window.removeEventListener("admin-refresh", onRefresh);
+    };
   }, [fetchVouchers]);
 
   const handleResetForm = () => {
@@ -120,7 +124,7 @@ export default function AdminVouchersManagementView() {
     setFormDesc(v.description || "");
     setFormType(v.discountType);
     setFormValue(v.discountValue);
-    setFormMinOrder(v.minOrderAmount);
+    setFormMinOrder(Number(v.minOrderAmount ?? (v as any).minOrderValue ?? 0));
     setFormMaxDiscount(v.maxDiscountAmount);
     setFormUsageLimit(v.usageLimit);
     setFormValidUntil(v.validUntil);
@@ -236,11 +240,16 @@ export default function AdminVouchersManagementView() {
       );
       const json = await res.json();
       if (json.status === 1 && json.data) {
+        const disc = Number(json.data.discount_amount || 0);
+        const finalSub =
+          json.data.final_subtotal !== undefined && json.data.final_subtotal !== null
+            ? Number(json.data.final_subtotal)
+            : Math.max(0, testSubtotal - disc);
         setTestResult({
           valid: true,
-          message: `Voucher Applied: -${Number(json.data.discount_amount).toLocaleString("vi-VN")} VND discount`,
-          discountAmount: json.data.discount_amount,
-          finalSubtotal: json.data.final_subtotal,
+          message: `Voucher Applied: -${disc.toLocaleString("vi-VN")} VND discount`,
+          discountAmount: disc,
+          finalSubtotal: finalSub,
         });
       } else {
         setTestResult({

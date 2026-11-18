@@ -1,13 +1,17 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import Icon from "@/components/Common/Icon";
 import CakeCard from "./CakeCard";
 import FilterDrawer from "./FilterDrawer";
+import FloatingCategoryRail from "./FloatingCategoryRail";
 import QuickOrderModal from "./QuickOrderModal";
 import StudioTeaserBanner from "./StudioTeaserBanner";
+import CakeRecommendation from "./CakeRecommendation";
+import { useCakeRecommendation } from "@/hooks/useCakeRecommendation";
 import {
+  DynamicCategoryOption,
   MainCategoryType,
   MenuCakeItem,
   FilterState,
@@ -16,10 +20,56 @@ import {
 import {
   MAIN_CATEGORIES,
   MENU_CAKES,
+  mapDbCategoryToMainCategory,
 } from "./menuData";
+import { useClientTranslation } from "@/i18n/useClientTranslation";
+
+interface LiveCategoryRow {
+  category_id: string;
+  category_name: string;
+  icon?: string | null;
+  cake_count?: number;
+}
+
+function matchesSelectedCategory(
+  cake: MenuCakeItem,
+  selected: MainCategoryType
+): boolean {
+  if (!selected || selected === "All") return true;
+  const selectedLower = selected.toLowerCase();
+  const rawLower = (cake.rawCategoryName || "").toLowerCase();
+
+  if (
+    selectedLower === "snacks" ||
+    selectedLower === "snacks & beverages" ||
+    selectedLower === "artisan snacks & treats"
+  ) {
+    return (
+      rawLower.includes("petite") ||
+      rawLower.includes("bento") ||
+      rawLower.includes("snack") ||
+      cake.mainCategory === "Snacks" ||
+      cake.mainCategory === "Snacks & Beverages"
+    );
+  }
+
+  if (rawLower) {
+    return rawLower === selectedLower;
+  }
+
+  if (
+    (selectedLower.includes("petite") || selectedLower.includes("bento")) &&
+    (cake.mainCategory === "Snacks" || cake.mainCategory === "Snacks & Beverages")
+  ) {
+    return true;
+  }
+
+  return cake.mainCategory.toLowerCase() === selectedLower;
+}
 
 export default function MenuView() {
   const searchParams = useSearchParams();
+  const { locale, t, formatCategoryLabel } = useClientTranslation();
 
   // 1. Navigation & Filter States
   const [selectedMainCategory, setSelectedMainCategory] = useState<MainCategoryType>("All");
@@ -35,88 +85,280 @@ export default function MenuView() {
   });
 
   const [cakesList, setCakesList] = useState<MenuCakeItem[]>(MENU_CAKES);
+  const [liveCategoryRows, setLiveCategoryRows] = useState<LiveCategoryRow[]>([]);
+  const categoryBarRef = useRef<HTMLDivElement>(null);
+  const resultsBarRef = useRef<HTMLElement>(null);
+  const syncedCategoryParamRef = useRef<string | null>(null);
+  const userSelectedManuallyRef = useRef<boolean>(false);
 
-  // Synchronize with backend PostgreSQL cakes published by Sales
-  useEffect(() => {
-    const fetchLiveCakes = async () => {
+  const {
+    selectedCakeId,
+    selectCake,
+    recommendations,
+    loading: recLoading,
+    error: recError,
+    activeReason,
+  } = useCakeRecommendation(cakesList, searchQuery);
+
+  const trimmedSearch = searchQuery.trim();
+  const isSearchActive = trimmedSearch.length >= 2;
+  const selectedRecCake =
+    cakesList.find((c) => c.id === selectedCakeId) || null;
+
+  // Synchronize live cakes & categories with backend PostgreSQL (Sales / Admin changes)
+  const fetchLiveCatalog = useCallback(async () => {
+    const apiBase =
+      process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000/api/v1";
+
+    const [cakesRes, catsRes] = await Promise.allSettled([
+      fetch(`${apiBase}/client/catalog/cakes`, { cache: "no-store" }),
+      fetch(`${apiBase}/client/catalog/categories`, { cache: "no-store" }),
+    ]);
+
+    let fetchedCats: LiveCategoryRow[] = [];
+    if (catsRes.status === "fulfilled" && catsRes.value.ok) {
       try {
-        const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000/api/v1";
-        const res = await fetch(`${apiBase}/client/catalog/cakes`);
-        const json = await res.json();
+        const catsJson = await catsRes.value.json();
+        if (catsJson.status === 1 && Array.isArray(catsJson.data)) {
+          fetchedCats = catsJson.data
+            .filter((cat: any) => cat && cat.category_name)
+            .map((cat: any) => ({
+              category_id: String(cat.category_id),
+              category_name: String(cat.category_name).trim(),
+              icon: cat.icon ? String(cat.icon) : "cake",
+              cake_count:
+                typeof cat.cake_count === "number"
+                  ? cat.cake_count
+                  : undefined,
+            }));
+          setLiveCategoryRows(fetchedCats);
+        }
+      } catch (err) {
+        console.warn("Failed to parse live categories from API:", err);
+      }
+    }
+
+    if (cakesRes.status === "fulfilled" && cakesRes.value.ok) {
+      try {
+        const json = await cakesRes.value.json();
         if (json.status === 1 && Array.isArray(json.data) && json.data.length > 0) {
           const liveCakes: MenuCakeItem[] = json.data
-            .filter((c: any) => c.is_available && c.cake_name !== "PHUC" && c.cake_name !== "QA Artisanal Pistachio Royale")
+            .filter(
+              (c: any) =>
+                c.is_available &&
+                c.cake_name !== "PHUC" &&
+                c.cake_name !== "QA Artisanal Pistachio Royale"
+            )
             .map((c: any) => {
               const matchedStatic = MENU_CAKES.find(
-                (m) => m.name.toLowerCase() === c.cake_name.toLowerCase()
+                (m) => m.name.toLowerCase() === String(c.cake_name).toLowerCase()
               );
-              const isRte = ((c.fulfillment_type || c.fulfillmentType || matchedStatic?.fulfillmentType || "PRE_ORDER") === "READY_TO_EAT");
+              const isRte =
+                (c.fulfillment_type ||
+                  c.fulfillmentType ||
+                  matchedStatic?.fulfillmentType ||
+                  "PRE_ORDER") === "READY_TO_EAT";
+              const rawCategoryName = String(
+                c.category_name || c.categoryLabel || ""
+              ).trim();
+              const resolvedMainCategory =
+                matchedStatic && matchedStatic.mainCategory !== "All"
+                  ? matchedStatic.mainCategory === "Snacks & Beverages"
+                    ? "Snacks"
+                    : matchedStatic.mainCategory
+                  : mapDbCategoryToMainCategory(rawCategoryName, isRte);
               return {
-                id: c.cake_id,
-                name: c.cake_name,
-                price: c.base_price,
-                priceFormatted: `From ${Math.round(c.base_price).toLocaleString("vi-VN")} VND`,
-                size: matchedStatic?.size || (isRte ? "Portion / Box" : "Size 16cm (4–6 servings)"),
-                desc: matchedStatic?.desc || "Artisanal atelier recipe baked fresh daily with premium ingredients.",
-                mainCategory: matchedStatic?.mainCategory || (isRte ? "Snacks" : "Birthday Cakes"),
-                subCategory: matchedStatic?.subCategory || (isRte ? "Chilled Vitrine Delicacies" : "Celebration Cake"),
+                id: String(c.cake_id),
+                name: String(c.cake_name),
+                price: Number(c.base_price ?? 0),
+                priceFormatted: `From ${Math.round(Number(c.base_price ?? 0)).toLocaleString("vi-VN")} VND`,
+                size:
+                  matchedStatic?.size ||
+                  (isRte ? "Portion / Box" : "Size 16cm (4–6 servings)"),
+                desc:
+                  c.description ||
+                  matchedStatic?.desc ||
+                  "Artisanal atelier recipe baked fresh daily with premium ingredients.",
+                mainCategory: resolvedMainCategory,
+                categoryLabel:
+                  rawCategoryName ||
+                  (resolvedMainCategory === "Snacks"
+                    ? "Artisan Snacks & Treats"
+                    : String(resolvedMainCategory)),
+                rawCategoryName: rawCategoryName || undefined,
+                categoryId: c.category_id ? String(c.category_id) : undefined,
+                categoryIcon: c.category_icon ? String(c.category_icon) : undefined,
+                subCategory:
+                  matchedStatic?.subCategory ||
+                  (rawCategoryName ||
+                    (isRte ? "Artisan Showcase Delicacies" : "Celebration Cake")),
                 sizes: matchedStatic?.sizes || ["16cm / 4–6 pax", "20cm / 8–10 pax"],
-                img: c.image_url || matchedStatic?.img || "/images/cakes/vanilla_bean_fresh_cream.jpg",
-                alt: c.cake_name,
+                img:
+                  c.image_url ||
+                  matchedStatic?.img ||
+                  "/images/cakes/vanilla_bean_fresh_cream.jpg",
+                alt: String(c.cake_name),
                 isBestseller: matchedStatic?.isBestseller || false,
                 isNew: matchedStatic?.isNew || false,
-                dailyStock: c.daily_stock !== undefined ? Number(c.daily_stock) : (c.dailyStock !== undefined ? Number(c.dailyStock) : (matchedStatic?.dailyStock ?? 0)),
+                dailyStock:
+                  c.daily_stock !== undefined
+                    ? Number(c.daily_stock)
+                    : c.dailyStock !== undefined
+                      ? Number(c.dailyStock)
+                      : matchedStatic?.dailyStock ?? 0,
                 fulfillmentType: isRte ? "READY_TO_EAT" : "PRE_ORDER",
-                prepTimeMinutes: Number(c.prep_time_minutes || c.prepTimeMinutes || matchedStatic?.prepTimeMinutes || 30),
+                prepTimeMinutes: Number(
+                  c.prep_time_minutes ||
+                    c.prepTimeMinutes ||
+                    matchedStatic?.prepTimeMinutes ||
+                    30
+                ),
               };
             });
 
-          const combined = [
-            ...liveCakes,
-            ...MENU_CAKES.filter(
-              (m) => !liveCakes.some((l) => l.name.toLowerCase() === m.name.toLowerCase())
-            ),
-          ];
-          setCakesList(combined);
+          const hasPetiteBento = fetchedCats.some((cat) =>
+            cat.category_name.toLowerCase().includes("petite")
+          );
+
+          const unmatchedStatic = MENU_CAKES.filter(
+            (m) =>
+              !liveCakes.some(
+                (l) => l.name.toLowerCase() === m.name.toLowerCase()
+              )
+          ).map((m) => {
+            if (m.mainCategory === "Snacks" && hasPetiteBento) {
+              return { ...m, rawCategoryName: "Petite & Bento Boxes" };
+            }
+            return m;
+          });
+
+          setCakesList([...liveCakes, ...unmatchedStatic]);
         }
       } catch (err) {
         console.warn("Failed to fetch live cakes from API:", err);
       }
-    };
-    fetchLiveCakes();
+    }
   }, []);
+
+  useEffect(() => {
+    fetchLiveCatalog();
+    const handleRefresh = () => {
+      fetchLiveCatalog();
+    };
+    window.addEventListener("focus", handleRefresh);
+    window.addEventListener("admin-refresh", handleRefresh);
+    return () => {
+      window.removeEventListener("focus", handleRefresh);
+      window.removeEventListener("admin-refresh", handleRefresh);
+    };
+  }, [fetchLiveCatalog]);
+
+  // Build dynamic categories list synced across Top Pills, Left Rail, and FilterDrawer
+  const dynamicCategories = useMemo<DynamicCategoryOption[]>(() => {
+    if (liveCategoryRows.length > 0) {
+      return [
+        {
+          value: "All",
+          label: "View All",
+          icon: "grid_view",
+          count: cakesList.length,
+        },
+        ...liveCategoryRows.map((cat) => ({
+          value: cat.category_name,
+          label: cat.category_name,
+          icon: cat.icon || "cake",
+          categoryId: cat.category_id,
+          count:
+            typeof cat.cake_count === "number"
+              ? cat.cake_count
+              : cakesList.filter((cake) =>
+                  matchesSelectedCategory(cake, cat.category_name)
+                ).length,
+        })),
+      ];
+    }
+
+    return MAIN_CATEGORIES.map((cat) => ({
+      ...cat,
+      count:
+        cat.value === "All"
+          ? cakesList.length
+          : cakesList.filter((cake) =>
+              matchesSelectedCategory(cake, cat.value)
+            ).length,
+    }));
+  }, [liveCategoryRows, cakesList]);
 
   // 2. Synchronize with URL Search Params from Home categories & Navbar dropdown
   useEffect(() => {
     const categoryParam = searchParams.get("category");
     if (!categoryParam) return;
 
-    const lower = categoryParam.toLowerCase();
+    const paramChanged = syncedCategoryParamRef.current !== categoryParam;
+    if (!paramChanged && userSelectedManuallyRef.current) return;
+
+    const lower = categoryParam.toLowerCase().trim();
+    let matchedValue: MainCategoryType | null = null;
+
     if (lower.includes("all")) {
-      setSelectedMainCategory("All");
-      setFilterState((prev) => ({ ...prev, mainCategory: "All" }));
-      setSearchQuery("");
-    } else if (lower.includes("birth")) {
-      setSelectedMainCategory("Birthday Cakes");
-      setFilterState((prev) => ({ ...prev, mainCategory: "Birthday Cakes" }));
-      setSearchQuery("");
-    } else if (lower.includes("wed")) {
-      setSelectedMainCategory("Wedding Cakes");
-      setFilterState((prev) => ({ ...prev, mainCategory: "Wedding Cakes" }));
-      setSearchQuery("");
-    } else if (lower.includes("annivers")) {
-      setSelectedMainCategory("Anniversary Cakes");
-      setFilterState((prev) => ({ ...prev, mainCategory: "Anniversary Cakes" }));
-      setSearchQuery("");
-    } else if (lower.includes("snack") || lower.includes("pastr") || lower.includes("cookie")) {
-      setSelectedMainCategory("Snacks");
-      setFilterState((prev) => ({ ...prev, mainCategory: "Snacks" }));
-      setSearchQuery("");
+      matchedValue = "All";
+    } else {
+      const nonAll = dynamicCategories.filter((c) => c.value !== "All");
+      const exactMatch = nonAll.find((c) => c.value.toLowerCase() === lower);
+      if (exactMatch) {
+        matchedValue = exactMatch.value;
+      } else if (
+        lower.includes("snack") ||
+        lower.includes("pastr") ||
+        lower.includes("cookie") ||
+        lower.includes("bento") ||
+        lower.includes("petite")
+      ) {
+        const snackCat = nonAll.find((c) => {
+          const v = c.value.toLowerCase();
+          return (
+            v.includes("petite") || v.includes("bento") || v.includes("snack")
+          );
+        });
+        matchedValue = snackCat ? snackCat.value : "Snacks";
+      } else {
+        const startsWithMatch = nonAll.find((c) =>
+          c.value.toLowerCase().startsWith(lower)
+        );
+        const includesMatch = nonAll.find((c) => {
+          const v = c.value.toLowerCase();
+          const firstWord = v.split(/\s+/)[0];
+          return v.includes(lower) || (firstWord.length >= 3 && lower.includes(firstWord));
+        });
+        const found = startsWithMatch || includesMatch;
+        if (found) {
+          matchedValue = found.value;
+        } else if (lower.includes("birth")) {
+          matchedValue = "Birthday Cakes";
+        } else if (lower.includes("wed")) {
+          matchedValue = "Wedding Cakes";
+        } else if (lower.includes("annivers")) {
+          matchedValue = "Anniversary Cakes";
+        }
+      }
     }
-  }, [searchParams]);
+
+    if (matchedValue) {
+      syncedCategoryParamRef.current = categoryParam;
+      if (paramChanged) {
+        userSelectedManuallyRef.current = false;
+      }
+      setSelectedMainCategory(matchedValue);
+      setFilterState((prev) => ({ ...prev, mainCategory: matchedValue! }));
+      if (paramChanged) {
+        setSearchQuery("");
+      }
+    }
+  }, [searchParams, dynamicCategories]);
 
   // Handle main category change
   const handleMainCategoryChange = (cat: MainCategoryType) => {
+    userSelectedManuallyRef.current = true;
     setSelectedMainCategory(cat);
     setFilterState((prev) => ({ ...prev, mainCategory: cat }));
   };
@@ -153,7 +395,7 @@ export default function MenuView() {
       }
 
       // Main category filter
-      if (selectedMainCategory !== "All" && cake.mainCategory !== selectedMainCategory) {
+      if (!matchesSelectedCategory(cake, selectedMainCategory)) {
         return false;
       }
 
@@ -163,7 +405,8 @@ export default function MenuView() {
         const matchesName = cake.name.toLowerCase().includes(q);
         const matchesDesc = cake.desc.toLowerCase().includes(q);
         const matchesMain = cake.mainCategory.toLowerCase().includes(q);
-        if (!matchesName && !matchesDesc && !matchesMain) {
+        const matchesRawCat = (cake.rawCategoryName || "").toLowerCase().includes(q);
+        if (!matchesName && !matchesDesc && !matchesMain && !matchesRawCat) {
           return false;
         }
       }
@@ -195,6 +438,7 @@ export default function MenuView() {
   };
 
   const clearAllFilters = () => {
+    userSelectedManuallyRef.current = true;
     setSelectedMainCategory("All");
     setFulfillmentFilter("ALL");
     setSearchQuery("");
@@ -205,20 +449,30 @@ export default function MenuView() {
   };
 
   return (
-    <div className="w-full bg-[#FFF8F4] min-h-screen py-10 px-4 sm:px-6 lg:px-12">
+    <div className="w-full bg-[#FFF8F4] min-h-screen py-10 px-4 sm:px-6 lg:pl-[88px] lg:pr-8 2xl:px-12">
+      <FloatingCategoryRail
+        categories={dynamicCategories}
+        selectedCategory={selectedMainCategory}
+        onSelectCategory={(val) => {
+          handleMainCategoryChange(val);
+          resultsBarRef.current?.scrollIntoView({
+            behavior: "smooth",
+            block: "start",
+          });
+        }}
+        categoryBarRef={categoryBarRef}
+      />
+
       <div className="max-w-[1360px] mx-auto bg-white rounded-3xl shadow-[0_4px_24px_rgba(76,8,22,0.06)] p-6 sm:p-10 lg:p-14 border-[1.5px] border-[#7A3E2D]/20">
         {/* 1. Top Section Header */}
         <section className="flex flex-col items-center text-center max-w-3xl mx-auto mb-10">
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#F3EDE9] text-[#71594D] text-xs font-bold tracking-wider uppercase mb-3 border border-[#7A3E2D]/20 shadow-sm">
             <Icon name="local_florist" className="text-[16px] text-[#C9A45C]" />
-            <span>Fresh Daily Creations • Da Nang Kitchen</span>
+            <span>{t.menu.badgeFreshDaily}</span>
           </div>
-          <h1 className="font-headline text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#4C0816] tracking-tight mb-4">
-            Our Artisan Cake Menu
+          <h1 className="font-headline text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#4C0816] tracking-tight">
+            {t.menu.pageTitle}
           </h1>
-          <p className="text-sm sm:text-base text-[#544243] max-w-2xl leading-relaxed">
-            Every creation is handcrafted with premium French butter, organic vanilla bean, and fresh Da Lat seasonal fruits. Baked fresh every morning in our Da Nang confectionery atelier.
-          </p>
         </section>
 
         {/* 2. Search, Filter, Sort & Main Category Selection */}
@@ -235,7 +489,7 @@ export default function MenuView() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search birthday, wedding, anniversary, cocoa cakes..."
+                placeholder={t.menu.searchPlaceholder}
                 className="w-full h-12 pl-12 pr-4 bg-white text-[#1D1B19] rounded-xl text-sm border-[1.5px] border-[#71594D]/30 placeholder:text-[#877273] focus:outline-none focus:border-[#4C0816] focus:ring-2 focus:ring-[#C9A45C]/30 transition-all shadow-inner"
               />
               {searchQuery && (
@@ -258,10 +512,10 @@ export default function MenuView() {
                 className="h-12 px-5 rounded-full bg-[#F3EDE9] text-[#4C0816] font-bold text-xs sm:text-sm border border-[#7A3E2D]/30 hover:bg-[#EDCDBE]/50 active:translate-y-0.5 transition-all flex items-center gap-2 cursor-pointer shadow-sm select-none"
               >
                 <Icon name="tune" className="text-[20px]" />
-                <span>Filter Cakes</span>
+                <span>{t.menu.filterButton}</span>
                 {activeFiltersCount > 0 && (
                   <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-full bg-[#4C0816] text-white text-[11px] font-bold ml-1">
-                    {activeFiltersCount} active
+                    {activeFiltersCount} {t.menu.activeFiltersSuffix}
                   </span>
                 )}
               </button>
@@ -273,10 +527,10 @@ export default function MenuView() {
                   onChange={(e) => setSortBy(e.target.value as SortOption)}
                   className="w-full h-12 pl-5 pr-10 rounded-full bg-[#F3EDE9] text-[#1D1B19] font-bold text-xs sm:text-sm border border-[#7A3E2D]/30 focus:outline-none focus:border-[#4C0816] appearance-none cursor-pointer shadow-sm"
                 >
-                  <option value="bestsellers">Sort: Best Sellers</option>
-                  <option value="price-asc">Price: Low to High</option>
-                  <option value="price-desc">Price: High to Low</option>
-                  <option value="newest">Newest Bakes</option>
+                  <option value="bestsellers">{t.menu.sortBestSellers}</option>
+                  <option value="price-asc">{t.menu.sortPriceAsc}</option>
+                  <option value="price-desc">{t.menu.sortPriceDesc}</option>
+                  <option value="newest">{t.menu.sortNewest}</option>
                 </select>
                 <Icon
                   name="expand_more"
@@ -286,10 +540,14 @@ export default function MenuView() {
             </div>
           </div>
 
-          {/* Primary Main Category Pills (Only Main Categories matching Home dropdown) */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-            {MAIN_CATEGORIES.map((cat) => {
-              const isSelected = selectedMainCategory === cat.value;
+          {/* Primary Main Category Pills (Synced Live with Sales/Admin DB Categories) */}
+          <div
+            ref={categoryBarRef}
+            className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none"
+          >
+            {dynamicCategories.map((cat) => {
+              const isSelected =
+                selectedMainCategory.toLowerCase() === cat.value.toLowerCase();
               return (
                 <button
                   key={cat.value}
@@ -302,7 +560,18 @@ export default function MenuView() {
                   }`}
                 >
                   <Icon name={cat.icon} className="text-[16px]" />
-                  <span>{cat.label}</span>
+                  <span>{formatCategoryLabel(cat.label)}</span>
+                  {typeof cat.count === "number" && (
+                    <span
+                      className={`px-1.5 py-0.2 text-[10px] rounded-full font-bold tabular-nums ${
+                        isSelected
+                          ? "bg-white/20 text-white"
+                          : "bg-white/80 text-[#71594D]"
+                      }`}
+                    >
+                      {cat.count}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -312,7 +581,7 @@ export default function MenuView() {
           <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#7A3E2D]/15">
             <span className="text-xs font-bold uppercase tracking-wider text-[#71594D] mr-1 flex items-center gap-1">
               <Icon name="storefront" className="text-[16px] text-[#C9A45C]" />
-              <span>Availability:</span>
+              <span>{t.menu.availabilityLabel}</span>
             </span>
 
             <button
@@ -324,7 +593,7 @@ export default function MenuView() {
                   : "bg-white text-[#71594D] border border-[#7A3E2D]/25 hover:bg-[#F3EDE9] hover:text-[#4C0816]"
               }`}
             >
-              <span>All Types</span>
+              <span>{t.menu.allTypes}</span>
               <span
                 className={`px-1.5 py-0.2 text-[10px] rounded-full font-bold ${
                   fulfillmentFilter === "ALL"
@@ -346,7 +615,7 @@ export default function MenuView() {
               }`}
             >
               <Icon name="cake" className="text-[14px] text-[#C9A45C]" />
-              <span>🎂 Pre-order (Made Fresh)</span>
+              <span>{t.menu.preOrderLabel}</span>
               <span
                 className={`px-1.5 py-0.2 text-[10px] rounded-full font-bold ${
                   fulfillmentFilter === "PRE_ORDER"
@@ -363,17 +632,17 @@ export default function MenuView() {
               onClick={() => setFulfillmentFilter("READY_TO_EAT")}
               className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                 fulfillmentFilter === "READY_TO_EAT"
-                  ? "bg-emerald-800 text-white shadow-xs"
-                  : "bg-emerald-50 text-emerald-900 border border-emerald-300 hover:bg-emerald-100"
+                  ? "bg-[#4C0816] text-white shadow-xs"
+                  : "bg-white text-[#71594D] border border-[#7A3E2D]/25 hover:bg-[#F3EDE9] hover:text-[#4C0816]"
               }`}
             >
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              <span>⚡ Ready to Eat (In Showcase)</span>
+              <Icon name="bakery_dining" className="text-[14px] text-[#C9A45C]" />
+              <span>{t.menu.readyToEatLabel}</span>
               <span
                 className={`px-1.5 py-0.2 text-[10px] rounded-full font-bold ${
                   fulfillmentFilter === "READY_TO_EAT"
                     ? "bg-white/20 text-white"
-                    : "bg-emerald-200 text-emerald-900"
+                    : "bg-[#F3EDE9] text-[#71594D]"
                 }`}
               >
                 {readyCount}
@@ -383,16 +652,19 @@ export default function MenuView() {
         </section>
 
         {/* 3. Applied Filters Bar & Results Counter */}
-        <section className="flex flex-wrap items-center justify-between gap-3 mb-8 px-1 pb-4 border-b border-[#7A3E2D]/15">
+        <section
+          ref={resultsBarRef}
+          className="scroll-mt-24 flex flex-wrap items-center justify-between gap-3 mb-8 px-1 pb-4 border-b border-[#7A3E2D]/15"
+        >
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="text-[#71594D] font-bold uppercase tracking-wider">
-              Applied Filters:
+              {t.menu.appliedFiltersLabel}
             </span>
 
             {/* Selected Main Category Chip */}
             {selectedMainCategory !== "All" && (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#fddccc] text-[#785f53] border border-[#7A3E2D]/20 font-medium">
-                Category: {selectedMainCategory}
+                {t.menu.categoryChipPrefix} {formatCategoryLabel(selectedMainCategory)}
                 <button
                   type="button"
                   onClick={() => handleMainCategoryChange("All")}
@@ -405,14 +677,14 @@ export default function MenuView() {
 
             {/* Selected Fulfillment Track Chip */}
             {fulfillmentFilter !== "ALL" && (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 font-medium">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F3EDE9] text-[#4C0816] border border-[#7A3E2D]/20 font-medium">
                 {fulfillmentFilter === "READY_TO_EAT"
-                  ? "⚡ Ready to Eat (In Showcase)"
-                  : "🎂 Pre-order Fresh (4h–24h)"}
+                  ? t.menu.readyToEatLabel
+                  : t.menu.preOrderLabel}
                 <button
                   type="button"
                   onClick={() => setFulfillmentFilter("ALL")}
-                  className="hover:text-emerald-700 cursor-pointer"
+                  className="hover:text-[#280006] cursor-pointer"
                 >
                   <Icon name="close" className="text-[14px]" />
                 </button>
@@ -422,7 +694,7 @@ export default function MenuView() {
             {/* Max Price Chip */}
             {filterState.maxPrice < 1000000 && (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#fddccc] text-[#785f53] border border-[#7A3E2D]/20 font-medium tabular-nums">
-                Max {filterState.maxPrice.toLocaleString("vi-VN")} VND
+                {t.menu.maxPricePrefix} {filterState.maxPrice.toLocaleString("vi-VN")} VND
                 <button
                   type="button"
                   onClick={resetPrice}
@@ -440,25 +712,35 @@ export default function MenuView() {
                 onClick={clearAllFilters}
                 className="text-[#4C0816] font-bold underline hover:text-[#280006] ml-1 cursor-pointer"
               >
-                Clear active
+                {t.menu.clearActiveBtn}
               </button>
             )}
           </div>
 
           <span className="text-xs sm:text-sm font-medium text-[#71594D]">
-            Showing {filteredCakes.length} signature atelier bakes
+            {locale === "vi"
+              ? `Hiển thị ${filteredCakes.length} ${t.menu.showingCountPlural}`
+              : `Showing ${filteredCakes.length} ${filteredCakes.length === 1 ? t.menu.showingCountSingular : t.menu.showingCountPlural}`}
           </span>
         </section>
 
         {/* 4. 3-Column Cake Grid */}
         {filteredCakes.length > 0 ? (
-          <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {filteredCakes.map((cake) => (
-              <CakeCard
+          <section
+            key={`${selectedMainCategory}-${fulfillmentFilter}-${sortBy}`}
+            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 client-tab-panel"
+          >
+            {filteredCakes.map((cake, idx) => (
+              <div
                 key={cake.id}
-                cake={cake}
-                onOrderClick={(c) => setSelectedCakeForOrder(c)}
-              />
+                style={{ animationDelay: `${Math.min(idx, 8) * 35}ms` }}
+                className="client-card-stagger flex"
+              >
+                <CakeCard
+                  cake={cake}
+                  onOrderClick={(c) => setSelectedCakeForOrder(c)}
+                />
+              </div>
             ))}
           </section>
         ) : (
@@ -466,10 +748,10 @@ export default function MenuView() {
             <Icon name="cake" className="text-5xl text-[#C9A45C]" />
             <div className="space-y-1">
               <h3 className="font-headline text-xl font-bold text-[#4C0816]">
-                No matching artisan cakes found
+                {t.menu.emptyTitle}
               </h3>
               <p className="text-sm text-[#544243]">
-                Try adjusting your search criteria, price range, or selecting another category.
+                {t.menu.emptyDesc}
               </p>
             </div>
             <button
@@ -477,10 +759,35 @@ export default function MenuView() {
               onClick={clearAllFilters}
               className="px-6 py-2.5 rounded-full bg-[#4C0816] text-white font-bold text-xs hover:bg-[#280006] transition-colors shadow-sm cursor-pointer"
             >
-              Reset All Filters
+              {t.menu.resetFiltersBtn}
             </button>
           </div>
         )}
+
+        {/* 4.5. Hybrid CLIP + Catalog Recommendation Strip (Top 5) */}
+        <CakeRecommendation
+          selectedCake={selectedRecCake}
+          recommendations={recommendations}
+          loading={recLoading}
+          error={recError}
+          activeReason={activeReason}
+          onSelectCake={(cake) => selectCake(cake.id)}
+          onOrderCake={(cake) => setSelectedCakeForOrder(cake)}
+          title={
+            isSearchActive
+              ? `${t.menu.recommendedForQueryPrefix} "${trimmedSearch}"`
+              : selectedRecCake
+                ? t.menu.youMayAlsoLike
+                : t.menu.recommendedForYou
+          }
+          subtitle={
+            isSearchActive
+              ? `${t.menu.topMatchesPrefix} "${trimmedSearch}"`
+              : selectedRecCake
+                ? `${t.menu.inspiredByPrefix} "${selectedRecCake.name}"`
+                : t.menu.popularPicksSubtitle
+          }
+        />
 
         {/* 5. Custom 2D Studio Teaser Callout Banner */}
         <StudioTeaserBanner />
@@ -495,10 +802,12 @@ export default function MenuView() {
           maxPrice: filterState.maxPrice,
         }}
         onApply={(newState) => {
+          userSelectedManuallyRef.current = true;
           setSelectedMainCategory(newState.mainCategory);
           setFilterState(newState);
         }}
         onClearAll={clearAllFilters}
+        categories={dynamicCategories}
       />
 
       {/* 7. Quick Order & Size Selection Modal */}

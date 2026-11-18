@@ -5,8 +5,10 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuthStore } from "@/stores/authStore";
 import Icon from "@/components/Common/Icon";
+import { useClientTranslation } from "@/i18n/useClientTranslation";
 
 export default function RegisterView() {
+  const { locale, t } = useClientTranslation();
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectPath = searchParams.get("redirect") || "/home";
@@ -30,17 +32,29 @@ export default function RegisterView() {
     setSuccessMessage("");
 
     if (!fullName || !email || !phone || !password) {
-      setError("Please complete all required fields.");
+      setError(
+        locale === "vi"
+          ? "Vui lòng điền đầy đủ các thông tin bắt buộc."
+          : "Please complete all required fields."
+      );
       return;
     }
 
     if (password !== confirmPassword) {
-      setError("Passwords do not match. Please recheck.");
+      setError(
+        locale === "vi"
+          ? "Mật khẩu nhập lại chưa khớp. Vui lòng kiểm tra lại."
+          : "Passwords do not match. Please recheck."
+      );
       return;
     }
 
     if (!acceptTerms) {
-      setError("Please accept the Terms of Service to continue.");
+      setError(
+        locale === "vi"
+          ? "Vui lòng đồng ý với Điều khoản dịch vụ để tiếp tục."
+          : "Please accept the Terms of Service to continue."
+      );
       return;
     }
 
@@ -63,7 +77,9 @@ export default function RegisterView() {
 
       if (data.status === 1) {
         setSuccessMessage(
-          "Registration successful! An activation link has been sent to your email. Please check your inbox and click 'Activate Now' within 24 hours to activate your account."
+          locale === "vi"
+            ? "Đăng ký thành công! Liên kết kích hoạt đã được gửi về email của bạn. Vui lòng kiểm tra hộp thư và nhấn kích hoạt trong vòng 24 giờ."
+            : "Registration successful! An activation link has been sent to your email. Please check your inbox and click 'Activate Now' within 24 hours to activate your account."
         );
         setLoading(false);
       } else {
@@ -90,13 +106,13 @@ export default function RegisterView() {
         {/* Header */}
         <div className="text-center space-y-2">
           <span className="text-[10px] font-bold tracking-widest text-[#C9A45C] uppercase">
-            Haute Pâtisserie Membership
+            {locale === "vi" ? "Thành viên CustomCakeAI" : "Haute Pâtisserie Membership"}
           </span>
           <h1 className="font-headline text-3xl font-bold text-[#4C0816]">
-            Create Customer Account
+            {t.auth.registerTitle}
           </h1>
           <p className="text-xs text-[#71594D]">
-            Save bespoke 2D blueprints, track order history and receive activation verification via email.
+            {t.auth.registerSubtitle}
           </p>
         </div>
 
@@ -114,21 +130,29 @@ export default function RegisterView() {
               ✉️
             </div>
             <div className="space-y-1">
-              <h3 className="font-headline text-xl font-bold text-[#4C0816]">Check Your Email</h3>
+              <h3 className="font-headline text-xl font-bold text-[#4C0816]">
+                {locale === "vi" ? "Kiểm tra Email của bạn" : "Check Your Email"}
+              </h3>
               <p className="text-xs text-[#544243] leading-relaxed max-w-md mx-auto">
                 {successMessage}
               </p>
             </div>
             <div className="p-3 bg-white rounded-xl border border-[#2D6A4F]/20 text-[11px] text-[#71594D] space-y-1">
-              <p>Email sent to: <strong className="text-[#4C0816]">{email}</strong></p>
-              <p>Activation validity: <strong className="text-[#8C6926]">24 hours</strong></p>
+              <p>
+                {locale === "vi" ? "Đã gửi đến:" : "Email sent to:"}{" "}
+                <strong className="text-[#4C0816]">{email}</strong>
+              </p>
+              <p>
+                {locale === "vi" ? "Thời hạn kích hoạt:" : "Activation validity:"}{" "}
+                <strong className="text-[#8C6926]">{locale === "vi" ? "24 giờ" : "24 hours"}</strong>
+              </p>
             </div>
             <div className="pt-2">
               <Link
                 href="/login"
                 className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-full bg-[#4C0816] hover:bg-[#280006] text-[#FFF8F4] text-xs font-bold transition-all shadow-md"
               >
-                <span>Proceed to Sign In</span>
+                <span>{locale === "vi" ? "Đến trang đăng nhập" : "Proceed to Sign In"}</span>
                 <Icon name="arrow_forward" className="text-[14px]" />
               </Link>
             </div>
@@ -138,14 +162,14 @@ export default function RegisterView() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-[#71594D] uppercase tracking-wider block">
-                Full Name *
+                {t.auth.fullNameLabel} *
               </label>
               <input
                 type="text"
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                placeholder="e.g. Eleanor Vance"
+                placeholder={locale === "vi" ? "vd: Nguyễn Minh Anh" : "e.g. Eleanor Vance"}
                 className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/50 text-sm text-[#280006] placeholder-[#71594D]/50 outline-none transition-all"
               />
             </div>
@@ -153,7 +177,7 @@ export default function RegisterView() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-[#71594D] uppercase tracking-wider block">
-                  Email Address *
+                  {t.auth.emailLabel} *
                 </label>
                 <input
                   type="email"
@@ -167,7 +191,7 @@ export default function RegisterView() {
 
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-[#71594D] uppercase tracking-wider block">
-                  Phone Number *
+                  {t.auth.phoneLabel} *
                 </label>
                 <input
                   type="tel"
@@ -182,13 +206,13 @@ export default function RegisterView() {
 
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-[#71594D] uppercase tracking-wider block">
-                Delivery Address (Optional)
+                {locale === "vi" ? "Địa chỉ giao bánh (Không bắt buộc)" : "Delivery Address (Optional)"}
               </label>
               <input
                 type="text"
                 value={streetAddress}
                 onChange={(e) => setStreetAddress(e.target.value)}
-                placeholder="228 Han Thuyen, Hai Chau, Da Nang"
+                placeholder={locale === "vi" ? "228 Hàn Thuyên, Hải Châu, Đà Nẵng" : "228 Han Thuyen, Hai Chau, Da Nang"}
                 className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/50 text-sm text-[#280006] placeholder-[#71594D]/50 outline-none transition-all"
               />
             </div>
@@ -196,7 +220,7 @@ export default function RegisterView() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-[#71594D] uppercase tracking-wider block">
-                  Password *
+                  {t.auth.passwordLabel} *
                 </label>
                 <input
                   type="password"
@@ -210,7 +234,7 @@ export default function RegisterView() {
 
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-[#71594D] uppercase tracking-wider block">
-                  Confirm Password *
+                  {t.auth.confirmPasswordLabel} *
                 </label>
                 <input
                   type="password"
@@ -233,15 +257,31 @@ export default function RegisterView() {
                   className="mt-0.5 w-4 h-4 rounded border-[#7A3E2D] text-[#4C0816] focus:ring-[#4C0816]"
                 />
                 <span className="text-xs text-[#71594D] leading-relaxed">
-                  I agree to the{" "}
-                  <Link href="/terms" className="text-[#4C0816] font-bold hover:underline">
-                    Terms of Service
-                  </Link>{" "}
-                  and{" "}
-                  <Link href="/privacy" className="text-[#4C0816] font-bold hover:underline">
-                    Privacy Policy
-                  </Link>
-                  .
+                  {locale === "vi" ? (
+                    <>
+                      Tôi đồng ý với{" "}
+                      <Link href="/terms" className="text-[#4C0816] font-bold hover:underline">
+                        Điều khoản dịch vụ
+                      </Link>{" "}
+                      và{" "}
+                      <Link href="/privacy" className="text-[#4C0816] font-bold hover:underline">
+                        Chính sách bảo mật
+                      </Link>
+                      .
+                    </>
+                  ) : (
+                    <>
+                      I agree to the{" "}
+                      <Link href="/terms" className="text-[#4C0816] font-bold hover:underline">
+                        Terms of Service
+                      </Link>{" "}
+                      and{" "}
+                      <Link href="/privacy" className="text-[#4C0816] font-bold hover:underline">
+                        Privacy Policy
+                      </Link>
+                      .
+                    </>
+                  )}
                 </span>
               </label>
             </div>
@@ -253,10 +293,10 @@ export default function RegisterView() {
               className="w-full py-3.5 px-4 rounded-full bg-[#4C0816] hover:bg-[#280006] text-[#FFF8F4] font-bold text-sm tracking-wide shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed mt-2"
             >
               {loading ? (
-                <span>Sending Activation Email...</span>
+                <span>{locale === "vi" ? "Đang gửi email kích hoạt..." : "Sending Activation Email..."}</span>
               ) : (
                 <>
-                  <span>Create Account</span>
+                  <span>{t.auth.registerBtn}</span>
                   <Icon name="arrow_forward" className="text-[16px]" />
                 </>
               )}
@@ -270,7 +310,9 @@ export default function RegisterView() {
             <div className="w-full border-t border-[#7A3E2D]/15" />
           </div>
           <div className="relative flex justify-center text-xs">
-            <span className="px-3 bg-white text-[#71594D] font-medium">or skip registration</span>
+            <span className="px-3 bg-white text-[#71594D] font-medium">
+              {locale === "vi" ? "hoặc bỏ qua bước đăng ký" : "or skip registration"}
+            </span>
           </div>
         </div>
 
@@ -281,22 +323,28 @@ export default function RegisterView() {
             onClick={handleContinueAsGuest}
             className="text-xs font-bold text-[#71594D] hover:text-[#4C0816] transition-colors inline-flex items-center gap-1 cursor-pointer"
           >
-            <span>Continue as Guest Customer (No Account Required)</span>
+            <span>
+              {locale === "vi"
+                ? "Tiếp tục với tư cách Khách (Không cần tài khoản)"
+                : "Continue as Guest Customer (No Account Required)"}
+            </span>
             <Icon name="arrow_forward" className="text-[14px]" />
           </button>
           <p className="text-[10px] text-[#71594D]/80">
-            * Note: Guest orders are ephemeral and will not be saved in purchase history after delivery or store pickup.
+            {locale === "vi"
+              ? "* Lưu ý: Đơn đặt không đăng nhập sẽ không được lưu vào lịch sử mua hàng sau khi giao xong."
+              : "* Note: Guest orders are ephemeral and will not be saved in purchase history after delivery or store pickup."}
           </p>
         </div>
 
         <div className="text-center pt-2 border-t border-[#7A3E2D]/15">
           <p className="text-xs text-[#71594D]">
-            Already have an account?{" "}
+            {t.auth.haveAccountPrompt}{" "}
             <Link
               href={`/login${redirectPath !== "/home" ? `?redirect=${encodeURIComponent(redirectPath)}` : ""}`}
               className="font-bold text-[#4C0816] hover:underline"
             >
-              Sign In Instead
+              {t.auth.signInBtn}
             </Link>
           </p>
         </div>

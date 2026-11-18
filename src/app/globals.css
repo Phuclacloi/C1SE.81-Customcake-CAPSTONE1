@@ -48,16 +48,113 @@ h1, h2, h3, .font-headline {
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translate3d(0, 6px, 0);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 .animate-fade-in {
-  animation: fadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Smooth GPU-composited transitions for Customer storefront tabs, routes, and overlays */
+@keyframes uiTwAnimateIn {
+  from {
+    opacity: var(--tw-enter-opacity, 1);
+    transform: translate3d(
+        var(--tw-enter-translate-x, 0),
+        var(--tw-enter-translate-y, 0),
+        0
+      )
+      scale(var(--tw-enter-scale, 1));
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-in {
+  animation: uiTwAnimateIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.fade-in {
+  --tw-enter-opacity: 0;
+}
+.zoom-in-95 {
+  --tw-enter-scale: 0.96;
+}
+.zoom-in-75 {
+  --tw-enter-scale: 0.85;
+}
+.slide-in-from-top-1 {
+  --tw-enter-translate-y: -6px;
+}
+.slide-in-from-top-2 {
+  --tw-enter-translate-y: -12px;
+}
+.slide-in-from-bottom-2 {
+  --tw-enter-translate-y: 10px;
+}
+.slide-in-from-bottom-3 {
+  --tw-enter-translate-y: 16px;
+}
+
+@keyframes clientRouteEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes clientTabPanel {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes clientCardStagger {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.client-route-enter {
+  animation: clientRouteEnter 0.42s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.client-tab-panel {
+  animation: clientTabPanel 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.client-card-stagger {
+  animation: clientCardStagger 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-in,
+  .animate-fade-in,
+  .client-route-enter,
+  .client-tab-panel,
+  .client-card-stagger {
+    animation: none !important;
+  }
 }
 
 ::-webkit-scrollbar {

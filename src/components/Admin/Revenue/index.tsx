@@ -107,6 +107,15 @@ export default function AdminRevenueView() {
 
   useEffect(() => {
     fetchRevenue();
+    const timer = setInterval(fetchRevenue, 15000);
+    const onRefresh = () => fetchRevenue();
+    window.addEventListener("focus", onRefresh);
+    window.addEventListener("admin-refresh", onRefresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", onRefresh);
+      window.removeEventListener("admin-refresh", onRefresh);
+    };
   }, [fetchRevenue]);
 
   const settledOrders = data?.settled_orders || [];

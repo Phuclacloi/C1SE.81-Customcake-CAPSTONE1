@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCartStore } from "@/stores/cartStore";
 import { useAuthStore, MOCK_MEMBER_USER } from "@/stores/authStore";
 import { useNotificationStore } from "@/stores/notificationStore";
+import { useClientTranslation } from "@/i18n/useClientTranslation";
 import Icon from "@/components/Common/Icon";
 
 export interface StorefrontHeaderProps {
@@ -19,44 +20,45 @@ interface CakeMenuItem {
   description: string;
 }
 
-const CAKE_MENU_ITEMS: CakeMenuItem[] = [
-  {
-    label: "View All",
-    href: "/menu",
-    icon: "grid_view",
-    description: "Browse complete artisan catalog",
-  },
-  {
-    label: "Birthday Cakes",
-    href: "/menu?category=birthday",
-    icon: "cake",
-    description: "Fresh cream, salted egg, mousse & kids",
-  },
-  {
-    label: "Wedding Cakes",
-    href: "/menu?category=wedding",
-    icon: "celebration",
-    description: "1-tier, 2-tier & 3-tier grand banquets",
-  },
-  {
-    label: "Anniversary Cakes",
-    href: "/menu?category=anniversary",
-    icon: "favorite",
-    description: "Vintage piped buttercream roses & ribbons",
-  },
-  {
-    label: "Artisan Snacks",
-    href: "/menu?category=snacks",
-    icon: "cookie",
-    description: "Macarons, sables & handcrafted cookies",
-  },
-];
-
 export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderProps) {
   const pathname = usePathname();
   const router = useRouter();
   const cartItems = useCartStore((s) => s.items);
   const { user, loginAsMember, continueAsGuest, logout, checkAndSyncSession } = useAuthStore();
+  const { locale, setLocale, t } = useClientTranslation();
+
+  const cakeMenuItems: CakeMenuItem[] = [
+    {
+      label: t.header.menuItems.viewAll.label,
+      href: "/menu",
+      icon: "grid_view",
+      description: t.header.menuItems.viewAll.description,
+    },
+    {
+      label: t.header.menuItems.birthday.label,
+      href: "/menu?category=birthday",
+      icon: "cake",
+      description: t.header.menuItems.birthday.description,
+    },
+    {
+      label: t.header.menuItems.wedding.label,
+      href: "/menu?category=wedding",
+      icon: "celebration",
+      description: t.header.menuItems.wedding.description,
+    },
+    {
+      label: t.header.menuItems.anniversary.label,
+      href: "/menu?category=anniversary",
+      icon: "favorite",
+      description: t.header.menuItems.anniversary.description,
+    },
+    {
+      label: t.header.menuItems.snacks.label,
+      href: "/menu?category=snacks",
+      icon: "cookie",
+      description: t.header.menuItems.snacks.description,
+    },
+  ];
 
   const storeNotifications = useNotificationStore((s) => s.notifications);
   const fetchNotifications = useNotificationStore((s) => s.fetchNotifications);
@@ -115,14 +117,14 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
     try {
       const diffMs = Date.now() - new Date(isoString).getTime();
       const diffMins = Math.floor(diffMs / (1000 * 60));
-      if (diffMins < 1) return "Just now";
-      if (diffMins < 60) return `${diffMins}m ago`;
+      if (diffMins < 1) return t.header.relativeJustNow;
+      if (diffMins < 60) return `${diffMins}${t.header.relativeMinutesAgo}`;
       const diffHours = Math.floor(diffMins / 60);
-      if (diffHours < 24) return `${diffHours}h ago`;
+      if (diffHours < 24) return `${diffHours}${t.header.relativeHoursAgo}`;
       const diffDays = Math.floor(diffHours / 24);
-      return `${diffDays}d ago`;
+      return `${diffDays}${t.header.relativeDaysAgo}`;
     } catch {
-      return "Recently";
+      return t.header.relativeRecently;
     }
   };
 
@@ -185,11 +187,11 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const navLinks = [
-    { label: "Home", href: "/home" },
-    { label: "Cake Menu", href: "/menu" },
-    { label: "Custom Studio", href: "/studio" },
-    { label: "Track Order", href: "/track" },
+  const navLinks: { key: "home" | "menu" | "studio" | "track"; label: string; href: string }[] = [
+    { key: "home", label: t.header.navHome, href: "/home" },
+    { key: "menu", label: t.header.navMenu, href: "/menu" },
+    { key: "studio", label: t.header.navStudio, href: "/studio" },
+    { key: "track", label: t.header.navTrack, href: "/track" },
   ];
 
   return (
@@ -198,17 +200,20 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
       <div className="bg-[#F7F2EB] text-[#544243] text-xs py-2 px-4 text-center font-medium flex items-center justify-between sm:justify-center gap-4 border-b border-[#7A3E2D]/15">
         <span className="flex items-center gap-1.5">
           <Icon name="calendar_month" className="text-[15px] text-[#92400E]" />
-          <span className="font-semibold text-[#280006]">Same-day orders &amp; up to 1-month advance bookings</span>
+          <span className="font-semibold text-[#280006]">{t.header.announcementSchedule}</span>
         </span>
         <span className="hidden sm:inline text-[#7A3E2D]/30 select-none">|</span>
         <span className="hidden md:flex items-center gap-1.5">
           <Icon name="local_shipping" className="text-[15px] text-[#2D6A4F]" />
-          <span>Metro courier within 10 km <strong className="text-[#2D6A4F] font-bold">(Free &ge; 500k)</strong></span>
+          <span>
+            {t.header.announcementShippingPrefix}{" "}
+            <strong className="text-[#2D6A4F] font-bold">{t.header.announcementShippingFree}</strong>
+          </span>
         </span>
         <span className="hidden sm:inline text-[#7A3E2D]/30 select-none">|</span>
         <span className="hidden lg:flex items-center gap-1 text-[11px] text-[#71594D]">
           <Icon name="location_on" className="text-[14px] text-[#92400E]" />
-          <span>439 Phan Chau Trinh, Da Nang</span>
+          <span>{t.header.announcementAddress}</span>
         </span>
         <span className="hidden sm:inline text-[#7A3E2D]/30 select-none">|</span>
         <a
@@ -230,10 +235,10 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
             </div>
             <div>
               <span className="font-headline text-2xl font-bold text-[#4C0816] tracking-tight block">
-                CustomCakeAI
+                {t.common.brandName}
               </span>
               <span className="text-[10px] tracking-widest text-[#71594D] uppercase font-bold block -mt-1">
-                Haute Pâtisserie Atelier
+                {t.common.brandSubtitle}
               </span>
             </div>
           </Link>
@@ -244,7 +249,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
               {navLinks.map((link) => {
                 const isActive = pathname.startsWith(link.href);
 
-                if (link.label === "Cake Menu") {
+                if (link.key === "menu") {
                   return (
                     <div
                       key={link.href}
@@ -260,7 +265,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                             : "text-[#71594D] border-transparent hover:text-[#4C0816] group-hover/menu:text-[#4C0816]"
                         }`}
                       >
-                        <span>Cake Menu</span>
+                        <span>{link.label}</span>
                         <Icon
                           name="expand_more"
                           className={`text-[18px] transition-transform duration-200 ${
@@ -283,17 +288,14 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                             <div className="flex items-center gap-2">
                               <Icon name="cake" className="text-[#4C0816] text-[16px]" />
                               <span className="font-headline font-bold text-[#4C0816] text-xs uppercase tracking-wider">
-                                Artisan Bakery Categories
+                                {t.header.menuDropdownTitle}
                               </span>
                             </div>
-                            <span className="text-[10px] text-[#71594D] font-medium bg-[#F3EDE9] px-2 py-0.5 rounded-full border border-[#7A3E2D]/10">
-                              Scroll for all
-                            </span>
                           </div>
 
                           
                           <div className="max-h-[250px] overflow-y-auto overscroll-contain divide-y divide-[#7A3E2D]/10 scroll-smooth pr-0.5 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-[#F3EDE9] [&::-webkit-scrollbar-thumb]:bg-[#7A3E2D]/35 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-[#4C0816]">
-                            {CAKE_MENU_ITEMS.map((item) => (
+                            {cakeMenuItems.map((item) => (
                               <Link
                                 key={item.href}
                                 href={item.href}
@@ -307,9 +309,6 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                                   <span className="text-xs font-bold text-[#280006] group-hover/item:text-[#4C0816] transition-colors block">
                                     {item.label}
                                   </span>
-                                  <p className="text-[11px] text-[#544243] truncate mt-0.5">
-                                    {item.description}
-                                  </p>
                                 </div>
                                 <Icon
                                   name="chevron_right"
@@ -327,7 +326,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                               className="text-xs font-bold text-[#4C0816] hover:underline inline-flex items-center gap-1.5"
                             >
                               <Icon name="palette" className="text-[14px] text-[#C9A45C]" />
-                              <span>Design custom cake in 2D Studio</span>
+                              <span>{t.header.menuDropdownStudioCta}</span>
                               <Icon name="arrow_forward" className="text-[13px]" />
                             </Link>
                           </div>
@@ -337,7 +336,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                   );
                 }
 
-                if (link.label === "Track Order") {
+                if (link.key === "track") {
                   return (
                     <div
                       key={link.href}
@@ -353,7 +352,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                             : "text-[#71594D] border-transparent hover:text-[#4C0816] group-hover/track:text-[#4C0816]"
                         }`}
                       >
-                        <span>Track Order</span>
+                        <span>{link.label}</span>
                         <Icon
                           name="expand_more"
                           className={`text-[18px] transition-transform duration-200 ${
@@ -376,12 +375,9 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                             <div className="flex items-center gap-2">
                               <Icon name="search" className="text-[#4C0816] text-[16px]" />
                               <span className="font-headline font-bold text-[#4C0816] text-xs uppercase tracking-wider">
-                                Quick Order Tracker
+                                {t.header.trackDropdownTitle}
                               </span>
                             </div>
-                            <span className="text-[10px] text-[#2D6A4F] font-bold bg-[#D8F3DC] px-2 py-0.5 rounded-full border border-[#2D6A4F]/20">
-                              Live Status
-                            </span>
                           </div>
 
                           
@@ -399,7 +395,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                           >
                             <div className="space-y-1">
                               <label className="text-[10px] font-bold uppercase tracking-wider text-[#71594D] block">
-                                Order Reference Code *
+                                {t.header.trackOrderCodeLabel}
                               </label>
                               <div className="relative">
                                 <span className="absolute left-3 top-2.5 text-[#71594D]">
@@ -410,7 +406,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                                   required
                                   value={quickTrackCode}
                                   onChange={(e) => setQuickTrackCode(e.target.value.toUpperCase())}
-                                  placeholder="#CC-2609-881"
+                                  placeholder={t.header.trackOrderCodePlaceholder}
                                   className="w-full h-9 pl-9 pr-3 rounded-lg border border-[#7A3E2D]/30 text-xs font-bold text-[#4C0816] placeholder-[#71594D]/50 focus:outline-none focus:border-[#4C0816] uppercase"
                                 />
                               </div>
@@ -418,7 +414,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
 
                             <div className="space-y-1">
                               <label className="text-[10px] font-bold uppercase tracking-wider text-[#71594D] block">
-                                Phone Number *
+                                {t.header.trackPhoneLabel}
                               </label>
                               <div className="relative">
                                 <span className="absolute left-3 top-2.5 text-[#71594D]">
@@ -429,7 +425,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                                   required
                                   value={quickTrackPhone}
                                   onChange={(e) => setQuickTrackPhone(e.target.value)}
-                                  placeholder="e.g. 0774568612"
+                                  placeholder={t.header.trackPhonePlaceholder}
                                   className="w-full h-9 pl-9 pr-3 rounded-lg border border-[#7A3E2D]/30 text-xs text-[#1D1B19] placeholder-[#71594D]/50 focus:outline-none focus:border-[#4C0816]"
                                 />
                               </div>
@@ -439,35 +435,10 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                               type="submit"
                               className="w-full h-9 rounded-lg bg-[#4C0816] hover:bg-[#280006] text-white text-xs font-bold shadow-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                             >
-                              <span>Track Order Progress</span>
+                              <span>{t.header.trackSubmitBtn}</span>
                               <Icon name="arrow_forward" className="text-[14px]" />
                             </button>
                           </form>
-
-                          
-                          <div className="px-4 py-2 bg-[#FFF8F4] border-t border-[#7A3E2D]/10 flex items-center gap-2 flex-wrap">
-                            <span className="text-[10px] font-bold text-[#71594D]">Quick Demo:</span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setIsTrackMenuOpen(false);
-                                router.push("/track?code=CC-2609-881&phone=0774568612");
-                              }}
-                              className="px-2 py-0.5 rounded-full bg-white hover:bg-[#F3EDE9] border border-[#7A3E2D]/20 text-[10px] font-semibold text-[#4C0816] cursor-pointer"
-                            >
-                              🎂 #CC-2609-881 (Baking)
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setIsTrackMenuOpen(false);
-                                router.push("/track?code=ORD-2026-7734&phone=0774568612");
-                              }}
-                              className="px-2 py-0.5 rounded-full bg-white hover:bg-[#F3EDE9] border border-[#7A3E2D]/20 text-[10px] font-semibold text-[#2D6A4F] cursor-pointer"
-                            >
-                              🧁 #ORD-2026-7734 (Delivered)
-                            </button>
-                          </div>
 
                           
                           <div className="p-2 bg-[#F3EDE9] border-t border-[#7A3E2D]/15 text-center">
@@ -477,7 +448,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                               className="text-xs font-bold text-[#4C0816] hover:underline inline-flex items-center gap-1.5"
                             >
                               <Icon name="travel_explore" className="text-[14px] text-[#C9A45C]" />
-                              <span>Open Full Haute Pâtisserie Tracking Concierge</span>
+                              <span>{t.header.trackFullConciergeLink}</span>
                               <Icon name="arrow_forward" className="text-[12px]" />
                             </Link>
                           </div>
@@ -512,8 +483,8 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                 type="button"
                 onClick={handleOpenNotifications}
                 className="relative p-2 text-[#71594D] hover:text-[#4C0816] transition-colors flex items-center justify-center rounded-full hover:bg-[#EDCDBE]/30 cursor-pointer"
-                title="Notifications"
-                aria-label="View notifications"
+                title={t.header.notificationsTitle}
+                aria-label={t.header.notificationsAria}
               >
                 <Icon name="notifications" className="text-[22px]" />
                 {unreadCount > 0 && (
@@ -531,11 +502,11 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                     <div className="flex items-center gap-2">
                       <Icon name="notifications" className="text-[#4C0816] text-[18px]" />
                       <span className="font-headline font-bold text-[#4C0816] text-sm">
-                        Atelier Notifications
+                        {t.header.notificationsTitle}
                       </span>
                       {unreadCount > 0 && (
                         <span className="bg-[#4C0816] text-[#FFF8F4] text-[10px] font-bold px-1.5 py-0.5 rounded-full">
-                          {unreadCount} new
+                          {unreadCount} {t.header.notificationsNewSuffix}
                         </span>
                       )}
                     </div>
@@ -545,7 +516,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                         onClick={markAllAsRead}
                         className="text-[11px] font-semibold text-[#71594D] hover:text-[#4C0816] underline transition-colors"
                       >
-                        Mark all as read
+                        {t.header.notificationsMarkAllRead}
                       </button>
                     )}
                   </div>
@@ -607,7 +578,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                       })
                     ) : (
                       <div className="p-8 text-center text-xs text-[#71594D]">
-                        No new notifications
+                        {t.header.notificationsEmpty}
                       </div>
                     )}
                   </div>
@@ -619,7 +590,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                       onClick={() => setShowNotifications(false)}
                       className="text-xs font-bold text-[#4C0816] hover:underline inline-flex items-center gap-1"
                     >
-                      <span>Track Live Baking Progress</span>
+                      <span>{t.header.notificationsTrackCta}</span>
                       <Icon name="arrow_forward" className="text-[14px]" />
                     </Link>
                   </div>
@@ -631,7 +602,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
             <Link
               href="/cart"
               className="relative p-2 text-[#71594D] hover:text-[#4C0816] transition-colors flex items-center justify-center rounded-full hover:bg-[#EDCDBE]/30"
-              title="View Cart"
+              title={t.header.viewCartTitle}
             >
               <Icon name="shopping_cart" className="text-[22px]" />
               {cartItems.length > 0 && (
@@ -641,6 +612,38 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
               )}
             </Link>
 
+            {/* Sleek EN | VI Switcher Pill */}
+            <div
+              role="group"
+              aria-label={t.header.languageAriaLabel}
+              className="inline-flex items-center rounded-full bg-[#F3EDE9] p-0.5 border border-[#7A3E2D]/20 shadow-sm shrink-0"
+            >
+              <button
+                type="button"
+                onClick={() => setLocale("en")}
+                aria-pressed={locale === "en"}
+                className={`px-2 py-1 rounded-full text-[11px] font-bold tracking-wide transition-all cursor-pointer ${
+                  locale === "en"
+                    ? "bg-[#4C0816] text-white shadow-sm"
+                    : "text-[#71594D] hover:text-[#4C0816]"
+                }`}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                onClick={() => setLocale("vi")}
+                aria-pressed={locale === "vi"}
+                className={`px-2 py-1 rounded-full text-[11px] font-bold tracking-wide transition-all cursor-pointer ${
+                  locale === "vi"
+                    ? "bg-[#4C0816] text-white shadow-sm"
+                    : "text-[#71594D] hover:text-[#4C0816]"
+                }`}
+              >
+                VI
+              </button>
+            </div>
+
             
             <div className="relative pl-3 border-l border-[#7A3E2D]/20" ref={userMenuRef}>
               {user ? (
@@ -649,7 +652,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                     type="button"
                     onClick={() => setIsUserMenuOpen((prev) => !prev)}
                     className="flex items-center gap-2 text-xs font-semibold text-[#4C0816] hover:opacity-80 transition-opacity cursor-pointer group"
-                    title="Account options"
+                    title={t.header.accountOptionsTitle}
                   >
                     <div className="w-8 h-8 rounded-full bg-[#EDCDBE] text-[#4C0816] flex items-center justify-center font-bold text-xs border border-[#7A3E2D]/30 group-hover:scale-105 transition-transform">
                       {user.name.charAt(0)}
@@ -659,7 +662,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                         {user.name}
                       </span>
                       <span className="text-[10px] text-[#C9A45C] font-semibold flex items-center gap-0.5">
-                        <span>Member Customer</span>
+                        <span>{t.header.memberCustomerBadge}</span>
                       </span>
                     </div>
                     <Icon
@@ -685,7 +688,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                               {user.email || user.phone}
                             </p>
                             <span className="inline-flex items-center gap-1 mt-0.5 px-2 py-0.5 rounded-full bg-[#EDCDBE]/50 text-[#4C0816] text-[9px] font-bold">
-                              Member Customer
+                              {t.header.memberCustomerBadge}
                             </span>
                           </div>
                         </div>
@@ -699,7 +702,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                           className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[#280006] hover:bg-[#FFF8F4] hover:text-[#4C0816] transition-colors"
                         >
                           <Icon name="person" className="text-[18px] text-[#71594D]" />
-                          <span>Member Profile</span>
+                          <span>{t.header.memberProfileLink}</span>
                         </Link>
                         <Link
                           href="/track"
@@ -707,7 +710,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                           className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[#280006] hover:bg-[#FFF8F4] hover:text-[#4C0816] transition-colors"
                         >
                           <Icon name="search" className="text-[18px] text-[#71594D]" />
-                          <span>Track Order Progress</span>
+                          <span>{t.header.trackOrderProgressLink}</span>
                         </Link>
                       </div>
 
@@ -722,7 +725,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                           className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-[#BA1A1A] hover:bg-[#BA1A1A]/10 transition-colors cursor-pointer text-left"
                         >
                           <Icon name="logout" className="text-[18px]" />
-                          <span>Sign Out</span>
+                          <span>{t.header.signOutBtn}</span>
                         </button>
                       </div>
                     </div>
@@ -735,13 +738,13 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                     className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[#4C0816] text-[#4C0816] text-xs font-bold hover:bg-[#4C0816] hover:text-white transition-all shadow-sm"
                   >
                     <Icon name="person" className="text-[16px]" />
-                    <span>Sign In</span>
+                    <span>{t.header.signInBtn}</span>
                   </Link>
                   <Link
                     href="/register"
                     className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-[#4C0816] text-[#FFF8F4] text-xs font-bold hover:bg-[#280006] transition-all shadow-sm"
                   >
-                    <span>Register</span>
+                    <span>{t.header.registerBtn}</span>
                   </Link>
                 </div>
               )}

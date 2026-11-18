@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Icon from "@/components/Common/Icon";
 import { useAuthStore, DEFAULT_FIXED_ADDRESS, getTodayFormattedDate } from "@/stores/authStore";
+import { useClientTranslation } from "@/i18n/useClientTranslation";
 
 const DA_NANG_DISTRICTS = [
   "Hai Chau District",
@@ -16,6 +17,7 @@ const DA_NANG_DISTRICTS = [
 ];
 
 export default function ProfileView() {
+  const { locale, t } = useClientTranslation();
   const { user, updateProfile, hasHydrated } = useAuthStore();
   const [hasMounted, setHasMounted] = useState(false);
 
@@ -63,22 +65,30 @@ export default function ProfileView() {
     setSaveSuccess(false);
 
     if (!name.trim()) {
-      setErrorMsg("Please enter your full name.");
+      setErrorMsg(locale === "vi" ? "Vui lòng nhập họ và tên." : "Please enter your full name.");
       return;
     }
 
     if (!phone.trim()) {
-      setErrorMsg("Please enter your contact phone number.");
+      setErrorMsg(locale === "vi" ? "Vui lòng nhập số điện thoại liên hệ." : "Please enter your contact phone number.");
       return;
     }
 
     if (!/^\d{10}$/.test(phone.trim())) {
-      setErrorMsg("Phone number must contain exactly 10 digits (e.g. 0909322844).");
+      setErrorMsg(
+        locale === "vi"
+          ? "Số điện thoại phải gồm đúng 10 chữ số (vd: 0909322844)."
+          : "Phone number must contain exactly 10 digits (e.g. 0909322844)."
+      );
       return;
     }
 
     if (!streetAddress.trim()) {
-      setErrorMsg("Please enter your street address in Da Nang.");
+      setErrorMsg(
+        locale === "vi"
+          ? "Vui lòng nhập địa chỉ giao bánh tại Đà Nẵng."
+          : "Please enter your street address in Da Nang."
+      );
       return;
     }
 
@@ -137,7 +147,7 @@ export default function ProfileView() {
         <div className="flex flex-col items-center gap-3 text-[#4C0816]">
           <div className="w-8 h-8 border-2 border-[#4C0816] border-t-transparent rounded-full animate-spin" />
           <span className="text-xs font-bold font-headline uppercase tracking-widest text-[#71594D]">
-            Loading Member Profile...
+            {t.common.loading}
           </span>
         </div>
       </div>
@@ -154,32 +164,36 @@ export default function ProfileView() {
           </div>
           <div className="space-y-2">
             <span className="text-[10px] font-bold tracking-widest text-[#C9A45C] uppercase">
-              Guest Patron Mode
+              {locale === "vi" ? "Chế độ khách" : "Guest Patron Mode"}
             </span>
             <h1 className="font-headline text-2xl sm:text-3xl font-bold text-[#4C0816]">
-              Guest Customer Access
+              {locale === "vi" ? "Bạn đang xem với tư cách Khách" : "Guest Customer Access"}
             </h1>
             <p className="text-xs text-[#71594D] max-w-sm mx-auto leading-relaxed">
-              You are currently browsing without a registered account. You can freely explore our bakery catalog, personalize cakes in 2D Studio, and place orders directly. Personal profile management and fixed address auto-fill are available upon member sign-in.
+              {locale === "vi"
+                ? "Bạn vẫn có thể xem thực đơn bánh, tự thiết kế bánh và đặt hàng bình thường. Đăng nhập để lưu thông tin cá nhân và địa chỉ giao bánh quen thuộc nhé."
+                : "You are currently browsing without a registered account. You can freely explore our bakery catalog, personalize cakes in 2D Studio, and place orders directly. Personal profile management and fixed address auto-fill are available upon member sign-in."}
             </p>
           </div>
 
           <div className="p-4 rounded-2xl bg-[#FFF8F4] border border-[#7A3E2D]/15 space-y-3">
             <p className="text-xs font-bold text-[#4C0816]">
-              Sign in to update your personal details and save a fixed delivery address
+              {locale === "vi"
+                ? "Đăng nhập để cập nhật thông tin và lưu địa chỉ giao bánh"
+                : "Sign in to update your personal details and save a fixed delivery address"}
             </p>
             <div className="flex flex-col sm:flex-row gap-2.5 justify-center">
               <Link
                 href="/login?redirect=/profile"
                 className="px-5 py-2.5 rounded-full bg-[#4C0816] text-[#FFF8F4] text-xs font-bold hover:bg-[#280006] transition-all shadow-sm"
               >
-                Sign In as Member
+                {t.auth.signInBtn}
               </Link>
               <Link
                 href="/register?redirect=/profile"
                 className="px-5 py-2.5 rounded-full border border-[#4C0816] text-[#4C0816] text-xs font-bold hover:bg-[#4C0816] hover:text-white transition-all shadow-sm flex items-center justify-center gap-1.5"
               >
-                <span>Create Account</span>
+                <span>{t.auth.registerBtn}</span>
               </Link>
             </div>
           </div>
@@ -190,7 +204,11 @@ export default function ProfileView() {
               className="text-xs font-bold text-[#71594D] hover:text-[#4C0816] inline-flex items-center gap-1"
             >
               <Icon name="search" className="text-[16px]" />
-              <span>Lookup order directly with Order Code + Phone ➔</span>
+              <span>
+                {locale === "vi"
+                  ? "Tra cứu đơn bằng Mã đơn + Số điện thoại ➔"
+                  : "Lookup order directly with Order Code + Phone ➔"}
+              </span>
             </Link>
           </div>
         </div>
@@ -206,19 +224,21 @@ export default function ProfileView() {
         {/* Top Breadcrumb */}
         <nav className="flex items-center gap-2 text-xs font-medium text-[#71594D]">
           <Link href="/home" className="hover:text-[#4C0816] transition-colors">
-            Home
+            {t.header.navHome}
           </Link>
           <Icon name="chevron_right" className="text-[14px]" />
-          <span className="text-[#4C0816] font-bold">My Account Settings</span>
+          <span className="text-[#4C0816] font-bold">{t.profile.pageTitle}</span>
         </nav>
 
         {/* Header Bar per Stitch GD-23 */}
         <div className="space-y-1">
           <h1 className="font-headline text-3xl sm:text-4xl font-bold text-[#4C0816]">
-            My Account Settings
+            {t.profile.pageTitle}
           </h1>
           <p className="text-xs sm:text-sm text-[#71594D]">
-            Manage your personal details and primary delivery address in Da Nang.
+            {locale === "vi"
+              ? "Quản lý thông tin cá nhân và địa chỉ giao bánh tại Đà Nẵng."
+              : "Manage your personal details and primary delivery address in Da Nang."}
           </p>
         </div>
 
@@ -231,10 +251,14 @@ export default function ProfileView() {
             <div className="space-y-1 min-w-0">
               <div className="flex items-center gap-2.5 flex-wrap">
                 <h2 className="font-headline text-xl sm:text-2xl font-bold text-[#4C0816] truncate">
-                  {user.name || "Member Customer"}
+                  {user.name || t.header.memberCustomerBadge}
                 </h2>
                 <span className="px-3 py-0.5 rounded-full bg-[#EDCDBE]/50 border border-[#7A3E2D]/20 text-[#4C0816] text-xs font-bold inline-flex items-center">
-                  {user.authProvider === "GOOGLE" ? "Google Member" : "Member Customer"}
+                  {user.authProvider === "GOOGLE"
+                    ? locale === "vi"
+                      ? "Thành viên Google"
+                      : "Google Member"
+                    : t.header.memberCustomerBadge}
                 </span>
               </div>
               <p className="text-xs text-[#71594D] flex items-center gap-3 flex-wrap">
@@ -242,7 +266,9 @@ export default function ProfileView() {
                 <span>•</span>
                 <span>📱 {user.phone}</span>
                 <span>•</span>
-                <span>Joined {joinDate}</span>
+                <span>
+                  {locale === "vi" ? "Tham gia từ" : "Joined"} {joinDate}
+                </span>
               </p>
             </div>
           </div>
@@ -252,7 +278,11 @@ export default function ProfileView() {
         {saveSuccess && (
           <div className="p-4 bg-[#D8F3DC] border border-[#2D6A4F]/40 rounded-2xl text-xs sm:text-sm text-[#2D6A4F] font-bold flex items-center gap-2.5 shadow-sm animate-in fade-in slide-in-from-top-2 duration-300">
             <Icon name="check_circle" className="text-[20px] shrink-0" />
-            <span>Your profile information and fixed delivery address have been updated successfully!</span>
+            <span>
+              {locale === "vi"
+                ? "Đã cập nhật thông tin cá nhân và địa chỉ giao bánh thành công!"
+                : "Your profile information and fixed delivery address have been updated successfully!"}
+            </span>
           </div>
         )}
 
@@ -276,7 +306,7 @@ export default function ProfileView() {
             }`}
           >
             <Icon name="person" className="text-[18px]" />
-            <span>Personal Profile</span>
+            <span>{t.profile.personalInfoHeading}</span>
             {activeTab === "profile" && (
               <span className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-gradient-to-r from-[#4C0816] via-[#C9A45C] to-[#4C0816]" />
             )}
@@ -292,7 +322,7 @@ export default function ProfileView() {
             }`}
           >
             <Icon name="location_on" className="text-[18px]" />
-            <span>Fixed Delivery Address</span>
+            <span>{t.profile.savedAddressesHeading}</span>
             {activeTab === "address" && (
               <span className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-gradient-to-r from-[#4C0816] via-[#C9A45C] to-[#4C0816]" />
             )}
@@ -301,10 +331,10 @@ export default function ProfileView() {
 
         {/* TAB 1: PERSONAL PROFILE */}
         {activeTab === "profile" && (
-          <div className="bg-white rounded-2xl p-6 sm:p-8 border border-[#7A3E2D]/20 shadow-sm space-y-6 animate-in fade-in duration-200">
+          <div key="tab-profile" className="bg-white rounded-2xl p-6 sm:p-8 border border-[#7A3E2D]/20 shadow-sm space-y-6 client-tab-panel">
             <div>
               <h3 className="font-headline text-xl font-bold text-[#4C0816]">
-                Personal Profile Details
+                {t.profile.personalInfoHeading}
               </h3>
             </div>
 
@@ -313,18 +343,20 @@ export default function ProfileView() {
                 {/* Full Name */}
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-[#280006] block">
-                    Full Name (Username) *
+                    {t.profile.fullNameLabel} *
                   </label>
                   <input
                     type="text"
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Enter full name"
+                    placeholder={locale === "vi" ? "Nhập họ và tên" : "Enter full name"}
                     className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/40 text-sm text-[#280006] outline-none transition-all"
                   />
                   <span className="text-[11px] text-[#71594D]">
-                    Used for order greetings and customer service identification.
+                    {locale === "vi"
+                      ? "Dùng để xưng hô và xác nhận đơn đặt bánh."
+                      : "Used for order greetings and customer service identification."}
                   </span>
                 </div>
 
@@ -332,10 +364,10 @@ export default function ProfileView() {
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-bold text-[#280006]">
-                      Phone Number *
+                      {t.profile.phoneLabel} *
                     </label>
                     <span className="text-[10px] font-bold text-[#2D6A4F] bg-[#D8F3DC] px-2 py-0.5 rounded-full inline-flex items-center gap-1">
-                      <span>✓</span> Exactly 10 Digits
+                      <span>✓</span> {locale === "vi" ? "Đúng 10 chữ số" : "Exactly 10 Digits"}
                     </span>
                   </div>
                   <input
@@ -344,11 +376,13 @@ export default function ProfileView() {
                     maxLength={10}
                     value={phone}
                     onChange={handlePhoneChange}
-                    placeholder="e.g. 0909322844"
+                    placeholder={locale === "vi" ? "vd: 0909322844" : "e.g. 0909322844"}
                     className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/40 text-sm text-[#280006] outline-none transition-all font-mono"
                   />
                   <span className="text-[11px] text-[#71594D]">
-                    Primary contact for order verification and dispatch calls (10 digits only).
+                    {locale === "vi"
+                      ? "Số điện thoại chính để tiệm liên hệ khi giao bánh (10 số)."
+                      : "Primary contact for order verification and dispatch calls (10 digits only)."}
                   </span>
                 </div>
               </div>
@@ -357,10 +391,10 @@ export default function ProfileView() {
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-[#280006]">
-                    Email Address
+                    {t.profile.emailLabel}
                   </label>
                   <span className="text-[10px] font-semibold text-[#71594D] bg-[#FFF8F4] px-2 py-0.5 rounded-md border border-[#7A3E2D]/15">
-                    🔒 Login Identifier
+                    🔒 {locale === "vi" ? "Email đăng nhập" : "Login Identifier"}
                   </span>
                 </div>
                 <input
@@ -370,7 +404,9 @@ export default function ProfileView() {
                   className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/20 bg-[#F3EDE9]/60 text-sm text-[#71594D] cursor-not-allowed outline-none font-mono"
                 />
                 <span className="text-[11px] text-[#71594D]">
-                  Permanently bound to your account credentials for security.
+                  {locale === "vi"
+                    ? "Email gắn cố định với tài khoản của bạn để đảm bảo bảo mật."
+                    : "Permanently bound to your account credentials for security."}
                 </span>
               </div>
 
@@ -382,12 +418,16 @@ export default function ProfileView() {
                     className="px-5 py-2.5 rounded-full border border-[#4C0816] text-[#4C0816] hover:bg-[#4C0816] hover:text-white text-xs font-bold transition-all inline-flex items-center gap-1.5"
                   >
                     <Icon name="lock_reset" className="text-[16px]" />
-                    <span>Change Password</span>
+                    <span>{locale === "vi" ? "Đổi mật khẩu" : "Change Password"}</span>
                   </Link>
                 ) : (
                   <div className="px-4 py-2 rounded-full bg-[#F3EDE9] text-[#71594D] text-xs font-medium inline-flex items-center gap-1.5 border border-[#7A3E2D]/15">
                     <Icon name="verified" className="text-[16px] text-[#2D6A4F]" />
-                    <span>Google Account (Password Managed by Google)</span>
+                    <span>
+                      {locale === "vi"
+                        ? "Tài khoản Google (Quản lý mật khẩu bởi Google)"
+                        : "Google Account (Password Managed by Google)"}
+                    </span>
                   </div>
                 )}
 
@@ -397,7 +437,7 @@ export default function ProfileView() {
                     onClick={handleReset}
                     className="px-5 py-2.5 rounded-full border border-[#7A3E2D]/30 text-xs font-bold text-[#71594D] hover:bg-[#FFF8F4] hover:text-[#4C0816] transition-colors cursor-pointer"
                   >
-                    Discard Changes
+                    {locale === "vi" ? "Hủy thay đổi" : "Discard Changes"}
                   </button>
                   <button
                     type="submit"
@@ -405,11 +445,11 @@ export default function ProfileView() {
                     className="px-7 py-2.5 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-xs sm:text-sm font-bold transition-all shadow-md active:scale-[0.98] disabled:opacity-60 flex items-center gap-2 cursor-pointer"
                   >
                     {isSaving ? (
-                      <span>Saving...</span>
+                      <span>{locale === "vi" ? "Đang lưu..." : "Saving..."}</span>
                     ) : (
                       <>
                         <Icon name="check" className="text-[16px]" />
-                        <span>Save Profile Changes</span>
+                        <span>{t.profile.saveChangesBtn}</span>
                       </>
                     )}
                   </button>
@@ -421,10 +461,12 @@ export default function ProfileView() {
 
         {/* TAB 2: FIXED DELIVERY ADDRESS */}
         {activeTab === "address" && (
-          <div className="bg-white rounded-2xl p-6 sm:p-8 border border-[#7A3E2D]/20 shadow-sm space-y-6 animate-in fade-in duration-200">
+          <div key="tab-address" className="bg-white rounded-2xl p-6 sm:p-8 border border-[#7A3E2D]/20 shadow-sm space-y-6 client-tab-panel">
             <div>
               <h3 className="font-headline text-xl font-bold text-[#4C0816]">
-                Fixed Delivery Address (Da Nang City)
+                {locale === "vi"
+                  ? "Địa chỉ giao bánh mặc định (TP. Đà Nẵng)"
+                  : "Fixed Delivery Address (Da Nang City)"}
               </h3>
             </div>
 
@@ -432,14 +474,16 @@ export default function ProfileView() {
               {/* Street Address */}
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-[#280006] block">
-                  Street Address (House number, street name, ward) *
+                  {locale === "vi"
+                    ? "Số nhà, tên đường, phường/xã *"
+                    : "Street Address (House number, street name, ward) *"}
                 </label>
                 <input
                   type="text"
                   required
                   value={streetAddress}
                   onChange={(e) => setStreetAddress(e.target.value)}
-                  placeholder="e.g. 45 Bach Dang, Thach Thang Ward"
+                  placeholder={locale === "vi" ? "vd: 45 Bạch Đằng, Phường Thạch Thang" : "e.g. 45 Bach Dang, Thach Thang Ward"}
                   className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/40 text-sm text-[#280006] outline-none transition-all"
                 />
               </div>
@@ -447,7 +491,7 @@ export default function ProfileView() {
               {/* District */}
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-[#280006] block">
-                  District (Da Nang City) *
+                  {locale === "vi" ? "Quận / Huyện (Đà Nẵng) *" : "District (Da Nang City) *"}
                 </label>
                 <select
                   value={district}
@@ -465,13 +509,17 @@ export default function ProfileView() {
               {/* Delivery Notes */}
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-[#280006] block">
-                  Fixed Delivery Notes (Optional)
+                  {locale === "vi" ? "Ghi chú giao bánh (Không bắt buộc)" : "Fixed Delivery Notes (Optional)"}
                 </label>
                 <input
                   type="text"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="e.g. Deliver during office hours, call 15 mins in advance, building has elevator..."
+                  placeholder={
+                    locale === "vi"
+                      ? "vd: Giao giờ hành chính, gọi trước 15 phút..."
+                      : "e.g. Deliver during office hours, call 15 mins in advance, building has elevator..."
+                  }
                   className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/40 text-sm text-[#280006] outline-none transition-all"
                 />
               </div>
@@ -483,7 +531,7 @@ export default function ProfileView() {
                   onClick={handleReset}
                   className="px-5 py-2.5 rounded-full border border-[#7A3E2D]/30 text-xs font-bold text-[#71594D] hover:bg-[#FFF8F4] hover:text-[#4C0816] transition-colors cursor-pointer"
                 >
-                  Discard Changes
+                  {locale === "vi" ? "Hủy thay đổi" : "Discard Changes"}
                 </button>
                 <button
                   type="submit"
@@ -491,11 +539,11 @@ export default function ProfileView() {
                   className="px-7 py-2.5 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-xs sm:text-sm font-bold transition-all shadow-md active:scale-[0.98] disabled:opacity-60 flex items-center gap-2 cursor-pointer"
                 >
                   {isSaving ? (
-                    <span>Saving...</span>
+                    <span>{locale === "vi" ? "Đang lưu..." : "Saving..."}</span>
                   ) : (
                     <>
                       <Icon name="check" className="text-[16px]" />
-                      <span>Save Address Changes</span>
+                      <span>{t.profile.saveChangesBtn}</span>
                     </>
                   )}
                 </button>

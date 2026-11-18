@@ -4,7 +4,16 @@ export type MainCategoryType =
   | "Wedding Cakes"
   | "Anniversary Cakes"
   | "Snacks"
-  | "Snacks & Beverages";
+  | "Snacks & Beverages"
+  | (string & {});
+
+export interface DynamicCategoryOption {
+  value: string;
+  label: string;
+  icon: string;
+  count?: number;
+  categoryId?: string;
+}
 
 export type CakeSizeOption =
   | "16cm / 4–6 pax"
@@ -27,6 +36,10 @@ export interface MenuCakeItem {
   size: string;
   desc: string;
   mainCategory: MainCategoryType;
+  categoryLabel?: string;
+  rawCategoryName?: string;
+  categoryId?: string;
+  categoryIcon?: string;
   subCategory?: string;
   sizes: CakeSizeOption[];
   img: string;

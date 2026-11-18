@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Icon from "@/components/Common/Icon";
+import { useClientTranslation } from "@/i18n/useClientTranslation";
 
 // ============================================================
 // Business Rule (US #9 — Password Recovery via Gmail OTP):
@@ -22,6 +23,7 @@ interface ForgotPasswordViewProps {
 }
 
 export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordViewProps = {}) {
+  const { locale, t } = useClientTranslation();
   const router = useRouter();
 
   // ── Step state ───────────────────────────────────────────
@@ -190,11 +192,15 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
     setError("");
 
     if (!email.trim()) {
-      setError("Please enter your registered Gmail address.");
+      setError(
+        locale === "vi"
+          ? "Vui lòng nhập địa chỉ Gmail đã đăng ký."
+          : "Please enter your registered Gmail address."
+      );
       return;
     }
     if (!email.includes("@")) {
-      setError("Please enter a valid email address.");
+      setError(locale === "vi" ? "Vui lòng nhập địa chỉ email hợp lệ." : "Please enter a valid email address.");
       return;
     }
 
@@ -252,15 +258,27 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
 
     const fullCode = otp.join("");
     if (fullCode.length < 6) {
-      setError("Please enter all 6 digits of the verification code sent to your Gmail.");
+      setError(
+        locale === "vi"
+          ? "Vui lòng nhập đủ 6 chữ số xác nhận đã gửi về Gmail của bạn."
+          : "Please enter all 6 digits of the verification code sent to your Gmail."
+      );
       return;
     }
     if (newPassword.length < 6) {
-      setError("New password must be at least 6 characters long.");
+      setError(
+        locale === "vi"
+          ? "Mật khẩu mới phải có ít nhất 6 ký tự."
+          : "New password must be at least 6 characters long."
+      );
       return;
     }
     if (newPassword !== confirmPassword) {
-      setError("Passwords do not match. Please re-enter your new password.");
+      setError(
+        locale === "vi"
+          ? "Mật khẩu nhập lại chưa khớp. Vui lòng kiểm tra lại."
+          : "Passwords do not match. Please re-enter your new password."
+      );
       return;
     }
 
@@ -306,14 +324,24 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
               </div>
               <div className="space-y-1">
                 <span className="text-[10px] font-bold tracking-widest text-[#C9A45C] uppercase">
-                  Account Security
+                  {locale === "vi" ? "Bảo mật tài khoản" : "Account Security"}
                 </span>
                 <h1 className="font-headline text-2xl sm:text-3xl font-bold text-[#4C0816]">
-                  Forgot Password?
+                  {t.auth.forgotPasswordTitle}
                 </h1>
               </div>
               <p className="text-xs text-[#71594D] max-w-xs mx-auto leading-relaxed">
-                Enter your registered Gmail address below. We will send a <strong>6-digit verification code</strong> to your inbox.
+                {locale === "vi" ? (
+                  <>
+                    Nhập địa chỉ Gmail đã đăng ký bên dưới. Chúng tôi sẽ gửi{" "}
+                    <strong>mã xác nhận 6 chữ số</strong> vào hộp thư của bạn.
+                  </>
+                ) : (
+                  <>
+                    Enter your registered Gmail address below. We will send a{" "}
+                    <strong>6-digit verification code</strong> to your inbox.
+                  </>
+                )}
               </p>
             </div>
 
@@ -326,7 +354,7 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
             <form onSubmit={handleRequestCode} className="space-y-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-[#71594D] uppercase tracking-wider block">
-                  Registered Gmail Address
+                  {t.auth.emailLabel}
                 </label>
                 <div className="relative">
                   <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#71594D]">
@@ -342,7 +370,9 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
                   />
                 </div>
                 <p className="text-[11px] text-[#71594D]">
-                  A 6-digit code will be sent to this Gmail address (valid for 15 minutes).
+                  {locale === "vi"
+                    ? "Mã 6 chữ số sẽ được gửi tới Gmail này (có hiệu lực trong 15 phút)."
+                    : "A 6-digit code will be sent to this Gmail address (valid for 15 minutes)."}
                 </p>
               </div>
 
@@ -352,10 +382,10 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
                 className="w-full h-12 py-3 px-6 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white font-bold text-sm shadow-md transition-all active:scale-[0.98] disabled:opacity-60 flex items-center justify-center gap-2 cursor-pointer mt-2"
               >
                 {loading ? (
-                  <span>Sending Code...</span>
+                  <span>{locale === "vi" ? "Đang gửi mã..." : "Sending Code..."}</span>
                 ) : (
                   <>
-                    <span>Send Verification Code</span>
+                    <span>{locale === "vi" ? "Gửi mã xác nhận" : "Send Verification Code"}</span>
                     <Icon name="arrow_forward" className="text-[16px]" />
                   </>
                 )}
@@ -370,17 +400,17 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
                   className="text-xs text-[#4C0816] font-bold hover:underline inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Icon name="arrow_back" className="text-[14px]" />
-                  <span>Return to Sign In</span>
+                  <span>{locale === "vi" ? "Quay lại đăng nhập" : "Return to Sign In"}</span>
                 </button>
               ) : (
                 <Link href="/login" className="text-xs text-[#4C0816] font-bold hover:underline inline-flex items-center gap-1.5">
                   <Icon name="arrow_back" className="text-[14px]" />
-                  <span>Return to Sign In</span>
+                  <span>{locale === "vi" ? "Quay lại đăng nhập" : "Return to Sign In"}</span>
                 </Link>
               )}
               <div className="pt-1">
                 <Link href="/home" className="text-[11px] text-[#71594D] hover:text-[#4C0816] hover:underline">
-                  ← Back to Home Page
+                  {locale === "vi" ? "← Quay về trang chủ" : "← Back to Home Page"}
                 </Link>
               </div>
             </div>
@@ -397,14 +427,16 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
               </div>
               <div className="space-y-1">
                 <span className="text-[10px] font-bold tracking-widest text-[#C9A45C] uppercase">
-                  Check Your Gmail
+                  {locale === "vi" ? "Kiểm tra Gmail của bạn" : "Check Your Gmail"}
                 </span>
                 <h1 className="font-headline text-2xl sm:text-3xl font-bold text-[#4C0816]">
-                  Enter Verification Code
+                  {locale === "vi" ? "Nhập mã xác nhận" : "Enter Verification Code"}
                 </h1>
               </div>
               <p className="text-xs text-[#71594D] max-w-xs mx-auto">
-                We sent a 6-digit verification code to:
+                {locale === "vi"
+                  ? "Chúng tôi đã gửi mã 6 chữ số đến:"
+                  : "We sent a 6-digit verification code to:"}
               </p>
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/30 text-xs font-bold text-[#4C0816]">
                 <Icon name="mail" className="text-[13px] text-[#2D6A4F]" />
@@ -423,11 +455,14 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-[#71594D] uppercase tracking-wider">
-                    6-Digit Verification Code
+                    {locale === "vi" ? "Mã xác nhận 6 chữ số" : "6-Digit Verification Code"}
                   </label>
                   <span className="text-[11px] text-[#71594D]">
                     {resendTimer > 0 ? (
-                      <span>Resend in <strong>{resendTimer}s</strong></span>
+                      <span>
+                        {locale === "vi" ? "Gửi lại sau " : "Resend in "}
+                        <strong>{resendTimer}s</strong>
+                      </span>
                     ) : (
                       <button
                         type="button"
@@ -435,7 +470,7 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
                         disabled={!canResend}
                         className="text-[#4C0816] font-bold hover:underline cursor-pointer disabled:opacity-40"
                       >
-                        Resend Code
+                        {locale === "vi" ? "Gửi lại mã" : "Resend Code"}
                       </button>
                     )}
                   </span>
@@ -461,14 +496,16 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
                   ))}
                 </div>
                 <p className="text-[11px] text-[#71594D]">
-                  Enter the 6-digit code sent to your Gmail inbox. (Check Spam/Junk if not found).
+                  {locale === "vi"
+                    ? "Nhập mã 6 chữ số trong hộp thư Gmail (kiểm tra mục Thư rác nếu chưa thấy)."
+                    : "Enter the 6-digit code sent to your Gmail inbox. (Check Spam/Junk if not found)."}
                 </p>
               </div>
 
               {/* New Password */}
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-[#71594D] uppercase tracking-wider block">
-                  New Password
+                  {locale === "vi" ? "Mật khẩu mới" : "New Password"}
                 </label>
                 <div className="relative">
                   <input
@@ -476,7 +513,7 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
                     required
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Enter new password (min. 6 characters)"
+                    placeholder={locale === "vi" ? "Nhập mật khẩu mới (tối thiểu 6 ký tự)" : "Enter new password (min. 6 characters)"}
                     className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/50 text-sm text-[#280006] placeholder-[#71594D]/50 outline-none transition-all pr-16"
                   />
                   <button
@@ -484,7 +521,7 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
                     onClick={() => setShowNewPassword(!showNewPassword)}
                     className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-[#71594D] hover:text-[#4C0816] font-medium cursor-pointer"
                   >
-                    {showNewPassword ? "Hide" : "Show"}
+                    {showNewPassword ? (locale === "vi" ? "Ẩn" : "Hide") : (locale === "vi" ? "Hiện" : "Show")}
                   </button>
                 </div>
               </div>
@@ -492,7 +529,7 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
               {/* Confirm Password */}
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-[#71594D] uppercase tracking-wider block">
-                  Confirm New Password
+                  {t.auth.confirmPasswordLabel}
                 </label>
                 <div className="relative">
                   <input
@@ -500,7 +537,7 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
                     required
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Re-enter new password"
+                    placeholder={locale === "vi" ? "Nhập lại mật khẩu mới" : "Re-enter new password"}
                     className="w-full px-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/50 text-sm text-[#280006] placeholder-[#71594D]/50 outline-none transition-all pr-16"
                   />
                   <button
@@ -508,15 +545,19 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                     className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-[#71594D] hover:text-[#4C0816] font-medium cursor-pointer"
                   >
-                    {showConfirmPassword ? "Hide" : "Show"}
+                    {showConfirmPassword ? (locale === "vi" ? "Ẩn" : "Hide") : (locale === "vi" ? "Hiện" : "Show")}
                   </button>
                 </div>
                 {confirmPassword && (
                   <div className="text-[11px] pt-0.5">
                     {newPassword === confirmPassword ? (
-                      <span className="text-[#2D6A4F] font-bold flex items-center gap-1">✓ Passwords match</span>
+                      <span className="text-[#2D6A4F] font-bold flex items-center gap-1">
+                        ✓ {locale === "vi" ? "Mật khẩu khớp" : "Passwords match"}
+                      </span>
                     ) : (
-                      <span className="text-[#BA1A1A] font-semibold">✗ Passwords do not match</span>
+                      <span className="text-[#BA1A1A] font-semibold">
+                        ✗ {locale === "vi" ? "Mật khẩu chưa khớp" : "Passwords do not match"}
+                      </span>
                     )}
                   </div>
                 )}
@@ -529,10 +570,10 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
                 className="w-full h-12 py-3 px-6 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white font-bold text-sm shadow-md transition-all active:scale-[0.98] disabled:opacity-60 flex items-center justify-center gap-2 cursor-pointer mt-1"
               >
                 {loading ? (
-                  <span>Updating Password...</span>
+                  <span>{locale === "vi" ? "Đang cập nhật..." : "Updating Password..."}</span>
                 ) : (
                   <>
-                    <span>Update Password</span>
+                    <span>{locale === "vi" ? "Cập nhật mật khẩu" : "Update Password"}</span>
                     <Icon name="lock_reset" className="text-[18px]" />
                   </>
                 )}
@@ -545,7 +586,7 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
                 onClick={() => { setStep("REQUEST"); setError(""); setOtp(["","","","","",""]); }}
                 className="text-xs text-[#71594D] hover:text-[#4C0816] underline cursor-pointer block mx-auto"
               >
-                Wrong email address? Go back
+                {locale === "vi" ? "Nhập sai email? Quay lại" : "Wrong email address? Go back"}
               </button>
               {onBackToSignIn ? (
                 <button
@@ -554,12 +595,12 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
                   className="text-xs text-[#4C0816] font-bold hover:underline inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Icon name="arrow_back" className="text-[14px]" />
-                  <span>Return to Sign In</span>
+                  <span>{locale === "vi" ? "Quay lại đăng nhập" : "Return to Sign In"}</span>
                 </button>
               ) : (
                 <Link href="/login" className="text-xs text-[#4C0816] font-bold hover:underline inline-flex items-center gap-1">
                   <Icon name="arrow_back" className="text-[14px]" />
-                  <span>Return to Sign In</span>
+                  <span>{locale === "vi" ? "Quay lại đăng nhập" : "Return to Sign In"}</span>
                 </Link>
               )}
             </div>
@@ -574,16 +615,24 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
             </div>
             <div className="space-y-2">
               <h2 className="font-headline text-2xl font-bold text-[#4C0816]">
-                Password Reset Successfully!
+                {locale === "vi" ? "Đổi mật khẩu thành công!" : "Password Reset Successfully!"}
               </h2>
               <p className="text-xs text-[#71594D] max-w-xs mx-auto leading-relaxed">
-                Your account password has been updated. You can now sign in with your new credentials.
+                {locale === "vi"
+                  ? "Mật khẩu tài khoản của bạn đã được cập nhật. Bạn có thể đăng nhập bằng mật khẩu mới ngay bây giờ."
+                  : "Your account password has been updated. You can now sign in with your new credentials."}
               </p>
             </div>
 
             <div className="p-4 rounded-2xl bg-[#FFF8F4] border border-[#C9A45C]/30 text-xs text-[#544243] space-y-1">
-              <p className="font-bold text-[#4C0816]">Security Tip from Atelier</p>
-              <p>Keep your credentials secure and never share your verification code with anyone.</p>
+              <p className="font-bold text-[#4C0816]">
+                {locale === "vi" ? "Lưu ý bảo mật" : "Security Tip from Atelier"}
+              </p>
+              <p>
+                {locale === "vi"
+                  ? "Giữ mật khẩu an toàn và không chia sẻ mã xác nhận với bất kỳ ai."
+                  : "Keep your credentials secure and never share your verification code with anyone."}
+              </p>
             </div>
 
             <button
@@ -591,7 +640,7 @@ export default function ForgotPasswordView({ onBackToSignIn }: ForgotPasswordVie
               onClick={() => { if (onBackToSignIn) { onBackToSignIn(); } else { router.push("/login"); } }}
               className="w-full h-12 py-3 px-6 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white font-bold text-sm shadow-md transition-all active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer"
             >
-              <span>Sign In with New Password ➔</span>
+              <span>{locale === "vi" ? "Đăng nhập bằng mật khẩu mới ➔" : "Sign In with New Password ➔"}</span>
             </button>
           </div>
         )}

@@ -74,23 +74,24 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
     };
   }, [apiBase, orderId]);
 
-  // Unified getters prioritizing real database orderData
-  const orderCode = orderData?.order_code || storeFallbackOrder?.orderCode || "CC-2609-881";
-  const customerName = orderData?.customer_name || storeFallbackOrder?.customerName || "Customer";
-  const customerPhone = orderData?.customer_phone || storeFallbackOrder?.customerPhone || "0905 123 456";
-  const customerEmail = orderData?.customer_email || storeFallbackOrder?.customerEmail || "customer@customcake.vn";
+  // Unified getters prioritizing real database orderData (never leak mock data onto live DB orders)
+  const fallback = !orderData ? storeFallbackOrder : null;
+  const orderCode = orderData?.order_code || fallback?.orderCode || "CC-2609-881";
+  const customerName = orderData?.customer_name || fallback?.customerName || "Customer";
+  const customerPhone = orderData?.customer_phone || fallback?.customerPhone || "";
+  const customerEmail = orderData?.customer_email || fallback?.customerEmail || "";
   
-  const isPickup = orderData?.fulfillment_type === "PICKUP" || storeFallbackOrder?.fulfillmentType === "pickup";
-  const fulfillmentLabel = isPickup ? "Counter Self-Pickup (Desk A)" : "Home Delivery (Refrigerated Van)";
+  const isPickup = orderData ? orderData.fulfillment_type === "PICKUP" : fallback?.fulfillmentType === "pickup";
+  const fulfillmentLabel = isPickup ? "Counter Self-Pickup (Desk A)" : "Atelier Metro Delivery";
   
   // Clean delivery address - strip repeated recipient name, phone, or duplicated ward/district
   const deliveryAddress =
     orderData?.clean_delivery_address ||
     (orderData?.delivery_address_snapshot
       ? orderData.delivery_address_snapshot.replace(/^.* - /, "").replace(/\(Phone:.*$/, "").trim()
-      : storeFallbackOrder?.deliveryAddress || "439 Phan Chau Trinh, Hai Chau District, Da Nang");
+      : fallback?.deliveryAddress || "439 Phan Chau Trinh, Hai Chau District, Da Nang");
   
-  const grandTotal = orderData?.grand_total ?? storeFallbackOrder?.grandTotalToPay ?? 140000;
+  const grandTotal = orderData?.grand_total ?? fallback?.grandTotalToPay ?? 0;
   const cakeRevenue = orderData?.cake_revenue ?? grandTotal;
   const shippingFee = orderData?.shipping_fee ?? 0;
   const discountAmount = orderData?.discount_amount ?? 0;
@@ -99,54 +100,89 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
   const isReadyToEat = Boolean(
     orderData?.is_ready_to_eat ??
     (orderData?.order_flow_type === "READY_TO_EAT_ONLY" ||
-     (!orderData?.blueprint_id && orderItems.length > 0))
+     (!orderData?.blueprint_id && orderItems.length > 0 && orderItems.every((it) => it.item_fulfillment_type === "READY_TO_EAT")))
   );
 
-  const cakeName = orderData?.cake_name || storeFallbackOrder?.blueprint?.cakeTitle || "Bespoke Custom Cake";
-  const tiers = orderData?.tiers ?? storeFallbackOrder?.blueprint?.tiers ?? 1;
-  const diameterCm = orderData?.diameter_cm ?? storeFallbackOrder?.blueprint?.diameterCm ?? 16;
-  const spongeFlavor = orderData?.sponge_flavor || orderData?.cake_name || storeFallbackOrder?.blueprint?.spongeFlavor || "Artisanal Sponge & Chiffon";
-  const frostingColor = orderData?.frosting_color || storeFallbackOrder?.blueprint?.frostingColor || "Vanilla Buttercream";
+  const primaryOrderItem = orderItems[0];
+  const baseCakeName =
+    orderData?.cake_name ||
+    primaryOrderItem?.cake_name ||
+    fallback?.blueprint?.cakeTitle ||
+    "Artisanal Celebration Cake";
+  const cakeName =
+    orderItems.length > 1
+      ? `${baseCakeName} (+${orderItems.length - 1} more item${orderItems.length > 2 ? "s" : ""})`
+      : baseCakeName;
 
-  const inscriptionText = isReadyToEat
-    ? null
-    : (orderData?.lettering_text ||
-       orderData?.canvas_data?.inscription ||
-       orderData?.canvas_data?.lettering ||
-       storeFallbackOrder?.blueprint?.inscriptionText ||
-       "Happy Birthday");
+  const tiers = orderData?.tiers ?? fallback?.blueprint?.tiers ?? 1;
+  const diameterCm =
+    orderData?.diameter_cm ??
+    primaryOrderItem?.selected_size_cm ??
+    fallback?.blueprint?.diameterCm ??
+    20;
+  const spongeFlavor =
+    orderData?.sponge_flavor ||
+    primaryOrderItem?.cake_name ||
+    orderData?.cake_name ||
+    fallback?.blueprint?.spongeFlavor ||
+    "Artisanal Sponge";
+  const frostingColor =
+    orderData?.frosting_color ||
+    primaryOrderItem?.frosting_color ||
+    (orderData?.blueprint_id ? fallback?.blueprint?.frostingColor : null) ||
+    null;
+
+  const rawInscription = isReadyToEat
+    ? ""
+    : (
+        orderData?.lettering_text ||
+        primaryOrderItem?.lettering_text ||
+        orderData?.canvas_data?.inscription ||
+        orderData?.canvas_data?.lettering ||
+        fallback?.blueprint?.inscriptionText ||
+        ""
+      ).trim();
+  const inscriptionText = rawInscription || null;
 
   const previewImage =
     orderData?.image_url ||
     orderData?.concept_img_url ||
-    (orderItems[0]?.image_url) ||
+    primaryOrderItem?.image_url ||
     orderData?.canvas_data?.concept_img_url ||
-    storeFallbackOrder?.blueprint?.visualPromptUrl ||
+    fallback?.blueprint?.visualPromptUrl ||
     "https://images.unsplash.com/photo-1565958011703-44f9829ba187?w=1000";
 
-  const payMethod = orderData?.pay_method || "COD_SALES_CHECKOUT";
-  const payMethodLabel =
-    payMethod === "COD_SALES_CHECKOUT"
-      ? "Paid via Counter POS (Cash/COD)"
-      : payMethod === "VIETQR_SEPAY"
-      ? "Paid in Full via VietQR (VPBank)"
-      : "Paid (Settled)";
+  const payMethod = (orderData?.pay_method || "COD").toUpperCase();
+  const payStatus = (
+    orderData?.pay_status ||
+    (payMethod === "COD" ? "PENDING" : "PAID")
+  ).toUpperCase();
+  const isPaid = payStatus === "PAID";
+  const isCod = payMethod === "COD" || payMethod === "COD_SALES_CHECKOUT";
 
-  const txId = orderData?.sepay_tx_id || (orderData?.created_at ? `#POS-${new Date(orderData.created_at).getTime().toString().slice(-6)}` : "#SP-881290");
+  const payMethodLabel = isCod
+    ? isPaid
+      ? "Cash Settled at Counter / Handover"
+      : "Cash on Delivery (COD) — Collect Upon Handover"
+    : isPaid
+    ? "Paid in Full via VietQR (VPBank)"
+    : "Awaiting VietQR Settlement";
+
+  const txId = orderData?.sepay_tx_id || null;
 
   const formattedScheduledTime = orderData?.due_time
     ? new Date(orderData.due_time).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
-    : "Today • 17:30";
+    : "Scheduled Slot";
 
   const atelierNote =
     orderData?.customer_note ||
     (isReadyToEat
       ? isPickup
-        ? "Pre-pack chilled confectionery into atelier display bag for counter pickup."
-        : "Refrigerated van express courier delivery. Pack with cold insulation gel pack."
+        ? "Pack showcase pastry into atelier presentation bag for counter pickup."
+        : "Express metro courier handover in insulated presentation box."
       : isPickup
       ? "Counter pickup at atelier front desk at scheduled handover slot."
-      : "Metro Da Nang express delivery zone with temperature-controlled courier.");
+      : "Metro Da Nang courier handover at scheduled delivery window.");
 
   const handleCopy = () => {
     if (inscriptionText) {
@@ -272,10 +308,22 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold px-3 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] flex items-center gap-1.5 font-mono">
-            <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
-            PAID &amp; READY FOR REVIEW
-          </span>
+          {isPaid ? (
+            <span className="text-xs font-semibold px-3 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] flex items-center gap-1.5 font-mono">
+              <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
+              {isCod ? "CASH SETTLED • READY FOR REVIEW" : "PAID & READY FOR REVIEW"}
+            </span>
+          ) : isCod ? (
+            <span className="text-xs font-semibold px-3 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] border border-[#F59E0B]/30 flex items-center gap-1.5 font-mono">
+              <span className="w-2 h-2 rounded-full bg-amber-600 animate-pulse"></span>
+              COD • AWAITING HANDOVER COLLECTION
+            </span>
+          ) : (
+            <span className="text-xs font-semibold px-3 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] border border-[#F59E0B]/30 flex items-center gap-1.5 font-mono">
+              <span className="w-2 h-2 rounded-full bg-amber-600 animate-pulse"></span>
+              AWAITING VIETQR SETTLEMENT
+            </span>
+          )}
         </div>
       </div>
 
@@ -385,7 +433,7 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                     </h2>
                   </div>
                   <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-900 border border-amber-200">
-                    Chilled Showcase Items
+                    Showcase Ready Items
                   </span>
                 </div>
 
@@ -433,18 +481,18 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                   </div>
                 </div>
 
-                {/* Packaging & Storage Protocol Box */}
+                {/* Packaging & Readiness Protocol Box */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                   <div className="p-3.5 rounded-xl bg-[#D8F3DC]/60 border border-[#B7E4C7] flex flex-col gap-1">
                     <span className="font-body text-xs font-bold text-[#2D6A4F] flex items-center gap-1.5 uppercase tracking-wide">
-                      <span className="material-symbols-outlined text-[16px]">thermostat</span>
-                      Storage &amp; Temperature Protocol
+                      <span className="material-symbols-outlined text-[16px]">storefront</span>
+                      Atelier Showcase Protocol
                     </span>
                     <p className="font-body text-xs font-semibold text-[#1B4332] mt-0.5">
-                      Strict Chilled 2°C – 5°C Vitrine Storage
+                      Fresh Showcase Boutique Readiness
                     </p>
                     <p className="text-[11px] text-[#2D6A4F] leading-tight">
-                      Pre-baked and fresh in showcase. Zero deck oven baking needed.
+                      Pre-baked daily in boutique showcase. Zero deck oven baking needed.
                     </p>
                   </div>
 
@@ -454,7 +502,7 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                       Custom Board Inscription
                     </span>
                     <p className="font-body text-xs font-semibold text-[#544243] mt-0.5">
-                      Not Applicable (Chilled Vitrine Pastry)
+                      Not Applicable (Showcase Treat)
                     </p>
                     <p className="text-[11px] text-[#544243] leading-tight">
                       Standard luxury packaging included. No custom lettering required.
@@ -466,7 +514,7 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                 <div className="p-2.5 rounded-lg bg-[#F9F2EE] text-xs text-[#544243] flex items-center gap-2">
                   <span className="material-symbols-outlined text-[16px] text-secondary">inventory_2</span>
                   <span>
-                    <strong>Presentation Packaging:</strong> Insulated luxury atelier treat bag with complimentary cold gel pack and napkins.
+                    <strong>Presentation Packaging:</strong> Luxury atelier treat box with silk ribbon and complimentary napkins.
                   </span>
                 </div>
               </section>
@@ -478,11 +526,11 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                       <span className="material-symbols-outlined text-[18px]">brush</span>
                     </div>
                     <h2 className="font-display text-[18px] font-bold text-[#4C0816]">
-                      2. Cake Specifications &amp; 2D Concept: <span className="text-[#B45309] font-normal">{cakeName}</span>
+                      2. Cake Specifications &amp; Order Items: <span className="text-[#B45309] font-normal">{cakeName}</span>
                     </h2>
                   </div>
                   <span className="text-xs font-semibold px-2 py-0.5 rounded bg-[#F3EDE9] text-[#71594d]">
-                    Blueprint &amp; Specifications
+                    {orderItems.length > 1 ? `${orderItems.length} Items Breakdown` : "Blueprint & Specifications"}
                   </span>
                 </div>
                 {/* 2D Sketch Preview + Exact Lettering Row */}
@@ -490,7 +538,7 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                   {/* Visual 2D Sketch Preview */}
                   <div className="flex flex-col gap-2">
                     <span className="text-xs font-bold uppercase tracking-wider text-secondary">
-                      Customer 2D Decorating Render
+                      Primary Cake Reference
                     </span>
                     <div className="relative w-full aspect-square rounded-xl overflow-hidden bg-[#F9F2EE] border border-[#7A3E2D]/20 group flex items-center justify-center">
                       <img
@@ -511,48 +559,121 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                         <span className="text-xs font-bold uppercase tracking-wider text-secondary">
                           Exact Cake Board Lettering
                         </span>
-                        <button
-                          className="px-2.5 py-1 rounded-md bg-[#F3EDE9] hover:bg-[#E8E1DD] text-xs font-bold text-[#4C0816] transition-colors flex items-center gap-1"
-                          onClick={handleCopy}
-                          type="button"
-                        >
-                          <span className="material-symbols-outlined text-[14px]">
-                            {copied ? "check" : "content_copy"}
-                          </span>
-                          <span>{copied ? "Copied!" : "Copy Text"}</span>
-                        </button>
+                        {inscriptionText && (
+                          <button
+                            className="px-2.5 py-1 rounded-md bg-[#F3EDE9] hover:bg-[#E8E1DD] text-xs font-bold text-[#4C0816] transition-colors flex items-center gap-1"
+                            onClick={handleCopy}
+                            type="button"
+                          >
+                            <span className="material-symbols-outlined text-[14px]">
+                              {copied ? "check" : "content_copy"}
+                            </span>
+                            <span>{copied ? "Copied!" : "Copy Text"}</span>
+                          </button>
+                        )}
                       </div>
                       <div className="p-4 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/20 text-center flex flex-col items-center justify-center h-32">
-                        <p className="font-display text-[18px] font-bold text-[#4C0816] italic leading-tight">
-                          &quot;{inscriptionText}&quot;
-                        </p>
-                        <p className="font-body text-xs text-[#544243] mt-2">
-                          Piped script on cake board in Warm Gold glaze
-                        </p>
+                        {inscriptionText ? (
+                          <>
+                            <p className="font-display text-[18px] font-bold text-[#4C0816] italic leading-tight">
+                              &quot;{inscriptionText}&quot;
+                            </p>
+                            <p className="font-body text-xs text-[#544243] mt-2">
+                              Piped script on cake board in Warm Gold glaze
+                            </p>
+                          </>
+                        ) : (
+                          <>
+                            <p className="font-body text-sm font-semibold text-[#71594D]">
+                              No custom plaque lettering requested
+                            </p>
+                            <p className="font-body text-xs text-[#544243] mt-1">
+                              Standard Atelier finish without piped inscription.
+                            </p>
+                          </>
+                        )}
                       </div>
                     </div>
                     {/* Artisanal Quality & Packaging Box */}
                     <div className="p-3.5 rounded-xl bg-[#D8F3DC]/60 border border-[#B7E4C7] flex flex-col gap-1.5 shadow-sm">
                       <div className="flex items-center justify-between">
                         <span className="font-body text-xs font-bold text-[#2D6A4F] flex items-center gap-1.5 uppercase tracking-wide">
-                          <span>🎂</span> Pure Artisanal Pâtisserie
+                          <span className="material-symbols-outlined text-[15px]">bakery_dining</span> Pure Artisanal Pâtisserie
                         </span>
                         <span className="px-2 py-0.5 rounded-full bg-[#B7E4C7] text-[#1B4332] text-[11px] font-bold">
-                          100% Cake Revenue
+                          {orderItems.length > 1 ? `${orderItems.length} Ordered Items` : "100% Cake Revenue"}
                         </span>
                       </div>
                       <div className="flex items-baseline justify-between">
                         <span className="font-body text-xs text-[#2D6A4F]">Confectionery Specification:</span>
                         <span className="font-body text-[14px] font-bold text-[#1B4332]">
-                          {frostingColor} &amp; {spongeFlavor}
+                          {frostingColor
+                            ? `${frostingColor} & ${spongeFlavor}`
+                            : `${spongeFlavor} (Standard Catalog Recipe)`}
                         </span>
                       </div>
                       <p className="text-[11px] text-[#2D6A4F] leading-tight">
-                        Food-grade edible decor and gold-leaf accents verified. Ready for Kitchen deck oven scheduling.
+                        Food-grade edible decor verified. Ready for Kitchen deck oven scheduling.
                       </p>
                     </div>
                   </div>
                 </div>
+
+                {/* Complete Multi-Item Breakdown inside Feasibility Review */}
+                {orderItems.length > 0 && (
+                  <div className="pt-3 border-t border-[#7A3E2D]/15 flex flex-col gap-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-secondary">
+                      Ordered Items Breakdown ({orderItems.length} {orderItems.length === 1 ? "Item" : "Items"})
+                    </span>
+                    <div className="space-y-2">
+                      {orderItems.map((it: any, idx: number) => {
+                        const isItemRte = (it.item_fulfillment_type || it.fulfillment_type) === "READY_TO_EAT";
+                        return (
+                          <div
+                            key={it.order_item_id || idx}
+                            className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/20 flex items-center justify-between gap-3"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <img
+                                alt={it.cake_name}
+                                src={it.image_url || previewImage}
+                                className="w-11 h-11 rounded-lg object-cover border border-[#7A3E2D]/20 shrink-0"
+                              />
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="font-body text-xs font-bold text-[#1D1B19] truncate">
+                                    {it.cake_name}
+                                  </span>
+                                  <span
+                                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
+                                      isItemRte
+                                        ? "bg-[#E0F2FE] text-[#0369A1]"
+                                        : "bg-[#FCE7F3] text-[#9D174D]"
+                                    }`}
+                                  >
+                                    {isItemRte ? "Ready-to-Eat Showcase" : "Pre-Order Oven Cake"}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-[#544243] mt-0.5">
+                                  {it.selected_size_cm ? `${it.selected_size_cm}cm` : "Standard"}
+                                  {it.frosting_color ? ` • ${it.frosting_color}` : ""}
+                                  {it.lettering_text ? ` • Note: "${it.lettering_text}"` : ""}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <div className="font-mono text-xs font-bold text-[#4C0816]">x{it.quantity}</div>
+                              <div className="font-mono text-[11px] text-[#544243]">
+                                {(Number(it.price_at_purchase || 0) * Number(it.quantity || 1)).toLocaleString("vi-VN")} VND
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 {/* Structural Anatomy & Ingredients Breakdown */}
                 <div className="pt-3 border-t border-[#7A3E2D]/15 flex flex-col gap-2.5">
                   <span className="text-xs font-bold uppercase tracking-wider text-secondary">
@@ -569,23 +690,31 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                     <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/15 flex flex-col gap-0.5">
                       <span className="text-xs font-semibold text-secondary">Sponge Flavor</span>
                       <span className="font-body text-sm font-bold text-[#1D1B19]">{spongeFlavor}</span>
-                      <span className="text-xs text-[#544243]">3 sponge layers with light airy crumb</span>
+                      <span className="text-xs text-[#544243]">Layered artisanal sponge crumb</span>
                     </div>
-                    <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/15 flex flex-col gap-0.5">
-                      <span className="text-xs font-semibold text-secondary">Buttercream Palette</span>
-                      <div className="flex items-center gap-1.5 mt-0.5">
-                        <span className="w-3.5 h-3.5 rounded-full bg-[#FAD2E1] border border-black/10 inline-block"></span>
-                        <span className="font-body text-sm font-bold text-[#1D1B19]">{frostingColor}</span>
+                    {frostingColor ? (
+                      <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/15 flex flex-col gap-0.5">
+                        <span className="text-xs font-semibold text-secondary">Buttercream Palette</span>
+                        <div className="flex items-center gap-1.5 mt-0.5">
+                          <span className="w-3.5 h-3.5 rounded-full bg-[#FAD2E1] border border-black/10 inline-block"></span>
+                          <span className="font-body text-sm font-bold text-[#1D1B19]">{frostingColor}</span>
+                        </div>
+                        <span className="text-xs text-[#544243]">Custom AI Studio frosting specification</span>
                       </div>
-                      <span className="text-xs text-[#544243]">Swiss meringue piped shell borders</span>
-                    </div>
+                    ) : (
+                      <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/15 flex flex-col gap-0.5">
+                        <span className="text-xs font-semibold text-secondary">Recipe Standard</span>
+                        <span className="font-body text-sm font-bold text-[#1D1B19]">Catalog Reference Recipe</span>
+                        <span className="text-xs text-[#544243]">Follow catalog reference photo &amp; standard finish</span>
+                      </div>
+                    )}
                     <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/15 flex flex-col gap-0.5">
-                      <span className="text-xs font-semibold text-secondary">Selected Accessories</span>
+                      <span className="text-xs font-semibold text-secondary">Presentation Kit</span>
                       <span className="font-body text-xs font-bold text-[#1D1B19] mt-0.5">
-                        • 1x Gold Acrylic Topper / Candles
+                        • Standard luxury display box &amp; silk ribbon
                       </span>
                       <span className="font-body text-xs font-bold text-[#1D1B19]">
-                        • Complimentary luxury cake knife &amp; box
+                        • Complimentary cake knife &amp; candles
                       </span>
                     </div>
                   </div>
@@ -611,18 +740,32 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                   </div>
                   <h2 className="font-display text-[18px] font-bold text-[#4C0816]">3. Payment Audit &amp; Ledger</h2>
                 </div>
-                <span className="text-xs font-semibold px-2 py-0.5 rounded bg-[#D8F3DC] text-[#2D6A4F] font-bold">
-                  {payMethod === "COD_SALES_CHECKOUT" ? "Cash Settled" : "VietQR Verified"}
-                </span>
+                {isPaid ? (
+                  <span className="text-xs px-2 py-0.5 rounded bg-[#D8F3DC] text-[#2D6A4F] font-bold">
+                    {isCod ? "Cash Settled" : "VietQR Verified"}
+                  </span>
+                ) : (
+                  <span className="text-xs px-2 py-0.5 rounded bg-[#FEF3C7] text-[#92400E] font-bold">
+                    {isCod ? "COD Unpaid" : "Awaiting Transfer"}
+                  </span>
+                )}
               </div>
               {/* Status Badge */}
-              <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#D8F3DC] border border-[#2D6A4F]/25 text-[#2D6A4F]">
+              <div
+                className={`flex items-center justify-between p-2.5 rounded-xl border ${
+                  isPaid
+                    ? "bg-[#D8F3DC] border-[#2D6A4F]/25 text-[#2D6A4F]"
+                    : "bg-[#FEF3C7] border-[#F59E0B]/30 text-[#92400E]"
+                }`}
+              >
                 <div className="flex items-center gap-1.5 text-xs font-bold">
-                  <span className="material-symbols-outlined text-[18px]">check_circle</span>
+                  <span className="material-symbols-outlined text-[18px]">
+                    {isPaid ? "check_circle" : isCod ? "payments" : "schedule"}
+                  </span>
                   <span>{payMethodLabel}</span>
                 </div>
-                <span className="text-[11px] font-bold uppercase tracking-wider bg-white/70 px-2 py-0.5 rounded-full">
-                  100% Cleared
+                <span className="text-[11px] font-bold uppercase tracking-wider bg-white/70 px-2 py-0.5 rounded-full shrink-0">
+                  {isPaid ? "100% Cleared" : "Due at Handover"}
                 </span>
               </div>
               {/* Itemized Financial Breakdown */}
@@ -651,13 +794,19 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
               {/* Total Amount Highlight Box */}
               <div className="rounded-xl bg-[#4C0816] text-[#FFF8F4] p-4 flex flex-col gap-1 shadow-md">
                 <div className="flex items-baseline justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#E8C176]">Total Paid</span>
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#E8C176]">
+                    {isPaid ? "Total Paid" : isCod ? "Cash Due (COD)" : "Amount Due"}
+                  </span>
                   <span className="font-body text-[26px] font-bold tracking-tight text-white font-mono">
                     {grandTotal.toLocaleString("vi-VN")} VND
                   </span>
                 </div>
                 <p className="text-[11px] text-[#DFC0B1] pt-1 border-t border-white/10 font-mono">
-                  TxID: {txId}
+                  {txId
+                    ? `TxID: ${txId}`
+                    : isCod
+                    ? "Collect payment upon handover (Sales Remittance Desk)"
+                    : "Pending VietQR bank webhook confirmation"}
                 </p>
               </div>
             </section>

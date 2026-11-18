@@ -15,196 +15,137 @@ interface OrderHandoffItem {
   deliveryType: "HOME_DELIVERY" | "SELF_PICKUP";
   deliveryAddress: string;
   codAmount: number;
+  grandTotal?: number;
   isPrepaid: boolean;
+  paymentState?: "PAID_VIETQR" | "PAID_CASH" | "COD_PENDING";
+  paymentMethod?: string;
   prepaidTxId: string;
   chefName: string;
   letteringText: string;
   accessories: string;
   packagingType: string;
-  driverName?: string;
-  driverPhone?: string;
-  driverZone?: string;
   cakePic?: string;
   boxPic?: string;
   isDispatched?: boolean;
   orderStatus?: string;
 }
 
-const mockHandoffQueue: OrderHandoffItem[] = [
-  {
-    id: "ord-881",
-    orderCode: "#CC-2609-881",
-    cakeType: "1 Tier • 20cm • Vanilla Chiffon",
-    scheduleTime: "Today • 14:00 - 15:00",
-    scheduleDue: "Due in 35 mins",
-    customerName: "Thach Hoai Trang",
-    customerPhone: "0905 123 456",
-    deliveryType: "HOME_DELIVERY",
-    deliveryAddress: "123 Tran Phu, Da Nang • 4.5 km",
-    codAmount: 0,
-    isPrepaid: true,
-    prepaidTxId: "#SP-881290",
-    chefName: "Chef Lam (ATELIER-DA NANG)",
-    letteringText: "Happy 5th Birthday An",
-    accessories: "1x Gold Topper, 1x Candle #5, 1x Atelier Knife",
-    packagingType: "Transparent Clear Box w/ Silk Ribbon",
-    driverName: "Tran Van Tuan",
-    driverPhone: "0905 889 001",
-    driverZone: "Van #02 • Express Route",
-    cakePic: "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600",
-    boxPic: "https://images.unsplash.com/photo-1586788680434-30d324b2d46f?w=600",
-    isDispatched: false,
-    orderStatus: "READY_FOR_HANDOFF"
-  },
-  {
-    id: "ord-883",
-    orderCode: "#CC-2609-883",
-    cakeType: "1 Tier • 16cm • Dalat Strawberry",
-    scheduleTime: "Today • 15:30 - 16:30",
-    scheduleDue: "Slot confirmed",
-    customerName: "Le Minh Anh",
-    customerPhone: "0914 882 190",
-    deliveryType: "SELF_PICKUP",
-    deliveryAddress: "Atelier Counter: 439 Phan Chau Trinh",
-    codAmount: 160000,
-    isPrepaid: false,
-    prepaidTxId: "N/A (Cash on Delivery)",
-    chefName: "Chef Minh (ATELIER-DA NANG)",
-    letteringText: "Happy Birthday Min",
-    accessories: "1x Candle #20, 1x Atelier Knife Set",
-    packagingType: "Standard Boutique Box",
-    cakePic: "https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=600",
-    boxPic: "https://images.unsplash.com/photo-1586788680434-30d324b2d46f?w=600",
-    isDispatched: false,
-    orderStatus: "READY_FOR_HANDOFF"
-  },
-  {
-    id: "ord-885",
-    orderCode: "#CC-2609-885",
-    cakeType: "2 Tiers (16cm+22cm) • Truffle Choco",
-    scheduleTime: "Today • 16:00 - 17:00",
-    scheduleDue: "Van scheduled",
-    customerName: "Tran Dinh Khoa",
-    customerPhone: "0935 441 789",
-    deliveryType: "HOME_DELIVERY",
-    deliveryAddress: "45 Nguyen Van Linh, Da Nang • 2.8 km",
-    codAmount: 200000,
-    isPrepaid: false,
-    prepaidTxId: "N/A (Cash on Delivery)",
-    chefName: "Chef Lam (ATELIER-DA NANG)",
-    letteringText: "Forever Love",
-    accessories: "1x Gold HBD Topper, 1x Silk Ribbon Band",
-    packagingType: "Reinforced 2-Tier Presentation Box",
-    driverName: "Nguyen Van B",
-    driverPhone: "0905 111 222",
-    driverZone: "Van #01 • Central Route",
-    cakePic: "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600",
-    boxPic: "https://images.unsplash.com/photo-1586788680434-30d324b2d46f?w=600",
-    isDispatched: false,
-    orderStatus: "READY_FOR_HANDOFF"
-  },
-  {
-    id: "ord-886",
-    orderCode: "#CC-2609-886",
-    cakeType: "1 Tier • 16cm • Mango Chiffon",
-    scheduleTime: "Today • 17:30 - 18:30",
-    scheduleDue: "Ready for handoff",
-    customerName: "Nguyen Thi Mai",
-    customerPhone: "0908 991 223",
-    deliveryType: "HOME_DELIVERY",
-    deliveryAddress: "88 Bach Dang, Da Nang • 1.8 km",
-    codAmount: 0,
-    isPrepaid: true,
-    prepaidTxId: "#SP-881299",
-    chefName: "Chef Tu (ATELIER-DA NANG)",
-    letteringText: "Chuc Mung Dai Tho",
-    accessories: "1x Gold Topper, 1x Match Set, 2x Number Candles",
-    packagingType: "Boutique Pastry Box",
-    driverName: "Tran Van Tuan",
-    driverPhone: "0905 889 001",
-    driverZone: "Van #02 • Express Route",
-    cakePic: "https://images.unsplash.com/photo-1586788680434-30d324b2d46f?w=600",
-    boxPic: "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600",
-    isDispatched: false,
-    orderStatus: "READY_FOR_HANDOFF"
-  },
-];
+interface RemittanceMetrics {
+  ready_count: number;
+  ready_home_count: number;
+  ready_pickup_count: number;
+  pending_cod_total: number;
+  pending_cod_orders_count: number;
+  pipeline_cod_total: number;
+  pipeline_cod_orders_count: number;
+  prepaid_total: number;
+  collected_cash_total: number;
+  total_settled: number;
+  today_prepaid: number;
+  today_cash: number;
+  today_settled: number;
+  dispatched_today: number;
+  dispatched_all: number;
+}
 
 export const OrderHandoffRemittance: React.FC = () => {
   const { updateOrderStatus } = useOrderStore();
   const [activeFilter, setActiveFilter] = useState<"ALL" | "HOME" | "PICKUP" | "COMPLETED">("ALL");
   const [searchQuery, setSearchQuery] = useState("");
-  const [queue, setQueue] = useState<OrderHandoffItem[]>(mockHandoffQueue);
-  const [selectedOrder, setSelectedOrder] = useState<OrderHandoffItem>(mockHandoffQueue[0]);
+  const [queue, setQueue] = useState<OrderHandoffItem[]>([]);
+  const [selectedOrder, setSelectedOrder] = useState<OrderHandoffItem | null>(null);
   const [isInspectOpen, setIsInspectOpen] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
 
-  const [metrics, setMetrics] = useState({
-    ready_count: 4,
-    pending_cod_total: 160000,
-    pending_cod_orders_count: 1,
-    prepaid_total: 18836670,
+  const [metrics, setMetrics] = useState<RemittanceMetrics>({
+    ready_count: 0,
+    ready_home_count: 0,
+    ready_pickup_count: 0,
+    pending_cod_total: 0,
+    pending_cod_orders_count: 0,
+    pipeline_cod_total: 0,
+    pipeline_cod_orders_count: 0,
+    prepaid_total: 0,
     collected_cash_total: 0,
-    total_settled: 18836670,
-    dispatched_today: 27,
+    total_settled: 0,
+    today_prepaid: 0,
+    today_cash: 0,
+    today_settled: 0,
+    dispatched_today: 0,
+    dispatched_all: 0,
   });
 
   const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000/api/v1";
 
   const fetchOverview = useCallback(async () => {
     try {
-      const res = await fetch(`${apiBase}/sales/remittance/overview`);
+      const res = await fetch(`${apiBase}/sales/remittance/overview`, { cache: "no-store" });
       const json = await res.json();
-      if (json.status === 1 && json.data) {
+      if (res.ok && json.status === 1 && json.data) {
         setMetrics(json.data);
       }
     } catch (err) {
-      console.warn("Overview API fetch fallback:", err);
+      console.error("Failed to load remittance overview:", err);
     }
   }, [apiBase]);
 
   const fetchQueue = useCallback(async () => {
     try {
       const url = `${apiBase}/sales/remittance/queue?filter_type=${activeFilter}&search=${encodeURIComponent(searchQuery)}`;
-      const res = await fetch(url);
+      const res = await fetch(url, { cache: "no-store" });
       const json = await res.json();
-      if (json.status === 1 && Array.isArray(json.data)) {
+      if (res.ok && json.status === 1 && Array.isArray(json.data)) {
         setQueue(json.data);
         if (json.data.length > 0) {
           setSelectedOrder((prev) => {
-            if (!prev || !json.data.find((d: any) => d.id === prev.id)) {
-              return json.data[0];
-            }
-            return prev;
+            if (!prev) return json.data[0];
+            const refreshed = json.data.find((d: OrderHandoffItem) => d.id === prev.id);
+            return refreshed || json.data[0];
           });
+        } else {
+          setSelectedOrder(null);
         }
       }
     } catch (err) {
-      console.warn("Queue API fetch fallback:", err);
+      console.error("Failed to load remittance queue:", err);
+    } finally {
+      setLoading(false);
     }
   }, [activeFilter, searchQuery, apiBase]);
 
   useEffect(() => {
     fetchOverview();
     fetchQueue();
+    const syncAll = () => {
+      fetchOverview();
+      fetchQueue();
+    };
+    const timer = setInterval(syncAll, 10000);
+    window.addEventListener("focus", syncAll);
+    window.addEventListener("sales-refresh", syncAll);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", syncAll);
+      window.removeEventListener("sales-refresh", syncAll);
+    };
   }, [fetchOverview, fetchQueue]);
 
   const filteredQueue = queue.filter((item) => {
-    if (activeFilter === "HOME" && item.deliveryType !== "HOME_DELIVERY") return false;
-    if (activeFilter === "PICKUP" && item.deliveryType !== "SELF_PICKUP") return false;
-    if (activeFilter === "COMPLETED" && !item.isDispatched) return false;
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       return (
         item.orderCode.toLowerCase().includes(q) ||
         item.customerName.toLowerCase().includes(q) ||
-        item.customerPhone.includes(q)
+        item.customerPhone.toLowerCase().includes(q)
       );
     }
     return true;
   });
 
   const handleConfirmHandoff = async () => {
-    if (!selectedOrder) return;
+    if (!selectedOrder || submitting) return;
+    setSubmitting(true);
     try {
       const res = await fetch(`${apiBase}/sales/remittance/confirm-handoff`, {
         method: "POST",
@@ -212,28 +153,24 @@ export const OrderHandoffRemittance: React.FC = () => {
         body: JSON.stringify({
           order_id: selectedOrder.id,
           cod_collected: selectedOrder.codAmount,
-          notes: "Verified by Ta Quoc Thong (NV-BH #4810)",
+          notes: "Verified at Sales Station #01",
         }),
       });
       const data = await res.json();
-      setQueue((prev) =>
-        prev.map((o) => (o.id === selectedOrder.id ? { ...o, isDispatched: true } : o))
-      );
-      updateOrderStatus(selectedOrder.id, "OUT_FOR_DELIVERY");
+      if (!res.ok) {
+        alert(data?.detail || data?.message || "Failed to confirm handoff.");
+        return;
+      }
+      const nextStatus = data?.data?.status || "OUT_FOR_DELIVERY";
+      updateOrderStatus(selectedOrder.id, nextStatus);
       setIsInspectOpen(false);
-      alert(data.message || `Successfully confirmed delivery handoff for order ${selectedOrder.orderCode}! Order status updated to OUT_FOR_DELIVERY.`);
-      fetchOverview();
-      fetchQueue();
+      await Promise.all([fetchOverview(), fetchQueue()]);
+      alert(data.message || `Confirmed handoff for order ${selectedOrder.orderCode}.`);
     } catch (err) {
       console.error("Handoff API error:", err);
-      setQueue((prev) =>
-        prev.map((o) => (o.id === selectedOrder.id ? { ...o, isDispatched: true } : o))
-      );
-      updateOrderStatus(selectedOrder.id, "OUT_FOR_DELIVERY");
-      setIsInspectOpen(false);
-      alert(`Successfully confirmed delivery handoff for order ${selectedOrder.orderCode}!`);
-      fetchOverview();
-      fetchQueue();
+      alert("Network error confirming handoff. Please check backend connection.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -254,8 +191,8 @@ export const OrderHandoffRemittance: React.FC = () => {
             <span>Sync Queue</span>
           </button>
           <Link
-            href={`/sales/delivery-note/${selectedOrder?.id || ""}`}
-            className="h-8 px-3.5 rounded-full bg-white border border-[#7A3E2D]/25 text-[#4C0816] text-xs font-bold hover:bg-[#FFF8F4] transition-all flex items-center gap-1.5 shadow-xs"
+            href={selectedOrder?.id ? `/sales/delivery-note/${selectedOrder.id}` : "#"}
+            className={`h-8 px-3.5 rounded-full bg-white border border-[#7A3E2D]/25 text-[#4C0816] text-xs font-bold hover:bg-[#FFF8F4] transition-all flex items-center gap-1.5 shadow-xs ${!selectedOrder?.id ? "pointer-events-none opacity-50" : ""}`}
           >
             <span className="material-symbols-outlined text-[15px]">receipt_long</span>
             <span>Batch Slips</span>
@@ -263,7 +200,7 @@ export const OrderHandoffRemittance: React.FC = () => {
         </div>
       </div>
 
-      {/* Operational KPI Metric Cards (Grid of 4) - Compact Single-Fold */}
+      {/* Operational KPI Metric Cards (Grid of 4) - 100% Live DB Numbers */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 mb-1">
         {/* Metric 1 */}
         <div className="bg-white rounded-xl p-3 border border-[#7A3E2D]/20 shadow-xs flex flex-col justify-between group">
@@ -281,6 +218,9 @@ export const OrderHandoffRemittance: React.FC = () => {
             </span>
             <span className="material-symbols-outlined text-[20px] text-[#4C0816]/70">cake</span>
           </div>
+          <div className="text-[10px] text-[#71594D] mt-0.5 font-mono">
+            Delivery: {metrics.ready_home_count} • Pickup: {metrics.ready_pickup_count}
+          </div>
         </div>
 
         {/* Metric 2 */}
@@ -295,9 +235,12 @@ export const OrderHandoffRemittance: React.FC = () => {
           </div>
           <div className="mt-1 flex items-baseline justify-between">
             <span className="font-headline text-base sm:text-lg font-bold text-[#B45309] tabular-nums">
-              {metrics.pending_cod_total.toLocaleString("vi-VN")} <span className="text-[10px] font-normal text-[#71594D]">VND</span>
+              {Math.round(metrics.pending_cod_total).toLocaleString("vi-VN")} <span className="text-[10px] font-normal text-[#71594D]">VND</span>
             </span>
             <span className="material-symbols-outlined text-[20px] text-[#B45309]/70">point_of_sale</span>
+          </div>
+          <div className="text-[10px] text-[#71594D] mt-0.5 font-mono">
+            {metrics.pending_cod_orders_count} at Handoff • {metrics.pipeline_cod_orders_count} in Kitchen ({Math.round(metrics.pipeline_cod_total).toLocaleString("vi-VN")} đ)
           </div>
         </div>
 
@@ -308,12 +251,12 @@ export const OrderHandoffRemittance: React.FC = () => {
               Settled Revenue
             </span>
             <span className="px-2 py-0.2 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-[10px] font-bold">
-              VietQR + Cash Settled
+              Today: {Math.round(metrics.today_settled).toLocaleString("vi-VN")} đ
             </span>
           </div>
           <div className="mt-1 flex items-baseline justify-between">
             <span className="font-headline text-base sm:text-lg font-bold text-[#2D6A4F] tabular-nums">
-              {Math.round(metrics.total_settled ?? metrics.prepaid_total).toLocaleString("vi-VN")} <span className="text-[10px] font-normal text-[#71594D]">VND</span>
+              {Math.round(metrics.total_settled).toLocaleString("vi-VN")} <span className="text-[10px] font-normal text-[#71594D]">VND</span>
             </span>
             <span className="material-symbols-outlined text-[20px] text-[#2D6A4F]/70">account_balance</span>
           </div>
@@ -340,10 +283,13 @@ export const OrderHandoffRemittance: React.FC = () => {
             </span>
             <span className="material-symbols-outlined text-[20px] text-[#4C0816]/70">published_with_changes</span>
           </div>
+          <div className="text-[10px] text-[#71594D] mt-0.5 font-mono">
+            All-time Dispatched: {metrics.dispatched_all}
+          </div>
         </div>
       </div>
 
-      {/* Search and Pill Filter Controls - Compact Inline */}
+      {/* Search and Pill Filter Controls - Real Counts from DB */}
       <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5 mb-3 bg-white p-2.5 sm:p-3 rounded-xl border border-[#7A3E2D]/20 shadow-xs">
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
           <button
@@ -355,7 +301,7 @@ export const OrderHandoffRemittance: React.FC = () => {
             }`}
             type="button"
           >
-            All Ready ({queue.length})
+            All Ready ({metrics.ready_count})
           </button>
           <button
             onClick={() => setActiveFilter("HOME")}
@@ -366,7 +312,7 @@ export const OrderHandoffRemittance: React.FC = () => {
             }`}
             type="button"
           >
-            Home Delivery ({queue.filter((q) => q.deliveryType === "HOME_DELIVERY").length})
+            Home Delivery ({metrics.ready_home_count})
           </button>
           <button
             onClick={() => setActiveFilter("PICKUP")}
@@ -377,7 +323,7 @@ export const OrderHandoffRemittance: React.FC = () => {
             }`}
             type="button"
           >
-            Store Pickup ({queue.filter((q) => q.deliveryType === "SELF_PICKUP").length})
+            Store Pickup ({metrics.ready_pickup_count})
           </button>
           <button
             onClick={() => setActiveFilter("COMPLETED")}
@@ -388,7 +334,7 @@ export const OrderHandoffRemittance: React.FC = () => {
             }`}
             type="button"
           >
-            Completed Today (12)
+            Dispatched / Completed ({metrics.dispatched_all})
           </button>
         </div>
         <div className="relative w-full lg:w-72 flex-shrink-0">
@@ -397,7 +343,7 @@ export const OrderHandoffRemittance: React.FC = () => {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-9 pr-4 py-2 rounded-lg border-[1.5px] border-[#7A3E2D] bg-surface-container-lowest text-on-surface font-body-md text-xs placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-[#C9A45C]"
-            placeholder="Search Order Ref (#CC-...), name, phone..."
+            placeholder="Search Order Ref (#CAKE-...), name, phone..."
             type="text"
           />
         </div>
@@ -408,16 +354,30 @@ export const OrderHandoffRemittance: React.FC = () => {
         <table className="table-fixed w-full min-w-[980px] border-collapse text-left">
           <thead>
             <tr className="bg-[#F3EDE9] text-[#7A3E2D] font-bold text-xs uppercase tracking-wider h-12 border-b border-[#7A3E2D]/40">
-              <th className="px-5 py-3.5 align-middle" style={{ width: "13%" }}>ORDER REF</th>
-              <th className="px-5 py-3.5 align-middle" style={{ width: "17%" }}>HANDOFF SCHEDULE</th>
-              <th className="px-5 py-3.5 align-middle" style={{ width: "17%" }}>RECIPIENT</th>
-              <th className="px-5 py-3.5 align-middle" style={{ width: "16%" }}>FULFILLMENT TYPE</th>
-              <th className="px-5 py-3.5 align-middle" style={{ width: "19%" }}>PAYMENT / COD</th>
-              <th className="px-5 py-3.5 align-middle text-right pr-6" style={{ width: "18%" }}>ACTIONS</th>
+              <th className="px-5 py-3.5 align-middle" style={{ width: "16%" }}>ORDER REF</th>
+              <th className="px-5 py-3.5 align-middle" style={{ width: "16%" }}>HANDOFF SCHEDULE</th>
+              <th className="px-5 py-3.5 align-middle" style={{ width: "16%" }}>RECIPIENT</th>
+              <th className="px-5 py-3.5 align-middle" style={{ width: "17%" }}>FULFILLMENT TYPE</th>
+              <th className="px-5 py-3.5 align-middle" style={{ width: "21%" }}>PAYMENT / COD</th>
+              <th className="px-5 py-3.5 align-middle text-right pr-6" style={{ width: "14%" }}>ACTIONS</th>
             </tr>
           </thead>
           <tbody>
-            {filteredQueue.map((item) => {
+            {loading && (
+              <tr>
+                <td colSpan={6} className="px-5 py-8 text-center text-xs text-[#71594D]">
+                  Loading live handoff queue...
+                </td>
+              </tr>
+            )}
+            {!loading && filteredQueue.length === 0 && (
+              <tr>
+                <td colSpan={6} className="px-5 py-8 text-center text-xs text-[#71594D]">
+                  No orders in this queue right now.
+                </td>
+              </tr>
+            )}
+            {!loading && filteredQueue.map((item) => {
               const isSelected = selectedOrder?.id === item.id;
               return (
                 <tr
@@ -429,10 +389,10 @@ export const OrderHandoffRemittance: React.FC = () => {
                 >
                   <td className="px-5 py-3.5 align-middle">
                     <div className="flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-[#2D6A4F]"></span>
+                      <span className={`w-2 h-2 rounded-full ${item.isDispatched ? "bg-[#71594D]" : "bg-[#2D6A4F]"}`}></span>
                       <span className="font-mono font-bold text-[#4C0816] text-sm whitespace-nowrap">{item.orderCode}</span>
                     </div>
-                    <span className="block text-[11px] text-secondary font-label-md mt-0.5">{item.cakeType}</span>
+                    <span className="block text-[11px] text-secondary font-label-md mt-0.5 truncate">{item.cakeType}</span>
                   </td>
                   <td className="px-5 py-3.5 align-middle">
                     <div className="flex items-center gap-1 text-on-surface font-semibold text-xs whitespace-nowrap">
@@ -440,7 +400,7 @@ export const OrderHandoffRemittance: React.FC = () => {
                       <span>{item.scheduleTime}</span>
                     </div>
                     <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#B45309] mt-0.5 whitespace-nowrap">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#B45309] animate-ping"></span> {item.scheduleDue}
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#B45309]"></span> {item.orderStatus || item.scheduleDue}
                     </span>
                   </td>
                   <td className="px-5 py-3.5 align-middle">
@@ -462,13 +422,17 @@ export const OrderHandoffRemittance: React.FC = () => {
                     </span>
                   </td>
                   <td className="px-5 py-3.5 align-middle">
-                    {item.isPrepaid ? (
+                    {item.paymentState === "COD_PENDING" ? (
+                      <span className="inline-flex items-center gap-1 bg-[#FEF3C7] text-[#B45309] font-bold px-3 py-1 rounded-full text-xs whitespace-nowrap border border-[#FDE68A]">
+                        <span className="material-symbols-outlined text-[14px]">pending</span> Collect COD: {Math.round(item.codAmount).toLocaleString("vi-VN")} VND
+                      </span>
+                    ) : item.paymentState === "PAID_CASH" ? (
                       <span className="inline-flex items-center gap-1 bg-[#D8F3DC] text-[#2D6A4F] font-bold px-3 py-1 rounded-full text-xs whitespace-nowrap">
-                        <span className="material-symbols-outlined text-[14px]">check_circle</span> COD: 0 VND (Pre-paid VietQR)
+                        <span className="material-symbols-outlined text-[14px]">payments</span> Cash Settled ({Math.round(item.grandTotal || 0).toLocaleString("vi-VN")} VND)
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 bg-[#FEF3C7] text-[#B45309] font-bold px-3 py-1 rounded-full text-xs whitespace-nowrap border border-[#FDE68A]">
-                        <span className="material-symbols-outlined text-[14px]">pending</span> Collect COD: {item.codAmount.toLocaleString("vi-VN")} VND
+                      <span className="inline-flex items-center gap-1 bg-[#D8F3DC] text-[#2D6A4F] font-bold px-3 py-1 rounded-full text-xs whitespace-nowrap">
+                        <span className="material-symbols-outlined text-[14px]">check_circle</span> Pre-paid VietQR ({Math.round(item.grandTotal || 0).toLocaleString("vi-VN")} VND)
                       </span>
                     )}
                   </td>
@@ -493,7 +457,7 @@ export const OrderHandoffRemittance: React.FC = () => {
       </div>
 
       {/* QA Inspection & Handoff Verification Modal Dialog - Only rendered when isInspectOpen is true */}
-      {isInspectOpen && (
+      {isInspectOpen && selectedOrder && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
           onClick={() => setIsInspectOpen(false)}
@@ -591,9 +555,13 @@ export const OrderHandoffRemittance: React.FC = () => {
                     Financial Settlement &amp; COD State
                   </span>
                   <div className="flex items-center gap-2 mt-1">
-                    {selectedOrder.isPrepaid ? (
+                    {selectedOrder.paymentState === "PAID_VIETQR" ? (
                       <span className="inline-flex items-center gap-1 bg-[#D8F3DC] text-[#2D6A4F] px-2.5 py-0.5 rounded-full text-xs font-bold border border-[#B7E4C7]">
-                        <span className="material-symbols-outlined text-[14px]">account_balance</span> Pre-paid 100% via VietQR Webhook
+                        <span className="material-symbols-outlined text-[14px]">account_balance</span> Pre-paid via VietQR Webhook
+                      </span>
+                    ) : selectedOrder.paymentState === "PAID_CASH" ? (
+                      <span className="inline-flex items-center gap-1 bg-[#D8F3DC] text-[#2D6A4F] px-2.5 py-0.5 rounded-full text-xs font-bold border border-[#B7E4C7]">
+                        <span className="material-symbols-outlined text-[14px]">payments</span> Cash / COD Settled
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 bg-[#FEF3C7] text-[#B45309] px-2.5 py-0.5 rounded-full text-xs font-bold border border-[#FDE68A]">
@@ -602,13 +570,13 @@ export const OrderHandoffRemittance: React.FC = () => {
                     )}
                   </div>
                   <p className="font-mono text-xs text-on-surface mt-2">
-                    VPBank TxID: <span className="font-bold">{selectedOrder.prepaidTxId}</span>
+                    Ref / TxID: <span className="font-bold">{selectedOrder.prepaidTxId}</span>
                   </p>
                 </div>
                 <div className="mt-3 pt-3 border-t border-[#7A3E2D]/20 flex items-center justify-between">
                   <span className="text-xs text-secondary font-semibold">COD Collection Due:</span>
                   <span className="font-price-numeric text-primary-container text-base font-bold">
-                    {selectedOrder.codAmount.toLocaleString("vi-VN")} VND
+                    {Math.round(selectedOrder.codAmount).toLocaleString("vi-VN")} VND
                   </span>
                 </div>
               </div>
@@ -622,17 +590,16 @@ export const OrderHandoffRemittance: React.FC = () => {
                     <span className="inline-flex items-center gap-1 bg-[#D8F3DC] text-[#2D6A4F] px-2.5 py-0.5 rounded-full text-xs font-bold border border-[#B7E4C7]">
                       <span className="material-symbols-outlined text-[14px]">local_shipping</span> {selectedOrder.deliveryType}
                     </span>
+                    <span className="text-[11px] font-mono font-bold text-[#4C0816]">
+                      {selectedOrder.orderStatus}
+                    </span>
                   </div>
                   <p className="font-body-md text-xs text-on-surface mt-2">
                     Destination: <span className="font-semibold">{selectedOrder.deliveryAddress}</span>
                   </p>
-                  {selectedOrder.driverName && (
-                    <p className="font-body-md text-xs text-on-surface mt-1">
-                      Driver: <span className="font-semibold">{selectedOrder.driverName}</span> •{" "}
-                      <span className="font-mono">{selectedOrder.driverPhone}</span>{" "}
-                      <span className="text-secondary font-mono text-[11px]">({selectedOrder.driverZone})</span>
-                    </p>
-                  )}
+                  <p className="font-body-md text-xs text-on-surface mt-1">
+                    Inscription: <span className="font-semibold">{selectedOrder.letteringText}</span>
+                  </p>
                 </div>
               </div>
             </div>
@@ -644,7 +611,7 @@ export const OrderHandoffRemittance: React.FC = () => {
               <div className="flex items-center gap-2 text-xs text-secondary">
                 <span className="material-symbols-outlined text-[16px] text-tertiary-fixed-dim">verified</span>
                 <span>
-                  Signed off by: <strong className="text-on-surface">Ta Quoc Thong [NV-BH]</strong> • Workstation SALES-01
+                  Workstation: <strong className="text-on-surface">SALES-01</strong> • Prepared by {selectedOrder.chefName}
                 </span>
               </div>
               <div className="flex items-center gap-3">
@@ -655,17 +622,30 @@ export const OrderHandoffRemittance: React.FC = () => {
                   <span className="material-symbols-outlined text-[18px]">print</span>
                   <span>Print A5 Box Delivery Slip</span>
                 </Link>
-                <button
-                  onClick={() => {
-                    handleConfirmHandoff();
-                    setIsInspectOpen(false);
-                  }}
-                  className="bg-[#4C0816] hover:bg-[#58111A] text-white font-bold h-9 px-5 rounded-full shadow-xs text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
-                  type="button"
-                >
-                  <span>Confirm Handed Over &amp; Mark Dispatched</span>
-                  <span className="material-symbols-outlined text-[18px]">done_all</span>
-                </button>
+                {selectedOrder.orderStatus === "COMPLETED" || selectedOrder.orderStatus === "DELIVERED" ? (
+                  <span className="bg-[#D8F3DC] text-[#2D6A4F] font-bold h-9 px-5 rounded-full text-xs flex items-center justify-center gap-1.5 border border-[#B7E4C7]">
+                    <span className="material-symbols-outlined text-[16px]">task_alt</span>
+                    <span>Delivery Completed</span>
+                  </span>
+                ) : (
+                  <button
+                    disabled={submitting}
+                    onClick={handleConfirmHandoff}
+                    className="bg-[#4C0816] hover:bg-[#58111A] disabled:opacity-60 text-white font-bold h-9 px-5 rounded-full shadow-xs text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+                    type="button"
+                  >
+                    <span>
+                      {submitting
+                        ? "Processing..."
+                        : selectedOrder.orderStatus === "OUT_FOR_DELIVERY"
+                        ? "Confirm Delivery Completed"
+                        : selectedOrder.codAmount > 0
+                        ? `Collect ${Math.round(selectedOrder.codAmount).toLocaleString("vi-VN")} đ & Dispatch`
+                        : "Confirm Handed Over & Mark Dispatched"}
+                    </span>
+                    <span className="material-symbols-outlined text-[18px]">done_all</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>

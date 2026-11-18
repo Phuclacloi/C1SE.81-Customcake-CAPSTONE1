@@ -61,6 +61,7 @@ export const SAMPLE_CAKE_PHOTOS = [
 export interface CatalogCake {
   id: string;
   name: string;
+  description?: string;
   flavor: string;
   sku: string;
   category: string;
@@ -108,6 +109,7 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
   const [formFulfillmentType, setFormFulfillmentType] = useState<"READY_TO_EAT" | "PRE_ORDER">("PRE_ORDER");
   const [formDailyStock, setFormDailyStock] = useState<number>(0);
   const [formPrepTime, setFormPrepTime] = useState<number>(30);
+  const [formDescription, setFormDescription] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
 
   const loadCatalog = useCallback(async () => {
@@ -171,6 +173,7 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
     setFormFulfillmentType("PRE_ORDER");
     setFormDailyStock(0);
     setFormPrepTime(30);
+    setFormDescription("Artisanal atelier recipe baked fresh daily with premium ingredients.");
     setIsFormOpen(true);
   };
 
@@ -185,6 +188,7 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
     setFormFulfillmentType((cake.fulfillmentType || cake.fulfillment_type || "PRE_ORDER") as "READY_TO_EAT" | "PRE_ORDER");
     setFormDailyStock(cake.dailyStock ?? cake.daily_stock ?? 0);
     setFormPrepTime(cake.prepTimeMinutes ?? cake.prep_time_minutes ?? 30);
+    setFormDescription(cake.description || "Artisanal atelier recipe baked fresh daily with premium ingredients.");
     setIsFormOpen(true);
   };
 
@@ -281,6 +285,7 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
 
     const payload = {
       name: formName.trim(),
+      description: formDescription.trim(),
       category_id: matchedCat?.category_id,
       category_name: matchedCat?.name || "Birthday Cakes",
       base_price: Number(formBasePrice),
@@ -835,6 +840,19 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
                 />
               </div>
 
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-bold text-[#1D1B19]">
+                  Description / Story / Atelier Notes
+                </label>
+                <textarea
+                  rows={3}
+                  value={formDescription}
+                  onChange={(e) => setFormDescription(e.target.value)}
+                  placeholder="e.g. Artisanal atelier recipe baked fresh daily with premium ingredients."
+                  className="w-full p-2.5 rounded-lg bg-[#FFF8F4] border border-[#7A3E2D]/25 text-xs text-[#4C0816] focus:outline-none focus:border-[#4C0816]"
+                />
+              </div>
+
               {/* Dual-Track Fulfillment Configuration */}
               <div className="p-3 rounded-lg bg-[#FFF8F4] border border-[#7A3E2D]/20 flex flex-col gap-2.5">
                 <label className="text-xs font-bold text-[#1D1B19]">
@@ -892,7 +910,7 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-[#7A3E2D]/15 mt-1">
                     <div className="flex flex-col gap-1">
                       <label className="text-[11px] font-bold text-[#1D1B19]">
-                        Daily In-Stock Quantity (Chilled Display)
+                        Daily In-Stock Quantity (Boutique Showcase)
                       </label>
                       <div className="flex items-center gap-1.5">
                         <input

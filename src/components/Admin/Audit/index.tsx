@@ -48,6 +48,13 @@ export default function AdminAuditView() {
 
   useEffect(() => {
     fetchAuditLogs();
+    const onRefresh = () => fetchAuditLogs();
+    window.addEventListener("focus", onRefresh);
+    window.addEventListener("admin-refresh", onRefresh);
+    return () => {
+      window.removeEventListener("focus", onRefresh);
+      window.removeEventListener("admin-refresh", onRefresh);
+    };
   }, [fetchAuditLogs]);
 
   const filteredLogs = logs.filter((log) => {
@@ -315,6 +322,7 @@ export default function AdminAuditView() {
                 <option value="STAFF_RBAC">STAFF_RBAC</option>
                 <option value="NOTIFICATION_BROADCAST">NOTIFICATION_BROADCAST</option>
                 <option value="AI_GATEWAY">AI_GATEWAY</option>
+                <option value="AI_STUDIO">AI_STUDIO</option>
                 <option value="CATALOG_CRUD">CATALOG_CRUD</option>
               </select>
             </div>

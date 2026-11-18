@@ -21,10 +21,10 @@ import {
   ArrowRight,
   Package,
   Layers,
-  Sparkles,
   Warehouse,
   User,
 } from "lucide-react";
+import { removeVietnameseTones } from "@/components/Shared/Kanban";
 
 interface QaStationProps {
   orderId?: string;
@@ -57,7 +57,7 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
   );
   const [issueDescription, setIssueDescription] = useState("");
   const [handoverNote, setHandoverNote] = useState(
-    "Topper secured with food-safe dowel; handle upright. Cold-chain chilled at 4°C ready for dispatch."
+    "Topper secured with food-safe dowel; handle upright. Presentation box sealed for handover."
   );
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -212,7 +212,7 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
                 <span>Due: 14:00 Today</span>
               </span>
               <span className="bg-[#F3EDE9] text-[#71594D] text-xs font-bold px-3 py-1 rounded-full">
-                {cakeDetail?.customer_name || 'Valued Patron'} ({cakeDetail?.customer_phone || '0905 123 456'})
+                {removeVietnameseTones(cakeDetail?.customer_name || 'Valued Patron')} ({cakeDetail?.customer_phone || '0905 123 456'})
               </span>
             </div>
 

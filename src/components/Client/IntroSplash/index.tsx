@@ -3,12 +3,20 @@
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useClientTranslation } from "@/i18n/useClientTranslation";
 
-const BAKING_STATUSES = [
+const BAKING_STATUSES_EN = [
   "Warming up the ovens...",
   "Whipping fresh strawberry cream...",
   "Lighting birthday candles...",
   "Welcome to our bakery!",
+];
+
+const BAKING_STATUSES_VI = [
+  "Đang làm nóng lò nướng...",
+  "Đang đánh bông kem dâu tươi...",
+  "Đang thắp nến sinh nhật...",
+  "Chào mừng đến tiệm bánh!",
 ];
 
 const TOTAL_DURATION_MS = 2000; // 2 seconds fast snappy duration as requested
@@ -16,6 +24,8 @@ const STEP_MS = 500; // 500ms per status step
 
 export default function IntroSplashView() {
   const router = useRouter();
+  const { locale } = useClientTranslation();
+  const bakingStatuses = locale === "vi" ? BAKING_STATUSES_VI : BAKING_STATUSES_EN;
   const [statusIndex, setStatusIndex] = useState(0);
   const [isFadingOut, setIsFadingOut] = useState(false);
   const navigatedRef = useRef(false);
@@ -24,7 +34,7 @@ export default function IntroSplashView() {
     // 1. Cycle through the 4 baking statuses every 500ms
     const interval = setInterval(() => {
       setStatusIndex((prev) => {
-        if (prev < BAKING_STATUSES.length - 1) {
+        if (prev < BAKING_STATUSES_EN.length - 1) {
           return prev + 1;
         }
         return prev;
@@ -184,7 +194,7 @@ export default function IntroSplashView() {
             className="w-1.5 h-1.5 rounded-full bg-[#C9A45C] animate-ping"
             style={{ backgroundColor: "#C9A45C" }}
           ></span>
-          Da Nang Atelier • Est. 2026
+          {locale === "vi" ? "Tiệm Bánh Đà Nẵng • Từ 2026" : "Da Nang Atelier • Est. 2026"}
         </div>
 
         {/* Discreet Skip Link */}
@@ -194,7 +204,7 @@ export default function IntroSplashView() {
           className="group inline-flex items-center gap-1.5 text-xs font-semibold text-[#4C0816]/80 hover:text-[#4C0816] transition-all py-1.5 px-4 rounded-full bg-white/60 hover:bg-white border border-[#7A3E2D]/15 shadow-sm cursor-pointer"
           style={{ textDecoration: "none" }}
         >
-          <span>Skip</span>
+          <span>{locale === "vi" ? "Bỏ qua" : "Skip"}</span>
           <span className="group-hover:translate-x-0.5 transition-transform duration-200">›</span>
         </Link>
       </header>
@@ -307,7 +317,9 @@ export default function IntroSplashView() {
             CustomCakeAI
           </h1>
           <p className="font-sans text-sm sm:text-base text-[#4C0816]/80 font-medium tracking-wide">
-            Bespoke Birthday Cakes Made Fresh With Love
+            {locale === "vi"
+              ? "Bánh Sinh Nhật Thủ Công Làm Mới Mỗi Ngày"
+              : "Bespoke Birthday Cakes Made Fresh With Love"}
           </p>
         </div>
 
@@ -352,13 +364,13 @@ export default function IntroSplashView() {
               className="font-sans text-xs sm:text-[13px] font-semibold text-[#7A3E2D] tracking-wide transition-all duration-300"
               style={{ color: "#7A3E2D", fontFamily: "'Plus Jakarta Sans', sans-serif" }}
             >
-              {BAKING_STATUSES[statusIndex]}
+              {bakingStatuses[statusIndex]}
             </p>
           </div>
 
           {/* Micro Progress Indicator Dot Ribbon */}
           <div className="flex items-center gap-1.5">
-            {BAKING_STATUSES.map((_, idx) => (
+            {bakingStatuses.map((_, idx) => (
               <span
                 key={idx}
                 className={`rounded-full transition-all duration-300 ${
@@ -381,10 +393,14 @@ export default function IntroSplashView() {
       {/* 5. Bottom Utility & Quality Anchor (Per Stitch GD-00) */}
       <footer className="relative z-10 w-full px-6 py-6 text-center max-w-7xl mx-auto">
         <p className="text-xs text-[#4C0816]/60 font-medium tracking-wide">
-          Baked Fresh Daily in Da Nang • Handcrafted Quality
+          {locale === "vi"
+            ? "Nướng tươi mỗi ngày tại Đà Nẵng • Chất lượng thủ công"
+            : "Baked Fresh Daily in Da Nang • Handcrafted Quality"}
         </p>
         <p className="text-[11px] text-[#7A3E2D]/50 mt-1">
-          © 2026 CustomCakeAI Atelier. All rights reserved.
+          {locale === "vi"
+            ? "© 2026 CustomCakeAI Atelier. Bảo lưu mọi quyền."
+            : "© 2026 CustomCakeAI Atelier. All rights reserved."}
         </p>
       </footer>
     </div>

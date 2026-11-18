@@ -19,6 +19,9 @@ interface PendingOrder {
   cake_design_id: string | null;
   image_url?: string;
   concept_img_url?: string;
+  pay_method?: string;
+  pay_status?: string;
+  is_cod?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -373,7 +376,9 @@ export const CustomOrderApprovalQueue: React.FC = () => {
                   !error &&
                   filteredOrders.map((order) => {
                     const isActioning = actioningId === order.order_id;
-                    const isChilledTreat = (order.custom_specs as any)?.Category === "Ready-to-Eat Chilled Pastry";
+                    const isShowcaseTreat =
+                      (order as any).is_ready_to_eat === true ||
+                      (order.custom_specs as any)?.Category === "Showcase Ready Pastry";
                     return (
                       <tr
                         key={order.order_id}
@@ -441,9 +446,9 @@ export const CustomOrderApprovalQueue: React.FC = () => {
                               <span className="font-semibold text-xs text-[#1D1B19] truncate max-w-[240px]">
                                 {truncate(order.ai_prompt, 45)}
                               </span>
-                              {isChilledTreat && (
+                              {isShowcaseTreat && (
                                 <span className="bg-amber-100 text-amber-900 border border-amber-300 text-[9px] font-bold px-1.5 py-0.2 rounded uppercase tracking-wider shrink-0">
-                                  Chilled Treat
+                                  Showcase Treat
                                 </span>
                               )}
                             </div>
@@ -461,10 +466,17 @@ export const CustomOrderApprovalQueue: React.FC = () => {
                         {/* Payment */}
                         <td className="px-3 py-3 align-middle whitespace-nowrap">
                           <div className="flex flex-col gap-0.5 leading-tight">
-                            <span className="bg-[#D8F3DC] text-[#2D6A4F] text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 shadow-xs whitespace-nowrap w-fit">
-                              <span className="material-symbols-outlined text-[12px]">check_circle</span>
-                              Paid
-                            </span>
+                            {order.is_cod || order.pay_method === "COD" || order.pay_status === "PENDING" ? (
+                              <span className="bg-[#FEF3C7] text-[#92400E] border border-[#F59E0B]/30 text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 shadow-xs whitespace-nowrap w-fit">
+                                <span className="material-symbols-outlined text-[12px]">payments</span>
+                                Cash on Delivery (COD)
+                              </span>
+                            ) : (
+                              <span className="bg-[#D8F3DC] text-[#2D6A4F] text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 shadow-xs whitespace-nowrap w-fit">
+                                <span className="material-symbols-outlined text-[12px]">check_circle</span>
+                                Paid (VietQR)
+                              </span>
+                            )}
                             <span className="font-mono text-[11px] text-[#71594D] font-semibold px-0.5">
                               {formatVND(order.grand_total)}
                             </span>

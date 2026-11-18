@@ -22,7 +22,7 @@ export default function AdminSidebar() {
     { label: "Revenue Reports", href: "/admin/revenue", icon: "monitoring" },
     { label: "Settlement & Drawer", href: "/admin/settlement", icon: "point_of_sale" },
     { label: "Audit Log", href: "/admin/audit", icon: "security_update_good" },
-    { label: "9Router AI Gateway", href: "/admin/ai-gateway", icon: "hub" },
+    { label: "AI Studio", href: "/admin/ai-gateway", icon: "hub" },
   ];
 
   const initials = (staff.fullName || "A")
@@ -75,7 +75,9 @@ export default function AdminSidebar() {
 
         <nav className="flex flex-col gap-0.5 mt-0.5">
           {menuItems.map((item) => {
-            const isActive = pathname.startsWith(item.href);
+            const isActive =
+              pathname.startsWith(item.href) ||
+              (item.href === "/admin/ai-gateway" && pathname.startsWith("/admin/ai"));
             return (
               <Link
                 key={item.href}

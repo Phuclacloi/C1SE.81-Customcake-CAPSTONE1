@@ -113,13 +113,28 @@ export const DEFAULT_DELIVERY_INFO: DeliveryInfo = {
   placeId: "",
 };
 
+const EXPRESS_STORAGE_KEY = "customcakeai_express_checkout_item";
+
+const readSessionExpressItem = (): OrderItem | null => {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(EXPRESS_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as OrderItem) : null;
+  } catch {
+    return null;
+  }
+};
+
 interface CartState {
   items: OrderItem[];
+  expressItem: OrderItem | null;
   appliedVoucher: Voucher | null;
   deliveryInfo: DeliveryInfo;
   setDeliveryInfo: (info: Partial<DeliveryInfo>) => void;
   setFulfillmentType: (type: "delivery" | "pickup") => void;
   addItem: (item: OrderItem) => void;
+  startExpressCheckout: (item: OrderItem) => void;
+  clearExpressItem: () => void;
   updateQuantity: (id: string, delta: number) => void;
   removeItem: (id: string) => void;
   clearCart: () => void;
@@ -140,8 +155,27 @@ interface CartState {
 
 export const useCartStore = create<CartState>((set, get) => ({
   items: [],
+  expressItem: readSessionExpressItem(),
   appliedVoucher: null,
   deliveryInfo: DEFAULT_DELIVERY_INFO,
+
+  startExpressCheckout: (item) => {
+    if (typeof window !== "undefined") {
+      try {
+        sessionStorage.setItem(EXPRESS_STORAGE_KEY, JSON.stringify(item));
+      } catch {}
+    }
+    set({ expressItem: item });
+  },
+
+  clearExpressItem: () => {
+    if (typeof window !== "undefined") {
+      try {
+        sessionStorage.removeItem(EXPRESS_STORAGE_KEY);
+      } catch {}
+    }
+    set({ expressItem: null });
+  },
 
   setDeliveryInfo: (info) =>
     set((state) => ({

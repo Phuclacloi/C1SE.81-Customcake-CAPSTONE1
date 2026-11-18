@@ -19,7 +19,7 @@ export default function AdminHeader() {
     if (pathname.includes("/settlement")) return "Payment Settlement & Drawer";
     if (pathname.includes("/staff")) return "Staff Accounts & Permissions";
     if (pathname.includes("/catalog")) return "Cake Menu & Categories";
-    if (pathname.includes("/ai-gateway")) return "9Router AI Gateway & Key Control";
+    if (pathname.includes("/ai-gateway") || pathname.includes("/admin/ai")) return "AI Studio Management";
     if (pathname.includes("/audit")) return "System Activity Audit Log";
     return "Executive Dashboard";
   };

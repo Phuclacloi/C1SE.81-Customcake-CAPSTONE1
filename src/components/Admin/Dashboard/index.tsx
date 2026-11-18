@@ -98,9 +98,11 @@ export default function AdminDashboardView() {
     fetchDashboard();
     const timer = setInterval(fetchDashboard, 10000);
     const onRefresh = () => fetchDashboard();
+    window.addEventListener("focus", onRefresh);
     window.addEventListener("admin-refresh", onRefresh);
     return () => {
       clearInterval(timer);
+      window.removeEventListener("focus", onRefresh);
       window.removeEventListener("admin-refresh", onRefresh);
     };
   }, [fetchDashboard]);
@@ -110,17 +112,20 @@ export default function AdminDashboardView() {
     setIsTogglingPause(true);
     const nextPause = !data.capacity_today.emergency_pause;
     try {
-      await fetch(`${API_BASE}/admin/capacity/emergency-pause`, {
+      const res = await fetch(`${API_BASE}/admin/capacity/emergency-pause`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          emergency_pause: nextPause,
           paused: nextPause,
           reason: nextPause
             ? "Emergency pause triggered from Executive Dashboard"
             : "Online intake resumed from Executive Dashboard",
         }),
       });
-      await fetchDashboard();
+      if (res.ok) {
+        await fetchDashboard();
+      }
     } catch {}
     setIsTogglingPause(false);
   };
@@ -160,7 +165,7 @@ export default function AdminDashboardView() {
                 </span>
               </div>
               <p className="text-xs text-[#71594D] mt-0.5">
-                {remainingToday} slots remaining today • {data?.pending_approval ?? 0} paid orders awaiting Sales review
+                {remainingToday} slots remaining today • {data?.pending_approval ?? 0} orders awaiting Sales review
               </p>
             </div>
           </div>
@@ -247,7 +252,7 @@ export default function AdminDashboardView() {
               {Math.round(data?.aov ?? 0).toLocaleString("vi-VN")} VND
             </div>
             <p className="text-[11px] text-[#71594D] mt-1">
-              Calculated across {data?.total_orders ?? 0} total orders
+              Calculated across {data?.settled_count ?? 0} settled orders
             </p>
           </div>
         </div>
@@ -286,7 +291,7 @@ export default function AdminDashboardView() {
               {data?.active_staff_total ?? 0} Active Accounts
             </div>
             <p className="text-[11px] text-[#71594D] mt-1">
-              {data?.staff_breakdown?.SALES ?? 0} Sales [NV-BH] • {data?.staff_breakdown?.KITCHEN ?? 0} Kitchen [NV-BEP] • {data?.staff_breakdown?.DECORATOR ?? 0} Decor [NV-DECOR]
+              {data?.staff_breakdown?.ADMIN ?? 0} Admin • {data?.staff_breakdown?.SALES ?? 0} Sales [NV-BH] • {data?.staff_breakdown?.KITCHEN ?? 0} Kitchen [NV-BEP] • {data?.staff_breakdown?.DECORATOR ?? 0} Decor [NV-DECOR]
             </p>
           </div>
         </div>

@@ -13,8 +13,9 @@ interface CapacityDay {
   isClosed: boolean;
   maxCapacity: number;
   bookedOrders: number;
+  totalAllOrders?: number;
   remainingSlots: number;
-  status: "OPEN" | "BUSY" | "FULL" | "CLOSED";
+  status: "OPEN" | "WARNING" | "BUSY" | "FULL" | "CLOSED" | "PAUSED";
 }
 
 interface CapacityOverviewResponse {
@@ -64,34 +65,71 @@ export default function AdminCapacityManagementView() {
   } | null>(null);
 
   const [vnClock, setVnClock] = useState<string>("");
+  const [viewYearMonth, setViewYearMonth] = useState<{ year: number; month: number } | null>(null);
 
-  const fetchCapacity = useCallback(async () => {
+  const fetchCapacity = useCallback(async (ym?: { year: number; month: number } | null) => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/admin/capacity`, { cache: "no-store" });
+      const targetYm = ym !== undefined ? ym : viewYearMonth;
+      const qs = targetYm ? `?year=${targetYm.year}&month=${targetYm.month}` : "";
+      const res = await fetch(`${API_BASE}/admin/capacity${qs}`, { cache: "no-store" });
       const json = await res.json();
       if (json.status === 1 && json.data) {
         const payload: CapacityOverviewResponse = json.data;
         setData(payload);
-        setDefWeekday(payload.default_rules.weekday_max);
-        setDefWeekend(payload.default_rules.weekend_max);
-        if (!selectedDay && payload.days.length > 0) {
-          const today = payload.days.find((d) => d.isToday) || payload.days[0];
-          setSelectedDay(today);
-          setInspectorMax(today.maxCapacity);
-          setInspectorClosed(today.isClosed);
+        setDefWeekday(payload.default_rules?.weekday_max ?? (payload as any).default_weekday_max ?? 15);
+        setDefWeekend(payload.default_rules?.weekend_max ?? (payload as any).default_weekend_max ?? 20);
+        if (payload.days.length > 0) {
+          if (!targetYm) {
+            const firstKey = payload.days[0].dateKey;
+            const [yStr, mStr] = firstKey.split("-");
+            if (yStr && mStr) {
+              setViewYearMonth({ year: Number(yStr), month: Number(mStr) });
+            }
+          }
+          setSelectedDay((prev) => {
+            const matched = prev
+              ? payload.days.find((d) => d.dateKey === prev.dateKey)
+              : undefined;
+            const target = matched || payload.days.find((d) => d.isToday) || payload.days[0];
+            setInspectorMax(target.maxCapacity);
+            setInspectorClosed(target.isClosed);
+            return target;
+          });
         }
       }
     } catch {}
     setLoading(false);
-  }, [selectedDay]);
+  }, [viewYearMonth]);
 
   useEffect(() => {
     fetchCapacity();
+    const timer = setInterval(() => fetchCapacity(), 15000);
     const onRefresh = () => fetchCapacity();
+    window.addEventListener("focus", onRefresh);
     window.addEventListener("admin-refresh", onRefresh);
-    return () => window.removeEventListener("admin-refresh", onRefresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", onRefresh);
+      window.removeEventListener("admin-refresh", onRefresh);
+    };
   }, [fetchCapacity]);
+
+  const handleShiftMonth = (delta: number) => {
+    const base = viewYearMonth || { year: 2026, month: 11 };
+    let nextMonth = base.month + delta;
+    let nextYear = base.year;
+    if (nextMonth < 1) {
+      nextMonth = 12;
+      nextYear -= 1;
+    } else if (nextMonth > 12) {
+      nextMonth = 1;
+      nextYear += 1;
+    }
+    const nextYm = { year: nextYear, month: nextMonth };
+    setViewYearMonth(nextYm);
+    fetchCapacity(nextYm);
+  };
 
   useEffect(() => {
     const updateVnClock = () => {
@@ -134,7 +172,7 @@ export default function AdminCapacityManagementView() {
     setSaving(true);
     setBannerMsg(null);
     try {
-      const res = await fetch(`${API_BASE}/admin/capacity/override`, {
+      const res = await fetch(`${API_BASE}/admin/capacity/day`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -143,7 +181,7 @@ export default function AdminCapacityManagementView() {
           is_closed: inspectorClosed,
         }),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (res.ok && json.status === 1) {
         setBannerMsg(
           `Updated capacity for ${selectedDay.dateKey}: max ${inspectorMax} cakes${
@@ -152,8 +190,12 @@ export default function AdminCapacityManagementView() {
         );
         setIsDayModalOpen(false);
         await fetchCapacity();
+      } else {
+        setBannerMsg(json?.detail || json?.message || "Failed to save date override.");
       }
-    } catch {}
+    } catch {
+      setBannerMsg("Network error saving date override.");
+    }
     setSaving(false);
   };
 
@@ -166,17 +208,23 @@ export default function AdminCapacityManagementView() {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          default_weekday_max: Number(defWeekday),
+          default_weekend_max: Number(defWeekend),
           weekday_max: Number(defWeekday),
           weekend_max: Number(defWeekend),
         }),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (res.ok && json.status === 1) {
         setBannerMsg("Updated default weekly capacity rules in PostgreSQL.");
         setIsRulesModalOpen(false);
         await fetchCapacity();
+      } else {
+        setBannerMsg(json?.detail || json?.message || "Failed to save default weekly capacity.");
       }
-    } catch {}
+    } catch {
+      setBannerMsg("Network error saving default capacity rules.");
+    }
     setSaving(false);
   };
 
@@ -185,10 +233,16 @@ export default function AdminCapacityManagementView() {
     const nextPause = !data.emergency_pause;
     setSaving(true);
     try {
-      const res = await fetch(`${API_BASE}/admin/capacity/pause`, {
-        method: "POST",
+      const res = await fetch(`${API_BASE}/admin/capacity/emergency-pause`, {
+        method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ paused: nextPause }),
+        body: JSON.stringify({
+          emergency_pause: nextPause,
+          paused: nextPause,
+          reason: nextPause
+            ? "Emergency pause triggered from Baking Capacity Control"
+            : "Online intake resumed from Baking Capacity Control",
+        }),
       });
       if (res.ok) {
         setBannerMsg(
@@ -197,8 +251,13 @@ export default function AdminCapacityManagementView() {
             : "Emergency Store Pause lifted — Web Checkout is accepting orders."
         );
         await fetchCapacity();
+      } else {
+        const json = await res.json().catch(() => ({}));
+        setBannerMsg(json?.detail || json?.message || "Failed to toggle emergency store pause.");
       }
-    } catch {}
+    } catch {
+      setBannerMsg("Network error toggling emergency store pause.");
+    }
     setSaving(false);
   };
 
@@ -346,18 +405,36 @@ export default function AdminCapacityManagementView() {
       {/* Full-Width Expansive Calendar Section */}
       <section className="w-full bg-white rounded-xl p-4 sm:p-5 shadow-xs border border-[#7A3E2D]/20 flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#7A3E2D]/10">
-          <h2 className="font-headline text-base font-bold text-[#280006]">
-            Monthly Baking Capacity Calendar — {data?.month_label || "November 2026"}
-          </h2>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleShiftMonth(-1)}
+              className="w-7 h-7 rounded-lg bg-[#F3EDE9] hover:bg-[#EDCDBE] text-[#4C0816] flex items-center justify-center cursor-pointer"
+              title="Previous Month"
+            >
+              <span className="material-symbols-outlined text-[16px]">chevron_left</span>
+            </button>
+            <h2 className="font-headline text-base font-bold text-[#280006]">
+              Monthly Baking Capacity Calendar — {data?.month_label || "November 2026"}
+            </h2>
+            <button
+              type="button"
+              onClick={() => handleShiftMonth(1)}
+              className="w-7 h-7 rounded-lg bg-[#F3EDE9] hover:bg-[#EDCDBE] text-[#4C0816] flex items-center justify-center cursor-pointer"
+              title="Next Month"
+            >
+              <span className="material-symbols-outlined text-[16px]">chevron_right</span>
+            </button>
+          </div>
           <div className="flex items-center gap-2 text-[10px] font-bold">
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#D8F3DC] text-[#2D6A4F]">
               Open
             </span>
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E]">
-              ≥75% Busy
+              ≥80% Warning
             </span>
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FFDAD6] text-[#BA1A1A]">
-              100% Full / Blocked
+              {isPaused ? "Paused / Blocked" : "100% Full / Blocked"}
             </span>
           </div>
         </div>
@@ -380,8 +457,11 @@ export default function AdminCapacityManagementView() {
           ))}
 
           {(data?.days || []).map((d) => {
-            const isFull = d.isClosed || d.bookedOrders >= d.maxCapacity;
-            const isBusy = !isFull && d.maxCapacity > 0 && d.bookedOrders / d.maxCapacity >= 0.75;
+            const isDayPaused = isPaused || d.status === "PAUSED";
+            const isFull = isDayPaused || d.status === "CLOSED" || d.status === "FULL" || d.isClosed || d.bookedOrders >= d.maxCapacity;
+            const isBusy =
+              !isFull &&
+              (d.status === "WARNING" || d.status === "BUSY" || (d.maxCapacity > 0 && d.bookedOrders / d.maxCapacity >= 0.8));
 
             let cardStyle = "bg-[#FFF8F4] border-[#7A3E2D]/20 text-[#280006]";
             if (isFull) {
@@ -404,11 +484,15 @@ export default function AdminCapacityManagementView() {
                       Today
                     </span>
                   )}
-                  {d.isClosed && (
+                  {isDayPaused ? (
+                    <span className="px-1.5 py-0.5 rounded bg-[#BA1A1A] text-white text-[8px] font-bold">
+                      PAUSED
+                    </span>
+                  ) : d.isClosed ? (
                     <span className="px-1.5 py-0.5 rounded bg-stone-700 text-white text-[8px] font-bold">
                       OFF
                     </span>
-                  )}
+                  ) : null}
                 </div>
 
                 <div className="space-y-1">
@@ -467,8 +551,13 @@ export default function AdminCapacityManagementView() {
 
             <div className="p-3 rounded-2xl bg-[#FFF8F4] border border-[#7A3E2D]/15 flex items-center justify-between text-xs font-mono">
               <div>
-                <span className="text-[#71594D] block text-[10px] uppercase">Booked Active Orders</span>
+                <span className="text-[#71594D] block text-[10px] uppercase">Oven-Active Load</span>
                 <strong className="text-base text-[#280006]">{selectedDay.bookedOrders} Cakes</strong>
+                {typeof selectedDay.totalAllOrders === "number" && selectedDay.totalAllOrders > selectedDay.bookedOrders && (
+                  <span className="block text-[10px] text-[#71594D]">
+                    {selectedDay.totalAllOrders} total orders (incl. Ready-to-Eat)
+                  </span>
+                )}
               </div>
               <div className="text-right">
                 <span className="text-[#71594D] block text-[10px] uppercase">Current Status</span>

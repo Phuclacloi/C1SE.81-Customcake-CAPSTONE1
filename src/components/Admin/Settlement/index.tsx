@@ -66,6 +66,15 @@ export default function AdminSettlementView() {
 
   useEffect(() => {
     fetchSettlement();
+    const timer = setInterval(fetchSettlement, 15000);
+    const onRefresh = () => fetchSettlement();
+    window.addEventListener("focus", onRefresh);
+    window.addEventListener("admin-refresh", onRefresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", onRefresh);
+      window.removeEventListener("admin-refresh", onRefresh);
+    };
   }, [fetchSettlement]);
 
   const records = data?.records || [];
