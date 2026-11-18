@@ -74,7 +74,7 @@ const getLiveCatalog = cache(async (): Promise<MenuCakeItem[]> => {
               c.description ||
               matchedStatic?.desc ||
               "Artisanal atelier recipe baked fresh daily with premium ingredients.",
-            flavor: c.flavor ? String(c.flavor) : "Artisanal Sponge & Chiffon",
+            flavor: c.flavor ? String(c.flavor) : "Vanilla",
             mainCategory: resolvedMainCategory,
             categoryLabel:
               resolvedMainCategory === "Snacks"

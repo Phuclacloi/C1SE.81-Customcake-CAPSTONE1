@@ -277,7 +277,11 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
               <div className="bg-[#FFFFFF] rounded-xl p-3.5 text-xs space-y-1.5 border border-[#7A3E2D]/10">
                 <div className="flex items-center gap-2 text-[#280006] font-medium">
                   <CheckCircle className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>Clear angle displaying verbatim lettering: “{cakeDetail?.lettering_text || 'Happy 5th Birthday An'}”</span>
+                  <span>
+                    {cakeDetail?.lettering_text?.trim()
+                      ? `Clear angle displaying verbatim lettering: “${cakeDetail.lettering_text.trim()}”`
+                      : "Clean finish without inscription verified"}
+                  </span>
                 </div>
                 <div className="flex items-center gap-2 text-[#280006] font-medium">
                   <CheckCircle className="w-4 h-4 text-emerald-700 shrink-0" />

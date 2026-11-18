@@ -20,6 +20,7 @@ export interface KitchenTask {
   cakeTitle: string;
   tiers: SpongeTierSpec[];
   customerNote?: string;
+  letteringText?: string;
   frontDeskNote?: string;
   status: KitchenTaskStatus;
   ovenChamber?: string;

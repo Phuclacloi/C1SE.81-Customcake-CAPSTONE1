@@ -220,7 +220,11 @@ export default function QaModal({
               <div className="bg-[#F9F2EE] rounded-xl p-3 text-xs space-y-1.5 border border-[#7A3E2D]/10">
                 <div className="flex items-center gap-2 text-[#280006] font-medium">
                   <CheckCircle className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>Clear angle displaying verbatim lettering: “Happy 5th Birthday An”</span>
+                  <span>
+                    {order?.boardLettering?.text
+                      ? `Clear angle displaying verbatim lettering: ${order.boardLettering.text}`
+                      : "Clean finish without inscription verified"}
+                  </span>
                 </div>
                 <div className="flex items-center gap-2 text-[#280006] font-medium">
                   <CheckCircle className="w-4 h-4 text-emerald-700 shrink-0" />

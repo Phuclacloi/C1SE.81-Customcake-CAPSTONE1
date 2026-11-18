@@ -4,6 +4,9 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useOrderStore } from "@/stores/orderStore";
+import { getFrostingHex } from "@/utils/palette";
+
+export { getFrostingHex } from "@/utils/palette";
 
 interface FeasibilityReviewProps {
   orderId?: string;
@@ -174,15 +177,7 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
     ? new Date(orderData.due_time).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
     : "Scheduled Slot";
 
-  const atelierNote =
-    orderData?.customer_note ||
-    (isReadyToEat
-      ? isPickup
-        ? "Pack showcase pastry into atelier presentation bag for counter pickup."
-        : "Express metro courier handover in insulated presentation box."
-      : isPickup
-      ? "Counter pickup at atelier front desk at scheduled handover slot."
-      : "Metro Da Nang courier handover at scheduled delivery window.");
+  const atelierNote = (orderData?.notes || orderData?.customer_note || fallback?.customerNote || "").trim();
 
   const handleCopy = () => {
     if (inscriptionText) {
@@ -302,9 +297,6 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                 </span>
               )}
             </div>
-            <p className="text-xs text-[#71594D]">
-              Artisan Review &amp; Dispatch Protocol • Sales &amp; Custom Order Approval
-            </p>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -398,9 +390,11 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                     <p className="font-body text-sm font-bold text-[#1D1B19] mt-0.5">
                       {deliveryAddress}
                     </p>
-                    <p className="font-body text-xs text-[#544243] mt-0.5">
-                      {isPickup ? "Atelier flagship pickup desk (Desk A)" : "Metro Da Nang express delivery zone"}
-                    </p>
+                    {isPickup && (
+                      <p className="font-body text-xs text-[#544243] mt-0.5">
+                        Atelier flagship pickup desk (Desk A)
+                      </p>
+                    )}
                   </div>
                   <div className="text-right shrink-0">
                     <span className="text-xs font-bold uppercase tracking-wider text-secondary">
@@ -411,12 +405,14 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                     </p>
                   </div>
                 </div>
-                <div className="pt-2 border-t border-[#7A3E2D]/15 flex items-center gap-2 text-xs text-[#544243]">
-                  <span className="material-symbols-outlined text-[16px] text-secondary shrink-0">info</span>
-                  <span>
-                    <strong>Atelier Note:</strong> {atelierNote}
-                  </span>
-                </div>
+                {atelierNote ? (
+                  <div className="pt-2 border-t border-[#7A3E2D]/15 flex items-center gap-2 text-xs text-[#544243]">
+                    <span className="material-symbols-outlined text-[16px] text-secondary shrink-0">info</span>
+                    <span>
+                      <strong>Atelier Note:</strong> {atelierNote}
+                    </span>
+                  </div>
+                ) : null}
               </div>
             </section>
 
@@ -628,6 +624,16 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                     <div className="space-y-2">
                       {orderItems.map((it: any, idx: number) => {
                         const isItemRte = (it.item_fulfillment_type || it.fulfillment_type) === "READY_TO_EAT";
+                        const isBespoke = !isItemRte && Boolean(
+                          orderData?.blueprint_id ||
+                          (orderData as any)?.order_flow_type === "CUSTOM" ||
+                          it.blueprint_id ||
+                          it.is_custom ||
+                          it.item_fulfillment_type === "CUSTOM" ||
+                          it.item_fulfillment_type === "BESPOKE"
+                        );
+                        const itemName = it.cake_name || baseCakeName || "Artisan Cake";
+                        const itemImage = it.image_url || previewImage;
                         return (
                           <div
                             key={it.order_item_id || idx}
@@ -635,29 +641,35 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                           >
                             <div className="flex items-center gap-3 min-w-0">
                               <img
-                                alt={it.cake_name}
-                                src={it.image_url || previewImage}
+                                alt={itemName}
+                                src={itemImage}
                                 className="w-11 h-11 rounded-lg object-cover border border-[#7A3E2D]/20 shrink-0"
                               />
                               <div className="min-w-0">
                                 <div className="flex items-center gap-2 flex-wrap">
                                   <span className="font-body text-xs font-bold text-[#1D1B19] truncate">
-                                    {it.cake_name}
+                                    {itemName}
                                   </span>
                                   <span
                                     className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
                                       isItemRte
                                         ? "bg-[#E0F2FE] text-[#0369A1]"
-                                        : "bg-[#FCE7F3] text-[#9D174D]"
+                                        : isBespoke
+                                        ? "bg-[#FCE7F3] text-[#9D174D] border border-[#F472B6]/30"
+                                        : "bg-[#FEF3C7] text-[#92400E]"
                                     }`}
                                   >
-                                    {isItemRte ? "Ready-to-Eat Showcase" : "Pre-Order Oven Cake"}
+                                    {isItemRte
+                                      ? "Ready-to-Eat Showcase"
+                                      : isBespoke
+                                      ? "Bespoke Custom Cake"
+                                      : "Pre-Order Oven Cake"}
                                   </span>
                                 </div>
                                 <p className="text-[11px] text-[#544243] mt-0.5">
-                                  {it.selected_size_cm ? `${it.selected_size_cm}cm` : "Standard"}
-                                  {it.frosting_color ? ` • ${it.frosting_color}` : ""}
-                                  {it.lettering_text ? ` • Note: "${it.lettering_text}"` : ""}
+                                  {it.selected_size_cm ? `${it.selected_size_cm}cm` : `${diameterCm}cm`}
+                                  {it.frosting_color ? ` • ${it.frosting_color}` : (frostingColor ? ` • ${frostingColor}` : "")}
+                                  {it.lettering_text ? ` • Note: "${it.lettering_text}"` : (inscriptionText ? ` • Note: "${inscriptionText}"` : "")}
                                 </p>
                               </div>
                             </div>
@@ -696,7 +708,10 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                       <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/15 flex flex-col gap-0.5">
                         <span className="text-xs font-semibold text-secondary">Buttercream Palette</span>
                         <div className="flex items-center gap-1.5 mt-0.5">
-                          <span className="w-3.5 h-3.5 rounded-full bg-[#FAD2E1] border border-black/10 inline-block"></span>
+                          <span
+                            className="w-3.5 h-3.5 rounded-full border border-black/10 inline-block shrink-0 shadow-sm"
+                            style={{ backgroundColor: getFrostingHex(frostingColor) }}
+                          ></span>
                           <span className="font-body text-sm font-bold text-[#1D1B19]">{frostingColor}</span>
                         </div>
                         <span className="text-xs text-[#544243]">Custom AI Studio frosting specification</span>

@@ -31,6 +31,8 @@ export interface BackendKitchenTask {
   concept_img_url?: string | null;
   prompt_text?: string | null;
   catalog_cake_name?: string | null;
+  cake_name?: string | null;
+  lettering_text?: string | null;
   order_items?: Array<{
     cake_name: string;
     quantity: number;
@@ -105,6 +107,7 @@ export const mapBackendTaskToKitchenTask = (t: BackendKitchenTask): KitchenTask 
   const code = t.order_code.startsWith("#") ? t.order_code : `#${t.order_code}`;
   const itemList = t.order_items || [];
   const rawTitle =
+    t.cake_name ||
     t.catalog_cake_name ||
     (t.prompt_text ? t.prompt_text.replace(/^\[TEST\]\s*/i, "").trim() : `${tierCount}-Tier Artisanal (${flavor})`);
   const formattedBase = formatEnglishCakeTitle(rawTitle, tierCount, flavor);
@@ -131,6 +134,7 @@ export const mapBackendTaskToKitchenTask = (t: BackendKitchenTask): KitchenTask 
     cakeTitle,
     tiers,
     customerNote: noteParts.length > 0 ? noteParts.join(" • ") : undefined,
+    letteringText: (t.lettering_text || "").trim() || undefined,
     frontDeskNote: "Approved by Sales Staff (NV-BH) for deck oven baking",
     status,
     ovenChamber: status === "IN_OVEN" ? "Deck Oven 02" : undefined,

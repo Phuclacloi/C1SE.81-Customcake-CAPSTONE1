@@ -40,7 +40,7 @@ export default function CakeCard({ cake, onOrderClick }: CakeCardProps) {
       customization: {
         size: 16,
         tiers: cake.mainCategory === "Wedding Cakes" ? 2 : 1,
-        spongeFlavor: cake.flavor || "Artisanal Sponge & Chiffon",
+        spongeFlavor: cake.flavor || "Vanilla",
         frostingColor: "Natural Cream",
         letteringText: "",
         letteringColor: "#4C0816",

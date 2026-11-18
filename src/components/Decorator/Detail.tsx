@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { decoratorService, CakeDetailData } from "@/services/decoratorService";
+import { getFrostingHex } from "@/utils/palette";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -87,7 +88,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
   const displayConceptImg =
     cakeDetail?.concept_img_url ||
     "https://lh3.googleusercontent.com/aida-public/AB6AXuDMuxIJ5Qi8mdXsb45mssAolGzOEZBnVVy44MBJ8jGX3zBxLzWqDJX3UcNPxq1esnLj5bf0FXSZMRw_ztm7jqpdTNJnXymQsUl75jhh5dx0FyJUpbHc41Flo5NIL6HhzJRslx-S_yvyskLS4J-jCpKjtykYS53LOLctITpodANcO9z02-k_YQxjekx5KG9kwT75tw5O99NbBXe_SRLXBLvPdvgl2sod66DTCI29dLfhbItMPednnmE";
-  const displayLettering = cakeDetail?.lettering_text || "Happy 5th Birthday An";
+  const displayLettering = (cakeDetail?.lettering_text || "").trim();
   const displayTotal = cakeDetail?.grand_total
     ? `Paid (VietQR ${Math.round(cakeDetail.grand_total).toLocaleString()} VND)`
     : "{displayTotal}";
@@ -102,6 +103,7 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
   };
 
   const handleCopyLettering = () => {
+    if (!displayLettering) return;
     navigator.clipboard.writeText(displayLettering);
     setCopied(true);
     showToast("Cake board inscription text copied to clipboard!");
@@ -356,14 +358,16 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
                     Verbatim Lettering on Cake Board
                   </h2>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleCopyLettering}
-                  className="bg-[#F9F2EE] hover:bg-[#EEE7E3] text-[#4C0816] font-bold text-xs px-3 py-1.5 rounded-lg border border-[#7A3E2D]/15 flex items-center gap-1.5 transition-colors active:scale-95 shadow-sm"
-                >
-                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copied ? "Copied!" : "Copy Text"}</span>
-                </button>
+                {displayLettering ? (
+                  <button
+                    type="button"
+                    onClick={handleCopyLettering}
+                    className="bg-[#F9F2EE] hover:bg-[#EEE7E3] text-[#4C0816] font-bold text-xs px-3 py-1.5 rounded-lg border border-[#7A3E2D]/15 flex items-center gap-1.5 transition-colors active:scale-95 shadow-sm"
+                  >
+                    {copied ? <Check className="w-3.5 h-3.5 text-emerald-700" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copied ? "Copied!" : "Copy Text"}</span>
+                  </button>
+                ) : null}
               </div>
 
               {/* Lettering Display Box */}
@@ -371,9 +375,15 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
                 <span className="text-[11px] uppercase tracking-widest text-[#71594D] font-bold">
                   Exact Board Script
                 </span>
-                <span className="font-headline text-3xl italic font-bold text-[#4C0816] tracking-wide select-all py-1">
-                  “{displayLettering}”
-                </span>
+                {displayLettering ? (
+                  <span className="font-headline text-3xl italic font-bold text-[#4C0816] tracking-wide select-all py-1">
+                    “{displayLettering}”
+                  </span>
+                ) : (
+                  <span className="font-body text-sm italic text-[#71594D] py-2">
+                    (No custom inscription requested)
+                  </span>
+                )}
               </div>
 
               {/* Script Style Instructions */}
@@ -397,7 +407,10 @@ export default function CakeDecorationDetail({ orderId = "CC-2609-881" }: Detail
               {displayFrosting ? (
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="flex items-center gap-2 bg-[#F9F2EE] px-3 py-1.5 rounded-full border border-[#7A3E2D]/15">
-                    <span className="w-5 h-5 rounded-full bg-[#F4C2C2] border border-[#7A3E2D]/30 shadow-sm inline-block shrink-0"></span>
+                    <span
+                      className="w-5 h-5 rounded-full border border-[#7A3E2D]/30 shadow-sm inline-block shrink-0"
+                      style={{ backgroundColor: getFrostingHex(displayFrosting) }}
+                    ></span>
                     <span className="text-xs font-semibold text-[#1D1B19]">{displayFrosting}</span>
                     <span className="text-[10px] text-[#71594D]">(Outer)</span>
                   </div>

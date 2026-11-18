@@ -177,6 +177,15 @@ export interface ClientDictionary {
     confirmOrderBtn: string;
     recordVoiceBtn: string;
     stopRecordingBtn: string;
+    extractErrorNotice: string;
+    fromYourDescriptionTag: string;
+    useDescriptionInsteadBtn: string;
+    youMentionedPrefix: string;
+    willUseConfirmedPrefix: string;
+    tierSingular: string;
+    tierPlural: string;
+    noLetteringLabel: string;
+    detectedThemePrefix: string;
   };
   cart: {
     pageTitle: string;

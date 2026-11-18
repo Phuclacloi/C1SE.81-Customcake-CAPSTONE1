@@ -206,14 +206,16 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
             </div>
 
             {/* Board Lettering Box */}
-            <div className="bg-[#FFF8F4] p-3.5 rounded-xl border border-[#7A3E2D]/15 flex flex-col gap-1">
-              <span className="text-[10px] font-bold text-[#71594D] uppercase tracking-wider">
-                Lettering on Cake Board:
-              </span>
-              <span className="font-serif italic font-bold text-base text-[#4C0816]">
-                "Happy 5th Birthday An"
-              </span>
-            </div>
+            {((task as any).letteringText || (task as any).lettering_text) ? (
+              <div className="bg-[#FFF8F4] p-3.5 rounded-xl border border-[#7A3E2D]/15 flex flex-col gap-1">
+                <span className="text-[10px] font-bold text-[#71594D] uppercase tracking-wider">
+                  Lettering on Cake Board:
+                </span>
+                <span className="font-serif italic font-bold text-base text-[#4C0816]">
+                  &ldquo;{(task as any).letteringText || (task as any).lettering_text}&rdquo;
+                </span>
+              </div>
+            ) : null}
 
             {/* Special Customer Taste Request Box */}
             <div className="bg-[#FFDEA4]/40 p-3.5 rounded-xl border border-[#C9A45C]/40 flex items-start gap-2.5">
@@ -223,8 +225,7 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
                   Special Customer Taste Request:
                 </span>
                 <p className="text-[#280006] font-semibold mt-0.5">
-                  {task.customerNote ||
-                    "Extra moist sponge requested. Do not over-bake. Keep crumb soft and tender for family party."}
+                  {task.customerNote || "Standard artisanal taste and sponge profile."}
                 </p>
               </div>
             </div>

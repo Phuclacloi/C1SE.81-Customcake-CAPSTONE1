@@ -610,6 +610,83 @@ function getPaxText(paxLabel: string, locale: "en" | "vi"): string {
   return paxLabel.replace("people", "người").replace("(Standard)", "(Tiêu chuẩn)");
 }
 
+interface PromptSpecsSnapshot {
+  occasion: string;
+  frostingColorName: string;
+  spongeId: string;
+  tiers: 1 | 2;
+  diameterCm: number;
+  letteringText: string;
+  explanations: {
+    lettering?: string;
+    frosting?: string;
+    sponge?: string;
+    architecture?: string;
+    occasion?: string;
+  };
+  sources: Record<string, string>;
+  explicitExtracted: Record<string, unknown>;
+  themeRaw?: string;
+  themeEn?: string;
+  themeSlug?: string;
+}
+
+function resolveOccasionName(raw?: string | null): string {
+  const val = String(raw || "").trim();
+  if (!val) return "Birthday";
+  const matched = OCCASIONS.find(
+    (o) => o.name.toLowerCase() === val.toLowerCase() || o.id.toLowerCase() === val.toLowerCase()
+  );
+  return matched ? matched.name : "Birthday";
+}
+
+function resolveFrostingColor(raw?: string | null): ColorSwatch {
+  const val = String(raw || "").trim().toLowerCase();
+  if (!val) return PASTEL_PALETTE[4];
+  const matched = PASTEL_PALETTE.find((c) => c.name.toLowerCase() === val);
+  return matched || PASTEL_PALETTE[4];
+}
+
+function resolveSpongeFlavor(raw?: string | null): SpongeFlavorOption {
+  const val = String(raw || "").trim().toLowerCase();
+  if (!val) return SPONGE_FLAVORS[1];
+  const exact = SPONGE_FLAVORS.find(
+    (sp) => sp.name.toLowerCase() === val || sp.id.toLowerCase() === val
+  );
+  if (exact) return exact;
+  if (val.includes("chocolate") || val.includes("valrhona") || val.includes("cocoa") || val.includes("socola")) {
+    return SPONGE_FLAVORS[0];
+  }
+  if (val.includes("red velvet")) {
+    return SPONGE_FLAVORS[2];
+  }
+  if (val.includes("matcha") || val.includes("green tea") || val.includes("tra xanh")) {
+    return SPONGE_FLAVORS[3];
+  }
+  if (val.includes("earl grey") || val.includes("lavender") || val.includes("ba tuoc")) {
+    return SPONGE_FLAVORS[4];
+  }
+  if (val.includes("vanilla") || val.includes("vanille")) {
+    return SPONGE_FLAVORS[1];
+  }
+  return SPONGE_FLAVORS[1];
+}
+
+function resolveArchitecture(rawTiers?: unknown, rawDiameter?: unknown): { tiers: 1 | 2; diameterCm: number } {
+  const tiers: 1 | 2 = Number(rawTiers) >= 2 ? 2 : 1;
+  const parsed = Number(rawDiameter);
+  const validSizes = [16, 20, 24, 28];
+  let diameterCm = validSizes.includes(parsed)
+    ? parsed
+    : Number.isFinite(parsed) && parsed > 0
+    ? validSizes.reduce((prev, curr) => (Math.abs(curr - parsed) < Math.abs(prev - parsed) ? curr : prev), 20)
+    : 20;
+  if (tiers === 2 && diameterCm < 20) {
+    diameterCm = 20;
+  }
+  return { tiers, diameterCm };
+}
+
 export default function StudioView() {
   const { locale, t, formatCategoryLabel } = useClientTranslation();
   const router = useRouter();
@@ -640,6 +717,9 @@ export default function StudioView() {
     architecture?: string;
     occasion?: string;
   }>({});
+  const [promptSpecs, setPromptSpecs] = useState<PromptSpecsSnapshot | null>(null);
+  const [specSources, setSpecSources] = useState<Record<string, string>>({});
+  const [extractErrorBanner, setExtractErrorBanner] = useState(false);
 
   const effectiveOccasion =
     isCustomOccasionActive && customOccasionNote.trim()
@@ -1227,12 +1307,12 @@ export default function StudioView() {
           if (finalSpeech) {
             setVoiceTranscript(finalSpeech);
             setPromptText(finalSpeech);
-            syncSpecsFromText(finalSpeech);
+            void fetchAndApplyExtractedSpecs(finalSpeech);
           }
         } else if (liveText) {
           setVoiceTranscript(liveText);
           setPromptText(liveText);
-          syncSpecsFromText(liveText);
+          void fetchAndApplyExtractedSpecs(liveText);
         }
       } catch (err) {
         console.warn("Voice transcribe network warning:", err);
@@ -1251,7 +1331,6 @@ export default function StudioView() {
             onLivePreview: (interim) => {
               setVoiceTranscript(interim);
               setPromptText(interim);
-              syncSpecsFromText(interim);
             },
             onSilenceAutoStop: () => {
               handleToggleVoice();
@@ -1282,136 +1361,161 @@ export default function StudioView() {
     }
   };
 
-  const syncSpecsFromText = (text: string) => {
-    if (!text) return;
-    const t = text.toLowerCase();
+  const resetToNeutralSpecs = () => {
+    setSelectedOccasion("Birthday");
+    setIsCustomOccasionActive(false);
+    setCustomOccasionNote("");
+    setSelectedTiers(1);
+    setSelectedSizeCm(20);
+    setSelectedSponge(SPONGE_FLAVORS[1]);
+    setSelectedColor(PASTEL_PALETTE[4]);
+    setLetteringTextInput("");
+    setSpecExplanations({});
+  };
 
-    let extractedLettering = "";
-    const loiChucMatch = text.match(/(?:lời chúc|loi chuc|ghi chữ|ghi chu|viết chữ|viet chu|chữ|chu|ghi|viết|viet)\s*[:"“]?\s*([^,.\n]+)/i);
-    if (loiChucMatch && loiChucMatch[1]) {
-      extractedLettering = loiChucMatch[1].replace(/["”]/g, "").trim();
-    } else {
-      const bdayMatch = text.match(/chúc mừng sinh nhật\s+([A-Za-zÀ-ỹ0-9\s]{2,25})/i);
-      if (bdayMatch && bdayMatch[1]) {
-        const potentialName = bdayMatch[1].replace(/["”]/g, "").trim();
-        if (!potentialName.match(/^(bánh|cake|bằng|voi|cho|dễ thương|đẹp)$/i)) {
-          extractedLettering = `Happy Birthday ${potentialName}`;
+  const applyExtractedSpecs = (data: Record<string, any>) => {
+    const rawSpecs = (data?.specs && typeof data.specs === "object" ? data.specs : data) || {};
+    const rawSources = (data?.sources && typeof data.sources === "object" ? data.sources : {}) as Record<string, string>;
+    const rawHints = (data?.prompt_hints && typeof data.prompt_hints === "object" ? data.prompt_hints : {}) as Record<string, any>;
+    const explicitExtracted =
+      rawHints.explicit_extracted && typeof rawHints.explicit_extracted === "object"
+        ? (rawHints.explicit_extracted as Record<string, unknown>)
+        : {};
+    const themeRaw =
+      typeof rawHints.theme_raw === "string" && rawHints.theme_raw.trim()
+        ? rawHints.theme_raw.trim()
+        : undefined;
+    const themeEn =
+      typeof rawHints.theme_en === "string" && rawHints.theme_en.trim()
+        ? rawHints.theme_en.trim()
+        : undefined;
+    const themeSlug =
+      typeof rawHints.theme_slug === "string" && rawHints.theme_slug.trim()
+        ? rawHints.theme_slug.trim()
+        : undefined;
+
+    const resolvedOccasion = resolveOccasionName(rawSpecs.occasion);
+    const resolvedColor = resolveFrostingColor(rawSpecs.frosting_color);
+    const resolvedSponge = resolveSpongeFlavor(rawSpecs.sponge_flavor);
+    const { tiers: resolvedTiers, diameterCm: resolvedDiameter } = resolveArchitecture(
+      rawSpecs.tiers,
+      rawSpecs.diameter_cm
+    );
+    const resolvedLettering =
+      typeof rawSpecs.lettering_text === "string" ? rawSpecs.lettering_text.trim() : "";
+
+    const explanations = {
+      lettering: rawSpecs.lettering_explanation || undefined,
+      frosting: rawSpecs.frosting_explanation || undefined,
+      sponge: rawSpecs.sponge_explanation || undefined,
+      architecture: rawSpecs.architecture_explanation || undefined,
+      occasion: rawSpecs.occasion_explanation || undefined,
+    };
+
+    setSelectedOccasion(resolvedOccasion);
+    setIsCustomOccasionActive(false);
+    setCustomOccasionNote("");
+    setLetteringTextInput(resolvedLettering);
+    setSelectedColor(resolvedColor);
+    setSelectedSponge(resolvedSponge);
+    setSelectedTiers(resolvedTiers);
+    setSelectedSizeCm(resolvedDiameter);
+    setSpecExplanations(explanations);
+    setSpecSources(rawSources);
+    setExtractErrorBanner(false);
+    setPromptSpecs({
+      occasion: resolvedOccasion,
+      frostingColorName: resolvedColor.name,
+      spongeId: resolvedSponge.id,
+      tiers: resolvedTiers,
+      diameterCm: resolvedDiameter,
+      letteringText: resolvedLettering,
+      explanations,
+      sources: rawSources,
+      explicitExtracted,
+      themeRaw,
+      themeEn,
+      themeSlug,
+    });
+  };
+
+  const fetchAndApplyExtractedSpecs = async (
+    textToExtract: string,
+    options?: { alertOnDisabled?: boolean }
+  ): Promise<{ blocked?: boolean; ok: boolean }> => {
+    const trimmed = textToExtract.trim();
+    if (!trimmed) {
+      resetToNeutralSpecs();
+      setPromptSpecs(null);
+      setSpecSources({});
+      setExtractErrorBanner(false);
+      return { ok: true };
+    }
+    const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+    try {
+      const extractResp = await fetch(`${apiBase}/client/studio/extract-specs`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt_text: trimmed }),
+      });
+      if (!extractResp.ok) {
+        throw new Error(`extract-specs HTTP ${extractResp.status}`);
+      }
+      const extractJson = await extractResp.json();
+      if (
+        extractJson.status === 0 &&
+        (extractJson.code === "STUDIO_OPTION_DISABLED" ||
+          extractJson.code === "STUDIO_DAILY_LIMIT")
+      ) {
+        if (options?.alertOnDisabled) {
+          setPoliceChiefAlert({
+            title: t.studio.optionUnavailableTitle,
+            message:
+              extractJson.message ||
+              "Voice & Prompt studio is currently unavailable.",
+          });
         }
+        return { blocked: true, ok: false };
       }
-    }
-
-    if (extractedLettering.length >= 2) {
-      const cleanedWords = extractedLettering.replace(/\b(dễ thương|cute|đẹp|nha|nhé|nhe|ạ|ạ\b)/gi, "").trim();
-      const finalLettering = (cleanedWords || extractedLettering).trim();
-      const capitalized = finalLettering.charAt(0).toUpperCase() + finalLettering.slice(1);
-      setLetteringTextInput(capitalized);
-    } else {
-      setLetteringTextInput("");
-    }
-
-    if (t.includes("sinh nhật") || t.includes("birthday")) {
-      setSelectedOccasion("Birthday");
-    } else if (t.includes("cưới") || t.includes("wedding")) {
-      setSelectedOccasion("Wedding Banquet");
-    } else if (t.includes("kỷ niệm") || t.includes("anniversary")) {
-      setSelectedOccasion("Anniversary");
-    } else if (t.includes("nhà giáo") || t.includes("thầy") || t.includes("cô") || t.includes("20/11") || t.includes("teacher") || t.includes("tri ân")) {
-      setSelectedOccasion("Teachers' Day Celebration");
-      if (!extractedLettering) {
-        setLetteringTextInput("Tri Ân Thầy Cô 20/11");
+      if (extractJson.status === 1 && extractJson.data) {
+        applyExtractedSpecs(extractJson.data);
+        return { ok: true };
       }
-    } else if (t.includes("tiệc") || t.includes("party")) {
-      setSelectedOccasion("Celebration & Party");
+      throw new Error(extractJson.message || "extract-specs returned non-success status");
+    } catch (err) {
+      console.warn("extract-specs API warning:", err);
+      resetToNeutralSpecs();
+      setPromptSpecs(null);
+      setSpecSources({});
+      setExtractErrorBanner(true);
+      return { ok: false };
     }
+  };
 
-    if (t.includes("naruto") || t.includes("màu cam") || t.includes("cam") || t.includes("orange")) {
-      const orangeColor = PASTEL_PALETTE.find((c) => c.name === "Butter Cream") || PASTEL_PALETTE[4];
-      setSelectedColor(orangeColor);
-    } else if (t.includes("màu đỏ") || t.includes("đỏ") || t.includes("do") || t.includes("red") || t.includes("spiderman") || t.includes("spider-man") || t.includes("người nhện")) {
-      const redColor = PASTEL_PALETTE.find((c) => c.name === "Ruby Red") || PASTEL_PALETTE[2];
-      setSelectedColor(redColor);
-    } else if (t.includes("màu đen") || t.includes("đen") || t.includes("batman") || t.includes("black") || t.includes("socola đen")) {
-      const darkColor = PASTEL_PALETTE.find((c) => c.name === "Soft Ganache") || PASTEL_PALETTE[12];
-      setSelectedColor(darkColor);
-    } else if (t.includes("màu vàng") || t.includes("vang") || t.includes("yellow") || t.includes("minion")) {
-      const yellowColor = PASTEL_PALETTE.find((c) => c.name === "Butter Cream") || PASTEL_PALETTE[4];
-      setSelectedColor(yellowColor);
-    } else if (t.includes("màu hồng") || t.includes("hong") || t.includes("pink") || t.includes("công chúa") || t.includes("princess") || t.includes("barbie")) {
-      const pinkColor = PASTEL_PALETTE.find((c) => c.name === "Blush Pink") || PASTEL_PALETTE[0];
-      setSelectedColor(pinkColor);
-    } else if (t.includes("màu xanh lá") || t.includes("matcha") || t.includes("xanh mint") || t.includes("mint")) {
-      const greenColor = PASTEL_PALETTE.find((c) => c.name === "Fresh Mint") || PASTEL_PALETTE[6];
-      setSelectedColor(greenColor);
-    } else if (t.includes("màu xanh dương") || t.includes("xanh biển") || t.includes("sky blue") || t.includes("elsa") || t.includes("frozen") || t.includes("doraemon") || t.includes("doremon") || t.includes("đoremon")) {
-      const blueColor = PASTEL_PALETTE.find((c) => c.name === "Sky Blue") || PASTEL_PALETTE[8];
-      setSelectedColor(blueColor);
-    } else if (t.includes("màu trắng") || t.includes("trang") || t.includes("white")) {
-      const whiteColor = PASTEL_PALETTE.find((c) => c.name === "Pure White") || PASTEL_PALETTE[11];
-      setSelectedColor(whiteColor);
-    } else if (t.includes("màu tím") || t.includes("tim") || t.includes("lavender")) {
-      const purpleColor = PASTEL_PALETTE.find((c) => c.name === "Baby Lavender") || PASTEL_PALETTE[9];
-      setSelectedColor(purpleColor);
-    } else if (t.includes("nhà giáo") || t.includes("thầy") || t.includes("cô") || t.includes("20/11") || t.includes("teacher") || t.includes("tri ân")) {
-      const yellowColor = PASTEL_PALETTE.find((c) => c.name === "Pastel Lemon") || PASTEL_PALETTE[5];
-      setSelectedColor(yellowColor);
-    } else {
-      const neutralColor = PASTEL_PALETTE.find((c) => c.name === "Butter Cream") || PASTEL_PALETTE[4];
-      setSelectedColor(neutralColor);
-    }
-
-    if (t.includes("2 tầng") || t.includes("hai tầng") || t.includes("double tier") || t.includes("2-tier") || t.includes("cưới") || t.includes("wedding banquet")) {
-      setSelectedTiers(2);
-    } else {
-      setSelectedTiers(1);
-    }
-
-    if (t.includes("socola") || t.includes("chocolate") || t.includes("sô cô la") || t.includes("batman")) {
-      const choc = SPONGE_FLAVORS.find((s) => s.id === "sp-choc");
-      if (choc) setSelectedSponge(choc);
-    } else if (t.includes("red velvet") || t.includes("nhung đỏ")) {
-      const rv = SPONGE_FLAVORS.find((s) => s.id === "sp-redvelvet");
-      if (rv) setSelectedSponge(rv);
-    } else if (t.includes("matcha") || t.includes("trà xanh")) {
-      const mt = SPONGE_FLAVORS.find((s) => s.id === "sp-matcha");
-      if (mt) setSelectedSponge(mt);
-    } else if (t.includes("bá tước") || t.includes("earl grey")) {
-      const eg = SPONGE_FLAVORS.find((s) => s.id === "sp-earlgrey");
-      if (eg) setSelectedSponge(eg);
-    } else if (t.includes("nhà giáo") || t.includes("thầy") || t.includes("cô") || t.includes("20/11") || t.includes("teacher") || t.includes("tri ân")) {
-      const eg = SPONGE_FLAVORS.find((s) => s.id === "sp-earlgrey") || SPONGE_FLAVORS[4];
-      setSelectedSponge(eg);
-    } else {
-      const vani = SPONGE_FLAVORS.find((s) => s.id === "sp-vani") || SPONGE_FLAVORS[1];
-      setSelectedSponge(vani);
-    }
-
-    if (t.includes("16cm") || t.includes("16 cm")) setSelectedSizeCm(16);
-    else if (t.includes("24cm") || t.includes("24 cm")) setSelectedSizeCm(24);
-    else if (t.includes("28cm") || t.includes("28 cm")) setSelectedSizeCm(28);
-    else setSelectedSizeCm(20);
-
-    if (t.includes("nhà giáo") || t.includes("thầy") || t.includes("cô") || t.includes("20/11") || t.includes("teacher") || t.includes("tri ân")) {
-      setSpecExplanations({
-        occasion: "National educator tribute celebration honoring mentors and teachers with deep gratitude",
-        lettering: "Heartfelt traditional Vietnamese tribute banner honoring educators on 20/11",
-        frosting: "Warm academic pastel tone expressing gratitude and honor",
-        sponge: "Aromatic bergamot black tea crumb favored for educator gatherings",
-        architecture: "Standard 1 Tier (20cm, 8–10 servings) ideal for gifting teachers",
-      });
-    } else {
-      setSpecExplanations({
-        occasion: "Theme matched to celebration",
-        lettering: "Optional inscription on presentation board",
-        frosting: "Matched to theme & natural palette",
-        sponge: "Standard airy chiffon base",
-        architecture: "Standard celebration sizing (8–10 servings)",
-      });
-    }
+  const handleRestorePromptSpecs = () => {
+    if (!promptSpecs) return;
+    setSelectedOccasion(promptSpecs.occasion);
+    setIsCustomOccasionActive(false);
+    setCustomOccasionNote("");
+    setSelectedTiers(promptSpecs.tiers);
+    setSelectedSizeCm(promptSpecs.diameterCm);
+    const sp = SPONGE_FLAVORS.find((item) => item.id === promptSpecs.spongeId) || SPONGE_FLAVORS[1];
+    setSelectedSponge(sp);
+    const clr = PASTEL_PALETTE.find((item) => item.name === promptSpecs.frostingColorName) || PASTEL_PALETTE[4];
+    setSelectedColor(clr);
+    setLetteringTextInput(promptSpecs.letteringText);
+    setSpecExplanations(promptSpecs.explanations);
+    setSpecSources(promptSpecs.sources);
   };
 
   const [isValidatingPrompt, setIsValidatingPrompt] = useState(false);
 
   const handleProceedToConfirmSpecs = async () => {
+    if (creationMode === "FORM_SPECS") {
+      setPromptSpecs(null);
+      setSpecSources({});
+      setExtractErrorBanner(false);
+    }
     if (creationMode === "PROMPT_VOICE") {
       if (!promptText.trim()) {
         setPoliceChiefAlert({
@@ -1439,67 +1543,19 @@ export default function StudioView() {
           return;
         }
 
-        const extractResp = await fetch(`${apiBase}/client/studio/extract-specs`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ prompt_text: promptText }),
+        const extractResult = await fetchAndApplyExtractedSpecs(promptText, {
+          alertOnDisabled: true,
         });
-        const extractJson = await extractResp.json();
-        if (
-          extractJson.status === 0 &&
-          (extractJson.code === "STUDIO_OPTION_DISABLED" ||
-            extractJson.code === "STUDIO_DAILY_LIMIT")
-        ) {
-          setPoliceChiefAlert({
-            title: "Studio Option Unavailable",
-            message:
-              extractJson.message ||
-              "Voice & Prompt studio is currently unavailable.",
-          });
+        if (extractResult.blocked) {
           setIsValidatingPrompt(false);
           return;
         }
-        if (extractJson.status === 1 && extractJson.data) {
-          const s = extractJson.data;
-          if (s.occasion) {
-            setSelectedOccasion(s.occasion);
-          }
-          if (s.lettering_text !== undefined && s.lettering_text !== null) {
-            setLetteringTextInput(s.lettering_text);
-          }
-          if (s.frosting_color) {
-            const foundColor = PASTEL_PALETTE.find(
-              (c) => c.name.toLowerCase() === s.frosting_color.toLowerCase()
-            );
-            if (foundColor) setSelectedColor(foundColor);
-          }
-          if (s.sponge_flavor) {
-            const foundSponge = SPONGE_FLAVORS.find(
-              (sp) => sp.name.toLowerCase() === s.sponge_flavor.toLowerCase() ||
-                      sp.id.toLowerCase() === s.sponge_flavor.toLowerCase() ||
-                      s.sponge_flavor.toLowerCase().includes(sp.name.toLowerCase().split(" ")[0])
-            );
-            if (foundSponge) setSelectedSponge(foundSponge);
-          }
-          if (s.tiers) {
-            setSelectedTiers(s.tiers === 2 ? 2 : 1);
-          }
-          if (s.diameter_cm) {
-            setSelectedSizeCm(Number(s.diameter_cm));
-          }
-          setSpecExplanations({
-            lettering: s.lettering_explanation,
-            frosting: s.frosting_explanation,
-            sponge: s.sponge_explanation,
-            architecture: s.architecture_explanation,
-            occasion: s.occasion_explanation,
-          });
-        } else {
-          syncSpecsFromText(promptText);
-        }
       } catch (err) {
         console.warn("Scope pre-check / extract-specs network warning:", err);
-        syncSpecsFromText(promptText);
+        resetToNeutralSpecs();
+        setPromptSpecs(null);
+        setSpecSources({});
+        setExtractErrorBanner(true);
       } finally {
         setIsValidatingPrompt(false);
       }
@@ -1626,14 +1682,6 @@ export default function StudioView() {
       );
 
       if (json.data && json.data.concepts && json.data.concepts.length > 0) {
-        if (json.data.feasibility) {
-          if (json.data.feasibility.tiers) {
-            setSelectedTiers(json.data.feasibility.tiers >= 2 ? 2 : 1);
-          }
-          if (json.data.feasibility.base_diameter_cm) {
-            setSelectedSizeCm(Math.round(json.data.feasibility.base_diameter_cm));
-          }
-        }
         const mappedConcepts = json.data.concepts.map((c: any) => ({
           id: c.id,
           title: c.title,
@@ -2963,7 +3011,13 @@ export default function StudioView() {
                   </li>
                   <li className="flex justify-between pb-2 border-b border-[#7A3E2D]/10">
                     <span className="text-[#71594D]">{locale === "vi" ? "Chữ viết trên bánh:" : "Board Lettering:"}</span>
-                    <strong className="text-[#4C0816] italic">&ldquo;{letteringText}&rdquo;</strong>
+                    <strong className="text-[#4C0816] italic">
+                      {letteringText.trim()
+                        ? `“${letteringText.trim()}”`
+                        : locale === "vi"
+                        ? "Không có"
+                        : "None"}
+                    </strong>
                   </li>
                 </ul>
 
@@ -3147,6 +3201,111 @@ export default function StudioView() {
   }
 
   if (stage === "CONFIRM_SPECS") {
+    const isOccasionFromPrompt =
+      creationMode === "PROMPT_VOICE" &&
+      specSources.occasion === "prompt" &&
+      effectiveOccasion === promptSpecs?.occasion;
+    const isArchitectureFromPrompt =
+      creationMode === "PROMPT_VOICE" &&
+      ((specSources.tiers === "prompt" && selectedTiers === promptSpecs?.tiers) ||
+        (specSources.diameter_cm === "prompt" && selectedSizeCm === promptSpecs?.diameterCm));
+    const isSpongeFromPrompt =
+      creationMode === "PROMPT_VOICE" &&
+      specSources.sponge_flavor === "prompt" &&
+      selectedSponge.id === promptSpecs?.spongeId;
+    const isFrostingFromPrompt =
+      creationMode === "PROMPT_VOICE" &&
+      specSources.frosting_color === "prompt" &&
+      selectedColor.name === promptSpecs?.frostingColorName;
+    const isLetteringFromPrompt =
+      creationMode === "PROMPT_VOICE" &&
+      specSources.lettering_text === "prompt" &&
+      letteringText.trim() === (promptSpecs?.letteringText || "").trim();
+
+    const mentionedParts: string[] = [];
+    const confirmedParts: string[] = [];
+
+    if (creationMode === "PROMPT_VOICE" && promptSpecs) {
+      const formatColorLabel = (colorName: string) =>
+        locale === "vi" ? COLOR_VI[colorName] ?? colorName : colorName;
+      const formatSpongeLabel = (spongeId: string) => {
+        const sp = SPONGE_FLAVORS.find((s) => s.id === spongeId);
+        if (!sp) return spongeId;
+        return locale === "vi" ? SPONGE_VI[sp.id]?.name ?? sp.name : sp.name;
+      };
+      const formatOccasionLabel = (occ: string) =>
+        locale === "vi" ? OCCASION_VI[occ] ?? occ : occ;
+      const formatArchLabel = (tiers: number, cm: number) =>
+        `${tiers} ${tiers === 1 ? t.studio.tierSingular : t.studio.tierPlural} (${cm}cm)`;
+
+      const explicitColor =
+        typeof promptSpecs.explicitExtracted?.frosting_color === "string"
+          ? resolveFrostingColor(promptSpecs.explicitExtracted.frosting_color).name
+          : promptSpecs.frostingColorName;
+      if (selectedColor.name !== explicitColor || selectedColor.name !== promptSpecs.frostingColorName) {
+        mentionedParts.push(formatColorLabel(explicitColor));
+        confirmedParts.push(formatColorLabel(selectedColor.name));
+      }
+
+      const explicitTiers =
+        promptSpecs.explicitExtracted?.tiers !== undefined
+          ? Number(promptSpecs.explicitExtracted.tiers) >= 2
+            ? 2
+            : 1
+          : promptSpecs.tiers;
+      const explicitDiameter =
+        promptSpecs.explicitExtracted?.diameter_cm !== undefined
+          ? resolveArchitecture(explicitTiers, promptSpecs.explicitExtracted.diameter_cm).diameterCm
+          : promptSpecs.diameterCm;
+      if (
+        selectedTiers !== explicitTiers ||
+        selectedSizeCm !== explicitDiameter ||
+        selectedTiers !== promptSpecs.tiers ||
+        selectedSizeCm !== promptSpecs.diameterCm
+      ) {
+        mentionedParts.push(formatArchLabel(explicitTiers, explicitDiameter));
+        confirmedParts.push(formatArchLabel(selectedTiers, selectedSizeCm));
+      }
+
+      const explicitSpongeId =
+        typeof promptSpecs.explicitExtracted?.sponge_flavor === "string"
+          ? resolveSpongeFlavor(promptSpecs.explicitExtracted.sponge_flavor).id
+          : promptSpecs.spongeId;
+      if (selectedSponge.id !== explicitSpongeId || selectedSponge.id !== promptSpecs.spongeId) {
+        mentionedParts.push(formatSpongeLabel(explicitSpongeId));
+        confirmedParts.push(formatSpongeLabel(selectedSponge.id));
+      }
+
+      const explicitOccasion =
+        typeof promptSpecs.explicitExtracted?.occasion === "string"
+          ? resolveOccasionName(promptSpecs.explicitExtracted.occasion)
+          : promptSpecs.occasion;
+      if (effectiveOccasion !== explicitOccasion || effectiveOccasion !== promptSpecs.occasion) {
+        mentionedParts.push(formatOccasionLabel(explicitOccasion));
+        confirmedParts.push(formatOccasionLabel(effectiveOccasion));
+      }
+
+      const explicitLettering =
+        typeof promptSpecs.explicitExtracted?.lettering_text === "string"
+          ? promptSpecs.explicitExtracted.lettering_text.trim()
+          : promptSpecs.letteringText.trim();
+      if (
+        letteringText.trim() !== explicitLettering ||
+        letteringText.trim() !== promptSpecs.letteringText.trim()
+      ) {
+        mentionedParts.push(explicitLettering ? `"${explicitLettering}"` : t.studio.noLetteringLabel);
+        confirmedParts.push(letteringText.trim() ? `"${letteringText.trim()}"` : t.studio.noLetteringLabel);
+      }
+    }
+    const hasPromptDivergence = mentionedParts.length > 0;
+
+    const detectedThemeDisplay = (() => {
+      if (creationMode !== "PROMPT_VOICE" || !promptSpecs || extractErrorBanner) return "";
+      if (promptSpecs.themeRaw) return promptSpecs.themeRaw;
+      if (promptSpecs.themeEn) return promptSpecs.themeEn;
+      return "";
+    })();
+
     return (
       <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
         {renderPoliceChiefModal()}
@@ -3262,55 +3421,67 @@ export default function StudioView() {
                     <p className="text-xs sm:text-sm font-semibold text-[#280006] italic bg-white/90 p-3 rounded-xl border border-[#7A3E2D]/15">
                       &ldquo;{promptText || (locale === "vi" ? "Chưa nhập mô tả" : "No prompt entered")}&rdquo;
                     </p>
-                    <div className="bg-[#D8F3DC]/70 p-3 rounded-xl border border-[#2D6A4F]/20 text-xs text-[#2D6A4F] flex items-start gap-2">
-                      <Icon name="tips_and_updates" className="text-[18px] shrink-0 mt-0.5" />
-                      <div className="leading-relaxed">
-                        <strong>
-                          {locale === "vi"
-                            ? "Gợi ý thông số từ mô tả của bạn:"
-                            : "Extracted Details & Suggestions:"}
-                        </strong>
-                        <ul className="list-disc list-inside mt-1 space-y-0.5 text-[11px] text-[#2D6A4F]">
-                          <li>
-                            {locale === "vi" ? "Dịp kỷ niệm:" : "Celebration Occasion:"}{" "}
-                            <strong>{locale === "vi" ? OCCASION_VI[effectiveOccasion] ?? effectiveOccasion : effectiveOccasion}</strong>{" "}
-                            <em>({specExplanations.occasion || (locale === "vi" ? "Phù hợp theo dịp lễ" : "Theme matched to celebration")})</em>
-                          </li>
-                          <li>
-                            {locale === "vi" ? "Chữ viết trên bánh:" : "Board Inscription:"}{" "}
-                            {letteringText ? (
-                              <strong>&ldquo;{letteringText}&rdquo;</strong>
-                            ) : (
-                              <em>
-                                {locale === "vi"
-                                  ? "Không có (Tuỳ chọn — có thể để trống hoặc nhập bên dưới)"
-                                  : "None (Optional — leave empty or customize below)"}
-                              </em>
-                            )}{" "}
-                            {specExplanations.lettering && <em>({specExplanations.lettering})</em>}
-                          </li>
-                          <li>
-                            {locale === "vi" ? "Màu kem phủ:" : "Frosting Tone:"}{" "}
-                            <strong>{locale === "vi" ? COLOR_VI[selectedColor.name] ?? selectedColor.name : selectedColor.name}</strong>{" "}
-                            <em>({specExplanations.frosting || (locale === "vi" ? "Màu sắc hài hòa tự nhiên" : "Matched to theme & natural palette")})</em>
-                          </li>
-                          <li>
-                            {locale === "vi" ? "Hương vị cốt bánh:" : "Sponge Flavor:"}{" "}
-                            <strong>{locale === "vi" ? SPONGE_VI[selectedSponge.id]?.name ?? selectedSponge.name : selectedSponge.name}</strong>{" "}
-                            <em>({specExplanations.sponge || (locale === "vi" ? "Cốt bánh bông lan mềm xốp" : "Standard airy chiffon base")})</em>
-                          </li>
-                          <li>
-                            {locale === "vi" ? "Kiểu dáng:" : "Architecture:"}{" "}
-                            <strong>
-                              {locale === "vi"
-                                ? `${selectedTiers === 1 ? "1 tầng" : "2 tầng"} (${selectedSizeCm}cm)`
-                                : `${selectedTiers === 1 ? "1 Tier" : "2 Tiers"} (${selectedSizeCm}cm)`}
-                            </strong>{" "}
-                            <em>({specExplanations.architecture || (locale === "vi" ? "Kích thước tiêu chuẩn" : "Standard celebration sizing")})</em>
-                          </li>
-                        </ul>
+                    {detectedThemeDisplay && (
+                      <div className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#7A3E2D]/20 text-xs text-[#4C0816]">
+                        <span className="font-semibold text-[#71594D]">{t.studio.detectedThemePrefix}</span>
+                        <span className="font-bold text-[#4C0816]">{detectedThemeDisplay}</span>
                       </div>
-                    </div>
+                    )}
+                    {extractErrorBanner ? (
+                      <div className="bg-[#FFF8F4] px-3.5 py-2.5 rounded-xl border border-[#7A3E2D]/25 text-xs text-[#71594D]">
+                        {t.studio.extractErrorNotice}
+                      </div>
+                    ) : (
+                      <div className="bg-[#D8F3DC]/70 p-3 rounded-xl border border-[#2D6A4F]/20 text-xs text-[#2D6A4F] flex items-start gap-2">
+                        <Icon name="tips_and_updates" className="text-[18px] shrink-0 mt-0.5" />
+                        <div className="leading-relaxed">
+                          <strong>
+                            {locale === "vi"
+                              ? "Gợi ý thông số từ mô tả của bạn:"
+                              : "Extracted Details & Suggestions:"}
+                          </strong>
+                          <ul className="list-disc list-inside mt-1 space-y-0.5 text-[11px] text-[#2D6A4F]">
+                            <li>
+                              {locale === "vi" ? "Dịp kỷ niệm:" : "Celebration Occasion:"}{" "}
+                              <strong>{locale === "vi" ? OCCASION_VI[effectiveOccasion] ?? effectiveOccasion : effectiveOccasion}</strong>{" "}
+                              <em>({specExplanations.occasion || (locale === "vi" ? "Phù hợp theo dịp lễ" : "Theme matched to celebration")})</em>
+                            </li>
+                            <li>
+                              {locale === "vi" ? "Chữ viết trên bánh:" : "Board Inscription:"}{" "}
+                              {letteringText ? (
+                                <strong>&ldquo;{letteringText}&rdquo;</strong>
+                              ) : (
+                                <em>
+                                  {locale === "vi"
+                                    ? "Không có (Tuỳ chọn — có thể để trống hoặc nhập bên dưới)"
+                                    : "None (Optional — leave empty or customize below)"}
+                                </em>
+                              )}{" "}
+                              {specExplanations.lettering && <em>({specExplanations.lettering})</em>}
+                            </li>
+                            <li>
+                              {locale === "vi" ? "Màu kem phủ:" : "Frosting Tone:"}{" "}
+                              <strong>{locale === "vi" ? COLOR_VI[selectedColor.name] ?? selectedColor.name : selectedColor.name}</strong>{" "}
+                              <em>({specExplanations.frosting || (locale === "vi" ? "Màu sắc hài hòa tự nhiên" : "Matched to theme & natural palette")})</em>
+                            </li>
+                            <li>
+                              {locale === "vi" ? "Hương vị cốt bánh:" : "Sponge Flavor:"}{" "}
+                              <strong>{locale === "vi" ? SPONGE_VI[selectedSponge.id]?.name ?? selectedSponge.name : selectedSponge.name}</strong>{" "}
+                              <em>({specExplanations.sponge || (locale === "vi" ? "Cốt bánh bông lan mềm xốp" : "Standard airy chiffon base")})</em>
+                            </li>
+                            <li>
+                              {locale === "vi" ? "Kiểu dáng:" : "Architecture:"}{" "}
+                              <strong>
+                                {locale === "vi"
+                                  ? `${selectedTiers === 1 ? "1 tầng" : "2 tầng"} (${selectedSizeCm}cm)`
+                                  : `${selectedTiers === 1 ? "1 Tier" : "2 Tiers"} (${selectedSizeCm}cm)`}
+                              </strong>{" "}
+                              <em>({specExplanations.architecture || (locale === "vi" ? "Kích thước tiêu chuẩn" : "Standard celebration sizing")})</em>
+                            </li>
+                          </ul>
+                        </div>
+                      </div>
+                    )}
                   </>
                 )}
               </div>
@@ -3321,9 +3492,16 @@ export default function StudioView() {
                   <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
                     <Icon name="celebration" className="text-[18px]" />
                   </div>
-                  <span className="text-xs font-semibold text-[#71594D]">
-                    {locale === "vi" ? "Dịp kỷ niệm" : "Celebration Occasion"}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-semibold text-[#71594D]">
+                      {locale === "vi" ? "Dịp kỷ niệm" : "Celebration Occasion"}
+                    </span>
+                    {isOccasionFromPrompt && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/20 text-[10px] font-medium text-[#71594D]">
+                        {t.studio.fromYourDescriptionTag}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <select
                   value={effectiveOccasion}
@@ -3353,9 +3531,16 @@ export default function StudioView() {
                   <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
                     <Icon name="cake" className="text-[18px]" />
                   </div>
-                  <span className="text-xs font-semibold text-[#71594D]">
-                    {locale === "vi" ? "Kích thước & Số tầng" : "Size & Architecture"}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-semibold text-[#71594D]">
+                      {locale === "vi" ? "Kích thước & Số tầng" : "Size & Architecture"}
+                    </span>
+                    {isArchitectureFromPrompt && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/20 text-[10px] font-medium text-[#71594D]">
+                        {t.studio.fromYourDescriptionTag}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <select
                   value={`${selectedTiers}-${selectedSizeCm}`}
@@ -3405,9 +3590,16 @@ export default function StudioView() {
                   <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
                     <Icon name="bakery_dining" className="text-[18px]" />
                   </div>
-                  <span className="text-xs font-semibold text-[#71594D]">
-                    {locale === "vi" ? "Hương vị cốt bánh" : "Sponge Flavor"}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-semibold text-[#71594D]">
+                      {locale === "vi" ? "Hương vị cốt bánh" : "Sponge Flavor"}
+                    </span>
+                    {isSpongeFromPrompt && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/20 text-[10px] font-medium text-[#71594D]">
+                        {t.studio.fromYourDescriptionTag}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <select
                   value={selectedSponge.id}
@@ -3445,9 +3637,16 @@ export default function StudioView() {
                   <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
                     <Icon name="palette" className="text-[18px]" />
                   </div>
-                  <span className="text-xs font-semibold text-[#71594D]">
-                    {locale === "vi" ? "Màu kem phủ" : "Artisanal Frosting"}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-semibold text-[#71594D]">
+                      {locale === "vi" ? "Màu kem phủ" : "Artisanal Frosting"}
+                    </span>
+                    {isFrostingFromPrompt && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/20 text-[10px] font-medium text-[#71594D]">
+                        {t.studio.fromYourDescriptionTag}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <span
@@ -3486,9 +3685,16 @@ export default function StudioView() {
                   <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
                     <Icon name="draw" className="text-[18px]" />
                   </div>
-                  <span className="text-xs font-semibold text-[#71594D]">
-                    {locale === "vi" ? "Chữ viết trên bánh" : "Lettering on Board"}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-semibold text-[#71594D]">
+                      {locale === "vi" ? "Chữ viết trên bánh" : "Lettering on Board"}
+                    </span>
+                    {isLetteringFromPrompt && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/20 text-[10px] font-medium text-[#71594D]">
+                        {t.studio.fromYourDescriptionTag}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <input
                   type="text"
@@ -3565,6 +3771,24 @@ export default function StudioView() {
                   : "* Free instant 2D sketch generation. You can freely customize candles, artisanal toppers, and satin ribbons in the subsequent decorating studio."}
               </p>
             </div>
+
+            {hasPromptDivergence && (
+              <div className="rounded-xl border border-[#7A3E2D]/20 bg-[#FFF8F4] px-4 py-2.5 text-xs text-[#544243] flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  {t.studio.youMentionedPrefix}{" "}
+                  <strong className="font-semibold text-[#4C0816]">{mentionedParts.join(" · ")}</strong>.{" "}
+                  {t.studio.willUseConfirmedPrefix}{" "}
+                  <strong className="font-semibold text-[#280006]">{confirmedParts.join(" · ")}</strong>.
+                </span>
+                <button
+                  type="button"
+                  onClick={handleRestorePromptSpecs}
+                  className="text-xs font-bold text-[#4C0816] underline underline-offset-2 hover:text-[#280006] transition-colors cursor-pointer shrink-0"
+                >
+                  {t.studio.useDescriptionInsteadBtn}
+                </button>
+              </div>
+            )}
 
             
             <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
