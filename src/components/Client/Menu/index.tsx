@@ -740,7 +740,7 @@ export default function MenuView() {
               <div
                 key={cake.id}
                 style={{ animationDelay: `${Math.min(idx, 8) * 35}ms` }}
-                className="client-card-stagger flex"
+                className="client-card-stagger flex w-full"
               >
                 <CakeCard
                   cake={cake}

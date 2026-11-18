@@ -56,7 +56,7 @@ export default function CakeCard({ cake, onOrderClick }: CakeCardProps) {
   }, [cake.img]);
 
   return (
-    <article className="flex flex-col bg-white rounded-2xl border-[1.5px] border-[#7A3E2D]/20 shadow-sm overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:shadow-xl group">
+    <article className="w-full flex flex-col bg-white rounded-2xl border-[1.5px] border-[#7A3E2D]/20 shadow-sm overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:shadow-xl group">
       {/* 1. Cake Image with Badges (Clickable to Details) */}
       <Link
         href={`/menu/${cake.id}`}
@@ -73,13 +73,37 @@ export default function CakeCard({ cake, onOrderClick }: CakeCardProps) {
           onError={() => setImgSrc(FALLBACK_CAKE_IMAGE)}
         />
 
-        {/* Floating Price Badge (Top Left) */}
-        <div className="absolute top-3 left-3">
-          <span className="px-3 py-1 rounded-full bg-white/95 backdrop-blur-sm text-[#4C0816] font-bold text-xs sm:text-[13px] shadow-sm tabular-nums border border-[#7A3E2D]/15">
+        {/* Top Floating Badges Row (Never Overlaps) */}
+        <div className="absolute top-3 inset-x-3 flex items-start justify-between gap-2 pointer-events-none">
+          {/* Floating Price Badge (Top Left) */}
+          <span className="px-2.5 sm:px-3 py-1 rounded-full bg-white/95 backdrop-blur-sm text-[#4C0816] font-bold text-xs sm:text-[13px] shadow-sm tabular-nums border border-[#7A3E2D]/15 shrink-0">
             {locale === "vi"
               ? cake.priceFormatted.replace(/^From /i, `${t.common.fromPricePrefix} `)
               : cake.priceFormatted}
           </span>
+
+          {/* Floating Stock / Fulfillment Track Badge (Top Right) */}
+          {cake.fulfillmentType === "READY_TO_EAT" ? (
+            (cake.dailyStock ?? 0) > 0 ? (
+              <span className="px-2.5 py-1 rounded-full bg-[#FFF8F4]/95 backdrop-blur-xs text-[#4C0816] font-bold text-[10px] uppercase tracking-wider shadow-sm border border-[#7A3E2D]/30 flex items-center gap-1 shrink-0">
+                <Icon name="bakery_dining" className="text-[12px] text-[#C9A45C]" />
+                <span>
+                  {locale === "vi"
+                    ? `Có sẵn • Còn ${cake.dailyStock}`
+                    : `Ready to Eat • ${cake.dailyStock} Left`}
+                </span>
+              </span>
+            ) : (
+              <span className="px-2.5 py-1 rounded-full bg-rose-50/95 backdrop-blur-xs text-rose-800 font-bold text-[10px] uppercase tracking-wider shadow-sm border border-rose-300 shrink-0">
+                {t.common.soldOutToday}
+              </span>
+            )
+          ) : (
+            <span className="px-2.5 py-1 rounded-full bg-[#FFF8F4]/95 backdrop-blur-xs text-[#7A3E2D] font-bold text-[10px] uppercase tracking-wider shadow-sm border border-[#7A3E2D]/30 flex items-center gap-1 shrink-0">
+              <Icon name="schedule" className="text-[12px] text-[#C9A45C]" />
+              <span>{locale === "vi" ? "Đặt trước (4–24h)" : "Pre-order (4–24h)"}</span>
+            </span>
+          )}
         </div>
 
         {/* Floating Size Badge (Bottom Left) */}
@@ -93,35 +117,6 @@ export default function CakeCard({ cake, onOrderClick }: CakeCardProps) {
               : cake.size}
           </span>
         </div>
-
-        {/* Floating Stock / Fulfillment Track Badge (Top Right) */}
-        {cake.fulfillmentType === "READY_TO_EAT" ? (
-          (cake.dailyStock ?? 0) > 0 ? (
-            <div className="absolute top-3 right-3">
-              <span className="px-2.5 py-1 rounded-full bg-[#FFF8F4]/95 backdrop-blur-xs text-[#4C0816] font-bold text-[10px] uppercase tracking-wider shadow-sm border border-[#7A3E2D]/30 flex items-center gap-1">
-                <Icon name="bakery_dining" className="text-[12px] text-[#C9A45C]" />
-                <span>
-                  {locale === "vi"
-                    ? `Có sẵn • Còn ${cake.dailyStock}`
-                    : `Ready to Eat • ${cake.dailyStock} Left`}
-                </span>
-              </span>
-            </div>
-          ) : (
-            <div className="absolute top-3 right-3">
-              <span className="px-2.5 py-1 rounded-full bg-rose-50/95 backdrop-blur-xs text-rose-800 font-bold text-[10px] uppercase tracking-wider shadow-sm border border-rose-300">
-                {t.common.soldOutToday}
-              </span>
-            </div>
-          )
-        ) : (
-          <div className="absolute top-3 right-3 flex items-center gap-1">
-            <span className="px-2.5 py-1 rounded-full bg-[#FFF8F4]/95 backdrop-blur-xs text-[#7A3E2D] font-bold text-[10px] uppercase tracking-wider shadow-sm border border-[#7A3E2D]/30 flex items-center gap-1">
-              <Icon name="schedule" className="text-[12px] text-[#C9A45C]" />
-              <span>{locale === "vi" ? "Đặt trước (4–24h)" : "Pre-order (4–24h)"}</span>
-            </span>
-          </div>
-        )}
       </Link>
 
       {/* 2. Cake Details & Action */}
