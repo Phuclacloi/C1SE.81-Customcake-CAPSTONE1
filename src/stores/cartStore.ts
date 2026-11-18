@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { persist, createJSONStorage } from "zustand/middleware";
 import { OrderItem } from "@/types/order";
 
 const API_BASE = "http://localhost:8000/api/v1";
@@ -153,8 +154,10 @@ interface CartState {
   getSnackBeverageDeliveryStatus: () => SnackBeverageDeliveryStatus;
 }
 
-export const useCartStore = create<CartState>((set, get) => ({
-  items: [],
+export const useCartStore = create<CartState>()(
+  persist(
+    (set, get) => ({
+      items: [],
   expressItem: readSessionExpressItem(),
   appliedVoucher: null,
   deliveryInfo: DEFAULT_DELIVERY_INFO,
@@ -193,6 +196,9 @@ export const useCartStore = create<CartState>((set, get) => ({
         const sameCake =
           (item.cakeId && existing.cakeId && item.cakeId === existing.cakeId) ||
           item.cakeName === existing.cakeName;
+        const sameBlueprint =
+          (item.customization?.blueprintId || "") ===
+          (existing.customization?.blueprintId || "");
         const sameSize =
           item.customization?.size === existing.customization?.size;
         const sameFrosting =
@@ -202,7 +208,7 @@ export const useCartStore = create<CartState>((set, get) => ({
           (item.customization?.letteringText || "").trim().toLowerCase() ===
           (existing.customization?.letteringText || "").trim().toLowerCase();
 
-        return sameCake && sameSize && sameFrosting && sameLettering;
+        return sameCake && sameBlueprint && sameSize && sameFrosting && sameLettering;
       });
 
       if (matchIndex > -1) {
@@ -415,4 +421,15 @@ export const useCartStore = create<CartState>((set, get) => ({
       remainingToMin,
     };
   },
-}));
+    }),
+    {
+      name: "customcakeai_cart_v1",
+      storage: createJSONStorage(() => localStorage),
+      partialize: (state) => ({
+        items: state.items,
+        appliedVoucher: state.appliedVoucher,
+        deliveryInfo: state.deliveryInfo,
+      }),
+    }
+  )
+);
