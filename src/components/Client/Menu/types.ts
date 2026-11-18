@@ -36,6 +36,7 @@ export interface MenuCakeItem {
   size: string;
   desc: string;
   description?: string;
+  flavor?: string;
   mainCategory: MainCategoryType;
   categoryLabel?: string;
   rawCategoryName?: string;

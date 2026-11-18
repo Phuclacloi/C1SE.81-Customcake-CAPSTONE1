@@ -183,6 +183,7 @@ export default function MenuView() {
                   c.description ||
                   matchedStatic?.desc ||
                   "Artisanal atelier recipe baked fresh daily with premium ingredients.",
+                flavor: c.flavor ? String(c.flavor) : "Artisanal Sponge & Chiffon",
                 mainCategory: resolvedMainCategory,
                 categoryLabel:
                   rawCategoryName ||
@@ -408,9 +409,10 @@ export default function MenuView() {
         const q = searchQuery.toLowerCase();
         const matchesName = cake.name.toLowerCase().includes(q);
         const matchesDesc = cake.desc.toLowerCase().includes(q);
+        const matchesFlavor = (cake.flavor || "").toLowerCase().includes(q);
         const matchesMain = cake.mainCategory.toLowerCase().includes(q);
         const matchesRawCat = (cake.rawCategoryName || "").toLowerCase().includes(q);
-        if (!matchesName && !matchesDesc && !matchesMain && !matchesRawCat) {
+        if (!matchesName && !matchesDesc && !matchesFlavor && !matchesMain && !matchesRawCat) {
           return false;
         }
       }

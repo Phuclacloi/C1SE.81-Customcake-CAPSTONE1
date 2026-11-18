@@ -40,7 +40,7 @@ export default function CakeCard({ cake, onOrderClick }: CakeCardProps) {
       customization: {
         size: 16,
         tiers: cake.mainCategory === "Wedding Cakes" ? 2 : 1,
-        spongeFlavor: "Signature Atelier Sponge",
+        spongeFlavor: cake.flavor || "Artisanal Sponge & Chiffon",
         frostingColor: "Natural Cream",
         letteringText: "",
         letteringColor: "#4C0816",
@@ -137,6 +137,12 @@ export default function CakeCard({ cake, onOrderClick }: CakeCardProps) {
               {cake.name}
             </h2>
           </Link>
+          {cake.flavor && (
+            <p className="text-[11px] font-semibold text-[#7A3E2D] flex items-center gap-1 line-clamp-1">
+              <Icon name="bakery_dining" className="text-[13px] text-[#C9A45C] shrink-0" />
+              <span className="truncate">{cake.flavor}</span>
+            </p>
+          )}
           <p className="text-xs sm:text-[13px] text-[#544243] leading-relaxed line-clamp-2">
             {cake.desc}
           </p>

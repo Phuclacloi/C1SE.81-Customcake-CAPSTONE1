@@ -101,7 +101,7 @@ export default function QuickOrderModal({
       customization: {
         size: currentSize.cm,
         tiers: cake.mainCategory === "Wedding Cakes" ? 2 : 1,
-        spongeFlavor: "Signature Atelier Sponge",
+        spongeFlavor: cake.flavor || "Artisanal Sponge & Chiffon",
         frostingColor: "",
         letteringText: lettering.trim(),
         letteringColor: "#4C0816",
@@ -178,6 +178,12 @@ export default function QuickOrderModal({
                   {cake.name}
                 </h2>
               </div>
+              {cake.flavor && (
+                <p className="text-[11px] font-semibold text-[#7A3E2D] flex items-center gap-1 mt-1">
+                  <Icon name="bakery_dining" className="text-[13px] text-[#C9A45C] shrink-0" />
+                  <span>{cake.flavor}</span>
+                </p>
+              )}
               <p className="text-xs text-[#544243] leading-relaxed mt-1 line-clamp-2">
                 {cake.desc}
               </p>

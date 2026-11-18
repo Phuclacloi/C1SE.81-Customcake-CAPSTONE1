@@ -136,6 +136,7 @@ export default function CakeDetailView({
                   c.description ||
                   matchedStatic?.desc ||
                   "Artisanal atelier recipe baked fresh daily with premium ingredients.",
+                flavor: c.flavor ? String(c.flavor) : "Artisanal Sponge & Chiffon",
                 mainCategory: resolvedMainCategory,
                 categoryLabel:
                   resolvedMainCategory === "Snacks"
@@ -353,7 +354,7 @@ export default function CakeDetailView({
       customization: {
         size: selectedSize.cm,
         tiers: cake.mainCategory === "Wedding Cakes" ? 2 : 1,
-        spongeFlavor: "Signature Atelier Sponge",
+        spongeFlavor: cake.flavor || "Artisanal Sponge & Chiffon",
         frostingColor: "",
         letteringText: lettering.trim(),
         letteringColor: "#4C0816",
@@ -642,6 +643,21 @@ export default function CakeDetailView({
                       </div>
                     )}
                   </div>
+
+                  {/* Flavor & Sensory Summary */}
+                  {cake.flavor && (
+                    <div className="pt-1">
+                      <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F3EDE9]/80 border border-[#7A3E2D]/15 text-xs font-semibold text-[#4C0816]">
+                        <Icon name="bakery_dining" className="text-[14px] text-[#C9A45C] shrink-0" />
+                        <span>
+                          <strong className="text-[#7A3E2D]">
+                            {locale === "vi" ? "Hương vị / Cốt bánh:" : "Flavor / Recipe:"}
+                          </strong>{" "}
+                          {cake.flavor}
+                        </span>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Sensory Summary */}
                   <p className="text-xs sm:text-sm text-[#544243] leading-relaxed pt-1">
