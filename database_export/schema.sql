@@ -1,5 +1,5 @@
 -- CustomCakeAI PostgreSQL Schema Export
--- Generated at: 2026-11-18T07:48:42.021785+00:00
+-- Generated at: 2026-11-18T10:09:39.521325+00:00
 -- Source: PostgreSQL 16.12 on x86_64-windows, compiled by msvc-19.51.36260, 64-bit
 
 CREATE EXTENSION IF NOT EXISTS "vector";

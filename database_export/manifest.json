@@ -1,5 +1,5 @@
 {
-  "exported_at": "2026-11-18T07:48:42.331470+00:00",
+  "exported_at": "2026-11-18T10:09:39.823174+00:00",
   "pg_version": "PostgreSQL 16.12 on x86_64-windows, compiled by msvc-19.51.36260, 64-bit",
   "extensions": [
     "vector"
@@ -27,7 +27,7 @@
   ],
   "row_counts": {
     "accessories": 8,
-    "audit_logs": 1162,
+    "audit_logs": 1163,
     "cake_categories": 7,
     "password_reset_codes": 32,
     "system_settings": 5,
@@ -49,5 +49,5 @@
   "views": [
     "cake_designs"
   ],
-  "total_rows": 2603
+  "total_rows": 2604
 }
