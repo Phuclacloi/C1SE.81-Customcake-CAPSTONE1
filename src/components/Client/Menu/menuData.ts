@@ -1,16 +1,49 @@
 import {
   MenuCakeItem,
   MainCategoryType,
+  DynamicCategoryOption,
   CakeSizeOption,
 } from "./types";
 
-export const MAIN_CATEGORIES: { label: string; value: MainCategoryType; icon: string }[] = [
+export const MAIN_CATEGORIES: DynamicCategoryOption[] = [
   { label: "View All", value: "All", icon: "grid_view" },
   { label: "Birthday Cakes", value: "Birthday Cakes", icon: "cake" },
   { label: "Wedding Cakes", value: "Wedding Cakes", icon: "celebration" },
   { label: "Anniversary Cakes", value: "Anniversary Cakes", icon: "favorite" },
-  { label: "Artisan Snacks", value: "Snacks", icon: "cookie" },
+  { label: "Artisan Snacks & Treats", value: "Snacks", icon: "cookie" },
 ];
+
+export type CanonicalCakeCategory =
+  | "Birthday Cakes"
+  | "Wedding Cakes"
+  | "Anniversary Cakes"
+  | "Snacks";
+
+/**
+ * Maps a backend database category name (and optional ready-to-eat flag)
+ * to one of the 4 canonical storefront & POS menu categories.
+ */
+export function mapDbCategoryToMainCategory(
+  categoryName?: string | null,
+  isRte?: boolean
+): CanonicalCakeCategory {
+  const raw = (categoryName || "").toLowerCase();
+  if (
+    isRte ||
+    raw.includes("snack") ||
+    raw.includes("petite") ||
+    raw.includes("bento")
+  ) {
+    return "Snacks";
+  }
+  if (raw.includes("wed") || raw.includes("multitier")) {
+    return "Wedding Cakes";
+  }
+  if (raw.includes("annivers")) {
+    return "Anniversary Cakes";
+  }
+  return "Birthday Cakes";
+}
 
 export const SIZE_OPTIONS: CakeSizeOption[] = [
   "16cm / 4–6 pax",
@@ -26,8 +59,8 @@ export const MENU_CAKES: MenuCakeItem[] = [
   {
     id: "BC-001",
     name: "Classic Strawberry Fresh Milk Cream Cake",
-    price: 130000,
-    priceFormatted: "From 130,000 VND",
+    price: 110000,
+    priceFormatted: "From 110,000 VND",
     size: "Size 16cm (4–6 servings)",
     desc: "Light vanilla chiffon layered with pure fresh dairy milk cream and fresh Da Lat strawberries.",
     mainCategory: "Birthday Cakes",
@@ -40,8 +73,8 @@ export const MENU_CAKES: MenuCakeItem[] = [
   {
     id: "BC-002",
     name: "Pure Vanilla Bean Fresh Cream Cake",
-    price: 120000,
-    priceFormatted: "From 120,000 VND",
+    price: 95000,
+    priceFormatted: "From 95,000 VND",
     size: "Size 16cm (4–6 servings)",
     desc: "Airy sponge cake frosted with 100% fresh dairy milk cream infused with Madagascar vanilla bean.",
     mainCategory: "Birthday Cakes",
@@ -55,8 +88,8 @@ export const MENU_CAKES: MenuCakeItem[] = [
   {
     id: "BC-003",
     name: "Artisan Salted Egg Pork Floss Sponge Cake",
-    price: 140000,
-    priceFormatted: "From 140,000 VND",
+    price: 120000,
+    priceFormatted: "From 120,000 VND",
     size: "Size 18cm (6–8 servings)",
     desc: "Soft sponge cake covered in signature salted egg yolk glaze, savory shredded pork floss, and creamy cheese.",
     mainCategory: "Birthday Cakes",
@@ -69,8 +102,8 @@ export const MENU_CAKES: MenuCakeItem[] = [
   {
     id: "BC-004",
     name: "Double Cheese Lava Salted Egg Sponge",
-    price: 150000,
-    priceFormatted: "From 150,000 VND",
+    price: 125000,
+    priceFormatted: "From 125,000 VND",
     size: "Size 20cm (8–10 servings)",
     desc: "Warm melted cream cheese lava with baked cured egg yolks and artisanal pork floss garnish.",
     mainCategory: "Birthday Cakes",
@@ -84,8 +117,8 @@ export const MENU_CAKES: MenuCakeItem[] = [
   {
     id: "BC-005",
     name: "Kyoto Uji Matcha Chiffon Mousse Cake",
-    price: 130000,
-    priceFormatted: "From 130,000 VND",
+    price: 115000,
+    priceFormatted: "From 115,000 VND",
     size: "Size 16cm (4–6 servings)",
     desc: "Velvety Japanese Uji matcha mousse layered with light sponge and white chocolate flakes.",
     mainCategory: "Birthday Cakes",
@@ -98,8 +131,8 @@ export const MENU_CAKES: MenuCakeItem[] = [
   {
     id: "BC-006",
     name: "Triple Belgian Dark Chocolate Mousse",
-    price: 150000,
-    priceFormatted: "From 150,000 VND",
+    price: 130000,
+    priceFormatted: "From 130,000 VND",
     size: "Size 20cm (8–10 servings)",
     desc: "Three layers of silky 70% dark Belgian chocolate mousse, milk chocolate cream, and cocoa glaze.",
     mainCategory: "Birthday Cakes",
@@ -110,86 +143,12 @@ export const MENU_CAKES: MenuCakeItem[] = [
     isBestseller: true,
   },
 
-  // Sub 4: Tiramisu Cake
-  {
-    id: "BC-009",
-    name: "Italian Espresso Cocoa Tiramisu Cake",
-    price: 160000,
-    priceFormatted: "From 160,000 VND",
-    size: "Size 20cm (8–10 servings)",
-    desc: "Authentic Italian recipe with Savoiardi ladyfingers soaked in robust espresso, layered with mascarpone.",
-    mainCategory: "Birthday Cakes",
-    subCategory: "Tiramisu Cake",
-    sizes: ["16cm / 4–6 pax", "20cm / 8–10 pax"],
-    img: "https://images.unsplash.com/photo-1571877227200-a0d98ea607e9?w=1000&auto=format&fit=crop&q=80",
-    alt: "Italian Espresso Cocoa Tiramisu Cake dusted with bitter cocoa",
-    isBestseller: true,
-  },
-
-  // Sub 6: Baked Cheesecake
-  {
-    id: "BC-010",
-    name: "San Sebastian Basque Burnt Cheesecake",
-    price: 150000,
-    priceFormatted: "From 150,000 VND",
-    size: "Size 18cm (6–8 servings)",
-    desc: "Caramelized deeply burnt exterior concealing an ultra-creamy, custard-like molten cheese center.",
-    mainCategory: "Birthday Cakes",
-    subCategory: "Baked Cheesecake",
-    sizes: ["16cm / 4–6 pax", "20cm / 8–10 pax"],
-    img: "https://images.unsplash.com/photo-1533134242443-d4fd215305ad?w=1000&auto=format&fit=crop&q=80",
-    alt: "San Sebastian Basque Burnt Cheesecake with golden caramelized crust",
-    isBestseller: true,
-  },
-  {
-    id: "BC-011",
-    name: "New York Baked Raspberry Cheesecake",
-    price: 160000,
-    priceFormatted: "From 160,000 VND",
-    size: "Size 20cm (8–10 servings)",
-    desc: "Dense, rich New York baked cream cheese over a buttery graham crust, topped with fresh raspberry glaze.",
-    mainCategory: "Birthday Cakes",
-    subCategory: "Baked Cheesecake",
-    sizes: ["20cm / 8–10 pax"],
-    img: "https://images.unsplash.com/photo-1524351199678-941a58a3df50?w=1000&auto=format&fit=crop&q=80",
-    alt: "New York Baked Raspberry Cheesecake with berry coulis",
-  },
-
-  // Sub 7: Panna Cotta
-  {
-    id: "BC-012",
-    name: "Wild Berry Coulis Panna Cotta Cake",
-    price: 130000,
-    priceFormatted: "From 130,000 VND",
-    size: "Size 16cm (4–6 servings)",
-    desc: "Silky smooth Italian cooked cream infused with vanilla bean and topped with shimmering wild berry coulis.",
-    mainCategory: "Birthday Cakes",
-    subCategory: "Panna Cotta",
-    sizes: ["16cm / 4–6 pax", "20cm / 8–10 pax"],
-    img: "https://images.unsplash.com/photo-1488477181946-6428a0291777?w=1000&auto=format&fit=crop&q=80",
-    alt: "Wild Berry Coulis Panna Cotta Cake with shimmering ruby glaze",
-    isNew: true,
-  },
-  {
-    id: "BC-013",
-    name: "Tropical Mango Passionfruit Panna Cotta Cake",
-    price: 140000,
-    priceFormatted: "From 140,000 VND",
-    size: "Size 16cm (4–6 servings)",
-    desc: "Velvety panna cotta crowned with sweet tropical mango purée and fragrant highland passionfruit seeds.",
-    mainCategory: "Birthday Cakes",
-    subCategory: "Panna Cotta",
-    sizes: ["16cm / 4–6 pax"],
-    img: "https://images.unsplash.com/photo-1565958011703-44f9829ba187?w=1000&auto=format&fit=crop&q=80",
-    alt: "Tropical Mango Passionfruit Panna Cotta Cake",
-  },
-
-  // Sub 8: Kids Birthday Cake
+  // Sub 4: Kids Birthday Cake
   {
     id: "BC-014",
     name: "Royal Princess Crown Pastel Cake",
-    price: 180000,
-    priceFormatted: "From 180,000 VND",
+    price: 140000,
+    priceFormatted: "From 140,000 VND",
     size: "Size 18cm (6–8 servings)",
     desc: "Dreamy pastel pink tiers adorned with edible sugar pearls and a golden princess crown topper.",
     mainCategory: "Birthday Cakes",
@@ -202,8 +161,8 @@ export const MENU_CAKES: MenuCakeItem[] = [
   {
     id: "BC-015",
     name: "Teddy Bear Cloud Fantasy Birthday Cake",
-    price: 170000,
-    priceFormatted: "From 170,000 VND",
+    price: 135000,
+    priceFormatted: "From 135,000 VND",
     size: "Size 16cm (4–6 servings)",
     desc: "Charming handcrafted sugar teddy bear resting on marshmallow clouds with colorful pastel balloon piping.",
     mainCategory: "Birthday Cakes",
@@ -218,8 +177,8 @@ export const MENU_CAKES: MenuCakeItem[] = [
   {
     id: "WC-001",
     name: "Bridal Ivory Silk 1-Tier Wedding Cake",
-    price: 180000,
-    priceFormatted: "From 180,000 VND",
+    price: 150000,
+    priceFormatted: "From 150,000 VND",
     size: "Size 20cm (8–10 servings)",
     desc: "Minimalist bridal single tier adorned with pearl piping, champagne luster dust, and delicate baby breath blooms.",
     mainCategory: "Wedding Cakes",
@@ -230,8 +189,8 @@ export const MENU_CAKES: MenuCakeItem[] = [
   {
     id: "WC-003",
     name: "Royal Princess 2-Tier Banquet Cake",
-    price: 220000,
-    priceFormatted: "From 220,000 VND",
+    price: 180000,
+    priceFormatted: "From 180,000 VND",
     size: "2 Tiers (16cm + 22cm)",
     desc: "Majestic two-tier banquet centerpiece with dusty rose velvet buttercream and delicate sugar lace.",
     mainCategory: "Wedding Cakes",
@@ -243,8 +202,8 @@ export const MENU_CAKES: MenuCakeItem[] = [
   {
     id: "WC-004",
     name: "Ivory White Pearl 2-Tier Wedding Cake",
-    price: 240000,
-    priceFormatted: "From 240,000 VND",
+    price: 195000,
+    priceFormatted: "From 195,000 VND",
     size: "2 Tiers (18cm + 24cm)",
     desc: "Timeless ivory tiers adorned with edible pearls, fresh white roses, and shimmering champagne dust.",
     mainCategory: "Wedding Cakes",
@@ -255,8 +214,8 @@ export const MENU_CAKES: MenuCakeItem[] = [
   {
     id: "WC-005",
     name: "Grand Imperial 3-Tier Golden Wedding Cake",
-    price: 290000,
-    priceFormatted: "From 290,000 VND",
+    price: 220000,
+    priceFormatted: "From 220,000 VND",
     size: "3 Tiers (16cm + 22cm + 28cm)",
     desc: "A breathtaking grand wedding masterpiece featuring cascading 24K edible gold leaves and hand-sculpted sugar peonies.",
     mainCategory: "Wedding Cakes",
@@ -270,8 +229,8 @@ export const MENU_CAKES: MenuCakeItem[] = [
   {
     id: "AC-001",
     name: "Korean Vintage Pastel Rose Anniversary Cake",
-    price: 140000,
-    priceFormatted: "From 140,000 VND",
+    price: 120000,
+    priceFormatted: "From 120,000 VND",
     size: "Size 16cm (4–6 servings)",
     desc: "Intimate celebration anniversary cake with delicate vintage piped buttercream floral garlands and romantic pastel roses.",
     mainCategory: "Anniversary Cakes",
@@ -283,8 +242,8 @@ export const MENU_CAKES: MenuCakeItem[] = [
   {
     id: "AC-002",
     name: "Botanical Floral Garden Anniversary Cake",
-    price: 150000,
-    priceFormatted: "From 150,000 VND",
+    price: 125000,
+    priceFormatted: "From 125,000 VND",
     size: "Size 18cm (6–8 servings)",
     desc: "Pressed edible organic pansies and lavender flowers on smooth ivory Swiss meringue buttercream, perfect for vows & milestones.",
     mainCategory: "Anniversary Cakes",
@@ -295,8 +254,8 @@ export const MENU_CAKES: MenuCakeItem[] = [
   {
     id: "AC-003",
     name: "Raspberry Heart Velvet Anniversary Cake",
-    price: 160000,
-    priceFormatted: "From 160,000 VND",
+    price: 135000,
+    priceFormatted: "From 135,000 VND",
     size: "Size 18cm (6–8 servings)",
     desc: "Romantic heart-shaped velvet cake layered with French raspberry compote, white chocolate mousse, and edible rose petals.",
     mainCategory: "Anniversary Cakes",
@@ -307,47 +266,130 @@ export const MENU_CAKES: MenuCakeItem[] = [
   },
 
 
-  // --- 3. ARTISAN SNACKS & PASTRIES (NO BEVERAGES) ---
-  // Sub 1: See More
+  // --- 4. ARTISAN SNACKS & CHILLED SHOWCASE TREATS (READY TO EAT) ---
+  {
+    id: "SB-004",
+    name: "Italian Espresso Cocoa Tiramisu Cake",
+    price: 130000,
+    priceFormatted: "From 130,000 VND",
+    size: "Size 20cm (8–10 servings)",
+    desc: "Authentic Italian recipe with Savoiardi ladyfingers soaked in robust espresso, layered with mascarpone.",
+    mainCategory: "Snacks",
+    subCategory: "Artisan Showcase Delicacies",
+    sizes: ["16cm / 4–6 pax", "20cm / 8–10 pax"],
+    img: "https://images.unsplash.com/photo-1571877227200-a0d98ea607e9?w=1000&auto=format&fit=crop&q=80",
+    alt: "Italian Espresso Cocoa Tiramisu Cake dusted with bitter cocoa",
+    isBestseller: true,
+    fulfillmentType: "READY_TO_EAT",
+    dailyStock: 13,
+  },
+  {
+    id: "SB-005",
+    name: "San Sebastian Basque Burnt Cheesecake",
+    price: 125000,
+    priceFormatted: "From 125,000 VND",
+    size: "Size 18cm (6–8 servings)",
+    desc: "Caramelized deeply burnt exterior concealing an ultra-creamy, custard-like molten cheese center.",
+    mainCategory: "Snacks",
+    subCategory: "Artisan Showcase Delicacies",
+    sizes: ["16cm / 4–6 pax", "20cm / 8–10 pax"],
+    img: "https://images.unsplash.com/photo-1533134242443-d4fd215305ad?w=1000&auto=format&fit=crop&q=80",
+    alt: "San Sebastian Basque Burnt Cheesecake with golden caramelized crust",
+    isBestseller: true,
+    fulfillmentType: "READY_TO_EAT",
+    dailyStock: 8,
+  },
+  {
+    id: "SB-006",
+    name: "New York Baked Raspberry Cheesecake",
+    price: 135000,
+    priceFormatted: "From 135,000 VND",
+    size: "Size 20cm (8–10 servings)",
+    desc: "Dense, rich New York baked cream cheese over a buttery graham crust, topped with fresh raspberry glaze.",
+    mainCategory: "Snacks",
+    subCategory: "Artisan Showcase Delicacies",
+    sizes: ["20cm / 8–10 pax"],
+    img: "https://images.unsplash.com/photo-1524351199678-941a58a3df50?w=1000&auto=format&fit=crop&q=80",
+    alt: "New York Baked Raspberry Cheesecake with berry coulis",
+    fulfillmentType: "READY_TO_EAT",
+    dailyStock: 6,
+  },
+  {
+    id: "SB-007",
+    name: "Wild Berry Coulis Panna Cotta Cake",
+    price: 105000,
+    priceFormatted: "From 105,000 VND",
+    size: "Size 16cm (4–6 servings)",
+    desc: "Silky smooth Italian cooked cream infused with vanilla bean and topped with shimmering wild berry coulis.",
+    mainCategory: "Snacks",
+    subCategory: "Artisan Showcase Delicacies",
+    sizes: ["16cm / 4–6 pax", "20cm / 8–10 pax"],
+    img: "https://images.unsplash.com/photo-1488477181946-6428a0291777?w=1000&auto=format&fit=crop&q=80",
+    alt: "Wild Berry Coulis Panna Cotta Cake with shimmering ruby glaze",
+    isNew: true,
+    fulfillmentType: "READY_TO_EAT",
+    dailyStock: 10,
+  },
+  {
+    id: "SB-008",
+    name: "Tropical Mango Passionfruit Panna Cotta Cake",
+    price: 115000,
+    priceFormatted: "From 115,000 VND",
+    size: "Size 16cm (4–6 servings)",
+    desc: "Velvety panna cotta crowned with sweet tropical mango purée and fragrant highland passionfruit seeds.",
+    mainCategory: "Snacks",
+    subCategory: "Artisan Showcase Delicacies",
+    sizes: ["16cm / 4–6 pax"],
+    img: "https://images.unsplash.com/photo-1565958011703-44f9829ba187?w=1000&auto=format&fit=crop&q=80",
+    alt: "Tropical Mango Passionfruit Panna Cotta Cake",
+    fulfillmentType: "READY_TO_EAT",
+    dailyStock: 10,
+  },
   {
     id: "SB-001",
     name: "French Butter Macaron Gift Box (12 Pcs)",
-    price: 90000,
-    priceFormatted: "90,000 VND",
+    price: 75000,
+    priceFormatted: "75,000 VND",
     size: "Box of 12",
     desc: "Delicate Parisian macarons filled with dark ganache, pistachio cream, salted caramel, and raspberry coulis.",
     mainCategory: "Snacks",
-    subCategory: "See More",
+    subCategory: "Petite Pastries",
     sizes: ["16cm / 4–6 pax"],
     img: "/images/cakes/french_butter_macaron.jpg",
     alt: "French Butter Macaron Gift Box in assorted vibrant colors",
     isBestseller: true,
+    fulfillmentType: "READY_TO_EAT",
+    dailyStock: 15,
   },
   {
     id: "SB-002",
     name: "Parisian Almond Financiers Box (8 Pcs)",
-    price: 80000,
-    priceFormatted: "80,000 VND",
+    price: 65000,
+    priceFormatted: "65,000 VND",
     size: "Box of 8",
     desc: "Traditional French golden almond tea cakes baked with browned Normandy butter and toasted almond flakes.",
     mainCategory: "Snacks",
-    subCategory: "See More",
+    subCategory: "Petite Pastries",
     sizes: ["16cm / 4–6 pax"],
     img: "https://images.unsplash.com/photo-1509440159596-0249088772ff?w=1000&auto=format&fit=crop&q=80",
     alt: "Parisian Almond Financiers freshly baked in atelier",
     isNew: true,
+    fulfillmentType: "READY_TO_EAT",
+    dailyStock: 12,
   },
   {
     id: "SB-003",
     name: "Artisan Chocolate Sable Cookies Jar",
-    price: 60000,
-    priceFormatted: "60,000 VND",
+    price: 55000,
+    priceFormatted: "55,000 VND",
     size: "Glass Jar 250g",
     desc: "Crumbly French butter sables with Valrhona dark chocolate chunks and a pinch of fleur de sel.",
     mainCategory: "Snacks",
-    subCategory: "See More",
+    subCategory: "Petite Pastries",
     sizes: ["16cm / 4–6 pax"],
     img: "https://images.unsplash.com/photo-1499636136210-6f4ee915583e?w=1000&auto=format&fit=crop&q=80",
     alt: "Artisan Chocolate Sable Cookies in glass jar",
+    fulfillmentType: "READY_TO_EAT",
+    dailyStock: 20,
   },
 ];

@@ -24,7 +24,6 @@ export const ICON_OPTIONS = [
   { name: "bakery_dining", label: "Bakery" },
   { name: "local_florist", label: "Floral" },
   { name: "star", label: "Star" },
-  { name: "auto_awesome", label: "Sparkles" },
   { name: "child_care", label: "Kids" },
   { name: "icecream", label: "Ice Cream" },
   { name: "cookie", label: "Cookie" },
@@ -62,6 +61,7 @@ export const SAMPLE_CAKE_PHOTOS = [
 export interface CatalogCake {
   id: string;
   name: string;
+  description?: string;
   flavor: string;
   sku: string;
   category: string;
@@ -70,65 +70,71 @@ export interface CatalogCake {
   priceNote: string;
   isPublished: boolean;
   imgUrl: string;
+  dailyStock?: number;
+  daily_stock?: number;
+  fulfillmentType?: "READY_TO_EAT" | "PRE_ORDER";
+  fulfillment_type?: "READY_TO_EAT" | "PRE_ORDER";
+  prepTimeMinutes?: number;
+  prep_time_minutes?: number;
 }
 
 export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = ({
   portalRole = "SALES",
 }) => {
-  const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000/api/v1";
+  const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
 
   const [catalog, setCatalog] = useState<CatalogCake[]>([]);
   const [categories, setCategories] = useState<CakeCategoryItem[]>(INITIAL_CATEGORIES);
   const [activeCategory, setActiveCategory] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [statusBanner, setStatusBanner] = useState<string | null>(null);
 
-  // Pagination state: compact table display (6 per page)
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const pageSize = 6;
+  const pageSize = 8;
 
-  // Add / Edit Modal State (Compact focused modal)
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingCake, setEditingCake] = useState<CatalogCake | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Category Modal State
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
   const [newCategoryIcon, setNewCategoryIcon] = useState("cake");
 
-  // Form input states
   const [formName, setFormName] = useState("");
   const [formCategory, setFormCategory] = useState("BIRTHDAY");
   const [formBasePrice, setFormBasePrice] = useState<number>(120000);
   const [formFlavor, setFormFlavor] = useState("Madagascar Vanilla Chiffon");
   const [formImgUrl, setFormImgUrl] = useState(SAMPLE_CAKE_PHOTOS[0].url);
   const [publishWeb, setPublishWeb] = useState(true);
+  const [formFulfillmentType, setFormFulfillmentType] = useState<"READY_TO_EAT" | "PRE_ORDER">("PRE_ORDER");
+  const [formDailyStock, setFormDailyStock] = useState<number>(0);
+  const [formPrepTime, setFormPrepTime] = useState<number>(30);
+  const [formDescription, setFormDescription] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
 
-  // Load live catalog and categories from PostgreSQL
   const loadCatalog = useCallback(async () => {
     try {
       const [cakesRes, catsRes] = await Promise.all([
-        fetch(`${apiBase}/sales/catalog/cakes`),
-        fetch(`${apiBase}/sales/catalog/categories`),
+        fetch(`${apiBase}/sales/catalog/cakes`, { cache: "no-store" }),
+        fetch(`${apiBase}/sales/catalog/categories`, { cache: "no-store" }),
       ]);
       const [cakesJson, catsJson] = await Promise.all([cakesRes.json(), catsRes.json()]);
-      if (cakesJson.status === 1 && Array.isArray(cakesJson.data) && cakesJson.data.length > 0) {
+      if (cakesJson.status === 1 && Array.isArray(cakesJson.data)) {
         setCatalog(cakesJson.data);
       }
       if (catsJson.status === 1 && Array.isArray(catsJson.data) && catsJson.data.length > 0) {
         setCategories(catsJson.data);
       }
-    } catch (err) {
-      console.warn("Catalog fetch error:", err);
-    }
+    } catch {}
   }, [apiBase]);
 
   useEffect(() => {
     loadCatalog();
+    const onRefresh = () => loadCatalog();
+    window.addEventListener("admin-refresh", onRefresh);
+    return () => window.removeEventListener("admin-refresh", onRefresh);
   }, [loadCatalog]);
 
-  // Reset page when category or search changes
   useEffect(() => {
     setCurrentPage(1);
   }, [activeCategory, searchQuery]);
@@ -143,7 +149,8 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
         return (
           item.name.toLowerCase().includes(q) ||
           item.flavor.toLowerCase().includes(q) ||
-          item.sku.toLowerCase().includes(q)
+          item.sku.toLowerCase().includes(q) ||
+          Boolean(item.description && item.description.toLowerCase().includes(q))
         );
       }
       return true;
@@ -164,6 +171,10 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
     setFormFlavor("Madagascar Vanilla Chiffon");
     setFormImgUrl(SAMPLE_CAKE_PHOTOS[0].url);
     setPublishWeb(true);
+    setFormFulfillmentType("PRE_ORDER");
+    setFormDailyStock(0);
+    setFormPrepTime(30);
+    setFormDescription("Artisanal atelier recipe baked fresh daily with premium ingredients.");
     setIsFormOpen(true);
   };
 
@@ -175,7 +186,34 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
     setFormFlavor(cake.flavor);
     setFormImgUrl(cake.imgUrl);
     setPublishWeb(cake.isPublished);
+    setFormFulfillmentType((cake.fulfillmentType || cake.fulfillment_type || "PRE_ORDER") as "READY_TO_EAT" | "PRE_ORDER");
+    setFormDailyStock(cake.dailyStock ?? cake.daily_stock ?? 0);
+    setFormPrepTime(cake.prepTimeMinutes ?? cake.prep_time_minutes ?? 30);
+    setFormDescription(cake.description || "Artisanal atelier recipe baked fresh daily with premium ingredients.");
     setIsFormOpen(true);
+  };
+
+  const handleQuickRestock = async (cake: CatalogCake, addQty: number) => {
+    const currentStock = cake.dailyStock ?? cake.daily_stock ?? 0;
+    const newStock = Math.max(0, currentStock + addQty);
+    setCatalog((prev) =>
+      prev.map((c) =>
+        c.id === cake.id ? { ...c, dailyStock: newStock, daily_stock: newStock } : c
+      )
+    );
+    try {
+      const res = await fetch(`${apiBase}/sales/catalog/cakes/${encodeURIComponent(cake.id)}/stock`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ daily_stock: newStock, reason: `Quick restock +${addQty}` }),
+      });
+      const json = await res.json();
+      if (json.status === 1) {
+        setStatusBanner(`Showcase stock for "${cake.name}" updated to ${newStock} units.`);
+      }
+    } catch {
+      await loadCatalog();
+    }
   };
 
   const handleTogglePublish = async (id: string) => {
@@ -186,20 +224,31 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
       await fetch(`${apiBase}/sales/catalog/cakes/${encodeURIComponent(id)}/toggle`, {
         method: "PATCH",
       });
-    } catch (err) {
-      console.error("Toggle publish error:", err);
-    }
+      setStatusBanner("Updated cake publication status on Storefront.");
+    } catch {}
+  };
+
+  const handleDeleteCake = async (cake: CatalogCake) => {
+    try {
+      const res = await fetch(
+        `${apiBase}/sales/catalog/cakes/${encodeURIComponent(cake.id)}`,
+        { method: "DELETE" }
+      );
+      if (res.ok) {
+        setCatalog((prev) => prev.filter((c) => c.id !== cake.id));
+        setStatusBanner(`Deleted cake model "${cake.name}" from PostgreSQL catalog.`);
+      }
+    } catch {}
   };
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 10 * 1024 * 1024) {
-      alert("Please upload an image smaller than 10MB!");
+      setStatusBanner("Please upload an image smaller than 10MB.");
       return;
     }
 
-    // Instant local preview for phone / laptop
     const reader = new FileReader();
     reader.onloadend = () => {
       if (typeof reader.result === "string") {
@@ -208,7 +257,6 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
     };
     reader.readAsDataURL(file);
 
-    // Background upload to backend static storage
     setUploadingImage(true);
     try {
       const formData = new FormData();
@@ -221,8 +269,7 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
       if (json.status === 1 && json.data?.url) {
         setFormImgUrl(json.data.url);
       }
-    } catch (err) {
-      console.warn("Server upload fallback to local preview:", err);
+    } catch {
     } finally {
       setUploadingImage(false);
     }
@@ -231,45 +278,63 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
   const handleSaveCake = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formName.trim()) {
-      alert("Please enter the cake model name!");
       return;
     }
     setIsSubmitting(true);
     const matchedCat = categories.find((c) => c.id === formCategory) || categories[0];
     const finalImgUrl = formImgUrl.trim() || SAMPLE_CAKE_PHOTOS[0].url;
 
+    const payload = {
+      name: formName.trim(),
+      description: formDescription.trim(),
+      category_id: matchedCat?.category_id,
+      category_name: matchedCat?.name || "Birthday Cakes",
+      base_price: Number(formBasePrice),
+      flavor: formFlavor.trim(),
+      image_url: finalImgUrl,
+      is_published: publishWeb,
+      fulfillment_type: formFulfillmentType,
+      daily_stock: formFulfillmentType === "READY_TO_EAT" ? Number(formDailyStock) : 0,
+      prep_time_minutes: Number(formPrepTime),
+    };
+
     try {
-      const res = await fetch(`${apiBase}/sales/catalog/cakes`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: formName.trim(),
-          category_id: (matchedCat as any).category_id,
-          category_name: matchedCat.name,
-          base_price: formBasePrice,
-          flavor: formFlavor,
-          image_url: finalImgUrl,
-          is_published: publishWeb,
-        }),
-      });
-      const json = await res.json();
-      if (json.status === 1 && json.data) {
-        setCatalog((prev) => [json.data, ...prev.filter((c) => c.id !== json.data.id)]);
+      if (editingCake) {
+        const res = await fetch(
+          `${apiBase}/sales/catalog/cakes/${encodeURIComponent(editingCake.id)}`,
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          }
+        );
+        const json = await res.json();
+        if (json.status === 1) {
+          setStatusBanner(`Updated cake model "${formName.trim()}" in PostgreSQL.`);
+        }
+      } else {
+        const res = await fetch(`${apiBase}/sales/catalog/cakes`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const json = await res.json();
+        if (json.status === 1) {
+          setStatusBanner(`Created new cake model "${formName.trim()}" in PostgreSQL.`);
+        }
       }
-    } catch (err) {
-      console.error("Save cake API error:", err);
+    } catch {
     } finally {
       setIsSubmitting(false);
       setIsFormOpen(false);
-      loadCatalog();
-      alert("Successfully saved and published cake model to Storefront!");
+      setEditingCake(null);
+      await loadCatalog();
     }
   };
 
   const handleCreateCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCategoryName.trim()) {
-      alert("Please enter the category name!");
       return;
     }
     try {
@@ -285,153 +350,183 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
       if (json.status === 1 && json.data) {
         setCategories((prev) => [...prev, json.data]);
         setActiveCategory(json.data.id);
+        setStatusBanner(`Created category "${newCategoryName.trim()}".`);
       }
-    } catch (err) {
-      console.error("Create category API error:", err);
+    } catch {
     } finally {
       setNewCategoryName("");
       setNewCategoryIcon("cake");
       setIsCategoryModalOpen(false);
-      loadCatalog();
+      await loadCatalog();
     }
   };
 
-  return (
-    <div className="flex flex-col w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 gap-3.5">
-      {/* 1. Clean Header Bar - Zero Robotic Labels or Bloat */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white px-4 py-3 rounded-2xl shadow-xs border border-[#7A3E2D]/20">
-        <h1 className="font-display text-xl sm:text-2xl font-bold text-[#4C0816] tracking-tight">
-          Bakery Cake Menu &amp; Categories
-        </h1>
+  const handleDeleteCategory = async (cat: CakeCategoryItem) => {
+    const targetId = cat.category_id || cat.id;
+    try {
+      const res = await fetch(
+        `${apiBase}/sales/catalog/categories/${encodeURIComponent(targetId)}`,
+        { method: "DELETE" }
+      );
+      if (res.ok) {
+        setStatusBanner(`Removed category "${cat.name}".`);
+        if (activeCategory === cat.id) setActiveCategory("ALL");
+        await loadCatalog();
+      }
+    } catch {}
+  };
 
-        <div className="flex items-center gap-2.5 self-start sm:self-center flex-wrap">
+  return (
+    <div className="flex flex-col w-full max-w-6xl mx-auto gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white px-4 py-3 rounded-xl shadow-xs border border-[#7A3E2D]/20">
+        <div>
+          <h1 className="font-headline text-lg sm:text-xl font-bold text-[#4C0816] tracking-tight">
+            Cake Menu &amp; Category CRUD ({portalRole === "ADMIN" ? "Admin" : "Sales"})
+          </h1>
+
+        </div>
+
+        <div className="flex items-center gap-2 self-start sm:self-center flex-wrap">
           <button
             onClick={() => setIsCategoryModalOpen(true)}
-            className="inline-flex items-center gap-1.5 h-8.5 px-3.5 rounded-full bg-white text-[#4C0816] font-bold text-xs border border-[#7A3E2D]/35 hover:bg-[#FFF8F4] shadow-xs transition-all cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-white text-[#4C0816] font-bold text-xs border border-[#7A3E2D]/35 hover:bg-[#FFF8F4] shadow-xs transition-all cursor-pointer"
             type="button"
           >
-            <span className="material-symbols-outlined text-[17px] text-[#C9A45C]">create_new_folder</span>
-            <span>+ Add Category</span>
+            <span className="material-symbols-outlined text-[16px] text-[#C9A45C]">create_new_folder</span>
+            <span>Categories ({categories.length})</span>
           </button>
 
           <button
             onClick={handleOpenAdd}
-            className="inline-flex items-center gap-1.5 h-8.5 px-4 rounded-full bg-[#4C0816] text-[#FFF8F4] font-bold text-xs shadow-xs hover:bg-[#280006] transition-all cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-[#4C0816] text-[#FFF8F4] font-bold text-xs shadow-xs hover:bg-[#280006] transition-all cursor-pointer"
             type="button"
           >
-            <span className="material-symbols-outlined text-[17px]">add</span>
-            <span>+ Add New Cake Model</span>
+            <span className="material-symbols-outlined text-[16px]">add</span>
+            <span>Add New Cake</span>
           </button>
         </div>
       </div>
 
-      {/* 2. Compact Metric KPI Cards (Single Fold) */}
+      {statusBanner && (
+        <div className="px-3.5 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-[16px] text-emerald-700">check_circle</span>
+            <span>{statusBanner}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setStatusBanner(null)}
+            className="text-emerald-700 hover:text-emerald-950 font-bold"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         <div className="p-3 rounded-xl bg-white shadow-xs flex flex-col justify-between border border-[#7A3E2D]/20">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] uppercase tracking-wider text-[#71594D] font-bold">
-              Total Catalog Cakes
-            </span>
-            <span className="material-symbols-outlined text-[16px] text-[#4C0816]">cake</span>
-          </div>
+          <span className="text-[10px] uppercase tracking-wider text-[#71594D] font-bold">
+            Total Catalog Cakes
+          </span>
           <div className="mt-1 flex items-baseline justify-between">
-            <div className="text-base font-bold text-[#4C0816]">{catalog.length} Cakes</div>
-            <span className="px-2 py-0.2 rounded-full text-[10px] font-bold bg-[#D8F3DC] text-[#2D6A4F]">
-              {catalog.filter((c) => c.isPublished).length} Active
+            <div className="text-base font-bold text-[#4C0816]">{catalog.length} Models</div>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#D8F3DC] text-[#2D6A4F]">
+              {catalog.filter((c) => c.isPublished).length} Published
             </span>
           </div>
         </div>
 
         <div className="p-3 rounded-xl bg-white shadow-xs flex flex-col justify-between border border-[#7A3E2D]/20">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] uppercase tracking-wider text-[#71594D] font-bold">
-              Menu Categories
-            </span>
-            <span className="material-symbols-outlined text-[16px] text-[#C9A45C]">category</span>
-          </div>
+          <span className="text-[10px] uppercase tracking-wider text-[#71594D] font-bold">
+            Showcase In-Stock
+          </span>
           <div className="mt-1 flex items-baseline justify-between">
-            <div className="text-base font-bold text-[#4C0816]">{categories.length} Categories</div>
-            <span className="px-2 py-0.2 rounded-full text-[10px] font-bold bg-[#FEF3C7] text-[#B45309]">
-              Dynamic Icons
+            <div className="text-base font-bold text-[#E65100]">
+              {catalog
+                .filter((c) => (c.fulfillmentType || c.fulfillment_type) === "READY_TO_EAT")
+                .reduce((acc, c) => acc + (c.dailyStock ?? c.daily_stock ?? 0), 0)}{" "}
+              Units
+            </div>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FFF3E0] text-[#E65100]">
+              {catalog.filter((c) => (c.fulfillmentType || c.fulfillment_type) === "READY_TO_EAT").length} Ready-to-Eat
             </span>
           </div>
         </div>
 
         <div className="p-3 rounded-xl bg-white shadow-xs flex flex-col justify-between border border-[#7A3E2D]/20">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] uppercase tracking-wider text-[#71594D] font-bold">
-              Base Starting Price
-            </span>
-            <span className="material-symbols-outlined text-[16px] text-[#2D6A4F]">payments</span>
-          </div>
+          <span className="text-[10px] uppercase tracking-wider text-[#71594D] font-bold">
+            Lowest Base Price
+          </span>
           <div className="mt-1 flex items-baseline justify-between">
-            <div className="text-base font-bold text-[#4C0816]">120,000 <span className="text-[10px] font-normal text-[#71594D]">VND</span></div>
+            <div className="text-base font-bold text-[#4C0816] font-mono">
+              {(catalog.length > 0 ? Math.min(...catalog.map((c) => c.basePrice)) : 120000).toLocaleString("vi-VN")} VND
+            </div>
             <span className="text-[10px] text-[#71594D] font-semibold">16cm Base</span>
           </div>
         </div>
 
         <div className="p-3 rounded-xl bg-white shadow-xs flex flex-col justify-between border border-[#7A3E2D]/20">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] uppercase tracking-wider text-[#71594D] font-bold">
-              Storefront Sync
-            </span>
-            <span className="material-symbols-outlined text-[16px] text-[#2D6A4F]">storefront</span>
-          </div>
+          <span className="text-[10px] uppercase tracking-wider text-[#71594D] font-bold">
+            Hidden / Draft Models
+          </span>
           <div className="mt-1 flex items-baseline justify-between">
-            <div className="text-base font-bold text-[#2D6A4F]">100% Online</div>
-            <span className="px-2 py-0.2 rounded-full text-[10px] font-bold bg-[#D8F3DC] text-[#2D6A4F]">
-              Live
+            <div className="text-base font-bold text-[#71594D]">
+              {catalog.filter((c) => !c.isPublished).length} Hidden
+            </div>
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F3EDE9] text-[#4C0816]">
+              Instant Toggle
             </span>
           </div>
         </div>
       </div>
 
-      {/* 3. Filter, Search & Category Tabs Bar */}
-      <div className="bg-white rounded-xl p-2.5 sm:p-3 shadow-xs flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5 border border-[#7A3E2D]/20">
-        {/* Search Box */}
-        <div className="relative w-full lg:w-72 flex-shrink-0">
-          <span className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-[#71594D] text-[18px] pointer-events-none">
+      <div className="bg-white rounded-xl p-2.5 shadow-xs flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5 border border-[#7A3E2D]/20">
+        <div className="relative w-full lg:w-64 shrink-0">
+          <span className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-[#71594D] text-[17px] pointer-events-none">
             search
           </span>
           <input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#FFF8F4] text-xs text-[#280006] placeholder:text-[#71594D]/60 focus:outline-none focus:border-[#4C0816] transition-all border border-[#7A3E2D]/25"
+            className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#FFF8F4] text-xs text-[#280006] placeholder:text-[#71594D]/60 focus:outline-none focus:border-[#4C0816] border border-[#7A3E2D]/25"
             placeholder="Search cake model, flavor or SKU..."
             type="text"
           />
         </div>
 
-        {/* Dynamic Category Tabs with Chosen Icons */}
-        <div className="flex items-center gap-1.5 overflow-x-auto py-0.5 scrollbar-none">
+        <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
           <button
             onClick={() => setActiveCategory("ALL")}
-            className={`inline-flex items-center gap-1 whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+            className={`inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               activeCategory === "ALL"
-                ? "bg-[#4C0816] text-[#FFF8F4] shadow-xs ring-1 ring-[#4C0816]"
-                : "bg-white text-[#71594D] border border-[#7A3E2D]/25 hover:bg-[#FFF8F4] hover:text-[#4C0816]"
+                ? "bg-[#4C0816] text-[#FFF8F4]"
+                : "bg-white text-[#71594D] border border-[#7A3E2D]/25 hover:bg-[#FFF8F4]"
             }`}
             type="button"
           >
-            <span className="material-symbols-outlined text-[15px]">grid_view</span>
+            <span className="material-symbols-outlined text-[14px]">grid_view</span>
             <span>All ({catalog.length})</span>
           </button>
 
           {categories.map((cat) => {
-            const count = catalog.filter((c) => c.category === cat.id || c.categoryLabel?.toLowerCase() === cat.name?.toLowerCase()).length;
+            const count = catalog.filter(
+              (c) => c.category === cat.id || c.categoryLabel?.toLowerCase() === cat.name?.toLowerCase()
+            ).length;
             const isSelected = activeCategory === cat.id;
             return (
               <button
                 key={cat.id}
                 onClick={() => setActiveCategory(cat.id)}
-                className={`inline-flex items-center gap-1 whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                   isSelected
-                    ? "bg-[#4C0816] text-[#FFF8F4] shadow-xs font-bold ring-1 ring-[#4C0816]"
-                    : "bg-white text-[#71594D] border border-[#7A3E2D]/25 hover:bg-[#FFF8F4] hover:text-[#4C0816]"
+                    ? "bg-[#4C0816] text-[#FFF8F4] font-bold"
+                    : "bg-white text-[#71594D] border border-[#7A3E2D]/25 hover:bg-[#FFF8F4]"
                 }`}
                 type="button"
               >
-                <span className="material-symbols-outlined text-[15px]">{cat.icon}</span>
+                <span className="material-symbols-outlined text-[14px]">
+                  {cat.icon || "bakery_dining"}
+                </span>
                 <span>
                   {cat.name} ({count})
                 </span>
@@ -441,53 +536,111 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
         </div>
       </div>
 
-      {/* 4. Streamlined Compact Table with Pagination (6 Items/Page - No Endless Scrolling) */}
       <div className="w-full rounded-xl bg-white shadow-xs border border-[#7A3E2D]/20 overflow-hidden">
         <div className="w-full overflow-x-auto min-w-0">
-          <table className="table-fixed w-full min-w-[860px] border-collapse text-left">
+          <table className="table-fixed w-full min-w-[820px] border-collapse text-left">
             <colgroup>
-              <col style={{ width: "7%" }} />
-              <col style={{ width: "35%" }} />
+              <col style={{ width: "6%" }} />
+              <col style={{ width: "26%" }} />
+              <col style={{ width: "18%" }} />
               <col style={{ width: "20%" }} />
-              <col style={{ width: "16%" }} />
-              <col style={{ width: "12%" }} />
-              <col style={{ width: "10%" }} />
+              <col style={{ width: "13%" }} />
+              <col style={{ width: "17%" }} />
             </colgroup>
             <thead>
               <tr className="bg-[#F9F2EE] text-[10px] font-bold text-[#71594D] uppercase tracking-wider h-9 border-b border-[#7A3E2D]/15">
                 <th className="px-3 py-2">Photo</th>
                 <th className="px-3 py-2">Cake Model &amp; Flavor</th>
-                <th className="px-3 py-2">Category</th>
+                <th className="px-3 py-2">Category &amp; Track</th>
+                <th className="px-3 py-2">Showcase Stock / Oven</th>
                 <th className="px-3 py-2">Base Price</th>
-                <th className="px-3 py-2">Status</th>
-                <th className="px-3 py-2 text-right pr-4">Actions</th>
+                <th className="px-3 py-2 text-right pr-4">Status &amp; Actions</th>
               </tr>
             </thead>
             <tbody className="text-xs text-[#280006] divide-y divide-[#7A3E2D]/10">
               {paginatedCakes.map((cake) => {
-                const catItem = categories.find((c) => c.id === cake.category || c.name === cake.categoryLabel);
+                const catItem = categories.find(
+                  (c) => c.id === cake.category || c.name === cake.categoryLabel
+                );
+                const isReadyToEat = (cake.fulfillmentType || cake.fulfillment_type) === "READY_TO_EAT";
+                const currentStock = cake.dailyStock ?? cake.daily_stock ?? 0;
                 return (
-                  <tr key={cake.id} className="hover:bg-[#FFF8F4]/80 transition-colors h-11 border-b border-[#7A3E2D]/10">
+                  <tr
+                    key={cake.id}
+                    className="hover:bg-[#FFF8F4]/80 transition-colors h-11 border-b border-[#7A3E2D]/10"
+                  >
                     <td className="px-3 py-1.5 align-middle">
-                      <div className="w-8 h-8 rounded-lg overflow-hidden bg-[#F3EDE9] flex items-center justify-center shadow-xs border border-[#7A3E2D]/15">
-                        <img className="w-full h-full object-cover" alt={cake.name} src={cake.imgUrl} />
+                      <div className="w-8 h-8 rounded-lg overflow-hidden bg-[#F3EDE9] flex items-center justify-center border border-[#7A3E2D]/15">
+                        <img
+                          className="w-full h-full object-cover"
+                          alt={cake.name}
+                          src={cake.imgUrl}
+                        />
                       </div>
                     </td>
                     <td className="px-3 py-1.5 align-middle">
-                      <div className="min-w-0 leading-tight">
+                      <div className="min-w-0 leading-tight" title={cake.description || "Artisanal atelier recipe baked fresh daily with premium ingredients."}>
                         <div className="text-xs font-bold text-[#4C0816] truncate">{cake.name}</div>
                         <div className="text-[10px] text-[#71594D] truncate mt-0.5">
-                          {cake.flavor} • <span className="font-mono text-[#C9A45C] font-semibold">{cake.sku}</span>
+                          {cake.flavor} •{" "}
+                          <span className="font-mono text-[#C9A45C] font-semibold">{cake.sku}</span>
                         </div>
                       </div>
                     </td>
                     <td className="px-3 py-1.5 align-middle whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.2 rounded-full text-[10px] font-semibold bg-[#F3EDE9] text-[#4C0816] border border-[#7A3E2D]/15">
-                        <span className="material-symbols-outlined text-[13px] text-[#C9A45C]">
-                          {catItem ? catItem.icon : "cake"}
+                      <div className="flex flex-col gap-0.5 items-start">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#F3EDE9] text-[#4C0816] border border-[#7A3E2D]/15">
+                          <span className="material-symbols-outlined text-[13px] text-[#C9A45C]">
+                            {catItem?.icon || "cake"}
+                          </span>
+                          <span className="truncate max-w-[110px]">{cake.categoryLabel}</span>
                         </span>
-                        <span className="truncate max-w-[130px]">{cake.categoryLabel}</span>
-                      </span>
+                        {isReadyToEat ? (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-50 text-amber-800 border border-amber-300">
+                            Showcase (Instant)
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-bold bg-purple-50 text-purple-800 border border-purple-200">
+                            Bespoke Pre-order
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-3 py-1.5 align-middle whitespace-nowrap">
+                      {isReadyToEat ? (
+                        <div className="flex items-center gap-1.5">
+                          <div className="flex flex-col">
+                            <span className={`text-xs font-bold font-mono ${currentStock > 0 ? "text-emerald-700" : "text-rose-600"}`}>
+                              📦 {currentStock} in stock
+                            </span>
+                            <span className="text-[9px] text-[#71594D]">0 oven slots used</span>
+                          </div>
+                          <button
+                            onClick={() => handleQuickRestock(cake, 5)}
+                            className="px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-bold cursor-pointer transition-colors"
+                            title="Quick Restock +5 units to daily showcase"
+                            type="button"
+                          >
+                            +5
+                          </button>
+                          <button
+                            onClick={() => handleQuickRestock(cake, 10)}
+                            className="px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-bold cursor-pointer transition-colors"
+                            title="Quick Restock +10 units to daily showcase"
+                            type="button"
+                          >
+                            +10
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col">
+                          <span className="text-[11px] font-semibold text-[#4C0816] flex items-center gap-1">
+                            <span className="material-symbols-outlined text-[13px] text-[#C9A45C]">oven_gen</span>
+                            Workshop Slot
+                          </span>
+                          <span className="text-[9px] text-[#71594D]">Bakes fresh to order</span>
+                        </div>
+                      )}
                     </td>
                     <td className="px-3 py-1.5 align-middle whitespace-nowrap">
                       <div className="text-xs text-[#4C0816] font-bold font-mono">
@@ -495,38 +648,35 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
                       </div>
                       <div className="text-[9px] text-[#71594D]">{cake.priceNote}</div>
                     </td>
-                    <td className="px-3 py-1.5 align-middle whitespace-nowrap">
-                      {cake.isPublished ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.2 rounded-full text-[10px] font-bold bg-[#D8F3DC] text-[#2D6A4F]">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#2D6A4F]"></span>
-                          Published
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.2 rounded-full text-[10px] font-bold bg-[#F3EDE9] text-[#71594D]">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#71594D]"></span>
-                          Hidden
-                        </span>
-                      )}
-                    </td>
                     <td className="px-3 py-1.5 align-middle text-right whitespace-nowrap pr-4">
                       <div className="inline-flex items-center gap-1">
                         <button
                           onClick={() => handleTogglePublish(cake.id)}
-                          className="p-1 rounded text-[#71594D] hover:bg-[#F3EDE9] hover:text-[#4C0816] transition-colors cursor-pointer"
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                            cake.isPublished
+                              ? "bg-emerald-50 text-emerald-800 border border-emerald-300"
+                              : "bg-[#F3EDE9] text-[#71594D] border border-[#7A3E2D]/20"
+                          }`}
                           title={cake.isPublished ? "Hide from Storefront" : "Publish to Storefront"}
                           type="button"
                         >
-                          <span className="material-symbols-outlined text-[15px]">
-                            {cake.isPublished ? "visibility_off" : "visibility"}
-                          </span>
+                          {cake.isPublished ? "Live" : "Draft"}
                         </button>
                         <button
                           onClick={() => handleOpenEdit(cake)}
-                          className="p-1 rounded text-[#71594D] hover:bg-[#F3EDE9] hover:text-[#4C0816] transition-colors cursor-pointer"
+                          className="px-2 py-1 rounded bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] text-[10px] font-bold cursor-pointer"
                           title="Edit Cake Model"
                           type="button"
                         >
-                          <span className="material-symbols-outlined text-[15px]">edit</span>
+                          Edit
+                        </button>
+                        <button
+                          onClick={() => handleDeleteCake(cake)}
+                          className="px-2 py-1 rounded bg-red-50 hover:bg-red-100 text-red-700 text-[10px] font-bold cursor-pointer"
+                          title="Delete Cake Model"
+                          type="button"
+                        >
+                          Delete
                         </button>
                       </div>
                     </td>
@@ -536,8 +686,8 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
 
               {paginatedCakes.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-xs text-[#71594D] italic">
-                    No catalog cake models found matching &quot;{searchQuery}&quot;
+                  <td colSpan={6} className="py-8 text-center text-xs text-[#71594D]">
+                    No catalog cake models found matching current filter.
                   </td>
                 </tr>
               )}
@@ -545,31 +695,37 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
           </table>
         </div>
 
-        {/* Compact Table Pagination Footer: Simple Numbers */}
         <div className="flex items-center justify-between px-4 py-2 bg-[#F9F2EE] border-t border-[#7A3E2D]/15 text-xs text-[#71594D] font-mono">
           <span className="font-bold text-[#1D1B19]">
-            {(currentPage - 1) * pageSize + 1} - {Math.min(currentPage * pageSize, filteredCakes.length)} / {filteredCakes.length}
+            {filteredCakes.length === 0 ? 0 : (currentPage - 1) * pageSize + 1} -{" "}
+            {Math.min(currentPage * pageSize, filteredCakes.length)} / {filteredCakes.length}
           </span>
           <div className="flex items-center gap-1.5 font-body">
             <button
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
               disabled={currentPage <= 1}
               className={`h-7 px-2.5 rounded-md bg-white border border-[#7A3E2D]/25 text-xs flex items-center gap-1 ${
-                currentPage <= 1 ? "opacity-50 cursor-not-allowed" : "hover:bg-[#FFF8F4] cursor-pointer text-[#1D1B19]"
+                currentPage <= 1
+                  ? "opacity-50 cursor-not-allowed"
+                  : "hover:bg-[#FFF8F4] cursor-pointer text-[#1D1B19]"
               }`}
+              type="button"
             >
               <span className="material-symbols-outlined text-[14px]">chevron_left</span>
               <span>Prev</span>
             </button>
-            <span className="h-7 px-2 rounded-md bg-[#4C0816] text-white font-bold text-xs flex items-center justify-center shadow-xs">
+            <span className="h-7 px-2.5 rounded-md bg-[#4C0816] text-white font-bold text-xs flex items-center justify-center">
               {currentPage} / {totalPages}
             </span>
             <button
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
               disabled={currentPage >= totalPages}
               className={`h-7 px-2.5 rounded-md bg-white border border-[#7A3E2D]/25 text-xs flex items-center gap-1 ${
-                currentPage >= totalPages ? "opacity-50 cursor-not-allowed" : "hover:bg-[#FFF8F4] cursor-pointer text-[#1D1B19]"
+                currentPage >= totalPages
+                  ? "opacity-50 cursor-not-allowed"
+                  : "hover:bg-[#FFF8F4] cursor-pointer text-[#1D1B19]"
               }`}
+              type="button"
             >
               <span>Next</span>
               <span className="material-symbols-outlined text-[14px]">chevron_right</span>
@@ -578,40 +734,37 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
         </div>
       </div>
 
-      {/* =================================================================== */}
-      {/* 5. COMPACT POP-UP MODAL: ADD / EDIT CAKE MODEL                      */}
-      {/* =================================================================== */}
       {isFormOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
           onClick={() => setIsFormOpen(false)}
         >
           <div
-            className="relative bg-white rounded-2xl border border-[#7A3E2D]/30 shadow-2xl p-5 sm:p-6 max-w-xl w-full max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95"
+            className="relative bg-white rounded-xl border border-[#7A3E2D]/30 shadow-2xl p-5 max-w-xl w-full max-h-[90vh] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Modal Header */}
             <div className="flex items-center justify-between pb-3 border-b border-[#7A3E2D]/15 shrink-0">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[#4C0816] text-white flex items-center justify-center shadow-xs">
-                  <span className="material-symbols-outlined text-[18px]">cake</span>
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-lg bg-[#4C0816] text-white flex items-center justify-center">
+                  <span className="material-symbols-outlined text-[16px]">cake</span>
                 </div>
-                <h3 className="font-display text-base font-bold text-[#4C0816]">
-                  {editingCake ? "Edit Cake Model" : "Register New Cake Model"}
+                <h3 className="font-headline text-base font-bold text-[#4C0816]">
+                  {editingCake ? `Edit Cake Model: ${editingCake.name}` : "Create New Cake Model"}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setIsFormOpen(false)}
-                className="w-7 h-7 rounded-full bg-[#F3EDE9] text-[#71594D] hover:text-[#4C0816] flex items-center justify-center cursor-pointer transition-colors"
+                className="w-7 h-7 rounded-full bg-[#F3EDE9] text-[#71594D] hover:text-[#4C0816] flex items-center justify-center cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            {/* Modal Body Form */}
-            <form onSubmit={handleSaveCake} className="flex-1 overflow-y-auto pr-1 flex flex-col gap-3.5 py-3">
-              {/* Cake Name */}
+            <form
+              onSubmit={handleSaveCake}
+              className="flex-1 overflow-y-auto pr-1 flex flex-col gap-3 py-3"
+            >
               <div className="flex flex-col gap-1">
                 <label className="text-xs font-bold text-[#1D1B19]">
                   Cake Model Name <span className="text-red-600">*</span>
@@ -622,19 +775,17 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
                   placeholder="e.g. Classic Strawberry Chiffon Cake"
-                  className="w-full h-9 px-3 rounded-lg bg-[#FFF8F4] border border-[#7A3E2D]/25 text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
+                  className="w-full h-8.5 px-3 rounded-lg bg-[#FFF8F4] border border-[#7A3E2D]/25 text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
                 />
               </div>
 
-              {/* Category & Base Price (2 Cols) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* Category */}
                 <div className="flex flex-col gap-1">
                   <label className="text-xs font-bold text-[#1D1B19]">Category</label>
                   <select
                     value={formCategory}
                     onChange={(e) => setFormCategory(e.target.value)}
-                    className="w-full h-9 px-2.5 rounded-lg bg-[#FFF8F4] border border-[#7A3E2D]/25 text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816] cursor-pointer"
+                    className="w-full h-8.5 px-2.5 rounded-lg bg-[#FFF8F4] border border-[#7A3E2D]/25 text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816] cursor-pointer"
                   >
                     {categories.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -644,27 +795,25 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
                   </select>
                 </div>
 
-                {/* Base Price */}
                 <div className="flex flex-col gap-1">
                   <label className="text-xs font-bold text-[#1D1B19]">
                     Base Price (16cm) <span className="text-red-600">*</span>
                   </label>
                   <input
                     type="number"
-                    step="10000"
-                    min="80000"
-                    max="300000"
+                    step="5000"
+                    min="50000"
+                    max="2000000"
                     required
                     value={formBasePrice}
                     onChange={(e) => setFormBasePrice(Number(e.target.value))}
-                    className="w-full h-9 px-3 rounded-lg bg-[#FFF8F4] border border-[#7A3E2D]/25 text-xs font-mono font-bold text-[#4C0816] focus:outline-none focus:border-[#4C0816]"
+                    className="w-full h-8.5 px-3 rounded-lg bg-[#FFF8F4] border border-[#7A3E2D]/25 text-xs font-mono font-bold text-[#4C0816] focus:outline-none focus:border-[#4C0816]"
                   />
                 </div>
               </div>
 
-              {/* Quick Price Presets */}
               <div className="flex items-center gap-1.5">
-                <span className="text-[10px] text-[#71594D] font-semibold">Affordable Presets:</span>
+                <span className="text-[10px] text-[#71594D] font-semibold">Quick Presets:</span>
                 {[120000, 140000, 160000, 200000].map((p) => (
                   <button
                     key={p}
@@ -681,7 +830,6 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
                 ))}
               </div>
 
-              {/* Flavor Profile */}
               <div className="flex flex-col gap-1">
                 <label className="text-xs font-bold text-[#1D1B19]">Flavor / Recipe Specs</label>
                 <input
@@ -689,45 +837,157 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
                   value={formFlavor}
                   onChange={(e) => setFormFlavor(e.target.value)}
                   placeholder="e.g. Madagascar Vanilla Sponge • French Chantilly"
-                  className="w-full h-9 px-3 rounded-lg bg-[#FFF8F4] border border-[#7A3E2D]/25 text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
+                  className="w-full h-8.5 px-3 rounded-lg bg-[#FFF8F4] border border-[#7A3E2D]/25 text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
                 />
               </div>
 
-              {/* Photo Input & Preview - Upload from Phone / Laptop / Tablet */}
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-bold text-[#1D1B19]">
+                  Description / Story / Atelier Notes
+                </label>
+                <textarea
+                  rows={3}
+                  value={formDescription}
+                  onChange={(e) => setFormDescription(e.target.value)}
+                  placeholder="e.g. Artisanal atelier recipe baked fresh daily with premium ingredients."
+                  className="w-full p-2.5 rounded-lg bg-[#FFF8F4] border border-[#7A3E2D]/25 text-xs text-[#4C0816] focus:outline-none focus:border-[#4C0816]"
+                />
+              </div>
+
+              {/* Dual-Track Fulfillment Configuration */}
+              <div className="p-3 rounded-lg bg-[#FFF8F4] border border-[#7A3E2D]/20 flex flex-col gap-2.5">
+                <label className="text-xs font-bold text-[#1D1B19]">
+                  Fulfillment Track (Dual-Track Architecture) <span className="text-red-600">*</span>
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <label
+                    className={`flex items-start gap-2 p-2.5 rounded-lg border cursor-pointer transition-all ${
+                      formFulfillmentType === "PRE_ORDER"
+                        ? "bg-purple-50/70 border-purple-400 text-purple-950 shadow-xs"
+                        : "bg-white border-[#7A3E2D]/20 text-[#71594D] hover:bg-white/80"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="fulfillmentTypeRadio"
+                      value="PRE_ORDER"
+                      checked={formFulfillmentType === "PRE_ORDER"}
+                      onChange={() => setFormFulfillmentType("PRE_ORDER")}
+                      className="mt-0.5 accent-[#4C0816]"
+                    />
+                    <div className="flex flex-col text-xs leading-tight">
+                      <span className="font-bold text-[#4C0816]">Bespoke Pre-Order</span>
+                      <span className="text-[10px] text-[#71594D] mt-0.5">
+                        Celebration &amp; party cakes. Occupies 1 workshop oven slot. Made to order.
+                      </span>
+                    </div>
+                  </label>
+
+                  <label
+                    className={`flex items-start gap-2 p-2.5 rounded-lg border cursor-pointer transition-all ${
+                      formFulfillmentType === "READY_TO_EAT"
+                        ? "bg-amber-50/70 border-amber-400 text-amber-950 shadow-xs"
+                        : "bg-white border-[#7A3E2D]/20 text-[#71594D] hover:bg-white/80"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="fulfillmentTypeRadio"
+                      value="READY_TO_EAT"
+                      checked={formFulfillmentType === "READY_TO_EAT"}
+                      onChange={() => setFormFulfillmentType("READY_TO_EAT")}
+                      className="mt-0.5 accent-[#4C0816]"
+                    />
+                    <div className="flex flex-col text-xs leading-tight">
+                      <span className="font-bold text-[#E65100]">Ready-to-Eat Showcase</span>
+                      <span className="text-[10px] text-[#71594D] mt-0.5">
+                        Grab &amp; go in chill showcase. Deducts daily stock; zero oven slot used.
+                      </span>
+                    </div>
+                  </label>
+                </div>
+
+                {formFulfillmentType === "READY_TO_EAT" && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-[#7A3E2D]/15 mt-1">
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[11px] font-bold text-[#1D1B19]">
+                        Daily In-Stock Quantity (Boutique Showcase)
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          min="0"
+                          max="200"
+                          value={formDailyStock}
+                          onChange={(e) => setFormDailyStock(Math.max(0, parseInt(e.target.value) || 0))}
+                          className="w-24 h-8 px-2.5 rounded-lg bg-white border border-[#7A3E2D]/25 text-xs font-mono font-bold text-[#E65100] focus:outline-none focus:border-[#4C0816]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setFormDailyStock((s) => s + 5)}
+                          className="h-8 px-2 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-bold cursor-pointer"
+                        >
+                          +5
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFormDailyStock((s) => s + 10)}
+                          className="h-8 px-2 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-bold cursor-pointer"
+                        >
+                          +10
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <label className="text-[11px] font-bold text-[#1D1B19]">
+                        Prep / Packaging Time (Minutes)
+                      </label>
+                      <input
+                        type="number"
+                        min="5"
+                        max="120"
+                        value={formPrepTime}
+                        onChange={(e) => setFormPrepTime(Math.max(5, parseInt(e.target.value) || 15))}
+                        className="w-full h-8 px-2.5 rounded-lg bg-white border border-[#7A3E2D]/25 text-xs font-mono font-bold text-[#4C0816] focus:outline-none focus:border-[#4C0816]"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-[#1D1B19]">
                     Cake Photograph (Storefront Image)
                   </label>
                   {uploadingImage && (
-                    <span className="text-[10px] text-[#4C0816] font-bold animate-pulse">
+                    <span className="text-[10px] text-[#4C0816] font-bold">
                       Uploading to server...
                     </span>
                   )}
                 </div>
 
-                <div className="flex items-start gap-3 bg-[#FFF8F4] p-3 rounded-xl border border-[#7A3E2D]/20">
-                  {/* Photo Preview Box with Error Fallback (Zero Broken Images) */}
-                  <div className="w-18 h-18 sm:w-20 sm:h-20 rounded-xl overflow-hidden bg-white border border-[#7A3E2D]/25 flex items-center justify-center shrink-0 shadow-xs">
+                <div className="flex items-start gap-3 bg-[#FFF8F4] p-2.5 rounded-lg border border-[#7A3E2D]/20">
+                  <div className="w-16 h-16 rounded-lg overflow-hidden bg-white border border-[#7A3E2D]/25 flex items-center justify-center shrink-0">
                     {formImgUrl ? (
                       <img
                         src={formImgUrl}
                         alt="Cake preview"
                         className="w-full h-full object-cover"
                         onError={(e) => {
-                          (e.currentTarget as HTMLImageElement).src =
-                            SAMPLE_CAKE_PHOTOS[0].url;
+                          (e.currentTarget as HTMLImageElement).src = SAMPLE_CAKE_PHOTOS[0].url;
                         }}
                       />
                     ) : (
-                      <span className="material-symbols-outlined text-[#71594D] text-[28px]">cake</span>
+                      <span className="material-symbols-outlined text-[#71594D] text-[24px]">
+                        cake
+                      </span>
                     )}
                   </div>
 
-                  {/* Upload Controls & URL input */}
-                  <div className="flex-1 flex flex-col gap-2 min-w-0">
+                  <div className="flex-1 flex flex-col gap-1.5 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      {/* Hidden File Input for Phone Camera & Laptop Files */}
                       <input
                         type="file"
                         id="cake-photo-upload-input"
@@ -737,32 +997,40 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
                       />
                       <label
                         htmlFor="cake-photo-upload-input"
-                        className="h-8 px-3.5 rounded-lg bg-white border border-[#7A3E2D]/35 hover:bg-[#FFF8F4] text-[#4C0816] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-2xs transition-all active:scale-95"
+                        className="h-7 px-3 rounded-md bg-white border border-[#7A3E2D]/35 hover:bg-[#FFF8F4] text-[#4C0816] text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
                       >
-                        <span className="material-symbols-outlined text-[17px] text-[#C9A45C]">add_a_photo</span>
-                        <span>Upload from Phone / Laptop</span>
+                        <span className="material-symbols-outlined text-[15px] text-[#C9A45C]">
+                          add_a_photo
+                        </span>
+                        <span>Upload Photo</span>
                       </label>
-                      <span className="text-[10px] text-[#71594D]">or enter URL:</span>
                     </div>
 
                     <input
                       type="text"
-                      value={formImgUrl.startsWith("data:") ? `Device Photo Selected (${Math.round(formImgUrl.length / 1024)} KB)` : formImgUrl}
+                      value={
+                        formImgUrl.startsWith("data:")
+                          ? `Uploaded Image (${Math.round(formImgUrl.length / 1024)} KB)`
+                          : formImgUrl
+                      }
                       onChange={(e) => setFormImgUrl(e.target.value)}
-                      placeholder="Paste image URL (optional)..."
-                      className="w-full h-8 px-2.5 rounded-md bg-white border border-[#7A3E2D]/25 text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
+                      placeholder="Paste image URL..."
+                      className="w-full h-7.5 px-2.5 rounded-md bg-white border border-[#7A3E2D]/25 text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
                     />
 
-                    {/* Presets Row */}
                     <div className="flex items-center gap-1 overflow-x-auto pt-0.5">
-                      <span className="text-[9px] text-[#71594D] shrink-0 font-semibold">Presets:</span>
+                      <span className="text-[9px] text-[#71594D] shrink-0 font-semibold">
+                        Presets:
+                      </span>
                       {SAMPLE_CAKE_PHOTOS.map((s) => (
                         <button
                           key={s.name}
                           type="button"
                           onClick={() => setFormImgUrl(s.url)}
-                          className={`w-6 h-6 rounded overflow-hidden border shrink-0 hover:scale-110 transition-transform cursor-pointer ${
-                            formImgUrl === s.url ? "ring-2 ring-[#4C0816] border-transparent" : "border-[#7A3E2D]/30"
+                          className={`w-6 h-6 rounded overflow-hidden border shrink-0 cursor-pointer ${
+                            formImgUrl === s.url
+                              ? "ring-2 ring-[#4C0816] border-transparent"
+                              : "border-[#7A3E2D]/30"
                           }`}
                           title={s.name}
                         >
@@ -774,42 +1042,48 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
                 </div>
               </div>
 
-              {/* Storefront Publish Toggle */}
               <div className="flex items-center justify-between p-2.5 rounded-lg bg-[#FFF8F4] border border-[#7A3E2D]/20">
                 <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-[#2D6A4F] text-[18px]">storefront</span>
+                  <span className="material-symbols-outlined text-[#2D6A4F] text-[18px]">
+                    storefront
+                  </span>
                   <div className="flex flex-col leading-tight">
-                    <span className="text-xs font-bold text-[#1D1B19]">Publish to Storefront Menu</span>
-                    <span className="text-[10px] text-[#71594D]">Make visible on customer ordering page</span>
+                    <span className="text-xs font-bold text-[#1D1B19]">
+                      Publish to Storefront Menu
+                    </span>
+                    <span className="text-[10px] text-[#71594D]">
+                      Make visible on customer ordering page
+                    </span>
                   </div>
                 </div>
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={publishWeb}
-                    onChange={(e) => setPublishWeb(e.target.checked)}
-                    className="sr-only peer"
-                  />
-                  <div className="w-9 h-5 bg-[#E5D7D0] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#2D6A4F]"></div>
-                </label>
+                <input
+                  type="checkbox"
+                  checked={publishWeb}
+                  onChange={(e) => setPublishWeb(e.target.checked)}
+                  className="w-4 h-4 accent-[#4C0816] cursor-pointer"
+                />
               </div>
 
-              {/* Modal Actions */}
-              <div className="shrink-0 pt-3 border-t border-[#7A3E2D]/20 flex items-center justify-end gap-2.5">
+              <div className="shrink-0 pt-2.5 border-t border-[#7A3E2D]/20 flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setIsFormOpen(false)}
-                  className="h-8 px-4 rounded-full border border-[#7A3E2D]/25 bg-white text-[#71594D] text-xs font-bold hover:bg-[#FFF8F4] transition-colors cursor-pointer"
+                  className="h-8 px-4 rounded-lg border border-[#7A3E2D]/25 bg-white text-[#71594D] text-xs font-bold hover:bg-[#FFF8F4] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="h-8 px-5 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-xs font-bold shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
+                  className="h-8 px-5 rounded-lg bg-[#4C0816] hover:bg-[#280006] text-white text-xs font-bold shadow-xs cursor-pointer flex items-center gap-1.5"
                 >
-                  <span>{isSubmitting ? "Saving..." : "Save & Publish Model"}</span>
-                  <span className="material-symbols-outlined text-[15px]">arrow_forward</span>
+                  <span>
+                    {isSubmitting
+                      ? "Saving..."
+                      : editingCake
+                      ? "Save Changes"
+                      : "Create & Publish"}
+                  </span>
                 </button>
               </div>
             </form>
@@ -817,22 +1091,21 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
         </div>
       )}
 
-      {/* =================================================================== */}
-      {/* 6. MODAL: CREATE CATEGORY MODAL                                     */}
-      {/* =================================================================== */}
       {isCategoryModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
           onClick={() => setIsCategoryModalOpen(false)}
         >
           <div
-            className="bg-white rounded-2xl w-full max-w-md p-5 shadow-2xl border border-[#7A3E2D]/30 space-y-4 animate-in zoom-in-95"
+            className="bg-white rounded-xl w-full max-w-md p-5 shadow-2xl border border-[#7A3E2D]/30 space-y-3.5"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-2.5 border-b border-[#7A3E2D]/15">
+            <div className="flex items-center justify-between pb-2 border-b border-[#7A3E2D]/15">
               <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-[#C9A45C] text-[18px]">create_new_folder</span>
-                <h3 className="font-bold text-sm text-[#4C0816]">Create New Category</h3>
+                <span className="material-symbols-outlined text-[#C9A45C] text-[18px]">
+                  create_new_folder
+                </span>
+                <h3 className="font-bold text-sm text-[#4C0816]">Manage Cake Categories</h3>
               </div>
               <button
                 type="button"
@@ -843,22 +1116,45 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
               </button>
             </div>
 
-            <form onSubmit={handleCreateCategory} className="space-y-3">
+            <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
+              {categories.map((cat) => (
+                <div
+                  key={cat.id}
+                  className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#FFF8F4] border border-[#7A3E2D]/15 text-xs"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="material-symbols-outlined text-[15px] text-[#4C0816]">
+                      {cat.icon || "bakery_dining"}
+                    </span>
+                    <span className="font-bold text-[#280006]">{cat.name}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteCategory(cat)}
+                    className="text-[10px] font-bold text-red-700 hover:underline cursor-pointer"
+                  >
+                    Delete
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <form onSubmit={handleCreateCategory} className="space-y-3 pt-2 border-t border-[#7A3E2D]/15">
               <div className="space-y-1">
-                <label className="block text-xs font-bold text-[#1D1B19]">Category Name</label>
+                <label className="block text-xs font-bold text-[#1D1B19]">New Category Name</label>
                 <input
                   type="text"
                   required
                   value={newCategoryName}
                   onChange={(e) => setNewCategoryName(e.target.value)}
                   placeholder="e.g. Minimalist Bento, French Macarons..."
-                  className="w-full h-8.5 px-3 rounded-lg bg-[#FFF8F4] border border-[#7A3E2D]/25 text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
+                  className="w-full h-8 px-3 rounded-lg bg-[#FFF8F4] border border-[#7A3E2D]/25 text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
                 />
               </div>
 
               <div className="space-y-1">
                 <label className="block text-xs font-bold text-[#1D1B19]">Select Icon</label>
-                <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5 p-2 bg-[#FFF8F4] rounded-lg border border-[#7A3E2D]/20 max-h-36 overflow-y-auto">
+                <div className="grid grid-cols-5 gap-1.5 p-2 bg-[#FFF8F4] rounded-lg border border-[#7A3E2D]/20 max-h-32 overflow-y-auto">
                   {ICON_OPTIONS.map((ico) => (
                     <button
                       key={ico.name}
@@ -866,11 +1162,11 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
                       onClick={() => setNewCategoryIcon(ico.name)}
                       className={`flex flex-col items-center justify-center p-1.5 rounded transition-all cursor-pointer ${
                         newCategoryIcon === ico.name
-                          ? "bg-[#4C0816] text-white shadow-xs"
+                          ? "bg-[#4C0816] text-white"
                           : "bg-white text-[#71594D] hover:bg-stone-100"
                       }`}
                     >
-                      <span className="material-symbols-outlined text-[16px]">{ico.name}</span>
+                      <span className="material-symbols-outlined text-[15px]">{ico.name}</span>
                       <span className="text-[8px] truncate mt-0.5">{ico.label}</span>
                     </button>
                   ))}
@@ -881,15 +1177,15 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
                 <button
                   type="button"
                   onClick={() => setIsCategoryModalOpen(false)}
-                  className="h-7.5 px-3 rounded-full border border-[#7A3E2D]/25 bg-white text-[#71594D] text-xs font-bold hover:bg-[#FFF8F4] cursor-pointer"
+                  className="h-7.5 px-3 rounded-lg border border-[#7A3E2D]/25 bg-white text-[#71594D] text-xs font-bold hover:bg-[#FFF8F4] cursor-pointer"
                 >
-                  Cancel
+                  Close
                 </button>
                 <button
                   type="submit"
-                  className="h-7.5 px-4 rounded-full bg-[#4C0816] text-white text-xs font-bold hover:bg-[#280006] cursor-pointer shadow-xs"
+                  className="h-7.5 px-4 rounded-lg bg-[#4C0816] text-white text-xs font-bold hover:bg-[#280006] cursor-pointer"
                 >
-                  Save Category
+                  Add Category
                 </button>
               </div>
             </form>

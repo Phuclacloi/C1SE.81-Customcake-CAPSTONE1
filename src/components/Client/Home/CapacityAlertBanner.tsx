@@ -2,6 +2,7 @@
 
 import React from "react";
 import Icon from "@/components/Common/Icon";
+import { useClientTranslation } from "@/i18n/useClientTranslation";
 
 export interface CapacityAlertBannerProps {
   readonly isVisible: boolean;
@@ -14,6 +15,7 @@ export default function CapacityAlertBanner({
   onDismiss,
   className = "",
 }: CapacityAlertBannerProps) {
+  const { locale } = useClientTranslation();
   if (!isVisible) return null;
 
   return (
@@ -25,12 +27,14 @@ export default function CapacityAlertBanner({
         <div className="flex items-center gap-2 mx-auto md:mx-0">
           <Icon name="info" filled className="text-[18px] text-[#280006]" />
           <p className="text-[13px] md:text-sm font-medium text-[#544243]">
-            Our ovens are at full capacity for today. Please select tomorrow or later for cake delivery!
+            {locale === "vi"
+              ? "Lò nướng hôm nay đã đủ đơn. Quý khách vui lòng chọn ngày mai hoặc ngày tiếp theo nhé!"
+              : "Our ovens are at full capacity for today. Please select tomorrow or later for cake delivery!"}
           </p>
         </div>
         <button
           type="button"
-          aria-label="Dismiss alert"
+          aria-label={locale === "vi" ? "Đóng thông báo" : "Dismiss alert"}
           onClick={onDismiss}
           className="text-[#785f53] hover:text-[#280006] p-1 flex items-center justify-center transition-colors rounded hover:bg-black/5"
         >

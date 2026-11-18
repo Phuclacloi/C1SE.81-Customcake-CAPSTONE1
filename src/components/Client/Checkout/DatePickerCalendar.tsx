@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
+import { getVnNowClock } from "./TimePicker";
+import { useClientTranslation } from "@/i18n/useClientTranslation";
 
 interface DatePickerCalendarProps {
   selectedDate: string; // ISO date string "YYYY-MM-DD" or formatted
@@ -19,6 +21,7 @@ function Icon({ name, className = "" }: { name: string; className?: string }) {
 }
 
 const DAY_NAMES_EN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const DAY_NAMES_VI = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 const MONTH_NAMES_EN = [
   "January",
   "February",
@@ -33,6 +36,20 @@ const MONTH_NAMES_EN = [
   "November",
   "December",
 ];
+const MONTH_NAMES_VI = [
+  "Tháng 1",
+  "Tháng 2",
+  "Tháng 3",
+  "Tháng 4",
+  "Tháng 5",
+  "Tháng 6",
+  "Tháng 7",
+  "Tháng 8",
+  "Tháng 9",
+  "Tháng 10",
+  "Tháng 11",
+  "Tháng 12",
+];
 
 const WEEKDAY_NAMES_EN = [
   "Sunday",
@@ -42,6 +59,15 @@ const WEEKDAY_NAMES_EN = [
   "Thursday",
   "Friday",
   "Saturday",
+];
+const WEEKDAY_NAMES_VI = [
+  "Chủ Nhật",
+  "Thứ Hai",
+  "Thứ Ba",
+  "Thứ Tư",
+  "Thứ Năm",
+  "Thứ Sáu",
+  "Thứ Bảy",
 ];
 
 // Helper to format date in standard English display (e.g. "Friday, Oct 9, 2026")
@@ -53,12 +79,28 @@ export function formatDateEnglish(d: Date): string {
   return `${dayOfWeek}, ${monthName} ${day}, ${year}`;
 }
 
+export function formatDateLocalized(d: Date, locale: "en" | "vi"): string {
+  if (locale === "vi") {
+    const dayOfWeek = WEEKDAY_NAMES_VI[d.getDay()];
+    return `${dayOfWeek}, ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
+  }
+  return formatDateEnglish(d);
+}
+
 // Convert Date to YYYY-MM-DD
 export function toISODateString(d: Date): string {
   const year = d.getFullYear();
   const month = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+export function parseISODateLocal(dateStr: string): Date {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((dateStr || "").trim());
+  if (m) {
+    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  }
+  return new Date(dateStr);
 }
 
 export default function DatePickerCalendar({
@@ -68,6 +110,7 @@ export default function DatePickerCalendar({
   required = true,
   isPickup = false,
 }: DatePickerCalendarProps) {
+  const { locale, t } = useClientTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -83,7 +126,7 @@ export default function DatePickerCalendar({
   maxBookingDate.setDate(maxBookingDate.getDate() + 30);
 
   // Initial date
-  const initialDate = selectedDate ? new Date(selectedDate) : tomorrow;
+  const initialDate = selectedDate ? parseISODateLocal(selectedDate) : tomorrow;
   const validInitialDate = isNaN(initialDate.getTime()) ? tomorrow : initialDate;
 
   const [viewYear, setViewYear] = useState<number>(validInitialDate.getFullYear());
@@ -147,15 +190,19 @@ export default function DatePickerCalendar({
     (viewYear === maxBookingDate.getFullYear() &&
       viewMonth >= maxBookingDate.getMonth());
 
-  // Day selection handler (strictly between today and maxBookingDate)
+  // Day selection handler (strictly between today and maxBookingDate; disable today after 19:00 UTC+7)
+  const vnNow = getVnNowClock();
+  const isTodayClosedAfterHours = vnNow.totalMinutes >= 19 * 60;
+
   const handleSelectDay = (day: number) => {
     const picked = new Date(viewYear, viewMonth, day);
     picked.setHours(0, 0, 0, 0);
 
-    // Disallow past dates or dates beyond 1-month window
-    if (picked < today || picked > maxBookingDate) return;
-
     const iso = toISODateString(picked);
+    // Disallow past dates, dates beyond 1-month window, or today after closing hour (19:00 UTC+7)
+    if (picked < today || picked > maxBookingDate) return;
+    if (iso === vnNow.dateIso && isTodayClosedAfterHours) return;
+
     const formatted = formatDateEnglish(picked);
     onChange(iso, formatted);
     setIsOpen(false);
@@ -166,15 +213,15 @@ export default function DatePickerCalendar({
   // Display text in the main trigger input
   const displayValue = () => {
     if (!selectedDate) {
-      return formatDateEnglish(tomorrow);
+      return formatDateLocalized(tomorrow, locale);
     }
-    const parsed = new Date(selectedDate);
+    const parsed = parseISODateLocal(selectedDate);
     if (isNaN(parsed.getTime())) return selectedDate;
-    return formatDateEnglish(parsed);
+    return formatDateLocalized(parsed, locale);
   };
 
   // Active selected date parsed
-  const activeSelected = selectedDate ? new Date(selectedDate) : tomorrow;
+  const activeSelected = selectedDate ? parseISODateLocal(selectedDate) : tomorrow;
   activeSelected.setHours(0, 0, 0, 0);
 
   return (
@@ -185,7 +232,14 @@ export default function DatePickerCalendar({
           {label} {required && <span className="text-[#BA1A1A]">*</span>}
         </label>
         <span className="text-[10px] text-[#71594D] font-medium hidden sm:inline">
-          {isPickup ? "Atelier pickup date" : "Courier delivery date"} &bull; Max 30 days
+          {isPickup
+            ? locale === "vi"
+              ? "Ngày nhận tại tiệm"
+              : "Atelier pickup date"
+            : locale === "vi"
+            ? "Ngày giao bánh"
+            : "Courier delivery date"}{" "}
+          &bull; {locale === "vi" ? "Tối đa 30 ngày" : "Max 30 days"}
         </span>
       </div>
 
@@ -228,13 +282,13 @@ export default function DatePickerCalendar({
                   ? "text-stone-300 cursor-not-allowed"
                   : "text-[#4C0816] hover:bg-[#FFF8F4] cursor-pointer"
               }`}
-              title="Previous month"
+              title={locale === "vi" ? "Tháng trước" : "Previous month"}
             >
               <Icon name="chevron_left" className="text-[20px]" />
             </button>
 
             <span className="font-headline font-bold text-xs sm:text-sm text-[#280006]">
-              {MONTH_NAMES_EN[viewMonth]} {viewYear}
+              {locale === "vi" ? MONTH_NAMES_VI[viewMonth] : MONTH_NAMES_EN[viewMonth]} {viewYear}
             </span>
 
             <button
@@ -246,7 +300,7 @@ export default function DatePickerCalendar({
                   ? "text-stone-300 cursor-not-allowed"
                   : "text-[#4C0816] hover:bg-[#FFF8F4] cursor-pointer"
               }`}
-              title="Next month (within 1-month limit)"
+              title={locale === "vi" ? "Tháng sau (trong giới hạn 1 tháng)" : "Next month (within 1-month limit)"}
             >
               <Icon name="chevron_right" className="text-[20px]" />
             </button>
@@ -254,7 +308,7 @@ export default function DatePickerCalendar({
 
           {/* Day of Week Headers */}
           <div className="grid grid-cols-7 gap-1 text-center">
-            {DAY_NAMES_EN.map((dName, idx) => (
+            {(locale === "vi" ? DAY_NAMES_VI : DAY_NAMES_EN).map((dName, idx) => (
               <span
                 key={dName}
                 className={`text-[10px] font-bold py-1 ${
@@ -289,7 +343,8 @@ export default function DatePickerCalendar({
 
               const isPast = dateObj < today;
               const isBeyondMax = dateObj > maxBookingDate;
-              const isDisabled = isPast || isBeyondMax;
+              const isClosedToday = toISODateString(dateObj) === vnNow.dateIso && isTodayClosedAfterHours;
+              const isDisabled = isPast || isBeyondMax || isClosedToday;
               const isCurrentDay = dateObj.getTime() === today.getTime();
               const isSelected =
                 !isNaN(activeSelected.getTime()) &&
@@ -312,9 +367,17 @@ export default function DatePickerCalendar({
                   }`}
                   title={
                     isBeyondMax
-                      ? "Booking limit: Maximum 30 days ahead"
+                      ? locale === "vi"
+                        ? "Giới hạn đặt trước: Tối đa 30 ngày"
+                        : "Booking limit: Maximum 30 days ahead"
+                      : isClosedToday
+                      ? locale === "vi"
+                        ? "Đã hết giờ giao trong ngày sau 19:00"
+                        : "Same-day delivery has ended after 19:00 UTC+7"
                       : isPast
-                      ? "Cannot select past date"
+                      ? locale === "vi"
+                        ? "Không thể chọn ngày đã qua"
+                        : "Cannot select past date"
                       : undefined
                   }
                 >
@@ -331,14 +394,14 @@ export default function DatePickerCalendar({
           <div className="pt-2 border-t border-[#7A3E2D]/10 flex items-center justify-between text-[11px] text-[#71594D]">
             <span className="flex items-center gap-1 text-[#4C0816] font-semibold text-[10px]">
               <Icon name="event_available" className="text-[13px]" />
-              <span>Bookings open within 30 days</span>
+              <span>{locale === "vi" ? "Đặt trước trong vòng 30 ngày" : "Bookings open within 30 days"}</span>
             </span>
             <button
               type="button"
               onClick={() => setIsOpen(false)}
               className="text-xs font-bold text-[#4C0816] hover:underline cursor-pointer"
             >
-              Close
+              {t.common.close}
             </button>
           </div>
         </div>

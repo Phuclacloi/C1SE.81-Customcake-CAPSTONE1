@@ -12,13 +12,14 @@ import {
   Phone,
   User,
   MapPin,
-  Sparkles,
+  FileText,
   Info,
   Layers,
   Cake,
 } from "lucide-react";
 import { KitchenTask } from "../types";
 import { initialKitchenTasks } from "../mockKitchenTasks";
+import { removeVietnameseTones, formatEnglishCakeTitle } from "@/components/Shared/Kanban";
 
 export default function SpongeDetailView({ orderCode }: { orderCode?: string }) {
   const normalizedCode = orderCode
@@ -146,7 +147,10 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
               {task.blueprintImageUrl ? (
                 <img
                   src={task.blueprintImageUrl}
-                  alt={task.cakeTitle}
+                  alt={formatEnglishCakeTitle(task.cakeTitle)}
+                  onError={(e) => {
+                    e.currentTarget.src = "/images/cakes/cake_001_15789855.jpg";
+                  }}
                   className="w-full h-full object-cover"
                 />
               ) : (
@@ -179,7 +183,7 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="bg-[#FFF8F4] p-3 rounded-xl border border-[#7A3E2D]/15">
                 <span className="text-[#71594D] block mb-0.5">Customer Name:</span>
-                <span className="font-bold text-sm text-[#1D1B19]">{task.customerName}</span>
+                <span className="font-bold text-sm text-[#1D1B19]">{removeVietnameseTones(task.customerName)}</span>
               </div>
               <div className="bg-[#FFF8F4] p-3 rounded-xl border border-[#7A3E2D]/15">
                 <span className="text-[#71594D] block mb-0.5">Contact Phone:</span>
@@ -213,7 +217,7 @@ export default function SpongeDetailView({ orderCode }: { orderCode?: string }) 
 
             {/* Special Customer Taste Request Box */}
             <div className="bg-[#FFDEA4]/40 p-3.5 rounded-xl border border-[#C9A45C]/40 flex items-start gap-2.5">
-              <Sparkles className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
+              <FileText className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
               <div className="text-xs">
                 <span className="font-bold text-[#B45309] uppercase text-[10px] block">
                   Special Customer Taste Request:

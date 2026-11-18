@@ -1,22 +1,17 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { decoratorService } from "@/services/decoratorService";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import QaModal from "@/components/Decorator/QaModal";
+import { decoratorService } from "@/services/decoratorService";
 import {
   ExternalLink,
-  Schedule,
   Layers,
   Palette,
-  Celebration,
-  Savings,
   ArrowForward,
   PhotoCamera,
-  Sync,
   Verified,
-  TaskAlt,
   ReceiptLong,
   Inventory2,
   Warning,
@@ -28,8 +23,35 @@ import {
   ExpandLess,
   GripVertical,
 } from "@/components/Decorator/Icons";
+import {
+  Maximize2,
+  Eye,
+  Check,
+  ShieldCheck,
+  HelpCircle,
+  User,
+} from "lucide-react";
+import {
+  KanbanBoardShell,
+  KanbanToolbar,
+  KanbanColumn,
+  CompactOrderCard,
+  OrderDetailDrawer,
+  LightboxModal,
+  ActionTooltip,
+  normalizeNFC,
+  removeVietnameseTones,
+  formatEnglishCakeTitle,
+  formatOrderCount,
+  formatDueTime,
+  formatSharedSpecChip,
+  formatQaTimestamp,
+  parseDueStatus,
+  getShiftInfo,
+  StatPill,
+} from "@/components/Shared/Kanban";
 
-interface CakeTask {
+export interface CakeTask {
   id: string;
   code: string;
   status: "received" | "in_progress" | "qa_complete";
@@ -55,6 +77,9 @@ interface CakeTask {
     boxUrl: string;
     approvedAt: string;
   };
+  tiers?: any;
+  spongeFlavor?: string;
+  rawTask?: any;
 }
 
 const INITIAL_TASKS: CakeTask[] = [
@@ -72,14 +97,14 @@ const INITIAL_TASKS: CakeTask[] = [
     sketchUrl:
       "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=800&auto=format&fit=crop&q=80",
     specs: [
-      "2 Tiers: 22cm Base + 16cm Top (Sponge Leveled)",
-      "Pastel Blush Pink Whipped Buttercream",
+      "2 Tiers: 22cm Base + 16cm Top (Level cut)",
+      "Whipped Buttercream Frosting in Pastel Pink",
     ],
     boardLettering: {
       text: "“Happy 5th Birthday An”",
-      style: "Pastel Buttercream cursive",
+      style: "Pastel script piping on lower board",
     },
-    accents: "1 Gold Acrylic Topper • 1 Number 5 Candle",
+    accents: "1 Acrylic Gold Topper • 1 Candle #5",
   },
   {
     id: "CC-2609-883",
@@ -92,9 +117,9 @@ const INITIAL_TASKS: CakeTask[] = [
     dueTagType: "secondary",
     specs: [
       "24cm + 18cm + 12cm • Earl Grey Chiffon",
-      "Delicate Floral Buttercream Ruffles",
+      "Delicate ruffled buttercream borders",
     ],
-    accents: "Edible Pressed Flowers • Silk Ribbon",
+    accents: "Pressed edible flowers • Silk ribbon finish",
   },
   {
     id: "CC-2609-884",
@@ -105,8 +130,8 @@ const INITIAL_TASKS: CakeTask[] = [
     dueTime: "Due: 15:15 Today",
     dueTagType: "normal",
     specs: [
-      "18cm Pan • Soft Pink Crumb",
-      "Hand-piped strawberry cream lettering",
+      "18cm Round • Soft Strawberry Sponge",
+      "Hand-piped fresh strawberry cream motif",
     ],
   },
 
@@ -116,16 +141,17 @@ const INITIAL_TASKS: CakeTask[] = [
     code: "#CC-2609-876",
     status: "in_progress",
     customerName: "Hoang Yen Vo",
+    customerPhone: "0935 999 888",
     cakeName: "Japanese Uji Matcha Chiffon (20cm Round)",
-    dueTime: "Due in 45 mins • 13:15",
+    dueTime: "45m left • 13:15",
     dueTagType: "urgent",
-    specs: ["Single Tier 20cm", "Pure Uji Matcha Crumb + Mascarpone Frosting"],
+    specs: ["1 Tier 20cm", "Pure Uji Matcha Sponge + Mascarpone Chantilly"],
     boardLettering: {
       text: "“Happy Birthday Dearest Mom”",
-      style: "White Buttercream Cursive • Lower Rim",
+      style: "White buttercream cursive script",
     },
     turntable: {
-      bay: "Turntable 02 Active",
+      bay: "Turntable Bay 02 Active",
       elapsed: "38m",
     },
   },
@@ -135,15 +161,15 @@ const INITIAL_TASKS: CakeTask[] = [
     status: "in_progress",
     customerName: "Hung Dinh",
     cakeName: "Pure Vanilla Chiffon Duo (16cm + 20cm)",
-    dueTime: "Due in 1h 15m (13:45)",
+    dueTime: "1h 15m left • 13:45",
     dueTagType: "secondary",
-    specs: ["2-Tier Stack • Vanilla Bean Buttercream"],
+    specs: ["2 Stacked Tiers • Tahitian Vanilla Bean Buttercream"],
     boardLettering: {
       text: "“Happy Sweet 16 Jenny”",
-      style: "Baby Blue Pipings",
+      style: "Baby blue beaded border accent",
     },
     turntable: {
-      bay: "Turntable 03 Active",
+      bay: "Turntable Bay 03 Active",
       elapsed: "14m",
     },
   },
@@ -155,15 +181,15 @@ const INITIAL_TASKS: CakeTask[] = [
     status: "qa_complete",
     customerName: "Thuy Chi Pham",
     cakeName: "Valrhona Chocolate Sponge (20cm)",
-    dueTime: "Passed QA at 10:45 AM",
+    dueTime: "Passed QA at 10:45",
     dueTagType: "normal",
-    specs: ["20cm Sponge • Glossy Dark Chocolate Ganache Drip"],
+    specs: ["20cm Single Tier • Glossy Dark Chocolate Mirror Ganache"],
     qaPhotos: {
       turntableUrl:
         "https://images.unsplash.com/photo-1535254973040-607b474cb50d?w=800&auto=format&fit=crop&q=80",
       boxUrl:
         "https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?w=800&auto=format&fit=crop&q=80",
-      approvedAt: "10:45 AM",
+      approvedAt: "10:45",
     },
   },
   {
@@ -172,15 +198,83 @@ const INITIAL_TASKS: CakeTask[] = [
     status: "qa_complete",
     customerName: "Bao Nguyen",
     cakeName: "Strawberry Chiffon Bento (16cm)",
-    dueTime: "Passed QA at 10:15 AM",
+    dueTime: "Passed QA at 10:15",
     dueTagType: "normal",
-    specs: ["16cm Bento • Minimalist Korean Piping"],
+    specs: ["Bento 16cm • Minimalist Korean-style piping accents"],
     qaPhotos: {
       turntableUrl:
         "https://images.unsplash.com/photo-1535254973040-607b474cb50d?w=800&auto=format&fit=crop&q=80",
       boxUrl:
         "https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?w=800&auto=format&fit=crop&q=80",
-      approvedAt: "10:15 AM",
+      approvedAt: "10:15",
+    },
+  },
+  {
+    id: "CC-2609-868",
+    code: "#CC-2609-868",
+    status: "qa_complete",
+    customerName: "Duc Manh Tran",
+    cakeName: "Red Velvet Romance Heart Cake",
+    dueTime: "Passed QA at 09:50",
+    dueTagType: "normal",
+    specs: ["Heart Mold 18cm • Cream Cheese Frosting & Crumb Dust"],
+    qaPhotos: {
+      turntableUrl:
+        "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=800&auto=format&fit=crop&q=80",
+      boxUrl:
+        "https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?w=800&auto=format&fit=crop&q=80",
+      approvedAt: "09:50",
+    },
+  },
+  {
+    id: "CC-2609-865",
+    code: "#CC-2609-865",
+    status: "qa_complete",
+    customerName: "Quynh Nhu Nguyen",
+    cakeName: "Carrot Walnut Delight (22cm)",
+    dueTime: "Passed QA at 09:20",
+    dueTagType: "normal",
+    specs: ["22cm Round • Cinnamon Spiced with Candied Walnuts"],
+    qaPhotos: {
+      turntableUrl:
+        "https://images.unsplash.com/photo-1535254973040-607b474cb50d?w=800&auto=format&fit=crop&q=80",
+      boxUrl:
+        "https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?w=800&auto=format&fit=crop&q=80",
+      approvedAt: "09:20",
+    },
+  },
+  {
+    id: "CC-2609-860",
+    code: "#CC-2609-860",
+    status: "qa_complete",
+    customerName: "Thanh Long Do",
+    cakeName: "Espresso Tiramisu Layered Cake",
+    dueTime: "Passed QA at 08:45",
+    dueTagType: "normal",
+    specs: ["20cm Square • Ladyfingers & Dutch Cocoa Dust"],
+    qaPhotos: {
+      turntableUrl:
+        "https://images.unsplash.com/photo-1535254973040-607b474cb50d?w=800&auto=format&fit=crop&q=80",
+      boxUrl:
+        "https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?w=800&auto=format&fit=crop&q=80",
+      approvedAt: "08:45",
+    },
+  },
+  {
+    id: "CC-2609-858",
+    code: "#CC-2609-858",
+    status: "qa_complete",
+    customerName: "Ngoc Anh Vo",
+    cakeName: "Tropical Mango Passion Chiffon",
+    dueTime: "Passed QA at 08:15",
+    dueTagType: "normal",
+    specs: ["18cm Round • Fresh Mango Gelee Inlay"],
+    qaPhotos: {
+      turntableUrl:
+        "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=800&auto=format&fit=crop&q=80",
+      boxUrl:
+        "https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?w=800&auto=format&fit=crop&q=80",
+      approvedAt: "08:15",
     },
   },
 ];
@@ -190,6 +284,45 @@ export default function DecorBoardView() {
   const [tasks, setTasks] = useState<CakeTask[]>(INITIAL_TASKS);
   const [isSyncing, setIsSyncing] = useState(false);
 
+  // Search filters per column
+  const [filterCol1, setFilterCol1] = useState("");
+  const [filterCol2, setFilterCol2] = useState("");
+  const [filterCol3, setFilterCol3] = useState("");
+
+  // Expand states for >8 items
+  const [showAllCol1, setShowAllCol1] = useState(false);
+  const [showAllCol2, setShowAllCol2] = useState(false);
+
+  // Archive collapse for Col 3
+  const [isArchiveExpanded, setIsArchiveExpanded] = useState(false);
+
+  // Interactive Overlays
+  const [selectedDrawerTask, setSelectedDrawerTask] = useState<CakeTask | null>(null);
+  const [confirmTransferTask, setConfirmTransferTask] = useState<CakeTask | null>(null);
+  const [activeModalOrder, setActiveModalOrder] = useState<CakeTask | null>(null);
+  const [activeSlipOrder, setActiveSlipOrder] = useState<CakeTask | null>(null);
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+
+  // Lightbox State
+  const [lightboxData, setLightboxData] = useState<{
+    task: CakeTask;
+    photoIndex: number;
+  } | null>(null);
+
+  // Drag state
+  const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
+  const [isDraggingOverProgress, setIsDraggingOverProgress] = useState(false);
+  const [isDraggingOverQa, setIsDraggingOverQa] = useState(false);
+  const [isSubmittingTransfer, setIsSubmittingTransfer] = useState(false);
+
+  // Toast
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3000);
+  }, []);
+
+  // Fetch initial data
   useEffect(() => {
     let mounted = true;
     const fetchLiveTasks = async () => {
@@ -208,41 +341,143 @@ export default function DecorBoardView() {
     };
   }, []);
 
+  // Sync data handler
   const handleManualSync = async () => {
     setIsSyncing(true);
     try {
       const live = await decoratorService.fetchTasks();
       if (live && live.length > 0) {
         setTasks(live);
-        showToast("✓ Synchronized cake task queue with atelier database!");
+        showToast("✓ Database synchronized with atelier workshop!");
       } else {
-        showToast("Decoration board is already up to date.");
+        showToast("Decor board is already up to date.");
       }
     } catch {
-      showToast("Unable to reach backend server.");
+      showToast("Unable to connect to atelier server.");
     } finally {
       setIsSyncing(false);
     }
   };
-  const [activeModalOrder, setActiveModalOrder] = useState<CakeTask | null>(null);
-  const [activeSlipOrder, setActiveSlipOrder] = useState<CakeTask | null>(null);
-  const [confirmTransferTask, setConfirmTransferTask] = useState<CakeTask | null>(null);
-  const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
-  const [isDraggingOverProgress, setIsDraggingOverProgress] = useState(false);
-  const [isDraggingOverQa, setIsDraggingOverQa] = useState(false);
-  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
-  const [isArchiveExpanded, setIsArchiveExpanded] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
+  // Esc key listeners for Drawer & Lightbox
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (lightboxData) setLightboxData(null);
+        else if (selectedDrawerTask) setSelectedDrawerTask(null);
+        else if (confirmTransferTask) setConfirmTransferTask(null);
+        else if (activeSlipOrder) setActiveSlipOrder(null);
+        else if (isReportModalOpen) setIsReportModalOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [lightboxData, selectedDrawerTask, confirmTransferTask, activeSlipOrder, isReportModalOpen]);
+
+  // Format QA Passed Time with date if not today
+  const formatQAPassedTime = (approvedAt?: string) => {
+    return formatQaTimestamp(approvedAt);
   };
 
-  const receivedTasks = tasks.filter((t) => t.status === "received");
-  const inProgressTasks = tasks.filter((t) => t.status === "in_progress");
-  const qaCompleteTasks = tasks.filter((t) => t.status === "qa_complete");
+  // Sorting helpers
+  const sortByEarliestDue = (a: CakeTask, b: CakeTask) => {
+    const timeA = parseDueStatus(a.dueTime).targetDate?.getTime() ?? 0;
+    const timeB = parseDueStatus(b.dueTime).targetDate?.getTime() ?? 0;
+    return timeA - timeB;
+  };
 
+  const sortByNewestQa = (a: CakeTask, b: CakeTask) => {
+    const timeA = new Date(a.rawTask?.inspected_at || a.qaPhotos?.approvedAt || a.dueTime).getTime() || 0;
+    const timeB = new Date(b.rawTask?.inspected_at || b.qaPhotos?.approvedAt || b.dueTime).getTime() || 0;
+    return timeB - timeA;
+  };
+
+  // Task filtering & sorting
+  const receivedTasks = useMemo(() => {
+    const q = removeVietnameseTones(filterCol1).toLowerCase().trim();
+    return tasks
+      .filter((t) => t.status === "received")
+      .filter((t) => {
+        if (!q) return true;
+        const normCode = t.code.toLowerCase();
+        const normCake = removeVietnameseTones(t.cakeName).toLowerCase();
+        const enCake = formatEnglishCakeTitle(t.cakeName).toLowerCase();
+        const normCust = removeVietnameseTones(t.customerName).toLowerCase();
+        return normCode.includes(q) || normCake.includes(q) || enCake.includes(q) || normCust.includes(q);
+      })
+      .sort(sortByEarliestDue);
+  }, [tasks, filterCol1]);
+
+  const inProgressTasks = useMemo(() => {
+    const q = removeVietnameseTones(filterCol2).toLowerCase().trim();
+    return tasks
+      .filter((t) => t.status === "in_progress")
+      .filter((t) => {
+        if (!q) return true;
+        const normCode = t.code.toLowerCase();
+        const normCake = removeVietnameseTones(t.cakeName).toLowerCase();
+        const enCake = formatEnglishCakeTitle(t.cakeName).toLowerCase();
+        const normCust = removeVietnameseTones(t.customerName).toLowerCase();
+        return normCode.includes(q) || normCake.includes(q) || enCake.includes(q) || normCust.includes(q);
+      })
+      .sort(sortByEarliestDue);
+  }, [tasks, filterCol2]);
+
+  const qaCompleteTasks = useMemo(() => {
+    const q = removeVietnameseTones(filterCol3).toLowerCase().trim();
+    return tasks
+      .filter((t) => t.status === "qa_complete")
+      .filter((t) => {
+        if (!q) return true;
+        const normCode = t.code.toLowerCase();
+        const normCake = removeVietnameseTones(t.cakeName).toLowerCase();
+        const enCake = formatEnglishCakeTitle(t.cakeName).toLowerCase();
+        const normCust = removeVietnameseTones(t.customerName).toLowerCase();
+        return normCode.includes(q) || normCake.includes(q) || enCake.includes(q) || normCust.includes(q);
+      })
+      .sort(sortByNewestQa);
+  }, [tasks, filterCol3]);
+
+  // Column 3 Slice: 4 latest shown directly in column, remainder archived
+  const MAIN_VISIBLE_QA = 4;
+  const mainVisibleQaTasks = useMemo(
+    () => qaCompleteTasks.slice(0, MAIN_VISIBLE_QA),
+    [qaCompleteTasks]
+  );
+  const archiveQaTasks = useMemo(
+    () => qaCompleteTasks.slice(MAIN_VISIBLE_QA),
+    [qaCompleteTasks]
+  );
+
+  // Dynamic Column Proportions: Decor Col 3 is wider when it has cards
+  const isCol1Empty = receivedTasks.length === 0;
+  const isCol2Empty = inProgressTasks.length === 0;
+  const isCol3Empty = qaCompleteTasks.length === 0;
+
+  let col1Fr = 1;
+  let col2Fr = 1;
+  let col3Fr = 1.6;
+
+  if (isCol1Empty && isCol2Empty && !isCol3Empty) {
+    col1Fr = 0.7;
+    col2Fr = 0.7;
+    col3Fr = 1.8;
+  } else if (isCol1Empty && !isCol2Empty && !isCol3Empty) {
+    col1Fr = 0.7;
+    col2Fr = 1.1;
+    col3Fr = 1.7;
+  } else if (!isCol1Empty && isCol2Empty && !isCol3Empty) {
+    col1Fr = 1.1;
+    col2Fr = 0.7;
+    col3Fr = 1.7;
+  } else if (isCol3Empty) {
+    col1Fr = isCol1Empty ? 0.7 : 1.3;
+    col2Fr = isCol2Empty ? 0.7 : 1.3;
+    col3Fr = 0.7;
+  }
+  const gridTemplate = `${col1Fr}fr ${col2Fr}fr ${col3Fr}fr`;
+
+  // Drag and Drop handlers with Forward-Only Validation
   const handleDragStart = (e: React.DragEvent, task: CakeTask) => {
     e.dataTransfer.setData("text/plain", task.id);
     e.dataTransfer.effectAllowed = "move";
@@ -255,13 +490,33 @@ export default function DecorBoardView() {
     setIsDraggingOverQa(false);
   };
 
-  // Drag over Column 2 (In Progress)
+  // FORWARD-ONLY GUARD: Sponge Received rejects drop from later stages
+  const handleDragOverReceived = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "none";
+  };
+
+  const handleDropOnReceived = (e: React.DragEvent) => {
+    e.preventDefault();
+    const taskId = e.dataTransfer.getData("text/plain") || draggedTaskId;
+    const found = tasks.find((t) => t.id === taskId);
+    if (!found) return;
+
+    if (found.status !== "received") {
+      showToast("Workflow is forward-only. Confirmed orders cannot be moved backward.");
+    }
+    setDraggedTaskId(null);
+  };
+
   const handleDragOverProgress = (e: React.DragEvent) => {
     e.preventDefault();
-    e.dataTransfer.dropEffect = "move";
-    if (!isDraggingOverProgress) {
-      setIsDraggingOverProgress(true);
+    const found = tasks.find((t) => t.id === draggedTaskId);
+    if (found?.status === "qa_complete" || found?.status === "in_progress") {
+      e.dataTransfer.dropEffect = "none";
+      return;
     }
+    e.dataTransfer.dropEffect = "move";
+    if (!isDraggingOverProgress) setIsDraggingOverProgress(true);
   };
 
   const handleDragLeaveProgress = (e: React.DragEvent) => {
@@ -273,24 +528,31 @@ export default function DecorBoardView() {
   const handleDropOnProgress = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDraggingOverProgress(false);
-    const taskId = e.dataTransfer.getData("text/plain");
+    const taskId = e.dataTransfer.getData("text/plain") || draggedTaskId;
     const found = tasks.find((t) => t.id === taskId);
     if (!found) return;
 
+    if (found.status === "qa_complete") {
+      showToast("Workflow is forward-only. QA Verified orders cannot be moved backward.");
+      setDraggedTaskId(null);
+      return;
+    }
+
     if (found.status === "received") {
-      // Open confirmation pop-up modal!
       setConfirmTransferTask(found);
     }
     setDraggedTaskId(null);
   };
 
-  // Drag over Column 3 (QA Complete)
   const handleDragOverQa = (e: React.DragEvent) => {
     e.preventDefault();
-    e.dataTransfer.dropEffect = "move";
-    if (!isDraggingOverQa) {
-      setIsDraggingOverQa(true);
+    const found = tasks.find((t) => t.id === draggedTaskId);
+    if (found?.status === "received" || found?.status === "qa_complete") {
+      e.dataTransfer.dropEffect = "none";
+      return;
     }
+    e.dataTransfer.dropEffect = "move";
+    if (!isDraggingOverQa) setIsDraggingOverQa(true);
   };
 
   const handleDragLeaveQa = (e: React.DragEvent) => {
@@ -302,46 +564,50 @@ export default function DecorBoardView() {
   const handleDropOnQa = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDraggingOverQa(false);
-    const taskId = e.dataTransfer.getData("text/plain");
+    const taskId = e.dataTransfer.getData("text/plain") || draggedTaskId;
     const found = tasks.find((t) => t.id === taskId);
     if (!found) return;
 
     if (found.status === "in_progress") {
-      // Transfer directly to Photographic QA Gate
       router.push(`/decorator/qa/${found.id}`);
     } else if (found.status === "received") {
-      showToast("Please claim and decorate cake in Bay 2 before transferring to QA Inspection!");
+      showToast("Please receive and decorate sponge before submitting for QA inspection!");
+    } else if (found.status === "qa_complete") {
+      showToast("Order is already QA verified.");
     }
     setDraggedTaskId(null);
   };
 
   const handleStartDecorating = async (taskId: string) => {
+    if (isSubmittingTransfer) return;
+    setIsSubmittingTransfer(true);
     setTasks((prev) =>
       prev.map((t) =>
         t.id === taskId
           ? {
               ...t,
               status: "in_progress",
-              turntable: { bay: "Turntable 02 Active", elapsed: "Just now" },
+              turntable: { bay: "Turntable Bay 02 Active", elapsed: "Just started" },
             }
           : t
       )
     );
-    showToast("Assigning task to turntable bay...");
+    showToast("Staging cake onto Turntable Bay 02...");
     try {
       const res = await decoratorService.startDecorating(taskId);
       if (res.success) {
-        showToast("✓ Cake assigned to Turntable Bay 02!");
+        showToast("✓ Cake staged on Turntable Bay 02!");
       } else {
-        showToast("Notice: " + res.message);
+        showToast("Note: " + res.message);
       }
     } catch {
-      showToast("Recorded task claim locally.");
+      showToast("Transfer to turntable recorded.");
+    } finally {
+      setIsSubmittingTransfer(false);
     }
   };
 
   const handleOpenQaModal = (task: CakeTask) => {
-    // Transfer to Photographic QA Gate
     router.push(`/decorator/qa/${task.id}`);
   };
 
@@ -361,7 +627,7 @@ export default function DecorBoardView() {
       photo2 ||
       "https://lh3.googleusercontent.com/aida-public/AB6AXuBihp-zZ-ipz917F690Ho65N_nGESvJmoxjbeBxuBaFB9Iv9_Vg68ZCjypjrESRm8Jo0FFLgQ_35mxpfkfPsPcWyu8XeAia_JcziI0QWNO8HztwrYmCTznZOSZjUrGZWnPTxpCNx52Ae5Ntan5nv187wCJVllFeil5ANDErgXuT-56_2fyMPW84CMDx3gP5Nt3nnJhCf3xVdtcddPB58a84qkX4hmUbq67oxBEseQFPiyCBiTK97kg";
 
-    const approvedTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const approvedTime = new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
 
     setTasks((prev) =>
       prev.map((t) =>
@@ -380,7 +646,7 @@ export default function DecorBoardView() {
       )
     );
     setActiveModalOrder(null);
-    showToast("Recording QA inspection dossier...");
+    showToast("Verifying QA documentation...");
 
     try {
       const res = await decoratorService.submitQaInspection({
@@ -390,673 +656,610 @@ export default function DecorBoardView() {
         notes: note,
       });
       if (res.success) {
-        showToast("✓ QA Gate Passed! Verified 2 photos and handed off to Dispatch!");
+        showToast("✓ Verified 2 QA photos & handed over to Dispatch!");
       } else {
-        showToast("Notice: " + res.message);
+        showToast("Note: " + res.message);
       }
     } catch {
-      showToast("✓ QA inspection recorded!");
+      showToast("✓ QA inspection record saved successfully!");
     }
   };
 
-  return (
-    <div className="w-full flex flex-col gap-6 font-sans text-[#1D1B19]">
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#280006] text-[#FFF8F4] px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 border border-[#C9A45C] animate-bounce">
-          <CheckCircle className="w-5 h-5 text-[#C9A45C]" />
-          <span className="text-sm font-bold">{toastMessage}</span>
-        </div>
-      )}
+  // Stat Pills for Toolbar
+  const statPills: StatPill[] = [
+    {
+      label: "Sponge Received",
+      count: receivedTasks.length,
+      colorDotClass: "bg-[#4C0816]",
+      badgeBgClass: "bg-[#FFF8F4] border-[#4C0816]/30 text-[#4C0816]",
+    },
+    {
+      label: "In Progress",
+      count: inProgressTasks.length,
+      colorDotClass: "bg-[#B45309]",
+      badgeBgClass: "bg-[#FFF8F4] border-[#B45309]/30 text-[#B45309]",
+    },
+    {
+      label: "QA Completed",
+      count: qaCompleteTasks.length,
+      colorDotClass: "bg-[#2D6A4F]",
+      badgeBgClass: "bg-[#FFF8F4] border-[#2D6A4F]/30 text-[#2D6A4F]",
+    },
+  ];
 
-      {/* TOP ATELIER HEADER BAR (Match Google Stitch GD-35 Layout) */}
-      <header className="w-full bg-[#FFFFFF] rounded-2xl px-6 py-4 shadow-sm border border-[#7A3E2D]/15 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
-        {/* Left Brand & Station Details */}
-        <div className="flex flex-col">
-          <span className="text-[11px] uppercase font-bold text-[#71594D] tracking-widest block">
-            CUSTOMCAKEAI ATELIER • CAKE DECORATION WORKSHOP (NV-DECOR)
-          </span>
-          <h1 className="font-headline text-2xl font-bold text-[#280006] mt-0.5">
-            Da Nang Atelier Central — Decoration Bay 2
-          </h1>
-          <div className="inline-flex items-center gap-2 mt-1">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span className="text-xs font-semibold text-[#544243]">
-              Station D-02 • Turntable Workbench
+  // Current active dragged task (for drop-disabled checks)
+  const draggedTask = tasks.find((t) => t.id === draggedTaskId);
+
+  return (
+    <KanbanBoardShell
+      gridTemplateColumns={gridTemplate}
+      toolbar={
+        <>
+          {/* 1. SINGLE-ROW CONSOLIDATED TOOLBAR (≤40px) */}
+          <KanbanToolbar
+            statPills={statPills}
+            onSync={handleManualSync}
+            isSyncing={isSyncing}
+            onReportIssue={() => setIsReportModalOpen(true)}
+          />
+
+          {/* Toast Notification */}
+          {toastMessage && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="w-full shrink-0 mb-2 bg-[#280006] text-[#FFF8F4] px-4 py-2 rounded-xl shadow-md flex items-center justify-between text-xs border border-[#C9A45C] animate-in fade-in slide-in-from-top-1 duration-200"
+            >
+              <div className="flex items-center gap-2">
+                <CheckCircle className="w-4 h-4 text-[#C9A45C] shrink-0" />
+                <span className="font-semibold">{toastMessage}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setToastMessage(null)}
+                className="p-1 rounded hover:bg-white/10 cursor-pointer"
+                aria-label="Dismiss toast"
+              >
+                <Close className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+        </>
+      }
+    >
+      {/* COLUMN 1: Sponge Received */}
+      <KanbanColumn
+        id="col-received"
+        icon={<Cake className="w-4 h-4 text-[#4C0816]" />}
+        title="Sponge Received"
+        count={receivedTasks.length}
+        badgeClass="bg-[#4C0816] text-[#FFDEA4]"
+        filterValue={filterCol1}
+        onFilterChange={setFilterCol1}
+        filterPlaceholder="Filter by order ID or cake name…"
+        isDraggingOver={false}
+        dropPlaceholderText="Cannot return orders to Received"
+        isDropDisabled={!!draggedTaskId && draggedTask?.status !== "received"}
+        emptyStateText="No sponges received yet"
+        emptyStateSubtext="Ready from kitchen staging bay"
+        emptyStateIcon={<Cake className="w-6 h-6 text-stone-300" />}
+        onDragOver={handleDragOverReceived}
+        onDrop={handleDropOnReceived}
+        hasMoreThanEight={receivedTasks.length > 8}
+        isExpanded={showAllCol1}
+        onToggleExpand={() => setShowAllCol1(!showAllCol1)}
+        totalTaskCount={receivedTasks.length}
+      >
+        {(showAllCol1 ? receivedTasks : receivedTasks.slice(0, 8)).map((task) => {
+          const due = parseDueStatus(task.dueTime);
+          return (
+            <CompactOrderCard
+              key={task.id}
+              id={task.id}
+              orderCode={task.code}
+              dueTime={task.dueTime}
+              dueTagType={due.tagType}
+              cakeTitle={task.cakeName}
+              customerName={task.customerName}
+              specChip={formatSharedSpecChip({
+                tiers: task.tiers,
+                specs: task.specs,
+                flavor: task.spongeFlavor || task.rawTask?.sponge_flavor,
+              })}
+              fullSpecsTooltip={task.specs.join(" • ")}
+              customerNote={task.boardLettering?.text ? "Board lettering required" : undefined}
+              isDragging={draggedTaskId === task.id}
+              onDragStart={(e) => handleDragStart(e, task)}
+              onDragEnd={handleDragEnd}
+              onClickCard={() => setSelectedDrawerTask(task)}
+              actionButton={
+                <button
+                  type="button"
+                  onClick={(e: React.MouseEvent) => {
+                    e.stopPropagation();
+                    setConfirmTransferTask(task);
+                  }}
+                  className="px-2.5 py-1 text-[12px] font-bold bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] rounded-md transition-all active:scale-95 shadow-2xs flex items-center gap-1 focus:outline-none focus:ring-1 focus:ring-[#C9A45C]"
+                  title="Stage cake onto Turntable Bay 02"
+                >
+                  <ArrowForward className="w-3.5 h-3.5 text-[#FFDEA4]" />
+                  <span>Start Decorating</span>
+                </button>
+              }
+            />
+          );
+        })}
+      </KanbanColumn>
+
+      {/* COLUMN 2: Decorating in Progress */}
+      <KanbanColumn
+        id="col-in-progress"
+        icon={<Palette className="w-4 h-4 text-[#B45309]" />}
+        title="Decorating in Progress"
+        count={inProgressTasks.length}
+        badgeClass="bg-[#B45309] text-white"
+        filterValue={filterCol2}
+        onFilterChange={setFilterCol2}
+        filterPlaceholder="Filter by order ID or cake name…"
+        isDraggingOver={isDraggingOverProgress}
+        dropPlaceholderText="Drop ticket here to start decorating on Turntable Bay"
+        isDropDisabled={!!draggedTaskId && (draggedTask?.status === "in_progress" || draggedTask?.status === "qa_complete")}
+        emptyStateText="Nothing being decorated"
+        emptyStateSubtext="Drag a ticket here from Sponge Received to start decorating"
+        emptyStateIcon={<Palette className="w-6 h-6 text-stone-300" />}
+        onDragOver={handleDragOverProgress}
+        onDragLeave={handleDragLeaveProgress}
+        onDrop={handleDropOnProgress}
+        hasMoreThanEight={inProgressTasks.length > 8}
+        isExpanded={showAllCol2}
+        onToggleExpand={() => setShowAllCol2(!showAllCol2)}
+        totalTaskCount={inProgressTasks.length}
+      >
+        {(showAllCol2 ? inProgressTasks : inProgressTasks.slice(0, 8)).map((task) => {
+          const due = parseDueStatus(task.dueTime);
+          return (
+            <CompactOrderCard
+              key={task.id}
+              id={task.id}
+              orderCode={task.code}
+              dueTime={task.dueTime}
+              dueTagType={due.tagType}
+              cakeTitle={task.cakeName}
+              customerName={task.customerName}
+              specChip={formatSharedSpecChip({
+                tiers: task.tiers,
+                specs: task.specs,
+                flavor: task.spongeFlavor || task.rawTask?.sponge_flavor,
+              })}
+              fullSpecsTooltip={task.specs.join(" • ")}
+              customerNote={task.boardLettering?.text ? "Board lettering required" : undefined}
+              isDragging={draggedTaskId === task.id}
+              onDragStart={(e) => handleDragStart(e, task)}
+              onDragEnd={handleDragEnd}
+              onClickCard={() => setSelectedDrawerTask(task)}
+              actionButton={
+                <button
+                  type="button"
+                  onClick={(e: React.MouseEvent) => {
+                    e.stopPropagation();
+                    handleOpenQaModal(task);
+                  }}
+                  className="px-2.5 py-1 text-[12px] font-bold bg-[#FFDEA4] text-[#261900] hover:bg-[#E8C176] border border-[#C9A45C] rounded-md transition-all active:scale-95 shadow-2xs flex items-center gap-1 focus:outline-none focus:ring-1 focus:ring-[#C9A45C]"
+                  title="Open mandatory QA inspection gate"
+                >
+                  <PhotoCamera className="w-3.5 h-3.5 text-[#7A3E2D]" />
+                  <span>Take QA Photos</span>
+                </button>
+              }
+            />
+          );
+        })}
+      </KanbanColumn>
+
+      {/* COLUMN 3: Decorated & Verified */}
+      <KanbanColumn
+        id="col-verified"
+        icon={<Verified className="w-4 h-4 text-emerald-700" />}
+        title="Decorated & Verified"
+        count={qaCompleteTasks.length}
+        badgeClass="bg-emerald-800 text-white"
+        filterValue={filterCol3}
+        onFilterChange={setFilterCol3}
+        filterPlaceholder="Filter by order ID or cake name…"
+        isDraggingOver={isDraggingOverQa}
+        dropPlaceholderText="Drop ticket here to open mandatory QA photo gate"
+        isDropDisabled={!!draggedTaskId && (draggedTask?.status === "received" || draggedTask?.status === "qa_complete")}
+        emptyStateText="No cakes verified yet"
+        emptyStateSubtext="Complete decoration and photo QA inspection"
+        emptyStateIcon={<Verified className="w-6 h-6 text-stone-300" />}
+        onDragOver={handleDragOverQa}
+        onDragLeave={handleDragLeaveQa}
+        onDrop={handleDropOnQa}
+        totalTaskCount={qaCompleteTasks.length}
+      >
+        {/* Visual drop slot placeholder */}
+        {isDraggingOverQa && (
+          <div className="w-full h-16 rounded-xl border-2 border-dashed border-emerald-500 bg-emerald-50/70 flex items-center justify-center gap-2 p-2 animate-pulse shrink-0">
+            <PhotoCamera className="w-4 h-4 text-emerald-800" />
+            <span className="text-xs font-bold text-emerald-950">
+              Drop ticket here to open mandatory QA photo gate
             </span>
           </div>
-        </div>
+        )}
 
-        {/* Center Live Production Status */}
-        <div className="bg-[#F9F2EE] px-4 py-2.5 rounded-xl border border-[#7A3E2D]/20 flex items-center gap-3 text-xs font-bold text-[#1D1B19] shadow-inner whitespace-nowrap overflow-x-auto">
-          <span className="w-2.5 h-2.5 rounded-full bg-[#4C0816]"></span>
-          <span>{receivedTasks.length} Sponge Received</span>
-          <span className="text-[#877273]">•</span>
-          <span className="w-2.5 h-2.5 rounded-full bg-[#E8C176]"></span>
-          <span>{inProgressTasks.length} In Progress</span>
-          <span className="text-[#877273]">•</span>
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-700"></span>
-          <span>{qaCompleteTasks.length} QA Completed</span>
-        </div>
-
-        {/* Right Authenticated Decorator Identity & Session Actions */}
-        <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
-          <div className="bg-[#F9F2EE] rounded-xl px-3.5 py-1.5 flex items-center gap-2.5 border border-[#7A3E2D]/20 shadow-sm">
-            <div className="w-9 h-9 rounded-full bg-[#280006] text-[#FFDEA4] flex items-center justify-center font-bold text-sm shadow-sm shrink-0">
-              LA
-            </div>
-            <div className="flex flex-col text-left leading-tight">
-              <span className="text-xs font-bold text-[#1D1B19]">Lan Anh Le</span>
-              <span className="text-[11px] font-semibold text-[#71594D]">
-                Cake Decorator [NV-DECOR] • ID #DEC-01
-              </span>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleManualSync}
-            disabled={isSyncing}
-            className="min-h-[42px] px-3.5 rounded-xl bg-[#F9F2EE] hover:bg-[#EEE7E3] text-[#4C0816] font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-sm whitespace-nowrap border border-[#7A3E2D]/20 active:translate-y-0.5"
-            title="Synchronize tasks from database"
+        {/* 4 latest tasks rendered as compact QA cards */}
+        {mainVisibleQaTasks.map((task) => (
+          <div
+            key={task.id}
+            tabIndex={0}
+            role="button"
+            aria-label={`Verified order ${task.code}: ${formatEnglishCakeTitle(task.cakeName)} for ${removeVietnameseTones(task.customerName)}`}
+            onClick={() => setSelectedDrawerTask(task)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                setSelectedDrawerTask(task);
+              }
+            }}
+            className="shrink-0 w-full bg-white rounded-xl p-2 sm:p-2.5 shadow-2xs border border-[#7A3E2D]/20 hover:border-[#7A3E2D] hover:shadow-md cursor-pointer flex items-center justify-between gap-2.5 transition-all select-none min-h-[72px] focus:outline-none focus:ring-2 focus:ring-emerald-700"
           >
-            <Sync className={`w-4 h-4 ${isSyncing ? "animate-spin" : ""}`} />
-            <span>{isSyncing ? "Syncing..." : "Sync Database"}</span>
-          </button>
+            {/* Left: Info (Hàng 1, 2, 3) */}
+            <div className="flex-1 min-w-0 flex flex-col justify-between gap-1 py-0.5">
+              {/* Hàng 1: ID, badge trạng thái/deadline */}
+              <div className="flex items-center flex-wrap gap-1.5 leading-none shrink-0">
+                <span className="bg-[#4C0816] text-[#FFDEA4] text-[12px] font-mono font-bold px-2 py-0.5 rounded shadow-2xs whitespace-nowrap shrink-0">
+                  {task.code}
+                </span>
+                <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] lg:text-[12px] font-bold px-1.5 lg:px-2 py-0.5 rounded flex items-center gap-1 whitespace-nowrap shrink-0 shadow-2xs">
+                  <CheckCircle className="w-3 h-3 text-emerald-700 shrink-0" />
+                  <span>{formatQAPassedTime(task.qaPhotos?.approvedAt || task.dueTime)}</span>
+                </span>
+              </div>
 
-          <button
-            type="button"
-            onClick={() => setIsReportModalOpen(true)}
-            className="min-h-[42px] px-3.5 rounded-xl bg-[#FFDAD6] text-[#93000A] hover:bg-[#FFB4AB] font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-sm whitespace-nowrap border border-[#FFB4AB]"
-          >
-            <Warning className="w-4 h-4" />
-            <span>Report Issue to Sales</span>
-          </button>
-        </div>
-      </header>
-
-      {/* MAIN 3-COLUMN KANBAN BOARD */}
-      <main className="grid grid-cols-1 lg:grid-cols-3 gap-5 w-full items-start">
-        {/* ========================================================= */}
-        {/* COLUMN 1: SPONGE RECEIVED */}
-        {/* ========================================================= */}
-        <div className="w-full min-w-0 flex flex-col gap-4 bg-[#F9F2EE] rounded-2xl p-4 shadow-sm border border-[#7A3E2D]/15">
-          {/* Header */}
-          <div className="flex items-center justify-between pb-1 border-b border-[#7A3E2D]/10">
-            <div className="flex items-center gap-2">
-              <Cake className="w-5 h-5 text-[#4C0816]" />
-              <h2 className="font-headline text-lg font-bold text-[#280006]">
-                Sponge Received
-              </h2>
-            </div>
-            <div className="w-7 h-7 rounded-full bg-[#4C0816] text-[#FFFFFF] font-bold text-xs flex items-center justify-center shadow-sm">
-              {receivedTasks.length}
-            </div>
-          </div>
-          <span className="text-xs text-[#71594D] -mt-2 block font-medium">
-            Ready from kitchen staging bay
-          </span>
-
-          {/* Cards List */}
-          <div className="flex flex-col gap-4">
-            {receivedTasks.map((task) => (
-              <div
-                key={task.id}
-                draggable={true}
-                onDragStart={(e) => handleDragStart(e, task)}
-                onDragEnd={handleDragEnd}
-                className={`w-full bg-[#FFFFFF] rounded-xl p-4 shadow-sm border ${
-                  draggedTaskId === task.id
-                    ? "opacity-40 scale-95 border-2 border-dashed border-[#C9A45C] bg-[#FFF8F4]"
-                    : "border-[#7A3E2D]/20 hover:border-[#7A3E2D] hover:shadow-md hover:-translate-y-0.5"
-                } cursor-grab active:cursor-grabbing flex flex-col gap-3 relative transition-all select-none group`}
+              {/* Hàng 2: Title (line-clamp-2, có title attribute, giữ font-size) */}
+              <h3
+                className="font-headline text-[13px] font-bold text-[#280006] leading-snug min-w-0 line-clamp-2"
+                title={formatEnglishCakeTitle(task.cakeName)}
               >
-                {/* Real Kanban Drag Grip Header */}
-                <div className="flex items-center justify-between text-xs text-[#71594D] bg-[#F9F2EE] px-2.5 py-1.5 rounded-lg border border-[#7A3E2D]/15 group-hover:bg-[#F3EDE9] transition-colors">
-                  <div className="flex items-center gap-1.5 font-bold text-[#4C0816]">
-                    <GripVertical className="w-4 h-4 text-[#C9A45C] group-hover:text-[#4C0816]" />
-                    <span className="text-[11px]">Drag ticket to Bay 2 to claim cake</span>
-                  </div>
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#C9A45C] bg-[#280006] text-[#FFDEA4] px-1.5 py-0.5 rounded shadow-sm">
-                    KANBAN
-                  </span>
-                </div>
+                {formatEnglishCakeTitle(task.cakeName)}
+              </h3>
 
-                {/* Header row */}
-                <div className="flex items-center justify-between gap-2">
-                  <Link
-                    href={`/decorator/cake/${task.id}`}
-                    draggable={false}
-                    className="bg-[#4C0816] text-[#FFFFFF] hover:bg-[#280006] text-xs font-bold px-2.5 py-1 rounded-md transition-colors flex items-center gap-1 shadow-sm"
-                  >
-                    <span>{task.code}</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </Link>
-
-                  <span
-                    className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap flex items-center gap-1 ${
-                      task.dueTagType === "urgent"
-                        ? "bg-[#FFDAD6] text-[#93000A] border border-[#FFB4AB]"
-                        : task.dueTagType === "secondary"
-                        ? "bg-[#FDDCCC] text-[#785F53] border border-[#DFC0B1]"
-                        : "bg-[#E8E1DD] text-[#544243]"
-                    }`}
-                  >
-                    <Schedule className="w-3 h-3" />
-                    <span>{task.dueTime}</span>
-                  </span>
-                </div>
-
-                {/* Customer & Cake Title */}
-                <div>
-                  <span className="text-xs font-semibold text-[#71594D] block">
-                    Customer: {task.customerName}{" "}
-                    {task.customerPhone && `(${task.customerPhone})`}
-                  </span>
-                  <h3 className="font-headline text-base font-bold text-[#280006] leading-snug mt-0.5">
-                    {task.cakeName}
-                  </h3>
-                </div>
-
-                {/* 2D Approved Blueprint Thumbnail Box (if present) */}
-                {task.sketchUrl && (
-                  <div className="relative w-full h-36 sm:h-40 rounded-xl overflow-hidden bg-[#F3EDE9] flex items-center justify-center border border-[#7A3E2D]/20 shadow-inner group">
-                    <img
-                      src={task.sketchUrl}
-                      alt="Cake concept sketch"
-                      draggable={false}
-                      style={{ pointerEvents: "none" }}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                    <div className="absolute top-2 left-2 bg-[#FFF8F4]/95 backdrop-blur-sm px-2 py-0.5 rounded text-[11px] font-bold text-[#4C0816] flex items-center gap-1 shadow">
-                      <Verified className="w-3 h-3 text-[#C9A45C]" />
-                      <span>Approved 2D Sketch</span>
-                    </div>
-                    {task.ratio && (
-                      <div className="absolute bottom-2 right-2 bg-[#280006]/90 text-[#FFF8F4] px-2 py-0.5 rounded text-[11px] font-bold shadow">
-                        {task.ratio}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Specifications Box */}
-                <div className="bg-[#F3EDE9] p-3 rounded-lg text-xs space-y-1.5 text-[#1D1B19] border border-[#7A3E2D]/10">
-                  {task.specs.map((spec, i) => (
-                    <div key={i} className="flex items-center gap-1.5 font-medium">
-                      <Layers className="w-3.5 h-3.5 text-[#71594D] shrink-0" />
-                      <span>{spec}</span>
-                    </div>
-                  ))}
-
-                  {task.boardLettering && (
-                    <div className="pt-1 border-t border-[#7A3E2D]/10">
-                      <span className="text-[#71594D] font-bold uppercase text-[10px] block">
-                        Board Lettering:
-                      </span>
-                      <span className="font-headline italic font-bold text-[#4C0816] text-sm block">
-                        {task.boardLettering.text}
-                      </span>
-                    </div>
-                  )}
-
-                  {task.accents && (
-                    <div className="flex items-center gap-1.5 pt-0.5 font-medium">
-                      <Celebration className="w-3.5 h-3.5 text-[#71594D] shrink-0" />
-                      <span>Accents: {task.accents}</span>
-                    </div>
-                  )}
-
-                  {/* Artisanal Quality Flag */}
-                  <div className="bg-[#D8F3DC]/60 text-[#2D6A4F] p-2 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm mt-1.5 border border-[#B7E4C7]">
-                    <Verified className="w-4 h-4 text-[#2D6A4F] shrink-0" />
-                    <span>Pure French Cream &amp; Fresh Fruit Decor</span>
-                  </div>
-                </div>
-
-                {/* Action Button: Opens Confirmation Pop-up */}
-                <button
-                  type="button"
-                  onClick={() => setConfirmTransferTask(task)}
-                  className="min-h-[46px] w-full bg-[#280006] hover:bg-[#4C0816] text-[#FFFFFF] rounded-xl font-bold text-sm shadow-md active:translate-y-0.5 transition-all flex items-center justify-center gap-2"
+              {/* Hàng 3: Customer (icon user + tên, muted) - Bỏ hàng 3 nếu không có nội dung */}
+              {task.customerName ? (
+                <div
+                  className="inline-flex items-center gap-1 text-[12px] text-[#71594D] font-normal min-w-0 leading-none pt-0.5"
+                  title={`Customer: ${removeVietnameseTones(task.customerName)}`}
                 >
-                  <span>Start Decorating (Claim Cake)</span>
-                  <ArrowForward className="w-4 h-4" />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* ========================================================= */}
-        {/* COLUMN 2: DECORATING IN PROGRESS (DROP TARGET) */}
-        {/* ========================================================= */}
-        <div
-          onDragOver={handleDragOverProgress}
-          onDragLeave={handleDragLeaveProgress}
-          onDrop={handleDropOnProgress}
-          className={`w-full min-w-0 min-h-[580px] flex flex-col gap-4 bg-[#F9F2EE] rounded-2xl p-4 shadow-sm border transition-all ${
-            isDraggingOverProgress
-              ? "border-2 border-dashed border-[#C9A45C] bg-[#FFF8F4] ring-4 ring-[#FFDEA4]/50 scale-[1.01]"
-              : "border-[#7A3E2D]/15"
-          }`}
-          id="column-progress"
-        >
-          {/* Header */}
-          <div className="flex items-center justify-between pb-1 border-b border-[#7A3E2D]/10">
-            <div className="flex items-center gap-2">
-              <Palette className="w-5 h-5 text-[#C9A45C]" />
-              <h2 className="font-headline text-lg font-bold text-[#280006]">
-                Decorating in Progress
-              </h2>
+                  <User className="w-3 h-3 text-[#71594D] shrink-0" aria-hidden="true" />
+                  <span className="text-[#280006] font-medium truncate">{removeVietnameseTones(task.customerName)}</span>
+                </div>
+              ) : null}
             </div>
-            <div className="w-7 h-7 rounded-full bg-[#FFDEA4] text-[#261900] font-bold text-xs flex items-center justify-center shadow-sm">
-              {inProgressTasks.length}
-            </div>
-          </div>
-          <span className="text-xs text-[#71594D] -mt-2 block font-medium">
-            Currently staged on Bay 2 turntable • Drag ticket to Column 3 for QA inspection
-          </span>
 
-          {/* Dedicated Visual Drop Slot (Kanban Ghost Placeholder) */}
-          {isDraggingOverProgress && (
-            <div className="w-full min-h-[140px] rounded-2xl border-2 border-dashed border-[#C9A45C] bg-[#FFF8F4] flex flex-col items-center justify-center gap-2 p-4 animate-pulse shadow-md">
-              <div className="w-10 h-10 rounded-full bg-[#FFDEA4] flex items-center justify-center text-[#7A3E2D]">
-                <Palette className="w-5 h-5" />
-              </div>
-              <span className="text-sm font-bold text-[#280006]">
-                Drop ticket here to transfer sponge to Turntable
-              </span>
-              <span className="text-xs text-[#71594D] text-center font-medium">
-                Bay 2 assignment confirmation dialog will appear automatically
-              </span>
-            </div>
-          )}
-
-          {/* Cards List */}
-          <div className="flex flex-col gap-4">
-            {inProgressTasks.map((task) => (
-              <div
-                key={task.id}
-                draggable={true}
-                onDragStart={(e) => handleDragStart(e, task)}
-                onDragEnd={handleDragEnd}
-                className={`w-full bg-[#FFFFFF] rounded-xl p-4 shadow-md border-2 ${
-                  draggedTaskId === task.id
-                    ? "opacity-40 scale-95 border-dashed border-emerald-500 bg-emerald-50/50"
-                    : "border-[#7A3E2D] hover:shadow-lg hover:-translate-y-0.5"
-                } cursor-grab active:cursor-grabbing relative flex flex-col gap-3 transition-all select-none group`}
-              >
-                {/* Real Kanban Drag Grip Header */}
-                <div className="flex items-center justify-between text-xs text-[#71594D] bg-[#F9F2EE] px-2.5 py-1.5 rounded-lg border border-[#7A3E2D]/15 group-hover:bg-[#F3EDE9] transition-colors">
-                  <div className="flex items-center gap-1.5 font-bold text-[#280006]">
-                    <GripVertical className="w-4 h-4 text-[#7A3E2D]" />
-                    <span className="text-[11px]">Drag to Column 3 when finished to open QA inspection</span>
-                  </div>
-                  <span className="text-[10px] font-bold text-[#2D6A4F] bg-[#D8F3DC] px-1.5 py-0.5 rounded">
-                    BAY 2 ACTIVE
-                  </span>
-                </div>
-
-                {/* Header row */}
-                <div className="flex items-center justify-between gap-2">
-                  <Link
-                    href={`/decorator/cake/${task.id}`}
-                    draggable={false}
-                    className="bg-[#280006] text-[#FFFFFF] text-xs font-bold px-2.5 py-1 rounded-md flex items-center gap-1 shadow-sm"
-                  >
-                    <span>{task.code}</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </Link>
-                  <span className="bg-[#FFDEA4] text-[#261900] px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap flex items-center gap-1.5 border border-[#C9A45C]">
-                    <span className="w-2 h-2 rounded-full bg-[#7A3E2D] animate-ping"></span>
-                    <span>Piping Frosting</span>
-                  </span>
-                </div>
-
-                {/* Customer & Cake Title */}
-                <div>
-                  <span className="text-xs font-semibold text-[#71594D] block">
-                    Customer: {task.customerName}
-                  </span>
-                  <h3 className="font-headline text-base font-bold text-[#280006] leading-snug mt-0.5">
-                    {task.cakeName}
-                  </h3>
-                </div>
-
-                {/* Due Countdown Indicator */}
-                <div className="bg-[#FFDAD6] text-[#93000A] px-2.5 py-1 rounded-md text-xs font-bold inline-flex items-center gap-1 w-fit border border-[#FFB4AB]">
-                  <Timer className="w-3.5 h-3.5" />
-                  <span>{task.dueTime}</span>
-                </div>
-
-                {/* Board Lettering Reference Box */}
-                {task.boardLettering && (
-                  <div className="bg-[#EEE7E3] p-3 rounded-lg text-xs space-y-1 border border-[#7A3E2D]/20">
-                    <span className="text-[10px] uppercase tracking-wider text-[#71594D] font-bold block">
-                      BOARD LETTERING COPY
-                    </span>
-                    <span className="font-headline text-base italic font-bold text-[#280006] block leading-tight">
-                      {task.boardLettering.text}
-                    </span>
-                    {task.boardLettering.style && (
-                      <span className="text-[11px] text-[#544243] block">
-                        {task.boardLettering.style}
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                {/* Turntable Live Indicator */}
-                {task.turntable && (
-                  <div className="flex items-center justify-between px-3 py-2 bg-[#F9F2EE] rounded-lg text-xs border border-[#7A3E2D]/15 shadow-inner">
-                    <div className="flex items-center gap-1.5 font-bold text-[#1D1B19]">
-                      <Sync className="w-4 h-4 text-[#7A3E2D] animate-spin" />
-                      <span>{task.turntable.bay}</span>
-                    </div>
-                    <span className="text-xs font-bold text-[#71594D]">
-                      Elapsed: {task.turntable.elapsed}
-                    </span>
-                  </div>
-                )}
-
-                {/* Touch Action CTA */}
-                <div className="flex flex-col gap-1.5 mt-1">
+            {/* Phải: Thumbnail ~56px và icon tài liệu nằm bên phải, chiếm chiều cao các hàng */}
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 self-center">
+              {task.qaPhotos && (
+                <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                  {/* Thumbnail 1: Turntable (~56px on desktop) */}
                   <button
                     type="button"
-                    onClick={() => handleOpenQaModal(task)}
-                    className="min-h-[48px] w-full bg-[#FFDEA4] hover:bg-[#E8C176] text-[#261900] rounded-xl font-bold text-sm shadow-md active:translate-y-0.5 transition-all flex items-center justify-center gap-2 border border-[#C9A45C]"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setLightboxData({ task, photoIndex: 0 });
+                    }}
+                    className="relative w-10 h-10 lg:w-14 lg:h-14 rounded-lg overflow-hidden bg-[#F3EDE9] border border-[#7A3E2D]/20 shadow-2xs cursor-pointer group/thumb hover:scale-105 transition-transform focus:outline-none focus:ring-2 focus:ring-[#C9A45C]"
+                    title="Click to enlarge Turntable QA photo"
+                    aria-label="Enlarge Turntable QA photo"
                   >
-                    <PhotoCamera className="w-5 h-5 text-[#7A3E2D]" />
-                    <span>Decoration Finished • Take QA Photos</span>
+                    <img
+                      src={task.qaPhotos.turntableUrl}
+                      alt="Turntable QA"
+                      onError={(e) => {
+                        e.currentTarget.src = "/images/cakes/cake_001_15789855.jpg";
+                      }}
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-black/20 opacity-0 group-hover/thumb:opacity-100 transition-opacity flex items-center justify-center">
+                      <Maximize2 className="w-3.5 h-3.5 text-white" />
+                    </div>
+                    <span className="absolute bottom-0.5 left-0.5 bg-[#280006]/85 text-[9px] font-bold text-white px-1 rounded">
+                      1
+                    </span>
                   </button>
-                  <span className="text-[11px] text-[#71594D] text-center font-medium">
-                    Tapping opens camera to capture 2 mandatory QA photos
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
 
-        {/* ========================================================= */}
-        {/* COLUMN 3: DECORATED & VERIFIED (QA COMPLETE - DROP TARGET) */}
-        {/* ========================================================= */}
-        <div
-          onDragOver={handleDragOverQa}
-          onDragLeave={handleDragLeaveQa}
-          onDrop={handleDropOnQa}
-          className={`w-full min-w-0 min-h-[580px] flex flex-col gap-4 bg-[#F9F2EE] rounded-2xl p-4 shadow-sm border transition-all ${
-            isDraggingOverQa
-              ? "border-2 border-dashed border-emerald-500 bg-emerald-50/60 ring-4 ring-emerald-200 scale-[1.01]"
-              : "border-[#7A3E2D]/15"
-          }`}
-          id="column-qa"
-        >
-          {/* Header */}
-          <div className="flex items-center justify-between pb-1 border-b border-[#7A3E2D]/10">
-            <div className="flex items-center gap-2">
-              <Verified className="w-5 h-5 text-emerald-700" />
-              <h2 className="font-headline text-lg font-bold text-[#280006]">
-                Decorated &amp; Verified
-              </h2>
-            </div>
-            <div className="w-7 h-7 rounded-full bg-emerald-800 text-[#FFF8F4] font-bold text-xs flex items-center justify-center shadow-sm">
-              {qaCompleteTasks.length}
-            </div>
-          </div>
-          <span className="text-xs text-[#71594D] -mt-2 block font-medium">
-            Quality verified • Handed over to dispatch
-          </span>
-
-          {/* Dedicated Visual Drop Slot for Column 3 */}
-          {isDraggingOverQa && (
-            <div className="w-full min-h-[140px] rounded-2xl border-2 border-dashed border-emerald-500 bg-emerald-50/70 flex flex-col items-center justify-center gap-2 p-4 animate-pulse shadow-md">
-              <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-800">
-                <PhotoCamera className="w-5 h-5" />
-              </div>
-              <span className="text-sm font-bold text-emerald-950">
-                Drop ticket here to open Photographic QA Gate
-              </span>
-              <span className="text-xs text-emerald-800 text-center font-medium">
-                Mandatory 2-angle photographic inspection before courier handover
-              </span>
-            </div>
-          )}
-
-          {/* Cards List */}
-          <div className="flex flex-col gap-4">
-            {qaCompleteTasks.map((task) => (
-              <div
-                key={task.id}
-                className="w-full bg-[#FFFFFF] rounded-xl p-4 shadow-sm border border-[#7A3E2D]/20 flex flex-col gap-3 relative"
-              >
-                {/* Header row */}
-                <div className="flex items-center justify-between gap-2">
-                  <Link
-                    href={`/decorator/cake/${task.id}`}
-                    className="bg-[#F3EDE9] text-[#280006] text-xs font-bold px-2.5 py-1 rounded-md flex items-center gap-1 border border-[#7A3E2D]/20 hover:bg-[#E8E1DD]"
+                  {/* Thumbnail 2: Box (~56px on desktop) */}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setLightboxData({ task, photoIndex: 1 });
+                    }}
+                    className="relative w-10 h-10 lg:w-14 lg:h-14 rounded-lg overflow-hidden bg-[#F3EDE9] border border-[#7A3E2D]/20 shadow-2xs cursor-pointer group/thumb hover:scale-105 transition-transform focus:outline-none focus:ring-2 focus:ring-[#C9A45C]"
+                    title="Click to enlarge Packaged Box QA photo"
+                    aria-label="Enlarge Packaged Box QA photo"
                   >
-                    <span>{task.code}</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </Link>
-                  <span className="bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap flex items-center gap-1 border border-emerald-200">
-                    <CheckCircle className="w-3.5 h-3.5 text-emerald-700" />
-                    <span>{task.dueTime}</span>
-                  </span>
-                </div>
-
-                {/* Customer & Cake Title */}
-                <div>
-                  <span className="text-xs font-semibold text-[#71594D] block">
-                    Customer: {task.customerName}
-                  </span>
-                  <h3 className="font-headline text-base font-bold text-[#280006] leading-snug mt-0.5">
-                    {task.cakeName}
-                  </h3>
-                </div>
-
-                {/* Dual QA Photo Preview Grid (UNIFORM 4:3 RATIO) */}
-                {task.qaPhotos && (
-                  <div className="grid grid-cols-2 gap-2 w-full mt-0.5">
-                    <div className="relative rounded-lg overflow-hidden bg-[#F3EDE9] shadow-inner border border-[#7A3E2D]/15">
-                      <img
-                        src={task.qaPhotos.turntableUrl}
-                        alt="Turntable QA photo"
-                        className="w-full h-24 sm:h-28 object-cover"
-                      />
-                      <div className="absolute bottom-1.5 left-1.5 bg-[#280006]/85 backdrop-blur-sm text-[#FFF8F4] text-[10px] font-bold px-1.5 py-0.5 rounded shadow whitespace-nowrap">
-                        ✓ 1. Turntable QA
-                      </div>
+                    <img
+                      src={task.qaPhotos.boxUrl}
+                      alt="Box QA"
+                      onError={(e) => {
+                        e.currentTarget.src = "/images/cakes/cake_001_15789855.jpg";
+                      }}
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-black/20 opacity-0 group-hover/thumb:opacity-100 transition-opacity flex items-center justify-center">
+                      <Maximize2 className="w-3.5 h-3.5 text-white" />
                     </div>
-                    <div className="relative rounded-lg overflow-hidden bg-[#F3EDE9] shadow-inner border border-[#7A3E2D]/15">
-                      <img
-                        src={task.qaPhotos.boxUrl}
-                        alt="Packaged Box QA photo"
-                        className="w-full h-24 sm:h-28 object-cover"
-                      />
-                      <div className="absolute bottom-1.5 left-1.5 bg-[#280006]/85 backdrop-blur-sm text-[#FFF8F4] text-[10px] font-bold px-1.5 py-0.5 rounded shadow whitespace-nowrap">
-                        ✓ 2. Packaged Box QA
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Verification Callout Banner */}
-                <div className="bg-emerald-50 text-emerald-900 p-2.5 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm border border-emerald-200">
-                  <TaskAlt className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>✓ 2 QA Photos Approved • Handed over to Dispatch</span>
-                </div>
-
-                {/* Secondary Button */}
-                <button
-                  type="button"
-                  onClick={() => setActiveSlipOrder(task)}
-                  className="min-h-[40px] w-full bg-[#F3EDE9] hover:bg-[#E8E1DD] text-[#280006] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors border border-[#7A3E2D]/20 shadow-sm"
-                >
-                  <ReceiptLong className="w-4 h-4 text-[#7A3E2D]" />
-                  <span>View QA Certificate &amp; Slip</span>
-                </button>
-              </div>
-            ))}
-
-            {/* Archived Completed Cakes Counter */}
-            <div className="p-3 bg-[#FFFFFF] rounded-xl flex flex-col gap-2 border border-[#7A3E2D]/15 shadow-sm w-full">
-              <div className="flex items-center justify-between text-xs text-[#544243] font-bold">
-                <span className="flex items-center gap-1.5">
-                  <Inventory2 className="w-4 h-4 text-[#71594D]" />
-                  <span>+3 earlier morning cakes dispatched</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setIsArchiveExpanded(!isArchiveExpanded)}
-                  className="text-[#4C0816] hover:text-[#280006] underline underline-offset-2 flex items-center gap-0.5"
-                >
-                  <span>{isArchiveExpanded ? "Collapse" : "Expand Archive"}</span>
-                  {isArchiveExpanded ? (
-                    <ExpandLess className="w-3.5 h-3.5" />
-                  ) : (
-                    <ExpandMore className="w-3.5 h-3.5" />
-                  )}
-                </button>
-              </div>
-
-              {isArchiveExpanded && (
-                <div className="pt-2 border-t border-[#7A3E2D]/10 flex flex-col gap-1.5 text-xs text-[#71594D]">
-                  <div className="flex justify-between py-1 border-b border-dashed border-[#7A3E2D]/15">
-                    <span>#CC-2609-865 • Tiramisu Classic (20cm)</span>
-                    <span className="font-bold text-emerald-800">Dispatched 08:30</span>
-                  </div>
-                  <div className="flex justify-between py-1 border-b border-dashed border-[#7A3E2D]/15">
-                    <span>#CC-2609-868 • Passion Fruit Cheesecake</span>
-                    <span className="font-bold text-emerald-800">Dispatched 09:15</span>
-                  </div>
-                  <div className="flex justify-between py-1">
-                    <span>#CC-2609-870 • Red Velvet Celebration</span>
-                    <span className="font-bold text-emerald-800">Dispatched 09:50</span>
-                  </div>
+                    <span className="absolute bottom-0.5 left-0.5 bg-[#280006]/85 text-[9px] font-bold text-white px-1 rounded">
+                      2
+                    </span>
+                  </button>
                 </div>
               )}
+
+              {/* Icon tài liệu nằm bên phải */}
+              <ActionTooltip label="View QA Certificate & Slip" side="top" align="end">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setActiveSlipOrder(task);
+                  }}
+                  className="w-8 h-8 rounded-lg bg-[#F9F2EE] hover:bg-[#EEE7E3] text-[#4C0816] flex items-center justify-center transition-colors border border-[#7A3E2D]/20 shrink-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#4C0816]"
+                  title="View QA Certificate & Slip"
+                  aria-label={`View QA Certificate & Slip for order ${task.code}`}
+                >
+                  <ReceiptLong className="w-4 h-4" />
+                </button>
+              </ActionTooltip>
             </div>
           </div>
-        </div>
-      </main>
+        ))}
 
-      {/* BOTTOM SIMPLE STATUS BAR */}
-      <footer className="w-full bg-[#FFFFFF] rounded-2xl px-6 py-3.5 shadow-sm border border-[#7A3E2D]/15 flex flex-col md:flex-row items-center justify-between gap-2 text-xs text-[#71594D]">
-        <div className="flex items-center gap-2 flex-wrap text-center md:text-left">
-          <span className="font-bold text-[#4C0816]">💻 CustomCakeAI Decor Workstation</span>
-          <span>•</span>
-          <span>Authenticated: Lan Anh Le (ID #DEC-01)</span>
-          <span>•</span>
-          <span className="text-emerald-700 font-semibold">
-            Real-time Sync with Kitchen &amp; Dispatch
-          </span>
-        </div>
-        <div className="font-semibold text-[#544243] flex items-center gap-1 whitespace-nowrap">
-          <span>Station D-02 • Da Nang Atelier Central (439 Phan Chau Trinh)</span>
-        </div>
-      </footer>
+        {/* Archive Section: Header count = Visible cards + Archived cards */}
+        {archiveQaTasks.length > 0 && (
+          <div className="shrink-0 p-2.5 bg-white rounded-xl border border-[#7A3E2D]/15 shadow-2xs text-xs">
+            <div className="flex items-center justify-between text-[#544243] font-bold">
+              <span className="flex items-center gap-1.5 text-[11px]">
+                <Inventory2 className="w-3.5 h-3.5 text-[#71594D]" />
+                <span>Morning archive — +{archiveQaTasks.length} dispatched orders</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsArchiveExpanded(!isArchiveExpanded)}
+                className="text-[#4C0816] hover:text-[#280006] underline text-[11px] flex items-center gap-0.5 cursor-pointer font-bold focus:outline-none"
+              >
+                <span>{isArchiveExpanded ? "Collapse Archive" : "Expand Archive"}</span>
+                {isArchiveExpanded ? (
+                  <ExpandLess className="w-3.5 h-3.5" />
+                ) : (
+                  <ExpandMore className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
 
-      {/* ========================================================= */}
-      {/* MODAL 0: CONFIRM TRANSFER TO TURNTABLE POP-UP */}
-      {/* ========================================================= */}
+            {isArchiveExpanded && (
+              <div className="pt-2 mt-2 border-t border-[#7A3E2D]/10 space-y-1.5 text-[11px] text-[#71594D]">
+                {archiveQaTasks.map((task) => (
+                  <div
+                    key={task.id}
+                    onClick={() => setSelectedDrawerTask(task)}
+                    className="flex items-center justify-between py-1.5 px-2 rounded-lg bg-[#F9F2EE]/60 hover:bg-[#F3EDE9] border border-[#7A3E2D]/10 cursor-pointer transition-colors"
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="font-mono font-bold text-[#4C0816] text-[11px] shrink-0">
+                        {task.code}
+                      </span>
+                      <span className="text-[11px] text-[#280006] truncate">
+                        {formatEnglishCakeTitle(task.cakeName)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-bold text-emerald-800 text-[10px]">
+                        {formatQAPassedTime(task.qaPhotos?.approvedAt || task.dueTime)}
+                      </span>
+                      <Eye className="w-3 h-3 text-[#71594D]" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </KanbanColumn>
+
+      {/* 3. ORDER DETAIL DRAWER */}
+      {selectedDrawerTask && (
+        <OrderDetailDrawer
+          isOpen={!!selectedDrawerTask}
+          onClose={() => setSelectedDrawerTask(null)}
+          orderCode={selectedDrawerTask.code}
+          cakeTitle={selectedDrawerTask.cakeName}
+          customerName={selectedDrawerTask.customerName}
+          customerPhone={selectedDrawerTask.customerPhone}
+          dueTime={selectedDrawerTask.dueTime}
+          statusBadge={
+            <span
+              className={`text-[11px] font-bold px-2 py-0.5 rounded shadow-2xs ${
+                selectedDrawerTask.status === "received"
+                  ? "bg-[#4C0816] text-[#FFDEA4]"
+                  : selectedDrawerTask.status === "in_progress"
+                  ? "bg-[#B45309] text-white"
+                  : "bg-emerald-800 text-white"
+              }`}
+            >
+              {selectedDrawerTask.status === "received"
+                ? "Sponge Received"
+                : selectedDrawerTask.status === "in_progress"
+                ? "In Progress"
+                : "QA Verified"}
+            </span>
+          }
+          sketchUrl={selectedDrawerTask.sketchUrl}
+          specs={selectedDrawerTask.specs}
+          boardLettering={selectedDrawerTask.boardLettering}
+          accents={selectedDrawerTask.accents}
+          actionButton={
+            selectedDrawerTask.status === "received" ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const t = selectedDrawerTask;
+                  setSelectedDrawerTask(null);
+                  setConfirmTransferTask(t);
+                }}
+                className="px-4 py-2 rounded-lg bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] font-bold text-xs shadow-md flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+              >
+                <ArrowForward className="w-4 h-4" />
+                <span>Start Decorating</span>
+              </button>
+            ) : selectedDrawerTask.status === "in_progress" ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const t = selectedDrawerTask;
+                  setSelectedDrawerTask(null);
+                  handleOpenQaModal(t);
+                }}
+                className="px-4 py-2 rounded-lg bg-[#FFDEA4] hover:bg-[#E8C176] text-[#261900] font-bold text-xs shadow-md flex items-center gap-1.5 border border-[#C9A45C] transition-all active:scale-95 cursor-pointer"
+              >
+                <PhotoCamera className="w-4 h-4 text-[#7A3E2D]" />
+                <span>Take QA Photos</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  const t = selectedDrawerTask;
+                  setSelectedDrawerTask(null);
+                  setActiveSlipOrder(t);
+                }}
+                className="px-4 py-2 rounded-lg bg-[#F3EDE9] hover:bg-[#E8E1DD] text-[#280006] font-bold text-xs flex items-center gap-1.5 border border-[#7A3E2D]/20 transition-all cursor-pointer"
+              >
+                <ReceiptLong className="w-4 h-4 text-[#7A3E2D]" />
+                <span>View QA Certificate</span>
+              </button>
+            )
+          }
+        />
+      )}
+
+      {/* 4. LIGHTBOX MODAL */}
+      {lightboxData && lightboxData.task.qaPhotos && (
+        <LightboxModal
+          isOpen={!!lightboxData}
+          onClose={() => setLightboxData(null)}
+          orderCode={lightboxData.task.code}
+          cakeTitle={lightboxData.task.cakeName}
+          approvedAt={lightboxData.task.qaPhotos.approvedAt}
+          initialIndex={lightboxData.photoIndex}
+          photos={[
+            {
+              url: lightboxData.task.qaPhotos.turntableUrl,
+              label: "1. Turntable QA (Finished Cake)",
+            },
+            {
+              url: lightboxData.task.qaPhotos.boxUrl,
+              label: "2. Packaged Box QA (Gift Box)",
+            },
+          ]}
+        />
+      )}
+
+      {/* 5. CONFIRMATION MODAL (TURNTABLE STAGING) */}
       {confirmTransferTask && (
-        <div className="fixed inset-0 z-50 bg-[#280006]/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#FFFFFF] rounded-3xl max-w-lg w-full p-6 shadow-2xl border-2 border-[#C9A45C] flex flex-col gap-5 animate-in fade-in zoom-in duration-200">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm turntable transfer"
+          className="fixed inset-0 z-50 bg-[#280006]/75 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
+        >
+          <div className="bg-[#FFFFFF] rounded-2xl max-w-md w-full p-5 shadow-2xl border-2 border-[#C9A45C] flex flex-col gap-4 animate-in zoom-in-95 duration-150">
             {/* Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-[#7A3E2D]/20">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#4C0816] text-[#FFDEA4] flex items-center justify-center shadow">
-                  <Palette className="w-6 h-6" />
+            <div className="flex items-center justify-between pb-2 border-b border-[#7A3E2D]/20">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#4C0816] text-[#FFDEA4] flex items-center justify-center shadow">
+                  <Palette className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-headline text-lg font-bold text-[#280006]">
-                    Confirm Turntable Transfer?
+                  <h3 className="font-headline text-base font-bold text-[#280006]">
+                    Confirm Stage Transfer
                   </h3>
-                  <p className="text-xs text-[#71594D] font-semibold">
-                    Transition to Decorating in Progress
+                  <p className="text-[11px] text-[#71594D] font-medium">
+                    Load cake onto Turntable Bay 02
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setConfirmTransferTask(null)}
-                className="w-8 h-8 rounded-full bg-[#F3EDE9] hover:bg-[#FFDAD6] text-[#280006] flex items-center justify-center transition-colors"
+                aria-label="Close dialog"
+                className="w-7 h-7 rounded-full bg-[#F3EDE9] hover:bg-[#FFDAD6] text-[#280006] flex items-center justify-center transition-colors cursor-pointer"
               >
-                <Close className="w-5 h-5" />
+                <Close className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Order Summary Box */}
-            <div className="bg-[#FFF8F4] p-4 rounded-2xl border border-[#7A3E2D]/20 flex flex-col gap-2.5">
+            {/* Summary */}
+            <div className="bg-[#FFF8F4] p-3 rounded-xl border border-[#7A3E2D]/20 space-y-1.5 text-xs">
               <div className="flex items-center justify-between">
-                <span className="bg-[#4C0816] text-[#FFFFFF] font-mono text-xs font-bold px-2.5 py-1 rounded">
+                <span className="bg-[#4C0816] text-white font-mono text-[11px] font-bold px-2 py-0.5 rounded">
                   {confirmTransferTask.code}
                 </span>
-                <span className="text-xs font-bold text-[#93000A] bg-[#FFDAD6] px-2 py-0.5 rounded border border-[#FFB4AB]">
+                <span className="text-[11px] font-bold text-[#93000A] bg-[#FFDAD6] px-2 py-0.5 rounded border border-[#FFB4AB]">
                   {confirmTransferTask.dueTime}
                 </span>
               </div>
               <div>
-                <span className="text-[11px] text-[#71594D] font-bold block">
-                  Customer: {confirmTransferTask.customerName}
+                <span className="text-[11px] text-[#71594D] font-medium">
+                  Customer: <strong className="text-[#280006]">{removeVietnameseTones(confirmTransferTask.customerName)}</strong>
                 </span>
-                <h4 className="font-headline text-base font-bold text-[#280006] leading-tight mt-0.5">
-                  {confirmTransferTask.cakeName}
+                <h4 className="font-headline text-sm font-bold text-[#280006] mt-0.5">
+                  {formatEnglishCakeTitle(confirmTransferTask.cakeName)}
                 </h4>
               </div>
-              <div className="text-xs text-[#544243] space-y-1 pt-1 border-t border-[#7A3E2D]/10">
-                {confirmTransferTask.specs.map((s, idx) => (
-                  <div key={idx} className="flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#7A3E2D]"></span>
-                    <span>{s}</span>
-                  </div>
-                ))}
-              </div>
             </div>
 
-            {/* Station assignment details */}
-            <div className="bg-[#F9F2EE] p-3.5 rounded-xl border border-[#7A3E2D]/15 flex items-start gap-3">
-              <Sync className="w-5 h-5 text-[#7A3E2D] shrink-0 mt-0.5" />
-              <div className="text-xs space-y-1">
-                <span className="font-bold text-[#280006] block">
-                  Assigned Turntable: Turntable 02 (Bay 2 - Master Artisan Lan Anh Le)
-                </span>
-                <p className="text-[#544243] leading-relaxed">
-                  Atelier timer will initiate and automatically broadcast progress to Customer Tracking and Sales Counter.
-                </p>
-              </div>
+            {/* Route description */}
+            <div className="bg-[#F9F2EE] p-3 rounded-xl border border-[#7A3E2D]/15 flex items-start gap-2.5 text-xs">
+              <p className="text-[#544243] leading-relaxed text-[11px]">
+                Cake will be placed on <b>Turntable Bay 02</b>. Live tracking status will synchronize automatically across Sales desk and customer view.
+              </p>
             </div>
 
-            {/* Actions */}
-            <div className="flex items-center justify-end gap-3 pt-2">
+            {/* Actions (with isSubmittingTransfer protection) */}
+            <div className="flex items-center justify-end gap-2 pt-1">
               <button
                 type="button"
+                disabled={isSubmittingTransfer}
                 onClick={() => setConfirmTransferTask(null)}
-                className="px-5 py-2.5 rounded-xl bg-[#F3EDE9] hover:bg-[#E8E1DD] text-[#544243] font-bold text-xs"
+                className="px-4 py-2 rounded-xl bg-[#F3EDE9] hover:bg-[#E8E1DD] text-[#544243] font-bold text-xs cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  handleStartDecorating(confirmTransferTask.id);
-                  setConfirmTransferTask(null);
+                disabled={isSubmittingTransfer}
+                onClick={async () => {
+                  if (confirmTransferTask) {
+                    await handleStartDecorating(confirmTransferTask.id);
+                    setConfirmTransferTask(null);
+                  }
                 }}
-                className="px-6 py-2.5 rounded-xl bg-[#280006] hover:bg-[#4C0816] text-[#FFFFFF] font-bold text-xs shadow-md flex items-center gap-2 active:scale-95 transition-all"
+                className="px-5 py-2 rounded-xl bg-[#280006] hover:bg-[#4C0816] text-[#FFFFFF] font-bold text-xs shadow-md flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
               >
-                <CheckCircle className="w-4 h-4 text-[#FFDEA4]" />
-                <span>Confirm Receipt & Begin Decorating</span>
+                {isSubmittingTransfer ? (
+                  <span className="inline-block w-3.5 h-3.5 border-2 border-[#FFDEA4] border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <Check className="w-4 h-4 text-[#FFDEA4]" />
+                )}
+                <span>Confirm &amp; Start Decorating ➔</span>
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* ========================================================= */}
-      {/* MODAL 1: FULL STITCH GD-37 QA MODAL */}
-      {/* ========================================================= */}
+      {/* 6. QA MODAL */}
       <QaModal
         order={activeModalOrder}
         isOpen={!!activeModalOrder}
@@ -1064,103 +1267,124 @@ export default function DecorBoardView() {
         onConfirmSuccess={(orderId, note) => handleConfirmQaPass(orderId, note)}
       />
 
-      {/* ========================================================= */}
-      {/* MODAL 2: VIEW QA CERTIFICATE & DELIVERY SLIP */}
-      {/* ========================================================= */}
+      {/* 7. QA CERTIFICATE & DISPATCH SLIP */}
       {activeSlipOrder && (
-        <div className="fixed inset-0 z-50 bg-[#280006]/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#FFFFFF] rounded-3xl max-w-lg w-full p-6 shadow-2xl border-2 border-[#7A3E2D]/30 flex flex-col gap-4 animate-in fade-in zoom-in duration-200">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`QA Certificate for ${activeSlipOrder.code}`}
+          className="fixed inset-0 z-50 bg-[#280006]/70 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
+        >
+          <div className="bg-[#FFFFFF] rounded-2xl max-w-md w-full p-5 shadow-2xl border-2 border-[#7A3E2D]/30 flex flex-col gap-3.5 animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-2 border-b border-[#7A3E2D]/20">
               <div className="flex items-center gap-2">
-                <ReceiptLong className="w-5 h-5 text-[#4C0816]" />
-                <h3 className="font-headline text-lg font-bold text-[#280006]">
-                  Artisanal QA Completion Slip &bull; {activeSlipOrder.code}
+                <ReceiptLong className="w-4 h-4 text-[#4C0816]" />
+                <h3 className="font-headline text-base font-bold text-[#280006]">
+                  QA Inspection Certificate &amp; Slip
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveSlipOrder(null)}
-                className="w-7 h-7 rounded-full bg-[#F3EDE9] text-[#280006] flex items-center justify-center"
+                aria-label="Close certificate"
+                className="w-7 h-7 rounded-full bg-[#F3EDE9] text-[#280006] flex items-center justify-center cursor-pointer"
               >
                 <Close className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="bg-[#FFF8F4] p-4 rounded-xl border border-[#7A3E2D]/20 text-xs space-y-2">
+            <div className="bg-[#FFF8F4] p-3 rounded-xl border border-[#7A3E2D]/20 text-xs space-y-2">
+              <div className="flex justify-between font-mono font-bold text-[#4C0816]">
+                <span>ORDER: {activeSlipOrder.code}</span>
+                <span>STATUS: QA VERIFIED</span>
+              </div>
               <div className="flex justify-between">
                 <span className="text-[#71594D]">Customer:</span>
-                <span className="font-bold text-[#280006]">{activeSlipOrder.customerName}</span>
+                <span className="font-bold text-[#280006]">{removeVietnameseTones(activeSlipOrder.customerName)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#71594D]">Cake Design:</span>
-                <span className="font-bold text-[#280006]">{activeSlipOrder.cakeName}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#71594D]">Master Artisan:</span>
-                <span className="font-bold text-[#4C0816]">Lan Anh Le (NV-DECOR)</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#71594D]">QA Status:</span>
-                <span className="font-bold text-emerald-800">
-                  {activeSlipOrder.dueTime}
+                <span className="text-[#71594D]">Cake Model:</span>
+                <span className="font-bold text-[#280006] truncate max-w-[200px]">
+                  {formatEnglishCakeTitle(activeSlipOrder.cakeName)}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#71594D]">Next Milestone:</span>
-                <span className="font-bold text-[#280006]">Dispatch Delivery Bay</span>
+                <span className="text-[#71594D]">Decorator:</span>
+                <span className="font-bold text-[#4C0816]">Lan Anh Le [STAFF-DECOR]</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#71594D]">QA Verification:</span>
+                <span className="font-bold text-emerald-800">
+                  {formatQAPassedTime(activeSlipOrder.qaPhotos?.approvedAt || activeSlipOrder.dueTime)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#71594D]">Next Stage:</span>
+                <span className="font-bold text-[#280006]">Dispatch &amp; Delivery Handover</span>
               </div>
             </div>
 
-            <div className="flex justify-end pt-2">
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-4 py-2 rounded-xl bg-[#F3EDE9] hover:bg-[#E8E1DD] text-[#4C0816] font-bold text-xs transition-colors cursor-pointer"
+              >
+                Print Slip
+              </button>
               <button
                 type="button"
                 onClick={() => setActiveSlipOrder(null)}
-                className="px-5 py-2 rounded-xl bg-[#280006] text-[#FFFFFF] font-bold text-xs"
+                className="px-5 py-2 rounded-xl bg-[#280006] hover:bg-[#4C0816] text-white font-bold text-xs cursor-pointer"
               >
-                Close Slip
+                Close
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* ========================================================= */}
-      {/* MODAL 3: REPORT ISSUE TO SALES */}
-      {/* ========================================================= */}
+      {/* 8. REPORT ISSUE TO SALES */}
       {isReportModalOpen && (
-        <div className="fixed inset-0 z-50 bg-[#280006]/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#FFFFFF] rounded-3xl max-w-md w-full p-6 shadow-2xl border-2 border-[#FFB4AB] flex flex-col gap-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Report issue to sales"
+          className="fixed inset-0 z-50 bg-[#280006]/70 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
+        >
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border-2 border-[#FFB4AB] flex flex-col gap-3.5">
             <div className="flex items-center justify-between pb-2 border-b border-[#FFB4AB]">
               <div className="flex items-center gap-2 text-[#93000A]">
-                <Warning className="w-5 h-5" />
-                <h3 className="font-headline text-lg font-bold">
-                  Report Station Incident to Sales Staff
+                <Warning className="w-4 h-4" />
+                <h3 className="font-headline text-base font-bold">
+                  Report Issue to Sales / Front Desk
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setIsReportModalOpen(false)}
-                className="w-7 h-7 rounded-full bg-[#FFDAD6] text-[#93000A] flex items-center justify-center"
+                aria-label="Close dialog"
+                className="w-7 h-7 rounded-full bg-[#FFDAD6] text-[#93000A] flex items-center justify-center cursor-pointer"
               >
                 <Close className="w-4 h-4" />
               </button>
             </div>
 
             <p className="text-xs text-[#544243]">
-              Send instant alert to Sales Staff (NV-BH) for sponge discrepancy, missing toppers, or patron specification clarification.
+              Send urgent notification to Sales front desk regarding sponge discrepancies, missing toppers, or lettering changes.
             </p>
 
             <textarea
               rows={3}
-              placeholder="Describe station incident or patron discrepancy..."
-              className="w-full p-3 rounded-xl border border-[#7A3E2D]/30 text-xs focus:outline-none focus:ring-2 focus:ring-[#4C0816]"
+              placeholder="Describe incident or discrepancy with customer order..."
+              className="w-full p-2.5 rounded-xl border border-[#7A3E2D]/30 text-xs focus:outline-none focus:ring-1 focus:ring-[#4C0816]"
             />
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setIsReportModalOpen(false)}
-                className="px-4 py-2 rounded-xl bg-[#F3EDE9] text-[#544243] font-bold text-xs"
+                className="px-4 py-2 rounded-xl bg-[#F3EDE9] text-[#544243] font-bold text-xs cursor-pointer"
               >
                 Cancel
               </button>
@@ -1168,16 +1392,16 @@ export default function DecorBoardView() {
                 type="button"
                 onClick={() => {
                   setIsReportModalOpen(false);
-                  showToast("Station incident alert dispatched to Sales counter!");
+                  showToast("Urgent incident alert sent to Sales front desk!");
                 }}
-                className="px-5 py-2 rounded-xl bg-[#BA1A1A] text-[#FFFFFF] font-bold text-xs shadow-md"
+                className="px-5 py-2 rounded-xl bg-[#BA1A1A] text-white font-bold text-xs shadow-md cursor-pointer"
               >
-                Dispatch Alert Now
+                Send Urgent Alert ➔
               </button>
             </div>
           </div>
         </div>
       )}
-    </div>
+    </KanbanBoardShell>
   );
 }
