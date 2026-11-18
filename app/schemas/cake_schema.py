@@ -20,6 +20,7 @@ class CakeResponse(BaseModel):
     cake_name: str
     image_url: str
     base_price: float
+    flavor: Optional[str] = None
     description: Optional[str] = None
     is_available: bool = True
     created_at: Optional[datetime] = None

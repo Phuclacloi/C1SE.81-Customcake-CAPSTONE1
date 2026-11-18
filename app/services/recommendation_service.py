@@ -691,6 +691,7 @@ def _format_item_contract(row: Dict[str, Any], reason: str) -> Dict[str, Any]:
     return {
         "cake_id": str(row["cake_id"]),
         "name": str(row.get("cake_name") or row.get("name") or ""),
+        "flavor": row.get("flavor") or "Artisanal Sponge & Chiffon",
         "description": row.get("description") or "Artisanal atelier recipe baked fresh daily with premium ingredients.",
         "image": row.get("image_url") or row.get("image") or "",
         "price": float(row.get("base_price") if row.get("base_price") is not None else row.get("price", 0.0)),
@@ -758,6 +759,7 @@ def _fetch_all_catalog_with_embeddings(
             SELECT
                 c.cake_id::text AS cake_id,
                 c.cake_name,
+                c.flavor,
                 c.description,
                 c.image_url,
                 c.base_price,
@@ -810,6 +812,7 @@ def _fetch_knn_candidates(
             SELECT
                 c.cake_id::text AS cake_id,
                 c.cake_name,
+                c.flavor,
                 c.description,
                 c.image_url,
                 c.base_price,

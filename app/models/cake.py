@@ -17,6 +17,7 @@ class Cake(Base):
     daily_stock = Column(Integer, nullable=False, default=0)
     fulfillment_type = Column(String(30), nullable=False, default="PRE_ORDER")
     prep_time_minutes = Column(Integer, nullable=False, default=30)
+    flavor = Column(String(200), nullable=True, default="Artisanal Sponge & Chiffon")
     description = Column(String, nullable=True, default="Artisanal atelier recipe baked fresh daily with premium ingredients.")
     is_available = Column(Boolean, nullable=False, default=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)

@@ -611,7 +611,7 @@ def get_cakes():
         with conn.cursor() as cur:
             cur.execute("""
                 SELECT c.cake_id, c.category_id, cat.category_name, cat.icon AS category_icon,
-                       c.cake_name, c.image_url, c.base_price, c.description, c.is_available,
+                       c.cake_name, c.image_url, c.base_price, c.flavor, c.description, c.is_available,
                        c.daily_stock, c.fulfillment_type, c.prep_time_minutes
                 FROM cakes c
                 LEFT JOIN cake_categories cat ON c.category_id = cat.category_id
@@ -625,6 +625,7 @@ def get_cakes():
                 r["category_name"] = r.get("category_name")
                 r["category_icon"] = r.get("category_icon")
                 r["base_price"] = float(r["base_price"])
+                r["flavor"] = r.get("flavor") or "Artisanal Sponge & Chiffon"
                 r["description"] = r.get("description") or "Artisanal atelier recipe baked fresh daily with premium ingredients."
                 r["daily_stock"] = int(r.get("daily_stock") or 0)
                 r["fulfillment_type"] = str(r.get("fulfillment_type") or "PRE_ORDER")

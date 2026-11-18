@@ -2331,6 +2331,7 @@ def get_sales_catalog_cakes():
                     c.cake_name,
                     c.image_url,
                     c.base_price,
+                    c.flavor,
                     c.description,
                     c.daily_stock,
                     c.fulfillment_type,
@@ -2361,7 +2362,7 @@ def get_sales_catalog_cakes():
                 "cake_id": cid,
                 "name": r["cake_name"],
                 "description": r.get("description") or "Artisanal atelier recipe baked fresh daily with premium ingredients.",
-                "flavor": "Artisanal Sponge & Chiffon",
+                "flavor": r.get("flavor") or "Artisanal Sponge & Chiffon",
                 "sku": f"ATEL-{cid[:4].upper()}",
                 "category": cat_id,
                 "categoryLabel": cat_name,
@@ -2415,18 +2416,19 @@ def create_sales_catalog_cake(req: CreateCakeModelRequest, background_tasks: Bac
             f_stock = req.daily_stock if req.daily_stock is not None else (req.dailyStock if req.dailyStock is not None else 0)
             f_type = req.fulfillment_type or req.fulfillmentType or "PRE_ORDER"
             f_prep = req.prep_time_minutes if req.prep_time_minutes is not None else (req.prepTimeMinutes if req.prepTimeMinutes is not None else 30)
+            final_flavor = req.flavor.strip() if (req.flavor and req.flavor.strip()) else "Artisanal Sponge & Chiffon"
             final_desc = req.description.strip() if (req.description and req.description.strip()) else "Artisanal atelier recipe baked fresh daily with premium ingredients."
 
             cur.execute(
                 """
                 INSERT INTO cakes (
                     cake_id, category_id, cake_name, image_url, base_price, is_available,
-                    daily_stock, fulfillment_type, prep_time_minutes, description
+                    daily_stock, fulfillment_type, prep_time_minutes, flavor, description
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                RETURNING cake_id, cake_name, base_price, is_available, daily_stock, fulfillment_type, prep_time_minutes, description, created_at;
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING cake_id, cake_name, base_price, is_available, daily_stock, fulfillment_type, prep_time_minutes, flavor, description, created_at;
                 """,
-                (new_cake_id, category_id, req.name.strip(), final_img, final_price, req.is_published, f_stock, f_type, f_prep, final_desc),
+                (new_cake_id, category_id, req.name.strip(), final_img, final_price, req.is_published, f_stock, f_type, f_prep, final_flavor, final_desc),
             )
             inserted = cur.fetchone()
 
@@ -2452,7 +2454,7 @@ def create_sales_catalog_cake(req: CreateCakeModelRequest, background_tasks: Bac
             "cake_id": cid,
             "name": inserted["cake_name"],
             "description": inserted.get("description") or final_desc,
-            "flavor": req.flavor or "Artisanal Sponge & Chiffon",
+            "flavor": inserted.get("flavor") or final_flavor,
             "sku": f"ATEL-{cid[:4].upper()}",
             "basePrice": float(inserted["base_price"]),
             "priceNote": "+40k / +80k upgrades",
@@ -2480,7 +2482,7 @@ def update_sales_catalog_cake(cake_id: str, req: UpdateCakeModelRequest, backgro
             cur.execute(
                 """
                 SELECT cake_id, cake_name, category_id, base_price, image_url, is_available,
-                       daily_stock, fulfillment_type, prep_time_minutes, description
+                       daily_stock, fulfillment_type, prep_time_minutes, flavor, description
                 FROM cakes
                 WHERE cake_id::text = %s
                 LIMIT 1;
@@ -2517,6 +2519,7 @@ def update_sales_catalog_cake(cake_id: str, req: UpdateCakeModelRequest, backgro
             new_stock = req.daily_stock if req.daily_stock is not None else (req.dailyStock if req.dailyStock is not None else existing.get("daily_stock", 0))
             new_type = req.fulfillment_type or req.fulfillmentType or existing.get("fulfillment_type", "PRE_ORDER")
             new_prep = req.prep_time_minutes if req.prep_time_minutes is not None else (req.prepTimeMinutes if req.prepTimeMinutes is not None else existing.get("prep_time_minutes", 30))
+            new_flavor = req.flavor.strip() if (req.flavor and req.flavor.strip()) else (existing.get("flavor") or "Artisanal Sponge & Chiffon")
             new_desc = req.description.strip() if (req.description and req.description.strip()) else existing.get("description", "Artisanal atelier recipe baked fresh daily with premium ingredients.")
 
             cur.execute(
@@ -2524,12 +2527,12 @@ def update_sales_catalog_cake(cake_id: str, req: UpdateCakeModelRequest, backgro
                 UPDATE cakes
                 SET cake_name = %s, category_id = %s, base_price = %s, image_url = %s,
                     is_available = %s, daily_stock = %s, fulfillment_type = %s, prep_time_minutes = %s,
-                    description = %s
+                    flavor = %s, description = %s
                 WHERE cake_id = %s
                 RETURNING cake_id, cake_name, base_price, image_url, is_available, category_id,
-                          daily_stock, fulfillment_type, prep_time_minutes, description;
+                          daily_stock, fulfillment_type, prep_time_minutes, flavor, description;
                 """,
-                (new_name, category_id, new_price, new_img, new_pub, new_stock, new_type, new_prep, new_desc, existing["cake_id"]),
+                (new_name, category_id, new_price, new_img, new_pub, new_stock, new_type, new_prep, new_flavor, new_desc, existing["cake_id"]),
             )
             updated = cur.fetchone()
 
@@ -2562,7 +2565,7 @@ def update_sales_catalog_cake(cake_id: str, req: UpdateCakeModelRequest, backgro
             "cake_id": cid,
             "name": updated["cake_name"],
             "description": updated.get("description") or new_desc,
-            "flavor": req.flavor or "Artisanal Sponge & Chiffon",
+            "flavor": updated.get("flavor") or new_flavor,
             "sku": f"ATEL-{cid[:4].upper()}",
             "basePrice": float(updated["base_price"]),
             "priceNote": "+40k / +80k upgrades",

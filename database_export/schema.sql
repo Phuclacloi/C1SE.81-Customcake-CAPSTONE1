@@ -1,5 +1,5 @@
 -- CustomCakeAI PostgreSQL Schema Export
--- Generated at: 2026-11-18T07:34:23.481201+00:00
+-- Generated at: 2026-11-18T07:48:42.021785+00:00
 -- Source: PostgreSQL 16.12 on x86_64-windows, compiled by msvc-19.51.36260, 64-bit
 
 CREATE EXTENSION IF NOT EXISTS "vector";
@@ -124,6 +124,7 @@ CREATE TABLE IF NOT EXISTS "cakes" (
     "fulfillment_type" character varying(30) DEFAULT 'PRE_ORDER'::character varying NOT NULL,
     "prep_time_minutes" integer DEFAULT 30 NOT NULL,
     "description" text DEFAULT 'Artisanal atelier recipe baked fresh daily with premium ingredients.'::text,
+    "flavor" character varying(200) DEFAULT 'Artisanal Sponge & Chiffon'::character varying,
     CONSTRAINT "cakes_pkey" PRIMARY KEY (cake_id),
     CONSTRAINT "cakes_base_price_check" CHECK (base_price >= 0::numeric)
 );
