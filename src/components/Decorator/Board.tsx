@@ -396,11 +396,11 @@ export default function DecorBoardView() {
   const [globalSearch, setGlobalSearch] = useState("");
   const [quickFilter, setQuickFilter] = useState<"ALL" | "BESPOKE" | "MULTI_TIER">("ALL");
 
-  const matchesGlobalAndQuick = (t: DecoratorTask) => {
+  const matchesGlobalAndQuick = (t: CakeTask) => {
     if (quickFilter === "MULTI_TIER" && (t.rawTask?.tiers || 1) < 2) return false;
     if (
       quickFilter === "BESPOKE" &&
-      !t.rawTask?.order_items?.some((it) => it.is_custom) &&
+      !t.rawTask?.order_items?.some((it: { is_custom?: boolean }) => it.is_custom) &&
       !t.cakeName.toLowerCase().includes("personalized") &&
       !t.cakeName.toLowerCase().includes("custom")
     ) {
