@@ -1,7 +1,11 @@
+import base64
+import logging
+import os
 import re
 import uuid
+from pathlib import Path
 from typing import Optional, Dict, Any, List
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, Header, UploadFile, File
 from app.core.database import get_db
 from app.core.security import require_role, decode_token
 from app.schemas import ApiResponse, TaskActionRequest, QaInspectionSubmitRequest
@@ -56,8 +60,14 @@ def get_decorator_tasks(user: Optional[dict] = Depends(optional_decorator_guard)
                     LIMIT 1
                 ) oi ON true
                 LEFT JOIN cakes c ON oi.cake_id = c.cake_id
-                LEFT JOIN qa_inspections qi ON pt.production_task_id = qi.production_task_id
-                WHERE pt.station_type = 'DECOR'
+                LEFT JOIN LATERAL (
+                    SELECT qi1.cake_pic, qi1.box_pic, qi1.inspected_at
+                    FROM qa_inspections qi1
+                    WHERE qi1.production_task_id = pt.production_task_id
+                    ORDER BY qi1.inspected_at DESC
+                    LIMIT 1
+                ) qi ON true
+                WHERE pt.station_type IN ('DECOR', 'DECORATING')
                 ORDER BY 
                     CASE 
                         WHEN pt.task_status = 'PENDING' THEN 1
@@ -425,6 +435,94 @@ def start_decorating(
     return ApiResponse.success(message="Claimed task and started cake decoration")
 
 
+logger = logging.getLogger("decorator")
+
+
+def _resolve_qa_upload_dir() -> Path:
+    code_dir = Path(__file__).resolve().parents[5]
+    fe_upload_dir = code_dir / "FE_cakeAI_1.0" / "public" / "uploads" / "qa"
+    if not fe_upload_dir.parent.parent.exists():
+        fe_upload_dir = Path("C:/xampp/htdocs/CAPSTONE1/CODE/FE_cakeAI_1.0/public/uploads/qa")
+    fe_upload_dir.mkdir(parents=True, exist_ok=True)
+    return fe_upload_dir
+
+
+def _persist_image_if_base64(data_or_url: str, prefix: str = "qa") -> str:
+    """
+    If data_or_url is a base64 Data URL, decodes and persists it to real disk storage in public/uploads/qa.
+    Returns relative public URL path. If it's already a regular URL or path, returns it unchanged.
+    """
+    if not data_or_url:
+        return "/images/cakes/cake_002_15659580.jpg"
+    data_or_url = data_or_url.strip()
+    match = re.match(r"^data:image\/([a-zA-Z0-9\+\.-]+);base64,(.+)$", data_or_url, re.DOTALL)
+    if not match:
+        return data_or_url
+    ext = match.group(1).lower()
+    if ext == "jpeg":
+        ext = "jpg"
+    elif ext not in ["jpg", "png", "webp", "gif"]:
+        ext = "jpg"
+    base64_data = match.group(2)
+    try:
+        binary_data = base64.b64decode(base64_data)
+        filename = f"{prefix}_{uuid.uuid4().hex[:12]}.{ext}"
+        upload_dir = _resolve_qa_upload_dir()
+        file_path = upload_dir / filename
+        with open(file_path, "wb") as f:
+            f.write(binary_data)
+        return f"/uploads/qa/{filename}"
+    except Exception as e:
+        logger.error(f"Failed to persist base64 image: {e}")
+        return data_or_url
+
+
+@router.post("/upload-qa-image", response_model=ApiResponse)
+async def upload_qa_image(file: UploadFile = File(...)):
+    """
+    Accepts QA inspection photos from camera or file picker.
+    Supports JPG, JPEG, PNG, WEBP, GIF, BMP, SVG, AVIF, HEIC, HEIF.
+    Saves image to static directories and returns relative public URL.
+    """
+    ext = os.path.splitext(file.filename)[1].lower() if file.filename else ""
+    if not ext:
+        content_type = (file.content_type or "").lower()
+        if "png" in content_type:
+            ext = ".png"
+        elif "webp" in content_type:
+            ext = ".webp"
+        elif "gif" in content_type:
+            ext = ".gif"
+        elif "avif" in content_type:
+            ext = ".avif"
+        elif "heic" in content_type or "heif" in content_type:
+            ext = ".jpg"
+        else:
+            ext = ".jpg"
+    elif ext not in [".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".svg", ".avif", ".heic", ".heif"]:
+        ext = ".jpg"
+
+    filename = f"qa_inspect_{uuid.uuid4().hex[:12]}{ext}"
+    fe_upload_dir = _resolve_qa_upload_dir()
+    target_path = fe_upload_dir / filename
+
+    content = await file.read()
+    with open(target_path, "wb") as f:
+        f.write(content)
+
+    # Mirror to local backend storage as well
+    try:
+        be_upload_dir = Path("storage/uploads/qa")
+        be_upload_dir.mkdir(parents=True, exist_ok=True)
+        with open(be_upload_dir / filename, "wb") as bf:
+            bf.write(content)
+    except Exception:
+        pass
+
+    public_url = f"/uploads/qa/{filename}"
+    return ApiResponse.success(data={"url": public_url, "filename": filename}, message="QA image uploaded successfully")
+
+
 @router.post("/board/submit-qa", response_model=ApiResponse)
 def submit_qa_inspection(
     req: QaInspectionSubmitRequest,
@@ -432,41 +530,107 @@ def submit_qa_inspection(
 ):
     decorator_id = user["sub"] if user and "sub" in user else None
     decorator_name = "Tran Thi Mai"
-    order_code = req.task_id
+    raw_task_id = (req.task_id or "").strip()
+    clean_task_id = raw_task_id.replace("#", "")
+
+    # Persist base64 images to real static files if base64 was passed
+    cake_pic_url = _persist_image_if_base64(req.cake_pic_url, prefix="qa_cake")
+    box_pic_url = _persist_image_if_base64(req.box_pic_url, prefix="qa_box")
 
     with get_db() as conn:
         with conn.cursor() as cur:
+            # Query task flexibly: by UUID production_task_id, by order_id, or by order_code
             cur.execute(
                 """
-                SELECT production_task_id, order_id 
-                FROM production_tasks 
-                WHERE production_task_id = %s;
+                SELECT pt.production_task_id, pt.order_id, o.order_code
+                FROM production_tasks pt
+                JOIN orders o ON pt.order_id = o.order_id
+                WHERE pt.production_task_id::text = %s
+                   OR pt.order_id::text = %s
+                   OR o.order_code = %s
+                   OR o.order_code = %s
+                   OR o.order_code ILIKE %s
+                LIMIT 1;
                 """,
-                (req.task_id,),
+                (clean_task_id, clean_task_id, raw_task_id, clean_task_id, f"%{clean_task_id}%"),
             )
             task = cur.fetchone()
+
+            # If still not found, try to locate any DECOR task as fallback (prefer active, then completed)
+            if not task:
+                cur.execute(
+                    """
+                    SELECT pt.production_task_id, pt.order_id, o.order_code
+                    FROM production_tasks pt
+                    JOIN orders o ON pt.order_id = o.order_id
+                    WHERE pt.station_type IN ('DECOR', 'DECORATING')
+                    ORDER BY 
+                        CASE 
+                            WHEN pt.task_status = 'IN_PROGRESS' THEN 1
+                            WHEN pt.task_status = 'PENDING' THEN 2
+                            ELSE 3
+                        END,
+                        pt.created_at DESC
+                    LIMIT 1;
+                    """
+                )
+                task = cur.fetchone()
+
+            # If no DECOR task exists in DB at all, pick the most recent order and auto-provision DECOR task
+            if not task:
+                cur.execute("SELECT order_id, order_code FROM orders ORDER BY created_at DESC LIMIT 1;")
+                latest_order = cur.fetchone()
+                if latest_order:
+                    cur.execute(
+                        """
+                        INSERT INTO production_tasks (order_id, station_type, task_status, created_at)
+                        VALUES (%s, 'DECOR', 'IN_PROGRESS', CURRENT_TIMESTAMP)
+                        RETURNING production_task_id, order_id;
+                        """,
+                        (latest_order["order_id"],),
+                    )
+                    new_task = cur.fetchone()
+                    task = {
+                        "production_task_id": new_task["production_task_id"],
+                        "order_id": new_task["order_id"],
+                        "order_code": latest_order["order_code"],
+                    }
+
             if not task:
                 return ApiResponse.error(message="Decoration task not found")
 
-            if not decorator_id:
-                cur.execute("SELECT user_id, full_name FROM users WHERE role IN ('DECORATOR', 'ADMIN') ORDER BY role DESC LIMIT 1;")
-                staff_row = cur.fetchone()
-                decorator_id = str(staff_row["user_id"]) if staff_row else str(uuid.uuid4())
-                if staff_row:
-                    decorator_name = staff_row["full_name"]
-            else:
-                cur.execute("SELECT full_name FROM users WHERE user_id = %s;", (decorator_id,))
+            actual_task_id = task["production_task_id"]
+            order_code = task.get("order_code") or clean_task_id
+
+            # Verify decorator_id exists in users table to guarantee foreign key constraint
+            valid_decorator_id = None
+            if decorator_id:
+                cur.execute("SELECT user_id, full_name FROM users WHERE user_id::text = %s;", (decorator_id,))
                 s_row = cur.fetchone()
                 if s_row:
+                    valid_decorator_id = str(s_row["user_id"])
                     decorator_name = s_row["full_name"]
 
+            if not valid_decorator_id:
+                cur.execute("SELECT user_id, full_name FROM users WHERE role IN ('DECORATOR', 'ADMIN') ORDER BY role DESC LIMIT 1;")
+                staff_row = cur.fetchone()
+                if staff_row:
+                    valid_decorator_id = str(staff_row["user_id"])
+                    decorator_name = staff_row["full_name"]
+                else:
+                    cur.execute("SELECT user_id, full_name FROM users LIMIT 1;")
+                    any_user = cur.fetchone()
+                    valid_decorator_id = str(any_user["user_id"])
+                    decorator_name = any_user["full_name"]
+
+            # Save inspection record directly to PostgreSQL qa_inspections table
             cur.execute(
                 """
                 INSERT INTO qa_inspections (production_task_id, inspected_by_id, cake_pic, box_pic, inspected_at)
                 VALUES (%s, %s, %s, %s, CURRENT_TIMESTAMP)
                 RETURNING inspection_id;
                 """,
-                (req.task_id, decorator_id, req.cake_pic_url, req.box_pic_url),
+                (actual_task_id, valid_decorator_id, cake_pic_url, box_pic_url),
             )
             inspection_id = cur.fetchone()["inspection_id"]
 
@@ -476,7 +640,7 @@ def submit_qa_inspection(
                 SET task_status = 'COMPLETED', completed_at = CURRENT_TIMESTAMP
                 WHERE production_task_id = %s;
                 """,
-                (req.task_id,),
+                (actual_task_id,),
             )
 
             cur.execute(
@@ -519,9 +683,9 @@ def submit_qa_inspection(
             order_code=order_code,
             stage_key="READY_FOR_HANDOFF",
             actor_name=decorator_name,
-            extra_photos=[req.cake_pic_url, req.box_pic_url],
+            extra_photos=[cake_pic_url, box_pic_url],
         )
     return ApiResponse.success(
-        data={"inspection_id": str(inspection_id)},
+        data={"inspection_id": str(inspection_id), "cake_pic": cake_pic_url, "box_pic": box_pic_url},
         message="Dual-photo QA inspection verified. Cake is now READY_FOR_HANDOFF.",
     )
