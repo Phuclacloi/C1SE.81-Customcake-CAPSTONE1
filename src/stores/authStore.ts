@@ -247,6 +247,29 @@ export const useAuthStore = create<AuthState>()(
             if (json.status === 1 && json.data) {
               const u = json.data;
               const prevUser = get().user;
+              const rawAddrs = u.addresses || u.saved_addresses || u.savedAddresses || [];
+              const parsedAddrs: SavedAddress[] = rawAddrs.map((a: any) => ({
+                id: String(a.id || a.customer_address_id),
+                label: a.label || `${a.district || "Da Nang"} Address`,
+                recipientName: u.full_name || prevUser?.name || "Customer Member",
+                phone: u.phone || prevUser?.phone || "0774568612",
+                streetAddress: a.street_address || a.streetAddress || "",
+                district: a.district || "Hai Chau District",
+                distanceKm: Number(a.distance_km ?? a.distanceKm ?? 2.0),
+                lat: 16.0396,
+                lng: 108.2178,
+                isDefault: Boolean(a.is_default ?? a.isDefault),
+              }));
+              const defaultAddr = parsedAddrs.find((a) => a.isDefault) || parsedAddrs[0];
+              const fixedAddr = defaultAddr
+                ? {
+                    streetAddress: defaultAddr.streetAddress,
+                    district: defaultAddr.district,
+                    city: "Da Nang City",
+                    notes: "",
+                  }
+                : prevUser?.fixedAddress || DEFAULT_FIXED_ADDRESS;
+
               set({
                 token: currentToken,
                 isAuthenticated: true,
@@ -259,6 +282,8 @@ export const useAuthStore = create<AuthState>()(
                   email: u.email || prevUser?.email || "customer@customcake.vn",
                   phone: u.phone || prevUser?.phone || "0774568612",
                   authProvider: u.auth_provider || prevUser?.authProvider || "LOCAL",
+                  savedAddresses: parsedAddrs.length > 0 ? parsedAddrs : (prevUser?.savedAddresses || []),
+                  fixedAddress: fixedAddr,
                 },
               });
             }
@@ -318,6 +343,48 @@ export const useAuthStore = create<AuthState>()(
             savedAddresses: updated,
           },
         });
+
+        // Asynchronously persist to PostgreSQL customer_addresses
+        const currentToken =
+          get().token ||
+          (typeof window !== "undefined"
+            ? localStorage.getItem("cakeai_token") || localStorage.getItem("access_token")
+            : null);
+        if (currentToken) {
+          const apiBase =
+            process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+          fetch(`${apiBase}/client/addresses`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${currentToken}`,
+            },
+            body: JSON.stringify({
+              district: address.district,
+              street_address: address.streetAddress,
+              distance_km: address.distanceKm,
+              is_default: Boolean(address.isDefault),
+            }),
+          })
+            .then((r) => r.json())
+            .then((res) => {
+              if (res.status === 1 && res.data?.id) {
+                const persistedId = String(res.data.id);
+                const currentUser = get().user;
+                if (currentUser) {
+                  set({
+                    user: {
+                      ...currentUser,
+                      savedAddresses: currentUser.savedAddresses.map((a) =>
+                        a.id === newId ? { ...a, id: persistedId } : a
+                      ),
+                    },
+                  });
+                }
+              }
+            })
+            .catch(() => {});
+        }
       },
 
       updateSavedAddress: (id, updatedFields) => {
@@ -332,6 +399,30 @@ export const useAuthStore = create<AuthState>()(
             savedAddresses: updated,
           },
         });
+
+        const currentToken =
+          get().token ||
+          (typeof window !== "undefined"
+            ? localStorage.getItem("cakeai_token") || localStorage.getItem("access_token")
+            : null);
+        if (currentToken && !id.startsWith("addr-")) {
+          const apiBase =
+            process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+          const body: any = {};
+          if (updatedFields.district !== undefined) body.district = updatedFields.district;
+          if (updatedFields.streetAddress !== undefined) body.street_address = updatedFields.streetAddress;
+          if (updatedFields.distanceKm !== undefined) body.distance_km = updatedFields.distanceKm;
+          if (updatedFields.isDefault !== undefined) body.is_default = updatedFields.isDefault;
+
+          fetch(`${apiBase}/client/addresses/${id}`, {
+            method: "PUT",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${currentToken}`,
+            },
+            body: JSON.stringify(body),
+          }).catch(() => {});
+        }
       },
 
       deleteSavedAddress: (id) => {
@@ -344,6 +435,22 @@ export const useAuthStore = create<AuthState>()(
             savedAddresses: updated,
           },
         });
+
+        const currentToken =
+          get().token ||
+          (typeof window !== "undefined"
+            ? localStorage.getItem("cakeai_token") || localStorage.getItem("access_token")
+            : null);
+        if (currentToken && !id.startsWith("addr-")) {
+          const apiBase =
+            process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+          fetch(`${apiBase}/client/addresses/${id}`, {
+            method: "DELETE",
+            headers: {
+              Authorization: `Bearer ${currentToken}`,
+            },
+          }).catch(() => {});
+        }
       },
 
       setDefaultAddress: (id) => {
@@ -359,6 +466,22 @@ export const useAuthStore = create<AuthState>()(
             savedAddresses: updated,
           },
         });
+
+        const currentToken =
+          get().token ||
+          (typeof window !== "undefined"
+            ? localStorage.getItem("cakeai_token") || localStorage.getItem("access_token")
+            : null);
+        if (currentToken && !id.startsWith("addr-")) {
+          const apiBase =
+            process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+          fetch(`${apiBase}/client/addresses/${id}/default`, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${currentToken}`,
+            },
+          }).catch(() => {});
+        }
       },
     }),
     {

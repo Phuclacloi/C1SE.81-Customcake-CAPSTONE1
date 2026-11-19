@@ -86,12 +86,44 @@ export default function CakeDetailView({
   } = useCakeRecommendation(allCakesList, undefined, currentCake.id);
 
   const [liveCake, setLiveCake] = useState<Partial<MenuCakeItem> | null>(null);
+  const [dynamicSizeOptions, setDynamicSizeOptions] = useState<SizeOption[]>(SIZE_OPTIONS);
 
   useEffect(() => {
+    const apiBase =
+      process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000/api/v1";
+
+    const fetchPricingConfig = async () => {
+      try {
+        const res = await fetch(`${apiBase}/client/pricing-config`, { cache: "no-store" });
+        const json = await res.json();
+        if (json.status === 1 && json.data?.sizes) {
+          const sizes = json.data.sizes;
+          const base16 = sizes.find((s: any) => Number(s.diameterCm) === 16)?.basePrice || 100000;
+          setDynamicSizeOptions(
+            SIZE_OPTIONS.map((sz) => {
+              const matched = sizes.find((s: any) => Number(s.diameterCm) === sz.cm);
+              const extra =
+                matched?.basePrice !== undefined
+                  ? Math.max(0, Number(matched.basePrice) - Number(base16))
+                  : sz.extraPrice;
+              return {
+                ...sz,
+                extraPrice: extra,
+                badge: extra > 0 ? `+${extra.toLocaleString("vi-VN")} VND` : "Base Tier",
+              };
+            })
+          );
+        }
+      } catch (err) {
+        console.warn("Failed to fetch live pricing matrix for cake sizes:", err);
+      }
+    };
+
+    fetchPricingConfig();
+    window.addEventListener("pricing-updated", fetchPricingConfig);
+
     const fetchLive = async () => {
       try {
-        const apiBase =
-          process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000/api/v1";
         const res = await fetch(`${apiBase}/client/catalog/cakes`);
         const json = await res.json();
         if (json.status === 1 && Array.isArray(json.data) && json.data.length > 0) {
@@ -160,6 +192,7 @@ export default function CakeDetailView({
                   c.daily_stock !== undefined ? Number(c.daily_stock) : 0,
                 fulfillmentType: isRte ? "READY_TO_EAT" : "PRE_ORDER",
                 prepTimeMinutes: Number(c.prep_time_minutes || 30),
+                accessories: Array.isArray(c.accessories) ? c.accessories : [],
               };
             });
 
@@ -193,6 +226,9 @@ export default function CakeDetailView({
       }
     };
     fetchLive();
+    return () => {
+      window.removeEventListener("pricing-updated", fetchPricingConfig);
+    };
   }, [cakeId]);
 
   const cake = currentCake;
@@ -336,12 +372,20 @@ export default function CakeDetailView({
     };
   }, [isLightboxOpen]);
 
-  const selectedSize = SIZE_OPTIONS[selectedSizeIndex];
+  const selectedSize = dynamicSizeOptions[selectedSizeIndex] || dynamicSizeOptions[0] || SIZE_OPTIONS[0];
   const unitPrice = cake.price + selectedSize.extraPrice;
   const totalPrice = unitPrice * quantity;
 
   const buildDetailOrderItem = () => {
     const orderItemId = `${cake.id}-${selectedSize.cm}-${Date.now()}`;
+    const pairedAccessories =
+      cake.accessories && cake.accessories.length > 0
+        ? cake.accessories.map((a: any) => a.name)
+        : [
+            "Transparent Gift Box",
+            "Burgundy Silk Ribbon Bow",
+            "Stainless Cake Knife & 5 Candles",
+          ];
     return {
       id: orderItemId,
       cakeId: cake.id,
@@ -359,11 +403,7 @@ export default function CakeDetailView({
         letteringText: lettering.trim(),
         letteringColor: "#4C0816",
         toppers: [],
-        accessories: [
-          "Transparent Gift Box",
-          "Burgundy Silk Ribbon Bow",
-          "Stainless Cake Knife & 5 Candles",
-        ],
+        accessories: pairedAccessories,
       },
     };
   };
@@ -677,7 +717,7 @@ export default function CakeDetailView({
                   </div>
 
                   <div className="flex flex-col gap-2.5">
-                    {SIZE_OPTIONS.map((sz, idx) => {
+                    {dynamicSizeOptions.map((sz, idx) => {
                       const isSelected = selectedSizeIndex === idx;
                       const szPrice = cake.price + sz.extraPrice;
                       return (
@@ -788,26 +828,56 @@ export default function CakeDetailView({
                   </div>
                 </div>
 
-                {/* Section 3: Included Celebration Kit */}
+                {/* Section 3: Included Celebration Kit & Accessories */}
                 <div className="space-y-2 pt-1">
-                  <span className="text-sm font-bold text-[#280006] block">
-                    {locale === "vi"
-                      ? "3. Bộ phụ kiện tặng kèm"
-                      : "3. Celebration Kit Included"}
-                  </span>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-bold text-[#280006] block">
+                      {locale === "vi"
+                        ? "3. Bộ phụ kiện đi kèm"
+                        : "3. Celebration Kit & Accessories"}
+                    </span>
+                    <span className="text-[10px] font-bold text-[#C9A45C] bg-[#FFF8F4] px-2 py-0.5 rounded border border-[#7A3E2D]/20">
+                      {cake.accessories && cake.accessories.length > 0 ? "Paired Selection" : "Complimentary"}
+                    </span>
+                  </div>
                   <div className="flex flex-wrap gap-2">
-                    <span className="px-3 py-1.5 rounded-full bg-[#F3EDE9] text-[#280006] text-xs font-semibold flex items-center gap-1.5 border border-[#7A3E2D]/10">
-                      <Icon name="inventory_2" className="text-[16px] text-[#71594D]" />
-                      {locale === "vi" ? "1x Hộp quà trong suốt" : "1x Transparent Gift Box"}
-                    </span>
-                    <span className="px-3 py-1.5 rounded-full bg-[#F3EDE9] text-[#280006] text-xs font-semibold flex items-center gap-1.5 border border-[#7A3E2D]/10">
-                      <Icon name="featured_seasonal_and_gifts" className="text-[16px] text-[#71594D]" />
-                      {locale === "vi" ? "1x Nơ ruy-băng đỏ rượu" : "1x Burgundy Silk Ribbon Bow"}
-                    </span>
-                    <span className="px-3 py-1.5 rounded-full bg-[#F3EDE9] text-[#280006] text-xs font-semibold flex items-center gap-1.5 border border-[#7A3E2D]/10">
-                      <Icon name="cake" className="text-[16px] text-[#71594D]" />
-                      {locale === "vi" ? "1x Dao cắt bánh & 5 nến" : "1x Cake Knife & 5 Candles"}
-                    </span>
+                    {cake.accessories && cake.accessories.length > 0 ? (
+                      cake.accessories.map((acc, idx) => (
+                        <span
+                          key={acc.id || acc.accessory_id || idx}
+                          className="px-3 py-1.5 rounded-full bg-[#FFF8F4] text-[#4C0816] text-xs font-semibold flex items-center gap-1.5 border border-[#7A3E2D]/20"
+                        >
+                          <Icon
+                            name={
+                              acc.category === "Fresh Fruits"
+                                ? "nutrition"
+                                : acc.category === "Candies & Sweets"
+                                ? "cookie"
+                                : acc.category === "Packaging & Ribbons"
+                                ? "featured_seasonal_and_gifts"
+                                : "redeem"
+                            }
+                            className="text-[16px] text-[#C9A45C]"
+                          />
+                          {acc.name}
+                        </span>
+                      ))
+                    ) : (
+                      <>
+                        <span className="px-3 py-1.5 rounded-full bg-[#F3EDE9] text-[#280006] text-xs font-semibold flex items-center gap-1.5 border border-[#7A3E2D]/10">
+                          <Icon name="inventory_2" className="text-[16px] text-[#71594D]" />
+                          {locale === "vi" ? "1x Hộp quà trong suốt" : "1x Transparent Gift Box"}
+                        </span>
+                        <span className="px-3 py-1.5 rounded-full bg-[#F3EDE9] text-[#280006] text-xs font-semibold flex items-center gap-1.5 border border-[#7A3E2D]/10">
+                          <Icon name="featured_seasonal_and_gifts" className="text-[16px] text-[#71594D]" />
+                          {locale === "vi" ? "1x Nơ ruy-băng đỏ rượu" : "1x Burgundy Silk Ribbon Bow"}
+                        </span>
+                        <span className="px-3 py-1.5 rounded-full bg-[#F3EDE9] text-[#280006] text-xs font-semibold flex items-center gap-1.5 border border-[#7A3E2D]/10">
+                          <Icon name="cake" className="text-[16px] text-[#71594D]" />
+                          {locale === "vi" ? "1x Dao cắt bánh & 5 nến" : "1x Cake Knife & 5 Candles"}
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>

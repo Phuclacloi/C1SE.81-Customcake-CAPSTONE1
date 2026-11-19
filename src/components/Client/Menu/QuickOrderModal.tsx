@@ -43,6 +43,35 @@ export default function QuickOrderModal({
   const [lettering, setLettering] = useState("");
   const [isSuccess, setIsSuccess] = useState(false);
   const [modalImgSrc, setModalImgSrc] = useState(cake?.img || "/images/cakes/vanilla_bean_fresh_cream.jpg");
+  const [dynamicSizes, setDynamicSizes] = useState<SizeConfig[]>(SIZE_CONFIGS);
+
+  useEffect(() => {
+    const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000/api/v1";
+    const fetchMatrix = async () => {
+      try {
+        const res = await fetch(`${apiBase}/client/pricing-config`, { cache: "no-store" });
+        const json = await res.json();
+        if (json.status === 1 && json.data?.sizes) {
+          const sizes = json.data.sizes;
+          const base16 = sizes.find((s: any) => Number(s.diameterCm) === 16)?.basePrice || 100000;
+          setDynamicSizes(
+            SIZE_CONFIGS.map((cfg) => {
+              const matched = sizes.find((s: any) => Number(s.diameterCm) === cfg.cm);
+              const extra =
+                matched?.basePrice !== undefined
+                  ? Math.max(0, Number(matched.basePrice) - Number(base16))
+                  : cfg.extraPrice;
+              return { ...cfg, extraPrice: extra };
+            })
+          );
+        }
+      } catch {}
+    };
+
+    fetchMatrix();
+    window.addEventListener("pricing-updated", fetchMatrix);
+    return () => window.removeEventListener("pricing-updated", fetchMatrix);
+  }, []);
 
   // Reset state when opening a new cake
   useEffect(() => {
@@ -78,7 +107,7 @@ export default function QuickOrderModal({
   const availableStock = isReadyToEat ? (cake.dailyStock ?? 0) : 10;
   const isSoldOut = isReadyToEat && availableStock <= 0;
 
-  const currentSize = SIZE_CONFIGS[selectedSizeIndex];
+  const currentSize = dynamicSizes[selectedSizeIndex] || dynamicSizes[0] || SIZE_CONFIGS[0];
   const unitPrice = cake.price + currentSize.extraPrice;
   const totalPrice = unitPrice * quantity;
 
@@ -88,6 +117,11 @@ export default function QuickOrderModal({
       cake.mainCategory === "Snacks" || cake.mainCategory === "Snacks & Beverages"
         ? cake.name
         : `${cake.name} (${currentSize.label})`;
+
+    const pairedAccessories =
+      cake.accessories && cake.accessories.length > 0
+        ? cake.accessories.map((a: any) => a.name || a)
+        : [];
 
     return {
       id: orderItemId,
@@ -106,7 +140,7 @@ export default function QuickOrderModal({
         letteringText: lettering.trim(),
         letteringColor: "#4C0816",
         toppers: [],
-        accessories: [],
+        accessories: pairedAccessories,
       },
     };
   };
@@ -218,7 +252,7 @@ export default function QuickOrderModal({
                     : "Select Cake Diameter & Servings:"}
                 </span>
                 <div className="grid grid-cols-3 gap-2">
-                  {SIZE_CONFIGS.map((sz, idx) => {
+                  {dynamicSizes.map((sz, idx) => {
                     const isSelected = selectedSizeIndex === idx;
                     return (
                       <button

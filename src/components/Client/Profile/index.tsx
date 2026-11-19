@@ -123,6 +123,34 @@ export default function ProfileView() {
       ...({ lat: resolvedLat, lng: resolvedLng, distanceKm: resolvedDist } as any),
     });
 
+    const token =
+      typeof window !== "undefined"
+        ? localStorage.getItem("cakeai_token") ||
+          localStorage.getItem("access_token") ||
+          localStorage.getItem("accessToken")
+        : null;
+    if (token && token !== "mock-cust-token") {
+      const apiBase =
+        process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+      try {
+        await fetch(`${apiBase}/client/addresses`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            district,
+            street_address: streetAddress.trim(),
+            distance_km: resolvedDist,
+            is_default: true,
+          }),
+        });
+      } catch (err) {
+        console.warn("DB address persistence note:", err);
+      }
+    }
+
     setIsSaving(false);
     setSaveSuccess(true);
     setTimeout(() => setSaveSuccess(false), 4000);

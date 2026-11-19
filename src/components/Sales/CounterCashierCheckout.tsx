@@ -146,12 +146,36 @@ export const CounterCashierCheckout: React.FC = () => {
   const [configSizeCm, setConfigSizeCm] = useState<number>(16);
   const [configLettering, setConfigLettering] = useState<string>("");
   const [configQty, setConfigQty] = useState<number>(1);
+  const [dynamicSizeTiers, setDynamicSizeTiers] = useState(SIZE_TIERS);
 
   const loadCatalog = useCallback(async () => {
     setLoadingCatalog(true);
     try {
       const cakesRes = await fetch(`${apiBase}/sales/catalog/cakes`, { cache: "no-store" });
       const cakesJson = await cakesRes.json();
+
+      try {
+        const pricingRes = await fetch(`${apiBase}/client/pricing-config`, { cache: "no-store" });
+        const pricingJson = await pricingRes.json();
+        if (pricingJson.status === 1 && pricingJson.data?.sizes) {
+          const sizes = pricingJson.data.sizes;
+          const base16 = sizes.find((s: any) => Number(s.diameterCm) === 16)?.basePrice || 100000;
+          setDynamicSizeTiers(
+            SIZE_TIERS.map((t) => {
+              const matched = sizes.find((s: any) => Number(s.diameterCm) === t.cm);
+              const extra =
+                matched?.basePrice !== undefined
+                  ? Math.max(0, Number(matched.basePrice) - Number(base16))
+                  : t.extraPrice;
+              return {
+                ...t,
+                extraPrice: extra,
+                badge: extra > 0 ? `+${extra.toLocaleString("vi-VN")} VND` : "Base Tier",
+              };
+            })
+          );
+        }
+      } catch {}
 
       const mappedCakes: CounterProduct[] =
         cakesJson.status === 1 && Array.isArray(cakesJson.data)
@@ -217,6 +241,9 @@ export const CounterCashierCheckout: React.FC = () => {
 
   useEffect(() => {
     loadCatalog();
+    const handlePricingUpdated = () => loadCatalog();
+    window.addEventListener("pricing-updated", handlePricingUpdated);
+    return () => window.removeEventListener("pricing-updated", handlePricingUpdated);
   }, [loadCatalog]);
 
   const counts = useMemo(() => {
@@ -309,7 +336,7 @@ export const CounterCashierCheckout: React.FC = () => {
 
     clearPendingQr();
 
-    const tierObj = SIZE_TIERS.find((t) => t.cm === sizeCm) || SIZE_TIERS[0];
+    const tierObj = dynamicSizeTiers.find((t) => t.cm === sizeCm) || dynamicSizeTiers[0];
     const unitPrice = product.basePrice + tierObj.extraPrice;
     const cleanLettering = lettering.trim();
     const lineKey = `${product.key}|sz:${sizeCm}|note:${cleanLettering.toLowerCase()}`;
@@ -1403,7 +1430,7 @@ export const CounterCashierCheckout: React.FC = () => {
             <div className="space-y-2">
               <label className="text-xs font-bold text-[#280006] block">1. Select Cake Size</label>
               <div className="flex flex-col gap-1.5">
-                {SIZE_TIERS.map((tier) => {
+                {dynamicSizeTiers.map((tier) => {
                   const active = configSizeCm === tier.cm;
                   const tierPrice = configCake.basePrice + tier.extraPrice;
                   return (

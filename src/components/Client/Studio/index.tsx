@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import dynamic from "next/dynamic";
@@ -1028,18 +1028,24 @@ export default function StudioView() {
     tiers?: Array<{ tiers: number; surchargePrice: number }>;
     sponges?: Array<{ name: string; surchargePrice: number }>;
     frostings?: Array<{ name: string; surchargePrice: number }>;
+    accessories?: Array<{ id: string; name: string; category?: string; unitPrice?: number; price?: number; stockQty?: number; image_url?: string }>;
   } | null>(null);
 
   useEffect(() => {
     const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
-    fetch(`${apiBase}/client/pricing-config`, { cache: "no-store" })
-      .then((r) => r.json())
-      .then((res) => {
-        if (res.status === 1 && res.data) {
-          setLivePricingMatrix(res.data);
-        }
-      })
-      .catch(() => {});
+    const loadMatrix = () => {
+      fetch(`${apiBase}/client/pricing-config`, { cache: "no-store" })
+        .then((r) => r.json())
+        .then((res) => {
+          if (res.status === 1 && res.data) {
+            setLivePricingMatrix(res.data);
+          }
+        })
+        .catch(() => {});
+    };
+    loadMatrix();
+    window.addEventListener("pricing-updated", loadMatrix);
+    return () => window.removeEventListener("pricing-updated", loadMatrix);
   }, []);
 
   const currentSizeObj =
@@ -1075,11 +1081,35 @@ export default function StudioView() {
     effectiveSizeBasePrice + tierExtraFee + spongeSurcharge + frostingSurcharge;
   const grandTotalEstimate = baseCakeTotal;
 
-  const attachedItemsList = ACCESSORY_CATALOG.filter((acc) =>
+  const effectiveAccessories: AccessoryItem[] = useMemo(() => {
+    if (!livePricingMatrix?.accessories || livePricingMatrix.accessories.length === 0) {
+      return ACCESSORY_CATALOG;
+    }
+    return livePricingMatrix.accessories
+      .filter((acc: any) => acc.active !== false && acc.is_active !== false)
+      .map((acc: any) => {
+        const match = ACCESSORY_CATALOG.find(
+          (c) => c.name.toLowerCase() === acc.name.toLowerCase() || c.id === acc.id
+        );
+        return {
+          id: acc.id || acc.accessory_id || match?.id || `acc-${acc.name}`,
+          name: acc.name,
+          price: Number(acc.unitPrice ?? acc.price ?? match?.price ?? 15000),
+          category: (acc.category || match?.category || "Toppers") as any,
+          stockText: acc.stockQty !== undefined ? `${acc.stockQty} in stock` : match?.stockText || "In stock",
+          imgUrl: acc.image_url || match?.imgUrl || "https://images.unsplash.com/photo-1513151233558-d860c5398176?w=400&q=80",
+          iconVisual: match?.iconVisual || "✨",
+          description: match?.description || `Artisanal ${acc.name}`,
+        };
+      });
+  }, [livePricingMatrix]);
+
+  const attachedItemsList = effectiveAccessories.filter((acc) =>
     attachedAccessories.includes(acc.id)
   );
   const decorationsTotal = attachedItemsList.reduce((sum, item) => sum + item.price, 0);
-  const canvasBakeryTotal = (chosenConcept.cakePrice || baseCakeTotal) + decorationsTotal;
+  const effectiveCakeBase = baseCakeTotal > 0 ? baseCakeTotal : (chosenConcept.cakePrice || 200000);
+  const canvasBakeryTotal = effectiveCakeBase + decorationsTotal;
 
   const [fulfillmentType, setFulfillmentType] = useState<"delivery" | "pickup">("delivery");
   const [recipientName, setRecipientName] = useState("Thach Hoai Trang");
@@ -2790,6 +2820,8 @@ export default function StudioView() {
                     {SPONGE_FLAVORS.map((sp) => {
                       const isSelected = selectedSponge.id === sp.id;
                       const spVi = SPONGE_VI[sp.id];
+                      const liveSp = livePricingMatrix?.sponges?.find((s) => s.name.toLowerCase() === sp.name.toLowerCase());
+                      const spSurcharge = liveSp?.surchargePrice !== undefined ? Number(liveSp.surchargePrice) : sp.surcharge;
                       return (
                         <button
                           key={sp.id}
@@ -2806,9 +2838,9 @@ export default function StudioView() {
                               <Icon name={sp.icon} className={`text-[16px] ${isSelected ? "text-[#C9A45C]" : "text-[#71594D]"}`} />
                               {locale === "vi" ? spVi?.name ?? sp.name : sp.name}
                             </span>
-                            {sp.surcharge > 0 && (
+                            {spSurcharge > 0 && (
                               <span className={`text-[10px] font-bold shrink-0 ml-1 ${isSelected ? "text-[#FFDEA4]" : "text-[#4C0816]"}`}>
-                                +{sp.surcharge.toLocaleString("vi-VN")}₫
+                                +{spSurcharge.toLocaleString("vi-VN")}₫
                               </span>
                             )}
                           </div>
@@ -2866,7 +2898,7 @@ export default function StudioView() {
                           <Icon name="dynamic_feed" className="text-[18px]" />
                           {locale === "vi" ? "Bánh 2 tầng" : "2 Tiers Cake"}
                         </span>
-                        <span className="font-bold text-xs text-[#4C0816]">+40,000 VND</span>
+                        <span className="font-bold text-xs text-[#4C0816]">+{tierExtraFee.toLocaleString("vi-VN")} VND</span>
                       </div>
                       <p className="text-xs text-[#71594D]">
                         {locale === "vi"
@@ -2890,6 +2922,8 @@ export default function StudioView() {
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                     {SIZE_OPTIONS.map((sz) => {
                       const isSelected = selectedSizeCm === sz.cm;
+                      const liveSize = livePricingMatrix?.sizes?.find((s) => Number(s.diameterCm) === Number(sz.cm));
+                      const displayPrice = liveSize?.basePrice !== undefined ? Number(liveSize.basePrice) : sz.basePrice;
                       return (
                         <button
                           key={sz.cm}
@@ -2916,7 +2950,7 @@ export default function StudioView() {
                               isSelected ? "text-[#C9A45C]" : "text-[#4C0816]"
                             }`}
                           >
-                            {sz.basePrice.toLocaleString("vi-VN")} ₫
+                            {displayPrice.toLocaleString("vi-VN")} ₫
                           </span>
                         </button>
                       );
@@ -3684,16 +3718,20 @@ export default function StudioView() {
                   }}
                   className="px-3 py-1.5 rounded-xl border border-[#7A3E2D]/20 bg-[#FFF8F4] text-xs font-bold text-[#280006] outline-none focus:border-[#4C0816] cursor-pointer"
                 >
-                  {SPONGE_FLAVORS.map((sp) => (
-                    <option key={sp.id} value={sp.id}>
-                      {locale === "vi" ? SPONGE_VI[sp.id]?.name ?? sp.name : sp.name}{" "}
-                      {sp.surcharge > 0
-                        ? `(+${sp.surcharge.toLocaleString("vi-VN")} VND)`
-                        : locale === "vi"
-                        ? "(Tiêu chuẩn +0 VND)"
-                        : "(Standard +0 VND)"}
-                    </option>
-                  ))}
+                  {SPONGE_FLAVORS.map((sp) => {
+                    const liveSp = livePricingMatrix?.sponges?.find((s) => s.name.toLowerCase() === sp.name.toLowerCase());
+                    const surcharge = liveSp?.surchargePrice !== undefined ? Number(liveSp.surchargePrice) : sp.surcharge;
+                    return (
+                      <option key={sp.id} value={sp.id}>
+                        {locale === "vi" ? SPONGE_VI[sp.id]?.name ?? sp.name : sp.name}{" "}
+                        {surcharge > 0
+                          ? `(+${surcharge.toLocaleString("vi-VN")} VND)`
+                          : locale === "vi"
+                          ? "(Tiêu chuẩn +0 VND)"
+                          : "(Standard +0 VND)"}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
 
@@ -4674,8 +4712,8 @@ export default function StudioView() {
 
   const filteredAccessories =
     activeAccessoryCategory === "All"
-      ? ACCESSORY_CATALOG
-      : ACCESSORY_CATALOG.filter((acc) => acc.category === activeAccessoryCategory);
+      ? effectiveAccessories
+      : effectiveAccessories.filter((acc) => acc.category === activeAccessoryCategory);
 
   if (stage === "DECORATING_CANVAS") {
     return (
@@ -5628,7 +5666,7 @@ export default function StudioView() {
                     : `${selectedSizeCm}cm Custom Chiffon Cake:`}
                 </span>
                 <span className="font-semibold text-[#1D1B19]">
-                  {chosenConcept.cakePrice.toLocaleString("vi-VN")} VND
+                  {effectiveCakeBase.toLocaleString("vi-VN")} VND
                 </span>
               </div>
               <div className="flex justify-between text-xs text-[#544243]">
@@ -6083,7 +6121,7 @@ export default function StudioView() {
                         </td>
                         <td className="py-3 px-2 text-center text-[#544243] font-mono">1</td>
                         <td className="py-3 pl-3 text-right font-bold text-[#1d1b19] whitespace-nowrap font-mono">
-                          {chosenConcept.cakePrice.toLocaleString("vi-VN")} VND
+                          {effectiveCakeBase.toLocaleString("vi-VN")} VND
                         </td>
                       </tr>
 
@@ -6894,7 +6932,7 @@ export default function StudioView() {
                         : `Size ${selectedSizeCm}cm Vanilla Chiffon Cake`}
                     </span>
                     <span className="font-semibold text-[#1d1b19] font-mono">
-                      {chosenConcept.cakePrice.toLocaleString("vi-VN")} VND
+                      {effectiveCakeBase.toLocaleString("vi-VN")} VND
                     </span>
                   </div>
 

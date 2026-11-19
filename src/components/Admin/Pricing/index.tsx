@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 
-const API_BASE = "http://localhost:8000/api/v1";
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
 
 interface PricingSize {
   id: string;
@@ -111,9 +111,19 @@ export default function AdminPricingManagementView() {
       });
       const json = await res.json();
       if (res.ok && json.status === 1) {
+        if (json.data) {
+          if (json.data.sizes) setSizes(json.data.sizes);
+          if (json.data.tiers) setTiers(json.data.tiers);
+          if (json.data.sponges) setSponges(json.data.sponges);
+          if (json.data.frostings) setFrostings(json.data.frostings);
+          if (json.data.accessories) setAccessories(json.data.accessories);
+        }
         setBannerMsg(
           "Pricing matrix updated in PostgreSQL. Formulas synchronized with Studio & Checkout."
         );
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("pricing-updated"));
+        }
       } else {
         setBannerMsg(json.message || "Failed to update pricing matrix.");
       }

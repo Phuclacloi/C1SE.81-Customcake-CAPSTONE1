@@ -51,6 +51,15 @@ export interface MenuCakeItem {
   dailyStock?: number;
   fulfillmentType?: "READY_TO_EAT" | "PRE_ORDER";
   prepTimeMinutes?: number;
+  accessories?: Array<{
+    id?: string;
+    accessory_id?: string;
+    name: string;
+    category?: string;
+    price?: number;
+    stock_qty?: number;
+    image_url?: string;
+  }>;
 }
 
 export interface FilterState {
