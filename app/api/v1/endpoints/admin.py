@@ -63,7 +63,7 @@ class PricingMatrixUpdateRequest(BaseModel):
     tiers: List[Dict[str, Any]]
     sponges: List[Dict[str, Any]]
     frostings: List[Dict[str, Any]]
-    accessories: List[Dict[str, Any]]
+    accessories: Optional[List[Dict[str, Any]]] = []
 
 
 class AdminVoucherUpsertRequest(BaseModel):
@@ -773,71 +773,9 @@ def update_admin_pricing_matrix(req: PricingMatrixUpdateRequest):
         "tiers": req.tiers,
         "sponges": req.sponges,
         "frostings": req.frostings,
-        "accessories": req.accessories,
     }
-    synced_accessories = []
     with get_db() as conn:
         with conn.cursor() as cur:
-            for acc in req.accessories:
-                acc_id = str(acc.get("id", "")).strip()
-                name = str(acc.get("name", "Artisanal Topper")).strip()
-                cat = str(acc.get("category", "Toppers")).strip()
-                price = float(acc.get("unitPrice", 15000))
-                stock = int(acc.get("stockQty", 100))
-                active = bool(acc.get("active", True))
-
-                is_uuid = False
-                try:
-                    uuid.UUID(acc_id)
-                    is_uuid = True
-                except Exception:
-                    is_uuid = False
-
-                if is_uuid:
-                    cur.execute(
-                        """
-                        UPDATE accessories
-                        SET name = %s, category = %s, price = %s, stock_qty = %s, is_active = %s
-                        WHERE accessory_id = %s::uuid
-                        RETURNING accessory_id;
-                        """,
-                        (name, cat, price, stock, active, acc_id),
-                    )
-                    updated_acc = cur.fetchone()
-                    if updated_acc:
-                        synced_accessories.append(
-                            {
-                                "id": str(updated_acc["accessory_id"]),
-                                "name": name,
-                                "category": cat,
-                                "unitPrice": price,
-                                "stockQty": stock,
-                                "active": active,
-                            }
-                        )
-                        continue
-
-                cur.execute(
-                    """
-                    INSERT INTO accessories (name, category, price, stock_qty, is_active, image_url)
-                    VALUES (%s, %s, %s, %s, %s, 'https://images.unsplash.com/photo-1513151233558-d860c5398176?w=400&q=80')
-                    RETURNING accessory_id;
-                    """,
-                    (name, cat, price, stock, active),
-                )
-                new_acc = cur.fetchone()
-                synced_accessories.append(
-                    {
-                        "id": str(new_acc["accessory_id"]),
-                        "name": name,
-                        "category": cat,
-                        "unitPrice": price,
-                        "stockQty": stock,
-                        "active": active,
-                    }
-                )
-
-            payload["accessories"] = synced_accessories
             cur.execute(
                 """
                 INSERT INTO system_settings (setting_key, setting_value, updated_at)
@@ -853,9 +791,9 @@ def update_admin_pricing_matrix(req: PricingMatrixUpdateRequest):
         actor_name="Nguyen Huu Phuc",
         actor_role="ADMIN",
         action_category="PRICING_ENGINE",
-        action_title="Published 5-Part Pricing Formula Matrix",
+        action_title="Published 4-Part Pricing Formula Matrix",
         target_ref="System Pricing Engine",
-        details=f"Updated live pricing matrix in PostgreSQL ({size_summary} VND; {len(synced_accessories)} accessories synced).",
+        details=f"Updated live pricing matrix in PostgreSQL ({size_summary} VND).",
         severity="SUCCESS",
     )
     return ApiResponse.success(data=payload, message="Pricing formulas saved to PostgreSQL and synced to Customer Studio & Checkout.")

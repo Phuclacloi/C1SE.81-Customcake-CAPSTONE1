@@ -137,6 +137,10 @@ def test_sales_order_approval_gate():
             assert task_row["station_type"] == "KITCHEN"
             assert task_row["task_status"] == "PENDING"
 
+            # Cleanup test artifacts
+            cur.execute("DELETE FROM production_tasks WHERE order_id = %s;", (str(order_id),))
+            cur.execute("DELETE FROM orders WHERE order_id = %s;", (str(order_id),))
+
 
 if __name__ == "__main__":
     pytest.main(["-v", __file__])

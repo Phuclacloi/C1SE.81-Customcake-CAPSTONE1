@@ -866,7 +866,7 @@ def get_categories():
 
 @router.get("/catalog/cakes", response_model=ApiResponse)
 def get_cakes():
-    """Retrieve catalog ready-made cakes with associated accessories from cake_accessories."""
+    """Retrieve catalog ready-made cakes."""
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute("""
@@ -880,31 +880,6 @@ def get_cakes():
             """)
             rows = cur.fetchall()
 
-            # Query associated accessories via cake_accessories junction table
-            cur.execute("""
-                SELECT ca.cake_id, a.accessory_id, a.name, COALESCE(a.category, 'Toppers') as category,
-                       a.price, a.stock_qty, a.image_url
-                FROM cake_accessories ca
-                JOIN accessories a ON ca.accessory_id = a.accessory_id
-                WHERE COALESCE(a.is_active, TRUE) = TRUE
-                ORDER BY a.price ASC;
-            """)
-            acc_links = cur.fetchall()
-            acc_by_cake: Dict[str, list] = {}
-            for link in acc_links:
-                cid = str(link["cake_id"])
-                if cid not in acc_by_cake:
-                    acc_by_cake[cid] = []
-                acc_by_cake[cid].append({
-                    "accessory_id": str(link["accessory_id"]),
-                    "id": str(link["accessory_id"]),
-                    "name": link["name"],
-                    "category": link["category"],
-                    "price": float(link["price"]),
-                    "stock_qty": int(link["stock_qty"]),
-                    "image_url": link.get("image_url") or "",
-                })
-
             for r in rows:
                 r["cake_id"] = str(r["cake_id"])
                 r["category_id"] = str(r["category_id"]) if r.get("category_id") else None
@@ -916,53 +891,21 @@ def get_cakes():
                 r["daily_stock"] = int(r.get("daily_stock") or 0)
                 r["fulfillment_type"] = str(r.get("fulfillment_type") or "PRE_ORDER")
                 r["prep_time_minutes"] = int(r.get("prep_time_minutes") or 30)
-                r["accessories"] = acc_by_cake.get(r["cake_id"], [])
+                r["accessories"] = []
     return ApiResponse.success(data=rows)
 
 
 @router.get("/catalog/cakes/{cake_id}/accessories", response_model=ApiResponse)
 def get_cake_accessories(cake_id: str):
-    """Retrieve paired accessories for a specific catalog cake model."""
-    with get_db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""
-                SELECT a.accessory_id, a.name, COALESCE(a.category, 'Toppers') as category,
-                       a.price, a.stock_qty, a.image_url, COALESCE(a.is_active, TRUE) as is_active
-                FROM cake_accessories ca
-                JOIN accessories a ON ca.accessory_id = a.accessory_id
-                WHERE ca.cake_id = %s::uuid AND COALESCE(a.is_active, TRUE) = TRUE
-                ORDER BY a.price ASC;
-            """, (cake_id,))
-            rows = cur.fetchall()
-            for r in rows:
-                r["accessory_id"] = str(r["accessory_id"])
-                r["id"] = str(r["accessory_id"])
-                r["price"] = float(r["price"])
-                r["stock_qty"] = int(r["stock_qty"])
-                r["is_active"] = bool(r["is_active"])
-    return ApiResponse.success(data=rows, message=f"Retrieved {len(rows)} paired accessories for cake.")
+    """Accessories module removed; returns empty list."""
+    return ApiResponse.success(data=[], message="Accessories module removed.")
 
 
 @router.get("/catalog/accessories", response_model=ApiResponse)
 @router.get("/accessories", response_model=ApiResponse)
 def get_accessories():
-    """Retrieve toppers, candles, gift cards with live categories and stocks from PostgreSQL."""
-    with get_db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""
-                SELECT accessory_id, name, COALESCE(category, 'Toppers') as category,
-                       image_url, price, stock_qty, COALESCE(is_active, TRUE) as is_active
-                FROM accessories
-                ORDER BY category ASC, price ASC;
-            """)
-            rows = cur.fetchall()
-            for r in rows:
-                r["accessory_id"] = str(r["accessory_id"])
-                r["id"] = str(r["accessory_id"])
-                r["price"] = float(r["price"])
-                r["stock_qty"] = int(r["stock_qty"])
-                r["is_active"] = bool(r["is_active"])
-    return ApiResponse.success(data=rows)
+    """Accessories module removed; returns empty list."""
+    return ApiResponse.success(data=[])
 
 
 
@@ -2019,8 +1962,36 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                         (voucher_id,),
                     )
 
-                shipping_fee = 0.0 if fulfillment_norm == "PICKUP" or cake_revenue >= 500000.0 else 15000.0
-                grand_total = max(0.0, cake_revenue - discount_amount) + shipping_fee
+                taxable_base = max(0.0, cake_revenue - discount_amount)
+                tax_amount = float(round(taxable_base * 0.1))  # 10% VAT (State Tax Law)
+
+                # Determine effective road distance in km
+                dist_val = 0.0
+                if req.distance_km is not None:
+                    dist_val = max(0.0, float(req.distance_km))
+                elif req.delivery_address:
+                    addr_lower = req.delivery_address.lower()
+                    if "439 phan chau trinh" in addr_lower or "phan chau trinh" in addr_lower:
+                        dist_val = 0.1
+                    else:
+                        dist_val = 2.5
+
+                # Shipping fee policy computed via single source of truth: PricingCalculationService
+                ship_calc = PricingCalculationService.calculate_shipping_fee(
+                    fulfillment_type=fulfillment_norm,
+                    distance_km=dist_val,
+                    cake_subtotal=Decimal(str(cake_revenue)),
+                )
+
+                # Cold-chain Delivery Radius Check (Max 10.0 km)
+                if fulfillment_norm == "DELIVERY" and not ship_calc["allowed"]:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Delivery distance exceeds the 10.0 km cold-chain limit. Please switch to Atelier Pickup.",
+                    )
+
+                shipping_fee = float(ship_calc["shipping_fee"])
+                grand_total = taxable_base + tax_amount + shipping_fee
 
             # Deduplicate any repeated segments in delivery_address
             clean_addr_str = req.delivery_address or ""

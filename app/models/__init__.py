@@ -7,8 +7,6 @@ from app.models.voucher import Voucher
 from app.models.cake_category import CakeCategory
 from app.models.cake import Cake
 from app.models.cake_embedding import CakeEmbedding
-from app.models.accessory import Accessory
-from app.models.cake_accessory import CakeAccessory
 from app.models.order import Order
 from app.models.order_item import OrderItem
 from app.models.payment import Payment
@@ -26,8 +24,6 @@ __all__ = [
     "CakeCategory",
     "Cake",
     "CakeEmbedding",
-    "Accessory",
-    "CakeAccessory",
     "Order",
     "OrderItem",
     "Payment",

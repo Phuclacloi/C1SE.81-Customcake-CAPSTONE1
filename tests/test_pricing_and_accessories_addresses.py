@@ -10,7 +10,7 @@ AUTH_HEADERS = {"Authorization": f"Bearer {CUST_TOKEN}"}
 
 
 def test_root_pricing_matrix_endpoint():
-    """Verify GET /api/v1/pricing returns live 5-part matrix from PostgreSQL."""
+    """Verify GET /api/v1/pricing returns live 4-part matrix from PostgreSQL."""
     resp = client.get("/api/v1/pricing")
     assert resp.status_code == 200
     data = resp.json()
@@ -20,9 +20,7 @@ def test_root_pricing_matrix_endpoint():
     assert "tiers" in matrix
     assert "sponges" in matrix
     assert "frostings" in matrix
-    assert "accessories" in matrix
     assert len(matrix["sizes"]) >= 4
-    assert len(matrix["accessories"]) >= 16
 
 
 def test_client_pricing_matrix_endpoint():
@@ -77,24 +75,19 @@ def test_client_pricing_calculate_with_accessories_and_surcharges():
     calc = resp.json()["data"]
     # unit price: 140,000 + 20,000 + 10,000 + 5,000 = 175,000
     assert calc["item_breakdown"]["unit_price"] == 175000.0
-    # accessories: 30,000 + 15,000 = 45,000
-    assert calc["accessories_total"] == 45000.0
-    # subtotal: 175,000 + 45,000 = 220,000
-    assert calc["cake_revenue"] == 220000.0
-    assert calc["grand_total"] == 220000.0
+    # accessories module deprecated: 0.0
+    assert calc["accessories_total"] == 0.0
+    assert calc["cake_revenue"] == 175000.0
+    assert calc["grand_total"] == 175000.0
 
 
 def test_database_tables_row_counts():
-    """Verify PostgreSQL tables row counts for accessories, cake_accessories, and customer_addresses."""
+    """Verify accessories & cake_accessories are dropped, and customer_addresses is populated."""
     with get_db() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT count(*) as count FROM accessories;")
-            acc_count = cur.fetchone()["count"]
-            assert acc_count >= 16, f"Expected >= 16 accessories, got {acc_count}"
-
-            cur.execute("SELECT count(*) as count FROM cake_accessories;")
-            ca_count = cur.fetchone()["count"]
-            assert ca_count >= 300, f"Expected >= 300 cake_accessories, got {ca_count}"
+            cur.execute("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('accessories', 'cake_accessories');")
+            dropped_tables = cur.fetchall()
+            assert len(dropped_tables) == 0, f"Expected accessories & cake_accessories dropped, found {dropped_tables}"
 
             cur.execute("SELECT count(*) as count FROM customer_addresses;")
             addr_count = cur.fetchone()["count"]
@@ -110,12 +103,13 @@ def test_catalog_cakes_with_accessories_linkage():
     first_cake = cakes[0]
     assert "accessories" in first_cake
     assert isinstance(first_cake["accessories"], list)
-    assert len(first_cake["accessories"]) >= 1
+    # Under Option 2 (cake_accessories kept empty), individual paired list is empty
+    assert len(first_cake["accessories"]) == 0
 
     cake_id = first_cake["cake_id"]
     resp_acc = client.get(f"/api/v1/client/catalog/cakes/{cake_id}/accessories")
     assert resp_acc.status_code == 200
-    assert len(resp_acc.json()["data"]) >= 1
+    assert len(resp_acc.json()["data"]) == 0
 
 
 def test_customer_addresses_crud_lifecycle():
@@ -176,16 +170,12 @@ def test_sales_customer_addresses_endpoint():
 
 
 def test_sales_accessories_endpoint():
-    """Verify GET /api/v1/sales/accessories returns active accessories for Sales/POS."""
+    """Verify GET /api/v1/sales/accessories returns empty list cleanly after table removal."""
     resp = client.get("/api/v1/sales/accessories")
     assert resp.status_code == 200
     data = resp.json()
     assert data["status"] == 1
-    assert len(data["data"]) >= 16
-    first = data["data"][0]
-    assert "accessory_id" in first
-    assert "price" in first
-    assert "stock_qty" in first
+    assert data["data"] == []
 
 
 def test_sales_catalog_cakes_embeds_accessories():
@@ -198,7 +188,8 @@ def test_sales_catalog_cakes_embeds_accessories():
     cake = data["data"][0]
     assert "accessories" in cake
     assert isinstance(cake["accessories"], list)
-    assert len(cake["accessories"]) >= 1
+    # Under Option 2, paired list is empty
+    assert len(cake["accessories"]) == 0
 
 
 def test_inactive_sponge_and_frosting_surcharge_exclusion():
