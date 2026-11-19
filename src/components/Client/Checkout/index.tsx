@@ -947,7 +947,7 @@ export default function CheckoutView() {
         </div>
         <div>
           <div style="font-size:9.5px;font-weight:700;text-transform:uppercase;color:#71594D;margin-bottom:3px;">${invFulfillment === "pickup" ? "Atelier Pickup Desk" : "Delivery Destination"}</div>
-          <div style="font-weight:600;">${esc(invAddress)}</div>
+          <div style="font-weight:600;">${esc(invFulfillment === "pickup" ? "439 Phan Chau Trinh, Hai Chau, Da Nang" : invAddress)}</div>
           <div style="color:#544243;">${invFulfillment === "pickup" ? "Flagship Desk A • 439 Phan Chau Trinh" : `Distance: ${invDistance.toFixed(1)} km from kitchen`}</div>
           <div style="color:#71594D;font-weight:600;">Slot: ${esc(invDate)} &bull; ${esc(invSlot)}</div>
         </div>
@@ -1124,9 +1124,11 @@ export default function CheckoutView() {
         blueprint_id: bpId || undefined,
         fulfillment_type: fulfillmentType === "delivery" ? "DELIVERY" : "PICKUP",
         delivery_address:
-          district && !streetAddress.toLowerCase().includes(district.toLowerCase().trim())
-            ? `${streetAddress}, ${district}`
-            : streetAddress,
+          fulfillmentType === "pickup"
+            ? "439 Phan Chau Trinh, Hai Chau, Da Nang"
+            : (district && !streetAddress.toLowerCase().includes(district.toLowerCase().trim())
+                ? `${streetAddress}, ${district}`
+                : streetAddress),
         distance_km: isDelivery ? currentDistance : 0.0,
         due_time: targetDueIso,
         test_amount: isTest1dMode ? testAmountChoice : null,
@@ -1199,8 +1201,8 @@ export default function CheckoutView() {
           customerPhone: cleanPhone,
           customerEmail: (customerEmail || user?.email || "").trim(),
           fulfillmentType: isDelivery ? "delivery" : "pickup",
-          streetAddress,
-          distanceKm: currentDistance,
+          streetAddress: isDelivery ? streetAddress : "439 Phan Chau Trinh, Hai Chau, Da Nang",
+          distanceKm: isDelivery ? currentDistance : 0.0,
           deliveryDate,
           timeSlot,
           paymentMethod,
@@ -1937,7 +1939,11 @@ export default function CheckoutView() {
                       ? "Địa chỉ giao bánh"
                       : "Delivery Destination"}
                   </span>
-                  <p className="font-semibold text-[#1D1B19]">{invoiceSnapshot?.streetAddress || streetAddress}</p>
+                  <p className="font-semibold text-[#1D1B19]">
+                    {(invoiceSnapshot?.fulfillmentType || (isDelivery ? "delivery" : "pickup")) === "pickup"
+                      ? "439 Phan Chau Trinh, Hai Chau, Da Nang"
+                      : (invoiceSnapshot?.streetAddress || streetAddress)}
+                  </p>
                   <p className="text-[#544243]">
                     {(invoiceSnapshot?.fulfillmentType || (isDelivery ? "delivery" : "pickup")) === "pickup"
                       ? locale === "vi"
