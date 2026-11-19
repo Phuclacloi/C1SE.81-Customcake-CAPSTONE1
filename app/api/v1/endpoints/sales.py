@@ -1644,7 +1644,13 @@ def get_remittance_queue(
     search: Optional[str] = None,
 ):
     ft = (filter_type or "ALL").upper().strip()
-    if ft == "COMPLETED":
+    clean_search = (search or "").strip()
+    if clean_search:
+        if ft == "COMPLETED":
+            status_clause = "o.order_status IN ('OUT_FOR_DELIVERY', 'COMPLETED', 'DELIVERED')"
+        else:
+            status_clause = "o.order_status IN ('READY_FOR_HANDOFF', 'READY_FOR_PICKUP', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY', 'COMPLETED', 'DELIVERED')"
+    elif ft == "COMPLETED":
         status_clause = "o.order_status IN ('OUT_FOR_DELIVERY', 'COMPLETED', 'DELIVERED')"
     else:
         status_clause = "o.order_status IN ('READY_FOR_HANDOFF', 'READY_FOR_PICKUP', 'READY_FOR_DELIVERY')"
