@@ -64,7 +64,7 @@ def get_decorator_tasks(user: Optional[dict] = Depends(optional_decorator_guard)
                         WHEN pt.task_status = 'IN_PROGRESS' THEN 2
                         ELSE 3
                     END,
-                    o.due_time ASC;
+                    COALESCE(pt.created_at, o.updated_at, o.created_at) DESC;
                 """
             )
             rows = cur.fetchall()

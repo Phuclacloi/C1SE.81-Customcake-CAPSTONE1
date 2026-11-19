@@ -54,7 +54,7 @@ def get_kitchen_tasks(user: Optional[dict] = Depends(optional_kitchen_guard)):
                 ) oi ON true
                 LEFT JOIN cakes c ON oi.cake_id = c.cake_id
                 WHERE pt.station_type = 'KITCHEN' AND pt.task_status != 'COMPLETED'
-                ORDER BY o.due_time ASC;
+                ORDER BY COALESCE(pt.created_at, o.updated_at, o.created_at) DESC;
                 """
             )
             rows = cur.fetchall()
