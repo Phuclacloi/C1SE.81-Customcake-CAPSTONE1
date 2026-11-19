@@ -1,0 +1,21 @@
+# CustomCakeAI (C1SE.81) — Backend Core Dependencies
+# Install with: pip install -r requirements.txt
+# Or ultra-fast with uv: uv pip install -r requirements.txt
+
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+pydantic>=2.8.0
+pydantic-settings>=2.4.0
+psycopg[binary]>=3.2.0
+python-dotenv>=1.0.1
+passlib[bcrypt]>=1.7.4
+bcrypt>=4.0.0
+pyjwt>=2.8.0
+email-validator>=2.2.0
+sqlalchemy>=2.0.0
+python-multipart>=0.0.9
+imageio-ffmpeg>=0.5.1
+pydub>=0.25.1
+SpeechRecognition>=3.10.0
+google-auth>=2.0.0
+requests>=2.31.0
