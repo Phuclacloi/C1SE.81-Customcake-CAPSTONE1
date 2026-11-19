@@ -161,7 +161,7 @@ export const OrderHandoffRemittance: React.FC = () => {
         alert(data?.detail || data?.message || "Failed to confirm handoff.");
         return;
       }
-      const nextStatus = data?.data?.status || "OUT_FOR_DELIVERY";
+      const nextStatus = data?.data?.status || "COMPLETED";
       updateOrderStatus(selectedOrder.id, nextStatus);
       setIsInspectOpen(false);
       await Promise.all([fetchOverview(), fetchQueue()]);
@@ -637,11 +637,9 @@ export const OrderHandoffRemittance: React.FC = () => {
                     <span>
                       {submitting
                         ? "Processing..."
-                        : selectedOrder.orderStatus === "OUT_FOR_DELIVERY"
-                        ? "Confirm Delivery Completed"
                         : selectedOrder.codAmount > 0
-                        ? `Collect ${Math.round(selectedOrder.codAmount).toLocaleString("vi-VN")} đ & Dispatch`
-                        : "Confirm Handed Over & Mark Dispatched"}
+                        ? `Collect ${Math.round(selectedOrder.codAmount).toLocaleString("vi-VN")} đ & Complete Order`
+                        : "Confirm Handed Over & Complete Order"}
                     </span>
                     <span className="material-symbols-outlined text-[18px]">done_all</span>
                   </button>
