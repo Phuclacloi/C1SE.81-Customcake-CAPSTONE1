@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
-import { X, Phone, User, Clock, AlertTriangle, Eye, Layers, FileText } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { X, Phone, User, Clock, AlertTriangle, Eye, Layers, FileText, Mail } from "lucide-react";
 import { normalizeNFC, removeVietnameseTones, formatEnglishCakeTitle } from "./types";
 
 export interface DrawerTierSpec {
@@ -52,6 +52,39 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
   actionButton,
 }) => {
   const drawerRef = useRef<HTMLDivElement>(null);
+  const [sendingApology, setSendingApology] = useState(false);
+  const [apologyFeedback, setApologyFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    setApologyFeedback(null);
+  }, [orderCode, isOpen]);
+
+  const handleSendDelayApology = async () => {
+    setSendingApology(true);
+    setApologyFeedback(null);
+    try {
+      const apiBase =
+        process.env.NEXT_PUBLIC_API_BASE_URL ||
+        process.env.NEXT_PUBLIC_API_URL ||
+        "http://localhost:8000/api/v1";
+      const cleanCode = encodeURIComponent(orderCode.replace("#", "").trim());
+      const res = await fetch(`${apiBase}/sales/orders/${cleanCode}/send-delay-apology`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ actor_role: "PRODUCTION" }),
+      });
+      const json = await res.json();
+      if (res.ok && json?.status === 1) {
+        setApologyFeedback(`Sent apology email to ${json.data?.recipient_email || "customer"}!`);
+      } else {
+        setApologyFeedback(json?.detail || json?.message || "Could not send apology email.");
+      }
+    } catch {
+      setApologyFeedback("Network error while sending delay apology email.");
+    } finally {
+      setSendingApology(false);
+    }
+  };
 
   // Close on Escape key
   useEffect(() => {
@@ -261,6 +294,28 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
               </div>
             </div>
           )}
+          {/* Delay Care Apology Email Trigger */}
+          <div className="pt-3 space-y-2">
+            <div className="rounded-xl border border-pink-200 bg-[#FFF0F6] p-3 flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-[#9D174D] flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5 text-[#9D174D]" />
+                  Running Late? Notify Customer
+                </span>
+                <button
+                  type="button"
+                  disabled={sendingApology}
+                  onClick={handleSendDelayApology}
+                  className="px-3 py-1 rounded-full bg-[#9D174D] hover:bg-[#831843] text-white text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  {sendingApology ? "Sending..." : "Send Delay Apology"}
+                </button>
+              </div>
+              {apologyFeedback && (
+                <p className="text-[11px] font-semibold text-[#2D6A4F]">{apologyFeedback}</p>
+              )}
+            </div>
+          </div>
         </div>
 
         {/* Drawer Bottom Actions */}
