@@ -11,6 +11,9 @@ import { useCartStore } from "@/stores/cartStore";
 import { useAuthStore } from "@/stores/authStore";
 import { VoiceRecordingManager, uploadAndTranscribeAudio } from "@/services/voiceService";
 import { useClientTranslation } from "@/i18n/useClientTranslation";
+import CakeRecommendation from "@/components/Client/Menu/CakeRecommendation";
+import type { MenuCakeItem } from "@/components/Client/Menu/types";
+import { useStudioImageRecommendation } from "@/hooks/useCakeRecommendation";
 import type { SketchGeneratePayload } from "./sketch/SketchCanvas";
 
 const SketchCanvas = dynamic(() => import("./sketch/SketchCanvas"), {
@@ -756,6 +759,25 @@ export default function StudioView() {
   const [selectedTopperId, setSelectedTopperId] = useState<string | null>("acrylic");
 
   const [creationMode, setCreationMode] = useState<"FORM_SPECS" | "PROMPT_VOICE" | "SKETCH_CANVAS">("FORM_SPECS");
+  const isPostImageStage =
+    stage === "CHOOSE_CONCEPT" ||
+    stage === "DECORATING_CANVAS" ||
+    stage === "SIZE_CHECK_PRICING" ||
+    stage === "DELIVERY_ORDER_CONFIRM";
+  const studioRecQuery = [chosenConcept?.title, promptText, chosenConcept?.topper]
+    .filter((v) => Boolean(v && String(v).trim() && !String(v).includes("Custom Cake Concept")))
+    .join(" ")
+    .slice(0, 280);
+  const {
+    recommendations: studioRecommendations,
+    loading: recLoading,
+    error: recError,
+    activeReason: recReason,
+  } = useStudioImageRecommendation(
+    chosenConcept?.imgUrl,
+    studioRecQuery,
+    isPostImageStage && Boolean(chosenConcept?.imgUrl)
+  );
   const [isOptionExpanded, setIsOptionExpanded] = useState<boolean>(false);
   const [studioAvailability, setStudioAvailability] = useState<
     Record<
@@ -2001,6 +2023,33 @@ export default function StudioView() {
     });
     setTimeout(() => setIsAddedToCart(false), 2500);
     setTimeout(() => setToastNotification(null), 4000);
+  };
+
+  const handleAddRecommendedMenuCake = (cake: MenuCakeItem) => {
+    addItem({
+      id: `menu-rec-${cake.id}-${Date.now()}`,
+      cakeId: cake.id,
+      cakeName: cake.name,
+      cakeImage: cake.img,
+      price: cake.price || 120000,
+      quantity: 1,
+      category: cake.mainCategory || "Menu Cake",
+      customization: {
+        size: 16,
+        tiers: 1,
+        spongeFlavor: cake.flavor || "Vanilla",
+        frostingColor: "",
+        letteringText: "",
+        letteringColor: "#4C0816",
+        toppers: [],
+        accessories: [],
+      },
+    });
+    setToastNotification({
+      title: locale === "vi" ? "Đã thêm bánh gợi ý vào giỏ hàng" : "Added Recommended Cake to Cart",
+      detail: `${cake.name} (${Math.round(cake.price || 0).toLocaleString("vi-VN")} VND)`,
+    });
+    setTimeout(() => setToastNotification(null), 3500);
   };
 
   const handleProceedToCheckout = () => {
@@ -4600,6 +4649,24 @@ export default function StudioView() {
               </button>
             </div>
           </div>
+
+          <CakeRecommendation
+            recommendations={studioRecommendations}
+            loading={recLoading}
+            error={recError}
+            activeReason={recReason}
+            onOrderCake={handleAddRecommendedMenuCake}
+            title={
+              locale === "vi"
+                ? "Gợi ý Top 5 bánh tương đồng từ Menu"
+                : "Top 5 Visually Similar Cakes from Menu"
+            }
+            subtitle={
+              locale === "vi"
+                ? `Dựa trên hình ảnh thiết kế "${chosenConcept.title}" của bạn`
+                : `Matched via CLIP visual similarity to "${chosenConcept.title}"`
+            }
+          />
         </div>
       </main>
     );
@@ -6175,6 +6242,24 @@ export default function StudioView() {
               </div>
             </section>
           </div>
+
+          <CakeRecommendation
+            recommendations={studioRecommendations}
+            loading={recLoading}
+            error={recError}
+            activeReason={recReason}
+            onOrderCake={handleAddRecommendedMenuCake}
+            title={
+              locale === "vi"
+                ? "Gợi ý Top 5 bánh tương đồng từ Menu"
+                : "Top 5 Visually Similar Cakes from Menu"
+            }
+            subtitle={
+              locale === "vi"
+                ? `Dựa trên hình ảnh thiết kế "${chosenConcept.title}" của bạn`
+                : `Matched via CLIP visual similarity to "${chosenConcept.title}"`
+            }
+          />
         </div>
       </main>
     );
@@ -7006,6 +7091,24 @@ export default function StudioView() {
               </div>
             </div>
           </div>
+
+          <CakeRecommendation
+            recommendations={studioRecommendations}
+            loading={recLoading}
+            error={recError}
+            activeReason={recReason}
+            onOrderCake={handleAddRecommendedMenuCake}
+            title={
+              locale === "vi"
+                ? "Gợi ý Top 5 bánh tương đồng từ Menu"
+                : "Top 5 Visually Similar Cakes from Menu"
+            }
+            subtitle={
+              locale === "vi"
+                ? `Dựa trên hình ảnh thiết kế "${chosenConcept.title}" của bạn`
+                : `Matched via CLIP visual similarity to "${chosenConcept.title}"`
+            }
+          />
         </div>
       </main>
     );

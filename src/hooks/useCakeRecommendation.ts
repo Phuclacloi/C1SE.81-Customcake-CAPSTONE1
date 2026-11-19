@@ -52,6 +52,91 @@ function normalizeCategory(
   return mapDbCategoryToMainCategory(category, isReadyToEat);
 }
 
+function mapBackendRecommendations(
+  rawItems: BackendRecommendationItem[],
+  allCakes: MenuCakeItem[] = []
+): RecommendedCakeItem[] {
+  if (!rawItems.length) return [];
+
+  return rawItems.map((item) => {
+    const id = String(item.cake_id);
+    const matched = allCakes.find(
+      (c) =>
+        c.id.toLowerCase() === id.toLowerCase() ||
+        c.name.toLowerCase() === item.name.toLowerCase()
+    );
+    const fulfillmentRaw =
+      item.fulfillment_type || matched?.fulfillmentType || "PRE_ORDER";
+    const isReadyToEat = fulfillmentRaw === "READY_TO_EAT";
+    const numericPrice = Number(item.price ?? matched?.price ?? 0);
+    const dailyStock =
+      item.daily_stock !== undefined && item.daily_stock !== null
+        ? Number(item.daily_stock)
+        : matched?.dailyStock ?? 0;
+
+    return {
+      id,
+      name: item.name,
+      price: numericPrice,
+      priceFormatted:
+        numericPrice > 0
+          ? `From ${Math.round(numericPrice).toLocaleString("vi-VN")} VND`
+          : matched?.priceFormatted || "Price on request",
+      size:
+        matched?.size ||
+        (isReadyToEat ? "Portion / Box" : "Size 16cm (4–6 servings)"),
+      desc:
+        item.description ||
+        matched?.desc ||
+        "Artisanal atelier recipe baked fresh daily with premium ingredients.",
+      description:
+        item.description ||
+        matched?.desc ||
+        "Artisanal atelier recipe baked fresh daily with premium ingredients.",
+      flavor: item.flavor ? String(item.flavor) : "Artisanal Sponge & Chiffon",
+      mainCategory: normalizeCategory(
+        item.category,
+        isReadyToEat,
+        matched?.mainCategory
+      ),
+      rawCategoryName: item.category
+        ? String(item.category)
+        : matched?.rawCategoryName,
+      categoryLabel:
+        normalizeCategory(
+          item.category,
+          isReadyToEat,
+          matched?.mainCategory
+        ) === "Snacks"
+          ? "Artisan Snacks & Treats"
+          : String(
+              normalizeCategory(
+                item.category,
+                isReadyToEat,
+                matched?.mainCategory
+              )
+            ),
+      subCategory:
+        matched?.subCategory ||
+        (item.category
+          ? String(item.category)
+          : isReadyToEat
+            ? "Artisan Showcase Delicacies"
+            : "Celebration Cake"),
+      sizes: matched?.sizes || ["16cm / 4–6 pax", "20cm / 8–10 pax"],
+      img: item.image || matched?.img || DEFAULT_FALLBACK_IMAGE,
+      alt: matched?.alt || item.name,
+      isBestseller: matched?.isBestseller ?? false,
+      isNew: matched?.isNew ?? false,
+      dailyStock,
+      fulfillmentType: isReadyToEat ? "READY_TO_EAT" : "PRE_ORDER",
+      prepTimeMinutes: matched?.prepTimeMinutes ?? 30,
+      score: Number(item.score ?? 0),
+      reason: (item.reason || "").trim(),
+    };
+  });
+}
+
 /**
  * Fetches cake recommendations from the backend hybrid CLIP + pgvector recommender.
  * Supports cake-to-cake recommendations (`cakeId`), debounced search (`q`, 250ms),
@@ -162,87 +247,10 @@ export function useCakeRecommendation(
     };
   }, [effectiveQuery, selectedCakeId]);
 
-  const recommendations = useMemo<RecommendedCakeItem[]>(() => {
-    if (!rawItems.length) return [];
-
-    return rawItems.map((item) => {
-      const id = String(item.cake_id);
-      const matched = allCakes.find(
-        (c) =>
-          c.id.toLowerCase() === id.toLowerCase() ||
-          c.name.toLowerCase() === item.name.toLowerCase()
-      );
-      const fulfillmentRaw =
-        item.fulfillment_type || matched?.fulfillmentType || "PRE_ORDER";
-      const isReadyToEat = fulfillmentRaw === "READY_TO_EAT";
-      const numericPrice = Number(item.price ?? matched?.price ?? 0);
-      const dailyStock =
-        item.daily_stock !== undefined && item.daily_stock !== null
-          ? Number(item.daily_stock)
-          : matched?.dailyStock ?? 0;
-
-      return {
-        id,
-        name: item.name,
-        price: numericPrice,
-        priceFormatted:
-          numericPrice > 0
-            ? `From ${Math.round(numericPrice).toLocaleString("vi-VN")} VND`
-            : matched?.priceFormatted || "Price on request",
-        size:
-          matched?.size ||
-          (isReadyToEat ? "Portion / Box" : "Size 16cm (4–6 servings)"),
-        desc:
-          item.description ||
-          matched?.desc ||
-          "Artisanal atelier recipe baked fresh daily with premium ingredients.",
-        description:
-          item.description ||
-          matched?.desc ||
-          "Artisanal atelier recipe baked fresh daily with premium ingredients.",
-        flavor: item.flavor ? String(item.flavor) : "Artisanal Sponge & Chiffon",
-        mainCategory: normalizeCategory(
-          item.category,
-          isReadyToEat,
-          matched?.mainCategory
-        ),
-        rawCategoryName: item.category
-          ? String(item.category)
-          : matched?.rawCategoryName,
-        categoryLabel:
-          normalizeCategory(
-            item.category,
-            isReadyToEat,
-            matched?.mainCategory
-          ) === "Snacks"
-            ? "Artisan Snacks & Treats"
-            : String(
-                normalizeCategory(
-                  item.category,
-                  isReadyToEat,
-                  matched?.mainCategory
-                )
-              ),
-        subCategory:
-          matched?.subCategory ||
-          (item.category
-            ? String(item.category)
-            : isReadyToEat
-              ? "Artisan Showcase Delicacies"
-              : "Celebration Cake"),
-        sizes: matched?.sizes || ["16cm / 4–6 pax", "20cm / 8–10 pax"],
-        img: item.image || matched?.img || DEFAULT_FALLBACK_IMAGE,
-        alt: matched?.alt || item.name,
-        isBestseller: matched?.isBestseller ?? false,
-        isNew: matched?.isNew ?? false,
-        dailyStock,
-        fulfillmentType: isReadyToEat ? "READY_TO_EAT" : "PRE_ORDER",
-        prepTimeMinutes: matched?.prepTimeMinutes ?? 30,
-        score: Number(item.score ?? 0),
-        reason: (item.reason || "").trim(),
-      };
-    });
-  }, [rawItems, allCakes]);
+  const recommendations = useMemo<RecommendedCakeItem[]>(
+    () => mapBackendRecommendations(rawItems, allCakes),
+    [rawItems, allCakes]
+  );
 
   const activeReason =
     apiReason || recommendations[0]?.reason || null;
@@ -254,5 +262,99 @@ export function useCakeRecommendation(
     activeReason,
     selectedCakeId,
     selectCake,
+  };
+}
+
+/**
+ * Fetches Top-5 catalog cake recommendations matching an AI Studio generated
+ * concept image via real CLIP Vision + pgvector cosine kNN.
+ */
+export function useStudioImageRecommendation(
+  imageUrl?: string | null,
+  queryText?: string | null,
+  enabled: boolean = true,
+  allCakes: MenuCakeItem[] = []
+) {
+  const [rawItems, setRawItems] = useState<BackendRecommendationItem[]>([]);
+  const [apiReason, setApiReason] = useState<string | null>(null);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const cleanedImg = (imageUrl || "").trim();
+  const cleanedQuery = (queryText || "").trim().slice(0, 280);
+
+  useEffect(() => {
+    if (!enabled || !cleanedImg) {
+      return;
+    }
+
+    const apiBase =
+      process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000/api/v1";
+    const controller = new AbortController();
+
+    const run = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await fetch(`${apiBase}/client/catalog/recommendations/by-image`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            image_url: cleanedImg,
+            query_text: cleanedQuery,
+            limit: 5,
+          }),
+          signal: controller.signal,
+          cache: "no-store",
+        });
+
+        if (!res.ok) {
+          throw new Error(`Recommendation request failed (${res.status})`);
+        }
+
+        const json: RecommendationApiResponse = await res.json();
+        if (json.status === 1 && Array.isArray(json.data?.items)) {
+          setRawItems(json.data.items);
+          setApiReason(
+            json.data.reason ?? json.data.items[0]?.reason ?? null
+          );
+        } else {
+          setRawItems([]);
+          setApiReason(null);
+        }
+      } catch (err: unknown) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          return;
+        }
+        const message =
+          err instanceof Error
+            ? err.message
+            : "Unable to load visual cake recommendations";
+        setError(message);
+        setRawItems([]);
+        setApiReason(null);
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    };
+
+    run();
+    return () => controller.abort();
+  }, [enabled, cleanedImg, cleanedQuery]);
+
+  const recommendations = useMemo<RecommendedCakeItem[]>(
+    () => mapBackendRecommendations(rawItems, allCakes),
+    [rawItems, allCakes]
+  );
+
+  const activeReason = apiReason || recommendations[0]?.reason || null;
+
+  return {
+    recommendations,
+    loading,
+    error,
+    activeReason,
   };
 }
