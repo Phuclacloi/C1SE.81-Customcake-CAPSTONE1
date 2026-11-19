@@ -34,3 +34,8 @@ next-env.d.ts
 *.pem
 Thumbs.db
 .vscode/
+
+# QA test uploads
+/public/uploads/qa/*
+!/public/uploads/qa/.gitkeep
+
