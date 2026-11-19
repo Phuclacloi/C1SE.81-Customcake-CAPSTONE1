@@ -392,11 +392,43 @@ export default function DecorBoardView() {
     return timeB - timeA;
   };
 
-  // Task filtering & sorting
+  const [sortMode, setSortMode] = useState<"newest" | "due">("newest");
+  const [globalSearch, setGlobalSearch] = useState("");
+  const [quickFilter, setQuickFilter] = useState<"ALL" | "BESPOKE" | "MULTI_TIER">("ALL");
+
+  const matchesGlobalAndQuick = (t: DecoratorTask) => {
+    if (quickFilter === "MULTI_TIER" && (t.rawTask?.tiers || 1) < 2) return false;
+    if (
+      quickFilter === "BESPOKE" &&
+      !t.rawTask?.order_items?.some((it) => it.is_custom) &&
+      !t.cakeName.toLowerCase().includes("personalized") &&
+      !t.cakeName.toLowerCase().includes("custom")
+    ) {
+      return false;
+    }
+    const gq = removeVietnameseTones(globalSearch).toLowerCase().trim();
+    if (!gq) return true;
+    const normCode = t.code.toLowerCase();
+    const normCake = removeVietnameseTones(t.cakeName).toLowerCase();
+    const enCake = formatEnglishCakeTitle(t.cakeName).toLowerCase();
+    const normCust = removeVietnameseTones(t.customerName).toLowerCase();
+    const normPhone = (t.rawTask?.customer_phone || "").replace(/\D/g, "");
+    const normLettering = removeVietnameseTones(t.lettering || "").toLowerCase();
+    return (
+      normCode.includes(gq) ||
+      normCake.includes(gq) ||
+      enCake.includes(gq) ||
+      normCust.includes(gq) ||
+      (gq.replace(/\D/g, "").length >= 3 && normPhone.includes(gq.replace(/\D/g, ""))) ||
+      normLettering.includes(gq)
+    );
+  };
+
+  // Task filtering & sorting (Newest First by default so newly arrived sponges sit at #1)
   const receivedTasks = useMemo(() => {
     const q = removeVietnameseTones(filterCol1).toLowerCase().trim();
-    return tasks
-      .filter((t) => t.status === "received")
+    const base = tasks
+      .filter((t) => t.status === "received" && matchesGlobalAndQuick(t))
       .filter((t) => {
         if (!q) return true;
         const normCode = t.code.toLowerCase();
@@ -404,14 +436,14 @@ export default function DecorBoardView() {
         const enCake = formatEnglishCakeTitle(t.cakeName).toLowerCase();
         const normCust = removeVietnameseTones(t.customerName).toLowerCase();
         return normCode.includes(q) || normCake.includes(q) || enCake.includes(q) || normCust.includes(q);
-      })
-      .sort(sortByEarliestDue);
-  }, [tasks, filterCol1]);
+      });
+    return sortMode === "due" ? [...base].sort(sortByEarliestDue) : base;
+  }, [tasks, filterCol1, sortMode, globalSearch, quickFilter]);
 
   const inProgressTasks = useMemo(() => {
     const q = removeVietnameseTones(filterCol2).toLowerCase().trim();
-    return tasks
-      .filter((t) => t.status === "in_progress")
+    const base = tasks
+      .filter((t) => t.status === "in_progress" && matchesGlobalAndQuick(t))
       .filter((t) => {
         if (!q) return true;
         const normCode = t.code.toLowerCase();
@@ -419,14 +451,14 @@ export default function DecorBoardView() {
         const enCake = formatEnglishCakeTitle(t.cakeName).toLowerCase();
         const normCust = removeVietnameseTones(t.customerName).toLowerCase();
         return normCode.includes(q) || normCake.includes(q) || enCake.includes(q) || normCust.includes(q);
-      })
-      .sort(sortByEarliestDue);
-  }, [tasks, filterCol2]);
+      });
+    return sortMode === "due" ? [...base].sort(sortByEarliestDue) : base;
+  }, [tasks, filterCol2, sortMode, globalSearch, quickFilter]);
 
   const qaCompleteTasks = useMemo(() => {
     const q = removeVietnameseTones(filterCol3).toLowerCase().trim();
     return tasks
-      .filter((t) => t.status === "qa_complete")
+      .filter((t) => t.status === "qa_complete" && matchesGlobalAndQuick(t))
       .filter((t) => {
         if (!q) return true;
         const normCode = t.code.toLowerCase();
@@ -436,7 +468,7 @@ export default function DecorBoardView() {
         return normCode.includes(q) || normCake.includes(q) || enCake.includes(q) || normCust.includes(q);
       })
       .sort(sortByNewestQa);
-  }, [tasks, filterCol3]);
+  }, [tasks, filterCol3, globalSearch, quickFilter]);
 
   // Column 3 Slice: 4 latest shown directly in column, remainder archived
   const MAIN_VISIBLE_QA = 4;
@@ -702,6 +734,67 @@ export default function DecorBoardView() {
             isSyncing={isSyncing}
             onReportIssue={() => setIsReportModalOpen(true)}
           />
+
+          {/* Quick Find & Priority Bar (Zero Order-Code Memorization) */}
+          <div className="w-full shrink-0 mb-2 flex flex-wrap items-center justify-between gap-2 bg-white/90 border border-[#7A3E2D]/15 rounded-xl px-3 py-1.5 shadow-2xs">
+            <div className="flex items-center gap-2 flex-1 min-w-[220px]">
+              <input
+                type="text"
+                value={globalSearch}
+                onChange={(e) => setGlobalSearch(e.target.value)}
+                placeholder="Find by customer name, cake theme, phone, or #code..."
+                className="w-full max-w-sm bg-[#FFF8F4] border border-[#7A3E2D]/20 rounded-lg px-2.5 py-1 text-xs text-[#1D1B19] placeholder:text-[#71594D]/70 focus:outline-none focus:ring-1 focus:ring-[#4C0816]"
+              />
+              {globalSearch && (
+                <button
+                  type="button"
+                  onClick={() => setGlobalSearch("")}
+                  className="text-[11px] font-semibold text-[#7A3E2D] hover:text-[#4C0816] cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {(["ALL", "BESPOKE", "MULTI_TIER"] as const).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setQuickFilter(f)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer ${
+                    quickFilter === f
+                      ? "bg-[#4C0816] text-[#FFDEA4]"
+                      : "bg-[#F3EDE9] text-[#544243] hover:bg-[#E8DCD5]"
+                  }`}
+                >
+                  {f === "ALL" ? "All Orders" : f === "BESPOKE" ? "Custom AI" : "Multi-Tier (2T+)"}
+                </button>
+              ))}
+              <div className="h-4 w-px bg-[#7A3E2D]/20 mx-0.5" />
+              <button
+                type="button"
+                onClick={() => setSortMode("newest")}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer ${
+                  sortMode === "newest"
+                    ? "bg-[#2D6A4F] text-white"
+                    : "bg-[#F3EDE9] text-[#544243] hover:bg-[#E8DCD5]"
+                }`}
+              >
+                Newest First
+              </button>
+              <button
+                type="button"
+                onClick={() => setSortMode("due")}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer ${
+                  sortMode === "due"
+                    ? "bg-[#B45309] text-white"
+                    : "bg-[#F3EDE9] text-[#544243] hover:bg-[#E8DCD5]"
+                }`}
+              >
+                Urgent Due
+              </button>
+            </div>
+          </div>
 
           {/* Toast Notification */}
           {toastMessage && (

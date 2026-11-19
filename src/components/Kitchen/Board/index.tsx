@@ -510,10 +510,48 @@ export default function KitchenBoardView() {
     return sortByEarliestDue(a, b);
   };
 
-  // Filtered Task Groups
-  const waitingTasks = useMemo(() => tasks.filter((t) => t.status === "WAITING").sort(sortByEarliestDue), [tasks]);
-  const inOvenTasks = useMemo(() => tasks.filter((t) => t.status === "IN_OVEN").sort(sortByBakeUrgency), [tasks]);
-  const readyTasks = useMemo(() => tasks.filter((t) => t.status === "READY_FOR_DECOR").sort(sortByEarliestDue), [tasks]);
+  const [sortMode, setSortMode] = useState<"newest" | "due">("newest");
+  const [globalSearch, setGlobalSearch] = useState("");
+  const [quickFilter, setQuickFilter] = useState<"ALL" | "MULTI_TIER" | "BESPOKE">("ALL");
+
+  const matchesQuickAndGlobal = (t: KitchenTask) => {
+    if (quickFilter === "MULTI_TIER" && (t.tiers?.length || 1) < 2) return false;
+    if (
+      quickFilter === "BESPOKE" &&
+      !t.orderItems?.some((it) => it.is_custom) &&
+      !t.cakeTitle.toLowerCase().includes("personalized") &&
+      !t.cakeTitle.toLowerCase().includes("custom")
+    ) {
+      return false;
+    }
+    const gq = removeVietnameseTones(globalSearch).toLowerCase().trim();
+    if (!gq) return true;
+    return (
+      t.orderCode.toLowerCase().includes(gq) ||
+      t.cakeTitle.toLowerCase().includes(gq) ||
+      formatEnglishCakeTitle(t.cakeTitle).toLowerCase().includes(gq) ||
+      t.customerName.toLowerCase().includes(gq) ||
+      removeVietnameseTones(t.customerName).toLowerCase().includes(gq) ||
+      (t.customerPhone || "").replace(/\D/g, "").includes(gq.replace(/\D/g, "") || gq) ||
+      (t.letteringText || "").toLowerCase().includes(gq)
+    );
+  };
+
+  // Filtered Task Groups (Newest First by default so freshly approved orders sit at #1)
+  const waitingTasks = useMemo(() => {
+    const base = tasks.filter((t) => t.status === "WAITING" && matchesQuickAndGlobal(t));
+    return sortMode === "due" ? [...base].sort(sortByEarliestDue) : base;
+  }, [tasks, sortMode, globalSearch, quickFilter]);
+
+  const inOvenTasks = useMemo(() => {
+    const base = tasks.filter((t) => t.status === "IN_OVEN" && matchesQuickAndGlobal(t));
+    return sortMode === "due" ? [...base].sort(sortByBakeUrgency) : base;
+  }, [tasks, sortMode, globalSearch, quickFilter]);
+
+  const readyTasks = useMemo(() => {
+    const base = tasks.filter((t) => t.status === "READY_FOR_DECOR" && matchesQuickAndGlobal(t));
+    return sortMode === "due" ? [...base].sort(sortByEarliestDue) : base;
+  }, [tasks, sortMode, globalSearch, quickFilter]);
 
   const filteredWaiting = useMemo(() => {
     if (!filterCol1.trim()) return waitingTasks;
@@ -601,6 +639,67 @@ export default function KitchenBoardView() {
             statPills={statPills}
             onReportIssue={() => setIsReportModalOpen(true)}
           />
+
+          {/* Quick Find & Priority Bar (Zero Order-Code Memorization) */}
+          <div className="w-full shrink-0 mb-2 flex flex-wrap items-center justify-between gap-2 bg-white/90 border border-[#7A3E2D]/15 rounded-xl px-3 py-1.5 shadow-2xs">
+            <div className="flex items-center gap-2 flex-1 min-w-[220px]">
+              <input
+                type="text"
+                value={globalSearch}
+                onChange={(e) => setGlobalSearch(e.target.value)}
+                placeholder="Find by customer name, cake theme, phone, or #code..."
+                className="w-full max-w-sm bg-[#FFF8F4] border border-[#7A3E2D]/20 rounded-lg px-2.5 py-1 text-xs text-[#1D1B19] placeholder:text-[#71594D]/70 focus:outline-none focus:ring-1 focus:ring-[#4C0816]"
+              />
+              {globalSearch && (
+                <button
+                  type="button"
+                  onClick={() => setGlobalSearch("")}
+                  className="text-[11px] font-semibold text-[#7A3E2D] hover:text-[#4C0816] cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {(["ALL", "BESPOKE", "MULTI_TIER"] as const).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setQuickFilter(f)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer ${
+                    quickFilter === f
+                      ? "bg-[#4C0816] text-[#FFDEA4]"
+                      : "bg-[#F3EDE9] text-[#544243] hover:bg-[#E8DCD5]"
+                  }`}
+                >
+                  {f === "ALL" ? "All Orders" : f === "BESPOKE" ? "Custom AI" : "Multi-Tier (2T+)"}
+                </button>
+              ))}
+              <div className="h-4 w-px bg-[#7A3E2D]/20 mx-0.5" />
+              <button
+                type="button"
+                onClick={() => setSortMode("newest")}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer ${
+                  sortMode === "newest"
+                    ? "bg-[#2D6A4F] text-white"
+                    : "bg-[#F3EDE9] text-[#544243] hover:bg-[#E8DCD5]"
+                }`}
+              >
+                Newest First
+              </button>
+              <button
+                type="button"
+                onClick={() => setSortMode("due")}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors cursor-pointer ${
+                  sortMode === "due"
+                    ? "bg-[#B45309] text-white"
+                    : "bg-[#F3EDE9] text-[#544243] hover:bg-[#E8DCD5]"
+                }`}
+              >
+                Urgent Due
+              </button>
+            </div>
+          </div>
 
           {/* Toast Alert */}
           {toastMessage && (
