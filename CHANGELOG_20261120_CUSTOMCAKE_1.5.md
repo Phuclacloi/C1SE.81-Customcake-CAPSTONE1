@@ -66,6 +66,7 @@ This release integrates end-to-end Quality Assurance (QA) inspection workflows, 
 - **Backend Test Suite**:
   - `tests/test_checkout_shipping_fee.py`: 9/9 PASSED
   - `tests/test_mail_service_qa_cid.py`: 9/9 PASSED
+  - `tests/test_decorator_qa_upload.py`: 3/3 PASSED
 - **Frontend Compiler**:
   - `npx tsc --noEmit`: 0 errors, completely clean build.
 - **Git Commits & Branch**:
