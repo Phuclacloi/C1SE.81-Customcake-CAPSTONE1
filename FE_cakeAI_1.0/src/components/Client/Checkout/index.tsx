@@ -465,6 +465,10 @@ export default function CheckoutView() {
   useEffect(() => {
     let active = true;
     const fetchPlaces = async () => {
+      if (!streetAddress.trim()) {
+        setPlacesList([]);
+        return;
+      }
       setIsLoadingPlaces(true);
       try {
         const res = await fetch(
@@ -479,6 +483,9 @@ export default function CheckoutView() {
               setCurrentDistance(top.distanceKm);
               setSelectedPlaceInfo(top);
               if (top.secondaryText) setDistrict(top.secondaryText);
+            } else if (data.length === 0 && streetAddress.trim().length >= 5) {
+              // Address not in quick dictionary, let Google Maps geocode the raw text
+              setSelectedPlaceInfo(null);
             }
           }
         }
@@ -569,8 +576,12 @@ export default function CheckoutView() {
           return;
         }
       }
+      // If no specific suggestion matched, direct Google Maps to pin address text directly
+      setSelectedPlaceInfo(null);
+      setIsAutocompleteOpen(false);
     } catch (err) {
       console.error("Geocoding lookup error:", err);
+      setSelectedPlaceInfo(null);
     }
   };
 
@@ -833,7 +844,7 @@ export default function CheckoutView() {
   const displayOrderCode = createdOrderCode || "#CC-2609-881";
   const orderCode = displayOrderCode;
 
-  const handlePrintOrDownloadInvoice = (mode: "print" | "pdf") => {
+  const handlePrintOrDownloadInvoice = async (mode: "print" | "pdf") => {
     const cleanCode = (invoiceSnapshot?.orderCode || orderCode).replace("#", "");
     const invItems =
       invoiceSnapshot?.items && invoiceSnapshot.items.length > 0
@@ -1003,6 +1014,268 @@ export default function CheckoutView() {
 </body>
 </html>`;
 
+    // 1. PDF DOWNLOAD MODE: Pure client-side PDF document generation directly to file
+    if (mode === "pdf") {
+      try {
+        const { jsPDF } = await import("jspdf");
+        const doc = new jsPDF({
+          orientation: "portrait",
+          unit: "mm",
+          format: "a4",
+        });
+
+        // Safe ASCII-compatible transliteration for standard PDF fonts (prevents ??? or encoding errors)
+        const toPdf = (val: string) =>
+          String(val || "")
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/đ/g, "d")
+            .replace(/Đ/g, "D")
+            .trim();
+
+        // 1. Header Banner
+        doc.setFillColor(249, 242, 238);
+        doc.roundedRect(14, 12, 182, 20, 2, 2, "F");
+        doc.setDrawColor(218, 197, 189);
+        doc.roundedRect(14, 12, 182, 20, 2, 2, "S");
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(14);
+        doc.setTextColor(76, 8, 22);
+        doc.text("CustomCakeAI Atelier", 18, 20);
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8.5);
+        doc.setTextColor(113, 89, 77);
+        doc.text("Haute Confectionery - 439 Phan Chau Trinh, Hai Chau, Da Nang", 18, 25);
+        doc.text("Hotline: (+84) 905 123 456  -  Tax ID: 0401889211", 18, 29);
+
+        // 2. Invoice Meta Bar
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(13);
+        doc.setTextColor(76, 8, 22);
+        doc.text("CUSTOMER ORDER INVOICE", 14, 40);
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(10);
+        doc.setTextColor(29, 27, 25);
+        doc.text(`#INV-2026-${cleanCode}`, 196, 38, { align: "right" });
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8.5);
+        doc.setTextColor(113, 89, 77);
+        doc.text(`Issued: ${toPdf(invIssued)}`, 196, 43, { align: "right" });
+
+        // 3. Recipient & Fulfillment Details Box
+        doc.setFillColor(255, 255, 255);
+        doc.setDrawColor(220, 210, 205);
+        doc.roundedRect(14, 47, 182, 28, 2, 2, "FD");
+
+        // Customer Column
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(7.5);
+        doc.setTextColor(113, 89, 77);
+        doc.text("RECIPIENT DETAILS", 18, 53);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(9.5);
+        doc.setTextColor(29, 27, 25);
+        doc.text(toPdf(invCustomer), 18, 59);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8.5);
+        doc.setTextColor(84, 66, 67);
+        doc.text(toPdf(invPhone) + (invEmail ? ` - ${toPdf(invEmail)}` : ""), 18, 64);
+        doc.text(`Payment: ${invPaid ? "Paid via VietQR" : invMethod}`, 18, 69);
+
+        // Fulfillment Column
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(7.5);
+        doc.setTextColor(113, 89, 77);
+        doc.text(invFulfillment === "pickup" ? "ATELIER PICKUP DESK" : "DELIVERY DESTINATION", 108, 53);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(9);
+        doc.setTextColor(29, 27, 25);
+        const destLine = invFulfillment === "pickup" ? "439 Phan Chau Trinh, Hai Chau, Da Nang" : toPdf(invAddress);
+        doc.text(doc.splitTextToSize(destLine, 84), 108, 59);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        doc.setTextColor(84, 66, 67);
+        doc.text(
+          invFulfillment === "pickup"
+            ? "Flagship Desk A - 439 Phan Chau Trinh"
+            : `Distance: ${invDistance.toFixed(1)} km from kitchen`,
+          108,
+          67
+        );
+        doc.text(`Slot: ${toPdf(invDate)} - ${toPdf(invSlot)}`, 108, 71);
+
+        // 4. Items Table Header
+        let curY = 82;
+        doc.setFillColor(243, 237, 233);
+        doc.rect(14, curY, 182, 7, "F");
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(7.5);
+        doc.setTextColor(113, 89, 77);
+        doc.text("ITEM DESCRIPTION & SPECIFICATIONS", 18, curY + 5);
+        doc.text("QTY", 140, curY + 5, { align: "center" });
+        doc.text("AMOUNT (VND)", 192, curY + 5, { align: "right" });
+
+        curY += 7;
+        doc.setFont("helvetica", "normal");
+        doc.setTextColor(29, 27, 25);
+
+        // Rows
+        for (const it of invItems) {
+          curY += 6;
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(9);
+          doc.setTextColor(76, 8, 22);
+          doc.text(toPdf(it.cakeName), 18, curY);
+
+          doc.setFont("helvetica", "normal");
+          doc.setFontSize(8.5);
+          doc.setTextColor(29, 27, 25);
+          doc.text(String(it.quantity), 140, curY, { align: "center" });
+          doc.text(`${Number(it.lineTotal).toLocaleString("vi-VN")}`, 192, curY, { align: "right" });
+
+          curY += 4.5;
+          doc.setFontSize(7.5);
+          doc.setTextColor(84, 66, 67);
+          doc.text(`${toPdf(it.sizeLabel)} - ${toPdf(it.spongeLabel)}`, 18, curY);
+
+          if (it.letteringText) {
+            curY += 4;
+            doc.setTextColor(154, 118, 48);
+            doc.text(`Message: "${toPdf(it.letteringText)}"`, 18, curY);
+          }
+
+          curY += 2;
+          doc.setDrawColor(234, 223, 217);
+          doc.line(14, curY, 196, curY);
+        }
+
+        // Complimentary Box Row
+        curY += 5;
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(8.5);
+        doc.setTextColor(29, 27, 25);
+        doc.text("Complimentary Atelier Display Box & Silk Ribbon", 18, curY);
+        doc.text("1", 140, curY, { align: "center" });
+        doc.setTextColor(45, 106, 79);
+        doc.text("FREE", 192, curY, { align: "right" });
+        curY += 4;
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(7.5);
+        doc.setTextColor(113, 89, 77);
+        doc.text("Standard luxury packaging included", 18, curY);
+        curY += 2;
+        doc.setDrawColor(234, 223, 217);
+        doc.line(14, curY, 196, curY);
+
+        // Handover / Delivery Row
+        curY += 5;
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(8.5);
+        doc.setTextColor(29, 27, 25);
+        doc.text(
+          invFulfillment === "pickup"
+            ? "Atelier Counter Self-Pickup (Desk A)"
+            : "Atelier Metro Handover Delivery",
+          18,
+          curY
+        );
+        doc.text("1", 140, curY, { align: "center" });
+        if (invShipping === 0) {
+          doc.setTextColor(45, 106, 79);
+          doc.text("FREE", 192, curY, { align: "right" });
+        } else {
+          doc.setTextColor(76, 8, 22);
+          doc.text(`+${Number(invShipping).toLocaleString("vi-VN")} VND`, 192, curY, { align: "right" });
+        }
+        curY += 4;
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(7.5);
+        doc.setTextColor(84, 66, 67);
+        doc.text(
+          invFulfillment === "pickup"
+            ? "439 Phan Chau Trinh Flagship Boutique"
+            : `${invDistance.toFixed(1)} km from 439 Phan Chau Trinh`,
+          18,
+          curY
+        );
+        curY += 2;
+        doc.setDrawColor(234, 223, 217);
+        doc.line(14, curY, 196, curY);
+
+        // 5. Totals Box
+        curY += 6;
+        doc.setFillColor(249, 242, 238);
+        doc.roundedRect(14, curY, 182, 25, 2, 2, "F");
+        doc.setDrawColor(218, 197, 189);
+        doc.roundedRect(14, curY, 182, 25, 2, 2, "S");
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8.5);
+        doc.setTextColor(84, 66, 67);
+        doc.text("Subtotal Items & Handover", 20, curY + 6);
+        doc.text(`${Number(invSubtotal).toLocaleString("vi-VN")} VND`, 190, curY + 6, { align: "right" });
+
+        doc.text("10% Confectionery VAT", 20, curY + 12);
+        doc.text(`+${Number(invTax).toLocaleString("vi-VN")} VND`, 190, curY + 12, { align: "right" });
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(10.5);
+        doc.setTextColor(76, 8, 22);
+        const totalLabel = invPaid ? "Total Amount Paid" : invMethod === "COD" ? "Total Due (COD)" : "Total Amount Due";
+        doc.text(totalLabel, 20, curY + 19);
+        doc.text(`${Number(invTotal).toLocaleString("vi-VN")} VND`, 190, curY + 19, { align: "right" });
+
+        // 6. Payment Badge
+        curY += 30;
+        if (invPaid) {
+          doc.setFillColor(216, 243, 220);
+          doc.setDrawColor(183, 228, 199);
+          doc.roundedRect(14, curY, 182, 9, 2, 2, "FD");
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(8.5);
+          doc.setTextColor(45, 106, 79);
+          doc.text("Paid in Full via VietQR VPBank (Instant Automated Settlement)", 20, curY + 6);
+        } else if (invMethod === "COD") {
+          doc.setFillColor(254, 243, 199);
+          doc.setDrawColor(253, 230, 138);
+          doc.roundedRect(14, curY, 182, 9, 2, 2, "FD");
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(8.5);
+          doc.setTextColor(146, 64, 14);
+          doc.text("Cash on Delivery (COD) - Payable to Courier Upon Handover", 20, curY + 6);
+        } else {
+          doc.setFillColor(254, 243, 199);
+          doc.setDrawColor(253, 230, 138);
+          doc.roundedRect(14, curY, 182, 9, 2, 2, "FD");
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(8.5);
+          doc.setTextColor(146, 64, 14);
+          doc.text("Awaiting VietQR Settlement Confirmation", 20, curY + 6);
+        }
+
+        // 7. Footer note
+        curY += 16;
+        doc.setFont("helvetica", "italic");
+        doc.setFontSize(7.5);
+        doc.setTextColor(113, 89, 77);
+        doc.text("Thank you for choosing CustomCakeAI Atelier. Each artisanal creation is handcrafted with culinary passion.", 105, curY, { align: "center" });
+
+        // Save file directly to user disk as a real PDF
+        doc.save(`Invoice-${cleanCode}.pdf`);
+        setToastMessage(`Saved Invoice-${cleanCode}.pdf to your device.`);
+        setTimeout(() => setToastMessage(null), 3000);
+      } catch (pdfErr) {
+        console.error("PDF generation error:", pdfErr);
+        setToastMessage("Unable to download PDF file. Please try again.");
+        setTimeout(() => setToastMessage(null), 3000);
+      }
+      return;
+    }
+
+    // 2. BROWSER PRINT MODE ONLY (cleanly separated, executes when mode === 'print')
     const iframe = document.createElement("iframe");
     iframe.style.position = "fixed";
     iframe.style.right = "0";
@@ -1015,16 +1288,12 @@ export default function CheckoutView() {
 
     const frameDoc = iframe.contentDocument || iframe.contentWindow?.document;
     if (!frameDoc || !iframe.contentWindow) {
-      document.body.removeChild(iframe);
+      if (iframe.parentNode) document.body.removeChild(iframe);
       return;
     }
     frameDoc.open();
     frameDoc.write(html);
     frameDoc.close();
-
-    if (mode === "pdf") {
-      handleCopyToast("1-page A4 invoice prepared!", "Select 'Save as PDF' as your destination in the print sheet.");
-    }
 
     setTimeout(() => {
       try {
@@ -2878,14 +3147,14 @@ export default function CheckoutView() {
                         referrerPolicy="no-referrer-when-downgrade"
                         src={
                           selectedPlaceInfo?.lat && selectedPlaceInfo?.lng
-                            ? `https://maps.google.com/maps?q=${selectedPlaceInfo.lat},${selectedPlaceInfo.lng}&hl=en&t=&z=16&ie=UTF8&iwloc=B&output=embed`
+                            ? `https://maps.google.com/maps?q=${selectedPlaceInfo.lat},${selectedPlaceInfo.lng}&hl=en&t=&z=16&ie=UTF8&iwloc=&output=embed`
                             : `https://maps.google.com/maps?q=${encodeURIComponent(
                                 (streetAddress || "439 Phan Chau Trinh") +
                                   (streetAddress.toLowerCase().includes("da nang")
                                     ? ""
                                     : ", Da Nang") +
                                   ", Vietnam"
-                              )}&hl=en&t=&z=16&ie=UTF8&iwloc=B&output=embed`
+                              )}&hl=en&t=&z=16&ie=UTF8&iwloc=&output=embed`
                         }
                         className="w-full h-full object-cover"
                       />

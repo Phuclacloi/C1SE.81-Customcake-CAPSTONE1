@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
+import { decoratorService } from "@/services/decoratorService";
 import {
   PhotoCamera,
   Close,
@@ -86,11 +87,41 @@ export default function QaModal({
   );
   const [retakeToast, setRetakeToast] = useState<string | null>(null);
 
+  const fileInputRef1 = useRef<HTMLInputElement>(null);
+  const fileInputRef2 = useRef<HTMLInputElement>(null);
+
   if (!isOpen || !order) return null;
 
-  const handleRetake = (photoNumber: number) => {
-    setRetakeToast(`Camera Bay active: Capturing replacement shot for Photo ${photoNumber}...`);
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>, photoNumber: 1 | 2) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const localUrl = URL.createObjectURL(file);
+    if (photoNumber === 1) setPhoto1Url(localUrl);
+    else setPhoto2Url(localUrl);
+
+    setRetakeToast(`Uploading photo ${photoNumber}...`);
+    try {
+      const uploadRes = await decoratorService.uploadQaPhoto(file);
+      if (uploadRes.success && uploadRes.url) {
+        if (photoNumber === 1) setPhoto1Url(uploadRes.url);
+        else setPhoto2Url(uploadRes.url);
+        setRetakeToast(`✓ Photo ${photoNumber} saved to database repository!`);
+        setTimeout(() => setRetakeToast(null), 2500);
+        return;
+      }
+    } catch {
+      // Keep local preview
+    }
     setTimeout(() => setRetakeToast(null), 2500);
+  };
+
+  const handleRetake = (photoNumber: number) => {
+    if (photoNumber === 1) {
+      fileInputRef1.current?.click();
+    } else {
+      fileInputRef2.current?.click();
+    }
   };
 
   const handleConfirm = () => {
@@ -99,6 +130,21 @@ export default function QaModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-[#280006]/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+      {/* Hidden file inputs for dual QA photo uploads */}
+      <input
+        ref={fileInputRef1}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => handleFileChange(e, 1)}
+      />
+      <input
+        ref={fileInputRef2}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => handleFileChange(e, 2)}
+      />
       {/* Toast Notification */}
       {retakeToast && (
         <div className="fixed top-8 z-[70] bg-[#280006] text-[#FFF8F4] px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 border border-[#C9A45C] animate-bounce">
@@ -163,11 +209,6 @@ export default function QaModal({
               <h1 className="font-headline text-2xl font-bold text-[#280006] tracking-tight">
                 Upload 2 Mandatory QA Photos (Finished Cake &amp; Gift Box)
               </h1>
-              <p className="text-xs text-[#71594D] mt-1 leading-relaxed">
-                Please capture 2 clear photos before sending cake to the front counter. Both photos
-                are published directly to the customer's live tracking timeline and verified
-                by sales at dispatch.
-              </p>
             </div>
           </div>
 
@@ -214,22 +255,6 @@ export default function QaModal({
                 >
                   <ZoomIn className="w-4 h-4" />
                 </button>
-              </div>
-
-              {/* Checklist */}
-              <div className="bg-[#F9F2EE] rounded-xl p-3 text-xs space-y-1.5 border border-[#7A3E2D]/10">
-                <div className="flex items-center gap-2 text-[#280006] font-medium">
-                  <CheckCircle className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>
-                    {order?.boardLettering?.text
-                      ? `Clear angle displaying verbatim lettering: ${order.boardLettering.text}`
-                      : "Clean finish without inscription verified"}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 text-[#280006] font-medium">
-                  <CheckCircle className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>Gold acrylic topper and candle placement verified</span>
-                </div>
               </div>
 
               {/* Actions */}
@@ -299,18 +324,6 @@ export default function QaModal({
                 >
                   <ZoomIn className="w-4 h-4" />
                 </button>
-              </div>
-
-              {/* Checklist */}
-              <div className="bg-[#F9F2EE] rounded-xl p-3 text-xs space-y-1.5 border border-[#7A3E2D]/10">
-                <div className="flex items-center gap-2 text-[#280006] font-medium">
-                  <CheckCircle className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>Transparent acrylic box securely fastened with ribbon bow</span>
-                </div>
-                <div className="flex items-center gap-2 text-[#280006] font-medium">
-                  <CheckCircle className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>Cutlery knife and safety candle accessory securely attached</span>
-                </div>
               </div>
 
               {/* Actions */}

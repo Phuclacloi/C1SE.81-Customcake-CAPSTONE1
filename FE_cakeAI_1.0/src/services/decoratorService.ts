@@ -348,6 +348,37 @@ export const decoratorService = {
   },
 
   /**
+   * Uploads a raw photo file (JPG, PNG, WEBP, GIF, etc.) to backend static storage.
+   * Returns relative URL like /uploads/qa/qa_inspect_....jpg
+   */
+  async uploadQaPhoto(file: File): Promise<{ success: boolean; url?: string; message?: string }> {
+    const urlsToTry = [
+      `${getApiBaseUrl()}/decorator/upload-qa-image`,
+      "http://127.0.0.1:8000/api/v1/decorator/upload-qa-image",
+      "/api/v1/decorator/upload-qa-image",
+    ];
+
+    for (const targetUrl of urlsToTry) {
+      try {
+        const formData = new FormData();
+        formData.append("file", file);
+        const res = await fetch(targetUrl, {
+          method: "POST",
+          body: formData,
+        });
+        if (!res.ok) continue;
+        const body = await res.json();
+        if (isResponseSuccess(body) && body.data?.url) {
+          return { success: true, url: body.data.url };
+        }
+      } catch {
+        // Try next fallback endpoint
+      }
+    }
+    return { success: false, message: "Image upload connection failed across all endpoints" };
+  },
+
+  /**
    * Submits photographic evidence (cake_pic + box_pic) for QA inspection.
    * Marks task COMPLETED, order READY_FOR_HANDOFF.
    */
@@ -357,27 +388,39 @@ export const decoratorService = {
     boxPicUrl: string;
     notes?: string;
   }): Promise<{ success: boolean; message: string; inspectionId?: string }> {
-    try {
-      const res = await fetch(`${getApiBaseUrl()}/decorator/board/submit-qa`, {
-        method: "POST",
-        headers: getAuthHeaders(),
-        body: JSON.stringify({
-          task_id: payload.taskId,
-          cake_pic_url: payload.cakePicUrl,
-          box_pic_url: payload.boxPicUrl,
-          notes: payload.notes || "",
-        }),
-      });
-      const body = await res.json();
-      const ok = isResponseSuccess(body);
-      return {
-        success: ok,
-        message: body.message || (ok ? "QA photo inspection submitted successfully" : "Failed to save QA inspection"),
-        inspectionId: body.data?.inspection_id,
-      };
-    } catch (err: any) {
-      console.error("[decoratorService] submitQaInspection error:", err);
-      return { success: false, message: err?.message || "Server connection error" };
+    const urlsToTry = [
+      `${getApiBaseUrl()}/decorator/board/submit-qa`,
+      "http://127.0.0.1:8000/api/v1/decorator/board/submit-qa",
+      "/api/v1/decorator/board/submit-qa",
+    ];
+
+    const bodyData = JSON.stringify({
+      task_id: payload.taskId,
+      cake_pic_url: payload.cakePicUrl,
+      box_pic_url: payload.boxPicUrl,
+      notes: payload.notes || "",
+    });
+
+    let lastError = "Server connection error";
+    for (const targetUrl of urlsToTry) {
+      try {
+        const res = await fetch(targetUrl, {
+          method: "POST",
+          headers: getAuthHeaders(),
+          body: bodyData,
+        });
+        if (!res.ok && res.status !== 400) continue;
+        const body = await res.json();
+        const ok = isResponseSuccess(body);
+        return {
+          success: ok,
+          message: body.message || (ok ? "QA photo inspection submitted successfully" : "Failed to save QA inspection"),
+          inspectionId: body.data?.inspection_id,
+        };
+      } catch (err: any) {
+        lastError = err?.message || lastError;
+      }
     }
+    return { success: false, message: lastError };
   },
 };

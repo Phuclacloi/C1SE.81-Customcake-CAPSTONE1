@@ -71,12 +71,12 @@ All 26 automated unit/integration tests in the affected backend domains (`test_c
 
 ### 6. Delivery Distance & Shipping Policy Calibration
 - **Google Maps Live Target Locator Alignment**:
-  - Integrated real-time coordinate geocoding and destination routing from the user's selected address to the bakery atelier (`127.0.0.1` atelier anchor coordinates: `10.8231, 106.6297`).
+  - Integrated real-time coordinate geocoding and destination routing from the user's selected address to the central bakery atelier (`439 Phan Chau Trinh, Binh Thuan, Hai Chau, Da Nang` at coordinates: `16.0544, 108.2195`).
 - **Elimination of Phantom Shipping Surcharge**:
   - Fixed a pricing defect where ultra-local deliveries (e.g., $0.1\text{ km} \le 2.0\text{ km}$) were erroneously charged a phantom $+15,000\text{ \dj}$ delivery fee.
   - Standardized shipping fee policy:
     - $\le 2.0\text{ km}$: **$0\text{ \dj}$ (Free Local Delivery)**.
-    - $> 2.0\text{ km}$: **$15,000\text{ \dj}$ base fee** $+ 5,000\text{ \dj}/\text{km}$ for each kilometer exceeding $2.0\text{ km}$.
+    - $> 2.0\text{ km}$: **$15,000\text{ \dj}$ flat standard delivery fee** (or $0\text{ \dj}$ for orders $\ge 500,000\text{ \dj}$).
   - Added dedicated test suite `tests/test_checkout_shipping_fee.py` covering edge cases ($0.0\text{ km}$, $0.1\text{ km}$, $1.9\text{ km}$, $2.0\text{ km}$, $2.1\text{ km}$, $5.0\text{ km}$, $10.0\text{ km}$, pickup in-store).
 - **Store Pickup Address & Distance Normalization**:
   - Bound self-pickup orders directly to the flagship bakery atelier address (`439 Phan Chau Trinh, Hai Chau, Da Nang`), replacing legacy customer address placeholders.

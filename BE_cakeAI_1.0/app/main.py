@@ -1,7 +1,9 @@
 from typing import Optional
+from pathlib import Path
 import httpx
 from fastapi import FastAPI, Request, Header
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from app.core.config import settings
 from app.core.database import ensure_order_email_columns, get_db
 from app.api.v1.api_router import api_router
@@ -114,6 +116,14 @@ app.include_router(webhook.router, prefix="/api/v1/webhooks", tags=["Payments & 
 app.include_router(webhook.router, prefix="/webhooks", tags=["Payments & Webhook"], include_in_schema=False)
 app.include_router(webhook.router, prefix="/webhook", tags=["Payments & Webhook"], include_in_schema=False)
 app.include_router(webhook.router, prefix="", tags=["Payments & Webhook"], include_in_schema=False)
+
+# Mount Static Uploads for QA inspection images & media assets
+code_dir = Path(__file__).resolve().parents[2]
+uploads_dir = code_dir / "FE_cakeAI_1.0" / "public" / "uploads"
+if not uploads_dir.parent.parent.exists():
+    uploads_dir = Path("C:/xampp/htdocs/CAPSTONE1/CODE/FE_cakeAI_1.0/public/uploads")
+uploads_dir.mkdir(parents=True, exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=str(uploads_dir)), name="uploads")
 
 
 @app.get("/", tags=["Healthcheck"], response_model=ApiResponse)
