@@ -413,7 +413,7 @@ export default function DecorBoardView() {
     const enCake = formatEnglishCakeTitle(t.cakeName).toLowerCase();
     const normCust = removeVietnameseTones(t.customerName).toLowerCase();
     const normPhone = (t.rawTask?.customer_phone || "").replace(/\D/g, "");
-    const normLettering = removeVietnameseTones(t.lettering || "").toLowerCase();
+    const normLettering = removeVietnameseTones(t.rawTask?.lettering_text || "").toLowerCase();
     return (
       normCode.includes(gq) ||
       normCake.includes(gq) ||
