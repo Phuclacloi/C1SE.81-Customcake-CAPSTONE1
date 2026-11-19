@@ -2241,7 +2241,10 @@ def get_order_history(
     where_clauses = []
     params: list = []
 
-    if user_id and _is_valid_uuid(user_id):
+    is_signed_in = bool(user_id and _is_valid_uuid(user_id))
+    if is_signed_in:
+        # Strict account isolation: signed-in users ONLY see orders belonging to their own account/email.
+        # Never OR-in shared phone numbers or browser localStorage order codes from other accounts.
         where_clauses.append("o.user_id = %s::uuid")
         params.append(user_id)
         if not user_email:
@@ -2251,21 +2254,21 @@ def get_order_history(
                     u_row = cur_u.fetchone()
                     if u_row and u_row.get("email"):
                         user_email = str(u_row["email"]).strip().lower()
+        if user_email:
+            where_clauses.append("(LOWER(COALESCE(o.notification_email, '')) = %s OR LOWER(COALESCE(u.email, '')) = %s)")
+            params.extend([user_email, user_email])
+    else:
+        # Guest lookup: match by provided 9/10-digit phone or browser-placed order codes.
+        if clean_phone and len(clean_phone) >= 9:
+            tail9 = clean_phone[-9:]
+            where_clauses.append(
+                "(RIGHT(REGEXP_REPLACE(COALESCE(u.phone, ''), '\\D', '', 'g'), 9) = %s OR COALESCE(o.delivery_address_snapshot, '') LIKE %s)"
+            )
+            params.extend([tail9, f"%{clean_phone}%"])
 
-    if user_email:
-        where_clauses.append("(LOWER(COALESCE(o.notification_email, '')) = %s OR LOWER(COALESCE(u.email, '')) = %s)")
-        params.extend([user_email, user_email])
-
-    if clean_phone and len(clean_phone) >= 9:
-        tail9 = clean_phone[-9:]
-        where_clauses.append(
-            "(RIGHT(REGEXP_REPLACE(COALESCE(u.phone, ''), '\\D', '', 'g'), 9) = %s OR COALESCE(o.delivery_address_snapshot, '') LIKE %s)"
-        )
-        params.extend([tail9, f"%{clean_phone}%"])
-
-    if code_list:
-        where_clauses.append("UPPER(REPLACE(o.order_code, '#', '')) = ANY(%s)")
-        params.append(code_list)
+        if code_list:
+            where_clauses.append("UPPER(REPLACE(o.order_code, '#', '')) = ANY(%s)")
+            params.append(code_list)
 
     if not where_clauses:
         return ApiResponse.success(data=[], message="No account or phone criteria provided.")
