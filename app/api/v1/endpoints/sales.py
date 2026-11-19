@@ -2016,6 +2016,24 @@ def get_customer_directory(search: Optional[str] = None, sort_by: Optional[str] 
             """)
             users_db = cur.fetchall()
 
+            cur.execute("""
+                SELECT customer_address_id, user_id, district, street_address, distance_km, is_default
+                FROM customer_addresses
+                ORDER BY is_default DESC, created_at DESC;
+            """)
+            all_db_addresses = cur.fetchall()
+            db_addresses_by_user = {}
+            for a in all_db_addresses:
+                uid_k = str(a["user_id"])
+                if uid_k not in db_addresses_by_user:
+                    db_addresses_by_user[uid_k] = []
+                db_addresses_by_user[uid_k].append({
+                    "id": str(a["customer_address_id"]),
+                    "label": f"{a['district']} • {float(a['distance_km']):.1f}km",
+                    "address": a["street_address"],
+                    "isPrimary": bool(a["is_default"]),
+                })
+
     dossier_data = {
         "thachtrang@example.com": {
             "tastes_note": "Prefers soft sweetness, chiffon textures, soft pastel pink buttercream, always requests silk ribbon gift box packaging.",
@@ -2121,6 +2139,10 @@ def get_customer_directory(search: Optional[str] = None, sort_by: Optional[str] 
             "past_orders": []
         })
 
+        effective_addresses = db_addresses_by_user.get(str(u["user_id"])) or meta.get("addresses", [
+            {"label": "Primary Address", "address": "Da Nang Metro Area", "isPrimary": True}
+        ])
+
         tot_orders = int(u["total_orders"]) if int(u["total_orders"]) > 0 else (len(meta.get("past_orders", [])) or 1)
         spend_num = float(u["lifetime_spend"]) if float(u["lifetime_spend"]) > 0 else (tot_orders * 160000)
         spend_str = f"{int(spend_num):,} ₫".replace(",", ".")
@@ -2141,7 +2163,7 @@ def get_customer_directory(search: Optional[str] = None, sort_by: Optional[str] 
             "firstOrder": u["created_at"].strftime("%b %Y") if u["created_at"] else "Sep 2026",
             "lastOrderDate": last_dt,
             "tastesNote": meta["tastes_note"],
-            "addresses": meta["addresses"],
+            "addresses": effective_addresses,
             "pastOrders": meta["past_orders"]
         })
 
@@ -2172,6 +2194,77 @@ def get_customer_directory(search: Optional[str] = None, sort_by: Optional[str] 
         },
         message=f"Customer directory loaded successfully ({active_clients_count} active clients in database)"
     )
+
+
+@router.get("/customers/{customer_id}/addresses", response_model=ApiResponse)
+def get_customer_addresses_sales(customer_id: str):
+    """Retrieve verified saved delivery addresses for a specific customer from PostgreSQL customer_addresses."""
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT customer_address_id, district, street_address, distance_km, is_default, created_at
+                FROM customer_addresses
+                WHERE user_id = %s::uuid
+                ORDER BY is_default DESC, created_at DESC;
+            """, (customer_id,))
+            rows = cur.fetchall()
+            data = [
+                {
+                    "id": str(r["customer_address_id"]),
+                    "customer_address_id": str(r["customer_address_id"]),
+                    "district": r["district"],
+                    "street_address": r["street_address"],
+                    "distance_km": float(r["distance_km"]),
+                    "is_default": bool(r["is_default"]),
+                }
+                for r in rows
+            ]
+    return ApiResponse.success(data=data, message=f"Retrieved {len(data)} saved addresses for customer.")
+
+
+@router.get("/catalog/cakes/{cake_id}/accessories", response_model=ApiResponse)
+def get_sales_cake_accessories(cake_id: str):
+    """Retrieve paired accessories for a catalog cake from cake_accessories table."""
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT a.accessory_id, a.name, COALESCE(a.category, 'Toppers') as category,
+                       a.price, a.stock_qty, a.image_url, COALESCE(a.is_active, TRUE) as is_active
+                FROM cake_accessories ca
+                JOIN accessories a ON ca.accessory_id = a.accessory_id
+                WHERE ca.cake_id = %s::uuid AND COALESCE(a.is_active, TRUE) = TRUE
+                ORDER BY a.price ASC;
+            """, (cake_id,))
+            rows = cur.fetchall()
+            for r in rows:
+                r["accessory_id"] = str(r["accessory_id"])
+                r["id"] = str(r["accessory_id"])
+                r["price"] = float(r["price"])
+                r["stock_qty"] = int(r["stock_qty"])
+                r["is_active"] = bool(r["is_active"])
+    return ApiResponse.success(data=rows, message=f"Retrieved {len(rows)} paired accessories.")
+
+
+@router.get("/accessories", response_model=ApiResponse)
+def get_sales_accessories():
+    """Retrieve all available accessories with real-time stock counts for Sales & POS."""
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT accessory_id, name, COALESCE(category, 'Toppers') as category,
+                       price, stock_qty, image_url, COALESCE(is_active, TRUE) as is_active
+                FROM accessories
+                WHERE COALESCE(is_active, TRUE) = TRUE
+                ORDER BY category ASC, name ASC;
+            """)
+            rows = cur.fetchall()
+            for r in rows:
+                r["id"] = str(r["accessory_id"])
+                r["accessory_id"] = str(r["accessory_id"])
+                r["price"] = float(r["price"])
+                r["stock_qty"] = int(r["stock_qty"])
+                r["is_active"] = bool(r["is_active"])
+    return ApiResponse.success(data=rows, message=f"Retrieved {len(rows)} active accessories for Sales.")
 
 
 class CreateCakeModelRequest(BaseModel):
@@ -2370,6 +2463,30 @@ def get_sales_catalog_cakes():
             )
             rows = cur.fetchall()
 
+            cur.execute("""
+                SELECT ca.cake_id, a.accessory_id, a.name, COALESCE(a.category, 'Toppers') as category,
+                       a.price, a.stock_qty, a.image_url
+                FROM cake_accessories ca
+                JOIN accessories a ON ca.accessory_id = a.accessory_id
+                WHERE COALESCE(a.is_active, TRUE) = TRUE
+                ORDER BY a.price ASC;
+            """)
+            acc_links = cur.fetchall()
+            acc_by_cake = {}
+            for link in acc_links:
+                ck = str(link["cake_id"])
+                if ck not in acc_by_cake:
+                    acc_by_cake[ck] = []
+                acc_by_cake[ck].append({
+                    "id": str(link["accessory_id"]),
+                    "accessory_id": str(link["accessory_id"]),
+                    "name": link["name"],
+                    "category": link["category"],
+                    "price": float(link["price"]),
+                    "stock_qty": int(link["stock_qty"]),
+                    "image_url": link.get("image_url") or "",
+                })
+
     result = []
     for r in rows:
         cid = str(r["cake_id"])
@@ -2399,6 +2516,7 @@ def get_sales_catalog_cakes():
                 "prep_time_minutes": p_time,
                 "isPublished": bool(r["is_available"]),
                 "imgUrl": r["image_url"] or "/images/cakes/vanilla_bean_fresh_cream.jpg",
+                "accessories": acc_by_cake.get(cid, []),
             }
         )
 

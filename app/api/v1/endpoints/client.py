@@ -16,7 +16,8 @@ import string
 import re
 from decimal import Decimal
 from datetime import datetime, timedelta, timezone
-from typing import Optional, List
+from typing import Optional, List, Dict, Any
+from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status, Body
 from fastapi.responses import HTMLResponse, JSONResponse
 
@@ -576,11 +577,269 @@ def reset_password(req: UserResetPasswordRequest):
     )
 
 
+class AddressCreateRequest(BaseModel):
+    district: str = Field(..., description="Da Nang District (e.g. Hai Chau, Thanh Khe, Son Tra)")
+    street_address: str = Field(..., description="Detailed street address in Da Nang")
+    distance_km: Optional[float] = Field(None, description="Distance from central atelier in km")
+    is_default: Optional[bool] = Field(False, description="Set as default delivery address")
+
+
+class AddressUpdateRequest(BaseModel):
+    district: Optional[str] = None
+    street_address: Optional[str] = None
+    distance_km: Optional[float] = None
+    is_default: Optional[bool] = None
+
+
+class PricingCalculateRequest(BaseModel):
+    diameter_cm: Optional[float] = Field(20.0, description="Cake mold diameter in cm (16, 20, 24, 28)")
+    size_cm: Optional[float] = Field(None, description="Alias for diameter_cm")
+    tiers: Optional[int] = Field(1, description="Tier count (1, 2, or 3)")
+    flavor: Optional[str] = Field("Vanille de Madagascar", description="Sponge flavor name")
+    sponge_flavor: Optional[str] = Field(None, description="Alias for flavor")
+    frosting_color: Optional[str] = Field("Butter Cream", description="Frosting finish name")
+    distance_km: Optional[float] = Field(0.0, description="Delivery distance in km")
+    fulfillment_type: Optional[str] = Field("DELIVERY", description="DELIVERY or PICKUP")
+    accessory_ids: Optional[List[str]] = Field(default_factory=list, description="Accessory UUIDs or names")
+    accessories: Optional[List[Any]] = Field(default_factory=list, description="Alias for accessory_ids")
+    voucher_code: Optional[str] = Field(None, description="Promotional voucher coupon code")
+    quantity: Optional[int] = Field(1, description="Cake order quantity")
+    base_catalog_price: Optional[float] = Field(None, description="Optional base catalog price override")
+
+
 @router.get("/auth/profile", response_model=ApiResponse)
 def get_profile(user: dict = Depends(get_current_user)):
-    """Get authenticated user profile."""
-    return ApiResponse.success(data=user, message="User profile retrieved.")
+    """Get authenticated user profile with live saved addresses from PostgreSQL."""
+    user_id = user.get("sub") or user.get("user_id")
+    profile_data = dict(user)
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            if user_id:
+                cur.execute(
+                    "SELECT user_id, full_name, email, phone, role, auth_provider, is_active FROM users WHERE user_id = %s::uuid;",
+                    (user_id,),
+                )
+                db_user = cur.fetchone()
+                if db_user:
+                    profile_data.update({
+                        "user_id": str(db_user["user_id"]),
+                        "full_name": db_user["full_name"],
+                        "name": db_user["full_name"],
+                        "email": db_user["email"],
+                        "phone": db_user["phone"] or "",
+                        "role": db_user["role"],
+                        "auth_provider": db_user["auth_provider"],
+                    })
 
+                cur.execute(
+                    """
+                    SELECT customer_address_id, district, street_address, distance_km, is_default, created_at
+                    FROM customer_addresses
+                    WHERE user_id = %s::uuid
+                    ORDER BY is_default DESC, created_at DESC;
+                    """,
+                    (user_id,),
+                )
+                addr_rows = cur.fetchall()
+                saved_addrs = [
+                    {
+                        "id": str(a["customer_address_id"]),
+                        "customer_address_id": str(a["customer_address_id"]),
+                        "district": a["district"],
+                        "street_address": a["street_address"],
+                        "streetAddress": a["street_address"],
+                        "distance_km": float(a["distance_km"]),
+                        "distanceKm": float(a["distance_km"]),
+                        "is_default": bool(a["is_default"]),
+                        "isDefault": bool(a["is_default"]),
+                        "label": f"{a['district']} Address",
+                    }
+                    for a in addr_rows
+                ]
+                profile_data["addresses"] = saved_addrs
+                profile_data["saved_addresses"] = saved_addrs
+                profile_data["savedAddresses"] = saved_addrs
+    return ApiResponse.success(data=profile_data, message="User profile retrieved.")
+
+
+# Customer Saved Address Management Endpoints (PostgreSQL customer_addresses)
+@router.get("/addresses", response_model=ApiResponse)
+def list_client_addresses(current_user: dict = Depends(get_current_user)):
+    """List all saved delivery addresses for the authenticated customer."""
+    user_id = current_user.get("sub") or current_user.get("user_id")
+    if not user_id:
+        return ApiResponse.error(message="Authentication required to view addresses.")
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT customer_address_id, district, street_address, distance_km, is_default, created_at
+                FROM customer_addresses
+                WHERE user_id = %s::uuid
+                ORDER BY is_default DESC, created_at DESC;
+                """,
+                (user_id,),
+            )
+            rows = cur.fetchall()
+            data = [
+                {
+                    "id": str(r["customer_address_id"]),
+                    "customer_address_id": str(r["customer_address_id"]),
+                    "district": r["district"],
+                    "street_address": r["street_address"],
+                    "streetAddress": r["street_address"],
+                    "distance_km": float(r["distance_km"]),
+                    "distanceKm": float(r["distance_km"]),
+                    "is_default": bool(r["is_default"]),
+                    "isDefault": bool(r["is_default"]),
+                    "label": f"{r['district']} Address",
+                }
+                for r in rows
+            ]
+    return ApiResponse.success(data=data, message=f"Retrieved {len(data)} saved addresses.")
+
+
+@router.post("/addresses", response_model=ApiResponse)
+def create_client_address(req: AddressCreateRequest, current_user: dict = Depends(get_current_user)):
+    """Add a new delivery address for the authenticated customer."""
+    user_id = current_user.get("sub") or current_user.get("user_id")
+    if not user_id:
+        return ApiResponse.error(message="Authentication required to save addresses.")
+
+    dist = req.distance_km
+    if dist is None or dist <= 0:
+        d_lower = req.district.lower()
+        if "hai chau" in d_lower:
+            dist = 2.0
+        elif "thanh khe" in d_lower:
+            dist = 3.5
+        elif "son tra" in d_lower:
+            dist = 3.8
+        elif "ngu hanh son" in d_lower:
+            dist = 6.8
+        elif "cam le" in d_lower:
+            dist = 6.0
+        elif "lien chieu" in d_lower:
+            dist = 8.5
+        else:
+            dist = 3.0
+
+    is_def = bool(req.is_default)
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            if is_def:
+                cur.execute("UPDATE customer_addresses SET is_default = false WHERE user_id = %s::uuid;", (user_id,))
+            else:
+                cur.execute("SELECT count(*) as count FROM customer_addresses WHERE user_id = %s::uuid;", (user_id,))
+                cnt = cur.fetchone()["count"]
+                if cnt == 0:
+                    is_def = True
+
+            cur.execute(
+                """
+                INSERT INTO customer_addresses (user_id, district, street_address, distance_km, is_default)
+                VALUES (%s::uuid, %s, %s, %s, %s)
+                RETURNING customer_address_id, district, street_address, distance_km, is_default, created_at;
+                """,
+                (user_id, req.district.strip(), req.street_address.strip(), dist, is_def),
+            )
+            new_row = cur.fetchone()
+
+    addr = {
+        "id": str(new_row["customer_address_id"]),
+        "customer_address_id": str(new_row["customer_address_id"]),
+        "district": new_row["district"],
+        "street_address": new_row["street_address"],
+        "streetAddress": new_row["street_address"],
+        "distance_km": float(new_row["distance_km"]),
+        "distanceKm": float(new_row["distance_km"]),
+        "is_default": bool(new_row["is_default"]),
+        "isDefault": bool(new_row["is_default"]),
+        "label": f"{new_row['district']} Address",
+    }
+    return ApiResponse.success(data=addr, message="New delivery address saved successfully.")
+
+
+@router.put("/addresses/{address_id}", response_model=ApiResponse)
+def update_client_address(address_id: str, req: AddressUpdateRequest, current_user: dict = Depends(get_current_user)):
+    """Update an existing delivery address for the authenticated customer."""
+    user_id = current_user.get("sub") or current_user.get("user_id")
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT * FROM customer_addresses WHERE customer_address_id = %s::uuid AND user_id = %s::uuid;",
+                (address_id, user_id),
+            )
+            existing = cur.fetchone()
+            if not existing:
+                return ApiResponse.error(message="Address not found or unauthorized.")
+
+            if req.is_default:
+                cur.execute("UPDATE customer_addresses SET is_default = false WHERE user_id = %s::uuid;", (user_id,))
+
+            new_district = req.district if req.district is not None else existing["district"]
+            new_street = req.street_address if req.street_address is not None else existing["street_address"]
+            new_dist = req.distance_km if req.distance_km is not None else float(existing["distance_km"])
+            new_def = req.is_default if req.is_default is not None else existing["is_default"]
+
+            cur.execute(
+                """
+                UPDATE customer_addresses
+                SET district = %s, street_address = %s, distance_km = %s, is_default = %s
+                WHERE customer_address_id = %s::uuid AND user_id = %s::uuid
+                RETURNING customer_address_id, district, street_address, distance_km, is_default, created_at;
+                """,
+                (new_district, new_street, new_dist, new_def, address_id, user_id),
+            )
+            updated = cur.fetchone()
+
+    addr = {
+        "id": str(updated["customer_address_id"]),
+        "customer_address_id": str(updated["customer_address_id"]),
+        "district": updated["district"],
+        "street_address": updated["street_address"],
+        "streetAddress": updated["street_address"],
+        "distance_km": float(updated["distance_km"]),
+        "distanceKm": float(updated["distance_km"]),
+        "is_default": bool(updated["is_default"]),
+        "isDefault": bool(updated["is_default"]),
+        "label": f"{updated['district']} Address",
+    }
+    return ApiResponse.success(data=addr, message="Address updated successfully.")
+
+
+@router.delete("/addresses/{address_id}", response_model=ApiResponse)
+def delete_client_address(address_id: str, current_user: dict = Depends(get_current_user)):
+    """Remove a saved delivery address."""
+    user_id = current_user.get("sub") or current_user.get("user_id")
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM customer_addresses WHERE customer_address_id = %s::uuid AND user_id = %s::uuid RETURNING customer_address_id;",
+                (address_id, user_id),
+            )
+            row = cur.fetchone()
+            if not row:
+                return ApiResponse.error(message="Address not found or unauthorized.")
+
+    return ApiResponse.success(data={"deleted_id": address_id}, message="Address removed successfully.")
+
+
+@router.post("/addresses/{address_id}/default", response_model=ApiResponse)
+def set_default_client_address(address_id: str, current_user: dict = Depends(get_current_user)):
+    """Set address as default for the customer."""
+    user_id = current_user.get("sub") or current_user.get("user_id")
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT customer_address_id FROM customer_addresses WHERE customer_address_id = %s::uuid AND user_id = %s::uuid;",
+                (address_id, user_id),
+            )
+            if not cur.fetchone():
+                return ApiResponse.error(message="Address not found or unauthorized.")
+            cur.execute("UPDATE customer_addresses SET is_default = false WHERE user_id = %s::uuid;", (user_id,))
+            cur.execute("UPDATE customer_addresses SET is_default = true WHERE customer_address_id = %s::uuid;", (address_id,))
+    return ApiResponse.success(data={"default_address_id": address_id}, message="Default address updated.")
 
 
 @router.get("/catalog/categories", response_model=ApiResponse)
@@ -607,7 +866,7 @@ def get_categories():
 
 @router.get("/catalog/cakes", response_model=ApiResponse)
 def get_cakes():
-    """Retrieve catalog ready-made cakes."""
+    """Retrieve catalog ready-made cakes with associated accessories from cake_accessories."""
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute("""
@@ -620,6 +879,32 @@ def get_cakes():
                 ORDER BY c.cake_name;
             """)
             rows = cur.fetchall()
+
+            # Query associated accessories via cake_accessories junction table
+            cur.execute("""
+                SELECT ca.cake_id, a.accessory_id, a.name, COALESCE(a.category, 'Toppers') as category,
+                       a.price, a.stock_qty, a.image_url
+                FROM cake_accessories ca
+                JOIN accessories a ON ca.accessory_id = a.accessory_id
+                WHERE COALESCE(a.is_active, TRUE) = TRUE
+                ORDER BY a.price ASC;
+            """)
+            acc_links = cur.fetchall()
+            acc_by_cake: Dict[str, list] = {}
+            for link in acc_links:
+                cid = str(link["cake_id"])
+                if cid not in acc_by_cake:
+                    acc_by_cake[cid] = []
+                acc_by_cake[cid].append({
+                    "accessory_id": str(link["accessory_id"]),
+                    "id": str(link["accessory_id"]),
+                    "name": link["name"],
+                    "category": link["category"],
+                    "price": float(link["price"]),
+                    "stock_qty": int(link["stock_qty"]),
+                    "image_url": link.get("image_url") or "",
+                })
+
             for r in rows:
                 r["cake_id"] = str(r["cake_id"])
                 r["category_id"] = str(r["category_id"]) if r.get("category_id") else None
@@ -631,19 +916,52 @@ def get_cakes():
                 r["daily_stock"] = int(r.get("daily_stock") or 0)
                 r["fulfillment_type"] = str(r.get("fulfillment_type") or "PRE_ORDER")
                 r["prep_time_minutes"] = int(r.get("prep_time_minutes") or 30)
+                r["accessories"] = acc_by_cake.get(r["cake_id"], [])
     return ApiResponse.success(data=rows)
 
 
-@router.get("/catalog/accessories", response_model=ApiResponse)
-def get_accessories():
-    """Retrieve toppers, candles, gift cards."""
+@router.get("/catalog/cakes/{cake_id}/accessories", response_model=ApiResponse)
+def get_cake_accessories(cake_id: str):
+    """Retrieve paired accessories for a specific catalog cake model."""
     with get_db() as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT accessory_id, name, image_url, price, stock_qty FROM accessories ORDER BY price;")
+            cur.execute("""
+                SELECT a.accessory_id, a.name, COALESCE(a.category, 'Toppers') as category,
+                       a.price, a.stock_qty, a.image_url, COALESCE(a.is_active, TRUE) as is_active
+                FROM cake_accessories ca
+                JOIN accessories a ON ca.accessory_id = a.accessory_id
+                WHERE ca.cake_id = %s::uuid AND COALESCE(a.is_active, TRUE) = TRUE
+                ORDER BY a.price ASC;
+            """, (cake_id,))
             rows = cur.fetchall()
             for r in rows:
                 r["accessory_id"] = str(r["accessory_id"])
+                r["id"] = str(r["accessory_id"])
                 r["price"] = float(r["price"])
+                r["stock_qty"] = int(r["stock_qty"])
+                r["is_active"] = bool(r["is_active"])
+    return ApiResponse.success(data=rows, message=f"Retrieved {len(rows)} paired accessories for cake.")
+
+
+@router.get("/catalog/accessories", response_model=ApiResponse)
+@router.get("/accessories", response_model=ApiResponse)
+def get_accessories():
+    """Retrieve toppers, candles, gift cards with live categories and stocks from PostgreSQL."""
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute("""
+                SELECT accessory_id, name, COALESCE(category, 'Toppers') as category,
+                       image_url, price, stock_qty, COALESCE(is_active, TRUE) as is_active
+                FROM accessories
+                ORDER BY category ASC, price ASC;
+            """)
+            rows = cur.fetchall()
+            for r in rows:
+                r["accessory_id"] = str(r["accessory_id"])
+                r["id"] = str(r["accessory_id"])
+                r["price"] = float(r["price"])
+                r["stock_qty"] = int(r["stock_qty"])
+                r["is_active"] = bool(r["is_active"])
     return ApiResponse.success(data=rows)
 
 
@@ -1272,12 +1590,69 @@ async def generate_sketch_concept(req: SketchConceptRequest, user: Optional[dict
     return ApiResponse.success(data=ai_data, message="2D sketch concept generated successfully!")
 
 
+@router.get("/pricing/matrix", response_model=ApiResponse)
 @router.get("/pricing-config", response_model=ApiResponse)
 def get_client_pricing_config():
+    """Retrieve authoritative live 5-part pricing matrix configuration directly from PostgreSQL."""
     return ApiResponse.success(
         data=PricingCalculationService.get_catalog_pricing_matrix(),
         message="Live pricing configuration retrieved",
     )
+
+
+@router.post("/pricing/calculate", response_model=ApiResponse)
+def calculate_dynamic_pricing(req: PricingCalculateRequest):
+    """Compute exact 5-part dynamic pricing breakdown for custom or catalog cake orders."""
+    eff_diameter = req.size_cm if req.size_cm is not None else (req.diameter_cm or 20.0)
+    eff_flavor = req.sponge_flavor if req.sponge_flavor is not None else (req.flavor or "Vanille de Madagascar")
+
+    raw_accs = req.accessory_ids if req.accessory_ids is not None else (req.accessories or [])
+    resolved_acc_ids = []
+    for item in raw_accs:
+        if isinstance(item, dict):
+            aid = item.get("id") or item.get("accessory_id") or item.get("name")
+            if aid:
+                resolved_acc_ids.append(str(aid))
+        elif item:
+            resolved_acc_ids.append(str(item))
+
+    result = PricingCalculationService.calculate_order_pricing(
+        diameter_cm=float(eff_diameter),
+        tiers=int(req.tiers or 1),
+        sponge_flavor=str(eff_flavor),
+        frosting_color=str(req.frosting_color or "Butter Cream"),
+        accessory_ids=resolved_acc_ids,
+        voucher_code=req.voucher_code,
+        distance_km=float(req.distance_km or 0.0),
+        fulfillment_type=req.fulfillment_type or "DELIVERY",
+        quantity=int(req.quantity or 1),
+    )
+    return ApiResponse.success(data=result, message="Dynamic price calculated successfully.")
+
+
+@router.get("/pricing/calculate", response_model=ApiResponse)
+def calculate_dynamic_pricing_get(
+    diameter_cm: float = Query(20.0),
+    tiers: int = Query(1),
+    flavor: str = Query("Vanille de Madagascar"),
+    frosting_color: str = Query("Butter Cream"),
+    distance_km: float = Query(0.0),
+    fulfillment_type: str = Query("DELIVERY"),
+    voucher_code: Optional[str] = Query(None),
+    quantity: int = Query(1),
+):
+    """Compute dynamic pricing via GET query parameters."""
+    result = PricingCalculationService.calculate_order_pricing(
+        diameter_cm=diameter_cm,
+        tiers=tiers,
+        sponge_flavor=flavor,
+        frosting_color=frosting_color,
+        distance_km=distance_km,
+        fulfillment_type=fulfillment_type,
+        voucher_code=voucher_code,
+        quantity=quantity,
+    )
+    return ApiResponse.success(data=result, message="Dynamic price calculated successfully.")
 
 
 @router.get("/capacity", response_model=ApiResponse)

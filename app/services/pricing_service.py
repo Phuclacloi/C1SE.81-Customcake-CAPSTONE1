@@ -131,24 +131,59 @@ class PricingCalculationService:
         tier_surcharges = dict(cls.TIER_SURCHARGES)
         flavor_surcharges = dict(cls.FLAVOR_SURCHARGE)
         frosting_surcharges = dict(cls.FROSTING_SURCHARGE)
+        inactive_sponges = set()
+        inactive_frostings = set()
         matrix = cls.load_live_pricing_matrix()
         for s in matrix.get("sizes", []):
-            if s.get("active", True) and s.get("diameterCm") is not None and s.get("basePrice") is not None:
-                base_prices[int(s["diameterCm"])] = Decimal(str(s["basePrice"]))
+            if s.get("diameterCm") is not None and s.get("basePrice") is not None:
+                if s.get("active", True):
+                    base_prices[int(s["diameterCm"])] = Decimal(str(s["basePrice"]))
+                elif len(base_prices) > 1:
+                    base_prices.pop(int(s["diameterCm"]), None)
         for t in matrix.get("tiers", []):
-            if t.get("active", True) and t.get("tiers") is not None and t.get("surchargePrice") is not None:
-                tier_surcharges[int(t["tiers"])] = Decimal(str(t["surchargePrice"]))
+            if t.get("tiers") is not None and t.get("surchargePrice") is not None:
+                if t.get("active", True):
+                    tier_surcharges[int(t["tiers"])] = Decimal(str(t["surchargePrice"]))
+                else:
+                    tier_surcharges[int(t["tiers"])] = Decimal("0")
         for sp in matrix.get("sponges", []):
             if sp.get("name") and sp.get("surchargePrice") is not None:
-                flavor_surcharges[str(sp["name"])] = Decimal(str(sp["surchargePrice"]))
+                name_str = str(sp["name"])
+                clean_name = name_str.lower().strip()
+                if sp.get("active", True):
+                    flavor_surcharges[name_str] = Decimal(str(sp["surchargePrice"]))
+                else:
+                    inactive_sponges.add(clean_name)
+                    flavor_surcharges.pop(name_str, None)
+                    # Also pop any key that contains or is contained in clean_name
+                    keys_to_pop = [
+                        k for k in flavor_surcharges
+                        if k.lower().strip() in clean_name or clean_name in k.lower().strip()
+                    ]
+                    for k in keys_to_pop:
+                        flavor_surcharges.pop(k, None)
         for fr in matrix.get("frostings", []):
             if fr.get("name") and fr.get("surchargePrice") is not None:
-                frosting_surcharges[str(fr["name"])] = Decimal(str(fr["surchargePrice"]))
+                name_str = str(fr["name"])
+                clean_name = name_str.lower().strip()
+                if fr.get("active", True):
+                    frosting_surcharges[name_str] = Decimal(str(fr["surchargePrice"]))
+                else:
+                    inactive_frostings.add(clean_name)
+                    frosting_surcharges.pop(name_str, None)
+                    keys_to_pop = [
+                        k for k in frosting_surcharges
+                        if k.lower().strip() in clean_name or clean_name in k.lower().strip()
+                    ]
+                    for k in keys_to_pop:
+                        frosting_surcharges.pop(k, None)
         return {
             "base_prices": base_prices,
             "tier_surcharges": tier_surcharges,
             "flavor_surcharges": flavor_surcharges,
             "frosting_surcharges": frosting_surcharges,
+            "inactive_sponges": list(inactive_sponges),
+            "inactive_frostings": list(inactive_frostings),
             "accessories": matrix.get("accessories", []),
         }
 
@@ -167,6 +202,8 @@ class PricingCalculationService:
         tier_surcharges = lookups["tier_surcharges"]
         flavor_surcharges = lookups["flavor_surcharges"]
         frosting_surcharges = lookups["frosting_surcharges"]
+        inactive_sponges = lookups.get("inactive_sponges", [])
+        inactive_frostings = lookups.get("inactive_frostings", [])
 
         rounded_size = int(round(size_cm))
         closest_size = min(base_prices.keys(), key=lambda k: abs(k - rounded_size))
@@ -184,19 +221,35 @@ class PricingCalculationService:
         tier_multiplier = cls.TIER_MULTIPLIERS.get(clamped_tiers, Decimal("1.00"))
 
         part3_sponge_surcharge = Decimal("0")
-        for key, val in flavor_surcharges.items():
-            if key.lower() in (sponge_flavor or "").lower():
-                part3_sponge_surcharge = val
-                break
-
-        part4_frosting_surcharge = Decimal("5000")
-        if not frosting_color:
-            part4_frosting_surcharge = Decimal("0")
-        else:
-            for key, val in frosting_surcharges.items():
-                if key.lower() in frosting_color.lower():
-                    part4_frosting_surcharge = val
+        clean_sponge = (sponge_flavor or "").lower().strip()
+        is_sponge_inactive = any(
+            in_sp in clean_sponge or clean_sponge in in_sp
+            for in_sp in inactive_sponges
+        )
+        if not is_sponge_inactive:
+            for key, val in flavor_surcharges.items():
+                k_lower = key.lower().strip()
+                if k_lower in clean_sponge or clean_sponge in k_lower:
+                    part3_sponge_surcharge = val
                     break
+
+        part4_frosting_surcharge = Decimal("0")
+        if frosting_color and frosting_color.strip():
+            clean_frosting = frosting_color.lower().strip()
+            is_frosting_inactive = any(
+                in_fr in clean_frosting or clean_frosting in in_fr
+                for in_fr in inactive_frostings
+            )
+            if not is_frosting_inactive:
+                found = False
+                for key, val in frosting_surcharges.items():
+                    k_lower = key.lower().strip()
+                    if k_lower in clean_frosting or clean_frosting in k_lower:
+                        part4_frosting_surcharge = val
+                        found = True
+                        break
+                if not found and clean_frosting not in ("butter cream", "pure white", "standard"):
+                    part4_frosting_surcharge = Decimal("5000")
 
         lettering_fee = Decimal("0")
         unit_price = (
@@ -340,6 +393,30 @@ class PricingCalculationService:
                                     "price": float(p),
                                 }
                             )
+
+                    if name_queries:
+                        for nq in name_queries:
+                            cur.execute(
+                                """
+                                SELECT accessory_id, name, price, stock_qty
+                                FROM accessories
+                                WHERE (name ILIKE %s OR accessory_id::text = %s)
+                                  AND stock_qty > 0 AND COALESCE(is_active, TRUE) = TRUE
+                                LIMIT 1;
+                                """,
+                                (f"%{nq}%", nq),
+                            )
+                            r = cur.fetchone()
+                            if r and not any(d["accessory_id"] == str(r["accessory_id"]) for d in accessory_details):
+                                p = Decimal(str(r["price"]))
+                                accessories_total += p
+                                accessory_details.append(
+                                    {
+                                        "accessory_id": str(r["accessory_id"]),
+                                        "name": r["name"],
+                                        "price": float(p),
+                                    }
+                                )
 
                 cake_subtotal = cake_base_total + accessories_total
 

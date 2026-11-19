@@ -1,4 +1,6 @@
 from fastapi import APIRouter
+from app.schemas.response_envelope import ApiResponse
+from app.services.pricing_service import PricingCalculationService
 
 from app.api.v1.endpoints import client
 from app.api.v1.endpoints import recommendation
@@ -11,6 +13,15 @@ from app.api.v1.endpoints import voice
 from app.api.v1.endpoints import feasibility_production
 
 api_router = APIRouter()
+
+# Authoritative Root Pricing Engine (/api/v1/pricing)
+@api_router.get("/pricing", response_model=ApiResponse, tags=["Pricing Engine"])
+def get_root_pricing_matrix():
+    """Retrieve authoritative live 5-part pricing matrix directly from PostgreSQL."""
+    return ApiResponse.success(
+        data=PricingCalculationService.get_catalog_pricing_matrix(),
+        message="Live pricing matrix retrieved successfully from PostgreSQL",
+    )
 
 # Actor 1: Customer Storefront & Studio (/api/v1/client)
 api_router.include_router(client.router, prefix="/client", tags=["Client (Customer)"])
