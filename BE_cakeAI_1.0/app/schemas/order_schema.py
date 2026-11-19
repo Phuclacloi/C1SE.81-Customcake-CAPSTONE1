@@ -37,6 +37,7 @@ class OrderCreateRequest(BaseModel):
     fulfillment_type: str = "HOME_DELIVERY"
     order_flow_type: Optional[str] = None
     delivery_address: str = "439 Phan Chau Trinh, Hai Chau, Da Nang"
+    distance_km: Optional[float] = None
     due_time: Optional[datetime] = None
     test_amount: Optional[float] = None
     recipient_name: Optional[str] = None

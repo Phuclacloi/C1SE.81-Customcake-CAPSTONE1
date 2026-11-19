@@ -25,7 +25,6 @@ class Cake(Base):
     # Relationships
     category = relationship("CakeCategory", back_populates="cakes")
     order_items = relationship("OrderItem", back_populates="cake")
-    accessories = relationship("Accessory", secondary="cake_accessories", back_populates="cakes")
 
     def __repr__(self):
         return f"<Cake {self.cake_name} ({self.base_price:,.0f} VND)>"

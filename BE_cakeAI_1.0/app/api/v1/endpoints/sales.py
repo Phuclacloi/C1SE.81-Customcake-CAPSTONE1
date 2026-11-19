@@ -1052,39 +1052,6 @@ def create_counter_ticket(req: CounterTicketCreateRequest):
                 kind = (item.item_type or "CAKE").upper().strip()
 
                 if kind == "ACCESSORY" or item.accessory_id:
-                    acc_row = None
-                    if item.accessory_id:
-                        try:
-                            UUID(str(item.accessory_id))
-                            cur.execute(
-                                "SELECT accessory_id, name, price, stock_qty FROM accessories WHERE accessory_id = %s FOR UPDATE;",
-                                (str(item.accessory_id),),
-                            )
-                            acc_row = cur.fetchone()
-                        except ValueError:
-                            acc_row = None
-                    if not acc_row and item.name:
-                        cur.execute(
-                            "SELECT accessory_id, name, price, stock_qty FROM accessories WHERE name ILIKE %s LIMIT 1 FOR UPDATE;",
-                            (f"%{item.name}%",),
-                        )
-                        acc_row = cur.fetchone()
-                    if not acc_row:
-                        raise HTTPException(status_code=404, detail=f"Accessory '{item.name or item.accessory_id}' not found.")
-
-                    if int(acc_row["stock_qty"] or 0) < qty:
-                        raise HTTPException(
-                            status_code=400,
-                            detail=f"Insufficient stock for accessory '{acc_row['name']}' (remaining: {acc_row['stock_qty']}).",
-                        )
-                    cur.execute(
-                        "UPDATE accessories SET stock_qty = GREATEST(0, stock_qty - %s) WHERE accessory_id = %s;",
-                        (qty, acc_row["accessory_id"]),
-                    )
-                    acc_price = Decimal(str(acc_row["price"]))
-                    computed_total += acc_price * qty
-                    has_ready_to_eat = True
-                    resolved_acc_notes.append(f"{qty}x {acc_row['name']}")
                     continue
 
                 # CAKE item lookup
@@ -2224,47 +2191,14 @@ def get_customer_addresses_sales(customer_id: str):
 
 @router.get("/catalog/cakes/{cake_id}/accessories", response_model=ApiResponse)
 def get_sales_cake_accessories(cake_id: str):
-    """Retrieve paired accessories for a catalog cake from cake_accessories table."""
-    with get_db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""
-                SELECT a.accessory_id, a.name, COALESCE(a.category, 'Toppers') as category,
-                       a.price, a.stock_qty, a.image_url, COALESCE(a.is_active, TRUE) as is_active
-                FROM cake_accessories ca
-                JOIN accessories a ON ca.accessory_id = a.accessory_id
-                WHERE ca.cake_id = %s::uuid AND COALESCE(a.is_active, TRUE) = TRUE
-                ORDER BY a.price ASC;
-            """, (cake_id,))
-            rows = cur.fetchall()
-            for r in rows:
-                r["accessory_id"] = str(r["accessory_id"])
-                r["id"] = str(r["accessory_id"])
-                r["price"] = float(r["price"])
-                r["stock_qty"] = int(r["stock_qty"])
-                r["is_active"] = bool(r["is_active"])
-    return ApiResponse.success(data=rows, message=f"Retrieved {len(rows)} paired accessories.")
+    """Accessories module removed; returns empty list."""
+    return ApiResponse.success(data=[], message="Accessories module removed.")
 
 
 @router.get("/accessories", response_model=ApiResponse)
 def get_sales_accessories():
-    """Retrieve all available accessories with real-time stock counts for Sales & POS."""
-    with get_db() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""
-                SELECT accessory_id, name, COALESCE(category, 'Toppers') as category,
-                       price, stock_qty, image_url, COALESCE(is_active, TRUE) as is_active
-                FROM accessories
-                WHERE COALESCE(is_active, TRUE) = TRUE
-                ORDER BY category ASC, name ASC;
-            """)
-            rows = cur.fetchall()
-            for r in rows:
-                r["id"] = str(r["accessory_id"])
-                r["accessory_id"] = str(r["accessory_id"])
-                r["price"] = float(r["price"])
-                r["stock_qty"] = int(r["stock_qty"])
-                r["is_active"] = bool(r["is_active"])
-    return ApiResponse.success(data=rows, message=f"Retrieved {len(rows)} active accessories for Sales.")
+    """Accessories module removed; returns empty list."""
+    return ApiResponse.success(data=[], message="Accessories module removed.")
 
 
 class CreateCakeModelRequest(BaseModel):
@@ -2463,30 +2397,6 @@ def get_sales_catalog_cakes():
             )
             rows = cur.fetchall()
 
-            cur.execute("""
-                SELECT ca.cake_id, a.accessory_id, a.name, COALESCE(a.category, 'Toppers') as category,
-                       a.price, a.stock_qty, a.image_url
-                FROM cake_accessories ca
-                JOIN accessories a ON ca.accessory_id = a.accessory_id
-                WHERE COALESCE(a.is_active, TRUE) = TRUE
-                ORDER BY a.price ASC;
-            """)
-            acc_links = cur.fetchall()
-            acc_by_cake = {}
-            for link in acc_links:
-                ck = str(link["cake_id"])
-                if ck not in acc_by_cake:
-                    acc_by_cake[ck] = []
-                acc_by_cake[ck].append({
-                    "id": str(link["accessory_id"]),
-                    "accessory_id": str(link["accessory_id"]),
-                    "name": link["name"],
-                    "category": link["category"],
-                    "price": float(link["price"]),
-                    "stock_qty": int(link["stock_qty"]),
-                    "image_url": link.get("image_url") or "",
-                })
-
     result = []
     for r in rows:
         cid = str(r["cake_id"])
@@ -2516,7 +2426,7 @@ def get_sales_catalog_cakes():
                 "prep_time_minutes": p_time,
                 "isPublished": bool(r["is_available"]),
                 "imgUrl": r["image_url"] or "/images/cakes/vanilla_bean_fresh_cream.jpg",
-                "accessories": acc_by_cake.get(cid, []),
+                "accessories": [],
             }
         )
 
@@ -2795,7 +2705,6 @@ def delete_sales_catalog_cake(cake_id: str):
             existing = cur.fetchone()
             if not existing:
                 return ApiResponse.error(message="Cake not found in database")
-            cur.execute("DELETE FROM cake_accessories WHERE cake_id = %s;", (existing["cake_id"],))
             cur.execute("UPDATE order_items SET cake_id = NULL WHERE cake_id = %s;", (existing["cake_id"],))
             cur.execute("DELETE FROM cakes WHERE cake_id = %s;", (existing["cake_id"],))
 

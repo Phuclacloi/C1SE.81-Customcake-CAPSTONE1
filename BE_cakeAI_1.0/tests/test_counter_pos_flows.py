@@ -53,17 +53,8 @@ def test_counter_pos_dual_mode_end_to_end():
                 """
             )
             preorder_cake = cur.fetchone()
-            cur.execute(
-                """
-                SELECT accessory_id, name, price, stock_qty
-                FROM accessories
-                WHERE stock_qty >= 2
-                LIMIT 1;
-                """
-            )
-            acc = cur.fetchone()
 
-    assert rte_cake and preorder_cake and acc
+    assert rte_cake and preorder_cake
     rte_id = str(rte_cake["cake_id"])
     rte_base = float(rte_cake["base_price"])
     orig_rte_stock = int(rte_cake["daily_stock"])
@@ -71,10 +62,6 @@ def test_counter_pos_dual_mode_end_to_end():
     pre_id = str(preorder_cake["cake_id"])
     pre_base = float(preorder_cake["base_price"])
     pre_img = str(preorder_cake.get("image_url") or "/images/cakes/vanilla_bean_fresh_cream.jpg")
-
-    acc_id = str(acc["accessory_id"])
-    acc_price = float(acc["price"])
-    orig_acc_stock = int(acc["stock_qty"])
 
     created_codes: list[str] = []
     created_ids: list[str] = []
@@ -119,12 +106,6 @@ def test_counter_pos_dual_mode_end_to_end():
                         "selected_size_cm": 16.0,
                         "unit_price": 1.0,
                     },
-                    {
-                        "item_type": "ACCESSORY",
-                        "accessory_id": acc_id,
-                        "qty": 1,
-                        "unit_price": 1.0,
-                    },
                 ],
             },
         )
@@ -137,14 +118,12 @@ def test_counter_pos_dual_mode_end_to_end():
         assert cash_data["order_flow_type"] == "READY_TO_EAT_ONLY"
         assert cash_data["fulfillment_type"] == "PICKUP"
         assert float(cash_data["shipping_fee"]) == 0.0
-        assert float(cash_data["grand_total"]) == rte_base + acc_price
+        assert float(cash_data["grand_total"]) == rte_base
 
         with get_db() as conn:
             with conn.cursor() as cur:
                 cur.execute("SELECT daily_stock FROM cakes WHERE cake_id = %s;", (rte_id,))
                 assert int(cur.fetchone()["daily_stock"]) == orig_rte_stock - 1
-                cur.execute("SELECT stock_qty FROM accessories WHERE accessory_id = %s;", (acc_id,))
-                assert int(cur.fetchone()["stock_qty"]) == orig_acc_stock - 1
                 cur.execute("SELECT frosting_color FROM order_items WHERE order_id = %s;", (cash_data["order_id"],))
                 assert cur.fetchone()["frosting_color"] is None
 
@@ -152,7 +131,7 @@ def test_counter_pos_dual_mode_end_to_end():
         pos_tx = next((t for t in rev_res["transactions"] if t["orderCode"] == cash_data["ticket_code"]), None)
         assert pos_tx is not None, "Cash Counter POS ticket missing from Sales Revenue TODAY!"
         assert pos_tx["channel"] == "Counter Walk-in POS"
-        assert float(pos_tx["amount"]) == rte_base + acc_price
+        assert float(pos_tx["amount"]) == rte_base
 
         # 3. Mode 2 Validation — PRE_ORDER must reject missing customer name / phone / address
         bad_guest = client.post(
@@ -314,7 +293,6 @@ def test_counter_pos_dual_mode_end_to_end():
         with get_db() as conn:
             with conn.cursor() as cur:
                 cur.execute("UPDATE cakes SET daily_stock = %s WHERE cake_id = %s;", (orig_rte_stock, rte_id))
-                cur.execute("UPDATE accessories SET stock_qty = %s WHERE accessory_id = %s;", (orig_acc_stock, acc_id))
                 if created_ids:
                     cur.execute(
                         "DELETE FROM qa_inspections WHERE production_task_id IN (SELECT production_task_id FROM production_tasks WHERE order_id = ANY(%s::uuid[]));",

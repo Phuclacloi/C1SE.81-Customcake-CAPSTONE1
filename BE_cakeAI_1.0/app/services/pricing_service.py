@@ -87,6 +87,7 @@ class PricingCalculationService:
     LETTERING_SURCHARGE = Decimal("0")
     FREE_DELIVERY_RADIUS_KM = Decimal("2.0")
     MAX_DELIVERY_RADIUS_KM = Decimal("10.0")
+    STANDARD_DELIVERY_FEE = Decimal("15000")
     SHIPPING_RATE_PER_KM = Decimal("10000")
     FREE_SHIPPING_SUBTOTAL_THRESHOLD = Decimal("500000")
     VAT_RATE = Decimal("0.10")
@@ -102,25 +103,6 @@ class PricingCalculationService:
                     row = cur.fetchone()
                     if row and row.get("setting_value"):
                         matrix = dict(row["setting_value"])
-                    cur.execute(
-                        """
-                        SELECT accessory_id, name, COALESCE(category, 'Toppers') as category, price, stock_qty, COALESCE(is_active, TRUE) as is_active
-                        FROM accessories
-                        ORDER BY created_at ASC, name ASC;
-                        """
-                    )
-                    acc_rows = cur.fetchall()
-                    matrix["accessories"] = [
-                        {
-                            "id": str(r["accessory_id"]),
-                            "name": r["name"],
-                            "category": r["category"],
-                            "unitPrice": float(r["price"]),
-                            "stockQty": int(r["stock_qty"]),
-                            "active": bool(r["is_active"]),
-                        }
-                        for r in acc_rows
-                    ]
         except Exception:
             pass
         return matrix
@@ -319,14 +301,12 @@ class PricingCalculationService:
                 "shipping_note": f"Free delivery within {cls.FREE_DELIVERY_RADIUS_KM}km of Central Atelier.",
             }
 
-        billable_km = dist - cls.FREE_DELIVERY_RADIUS_KM
-        fee = (billable_km * cls.SHIPPING_RATE_PER_KM).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
         return {
             "allowed": True,
-            "shipping_fee": fee,
+            "shipping_fee": cls.STANDARD_DELIVERY_FEE,
             "distance_km": float(dist),
             "free_shipping_applied": False,
-            "shipping_note": f"Metro Courier ({dist:.1f}km): Free first 2km + {billable_km:.1f}km x 10,000 VND/km.",
+            "shipping_note": f"Metro Courier ({dist:.1f}km): Standard delivery fee {int(cls.STANDARD_DELIVERY_FEE):,} VND.",
         }
 
     @classmethod
@@ -363,61 +343,6 @@ class PricingCalculationService:
 
         with get_db() as conn:
             with conn.cursor() as cur:
-                if accessory_ids:
-                    valid_uuids = []
-                    name_queries = []
-                    for aid in accessory_ids:
-                        try:
-                            from uuid import UUID
-                            UUID(str(aid))
-                            valid_uuids.append(str(aid))
-                        except Exception:
-                            name_queries.append(str(aid))
-
-                    if valid_uuids:
-                        cur.execute(
-                            """
-                            SELECT accessory_id, name, price, stock_qty
-                            FROM accessories
-                            WHERE accessory_id = ANY(%s::uuid[]) AND stock_qty > 0 AND COALESCE(is_active, TRUE) = TRUE;
-                            """,
-                            (valid_uuids,),
-                        )
-                        for r in cur.fetchall():
-                            p = Decimal(str(r["price"]))
-                            accessories_total += p
-                            accessory_details.append(
-                                {
-                                    "accessory_id": str(r["accessory_id"]),
-                                    "name": r["name"],
-                                    "price": float(p),
-                                }
-                            )
-
-                    if name_queries:
-                        for nq in name_queries:
-                            cur.execute(
-                                """
-                                SELECT accessory_id, name, price, stock_qty
-                                FROM accessories
-                                WHERE (name ILIKE %s OR accessory_id::text = %s)
-                                  AND stock_qty > 0 AND COALESCE(is_active, TRUE) = TRUE
-                                LIMIT 1;
-                                """,
-                                (f"%{nq}%", nq),
-                            )
-                            r = cur.fetchone()
-                            if r and not any(d["accessory_id"] == str(r["accessory_id"]) for d in accessory_details):
-                                p = Decimal(str(r["price"]))
-                                accessories_total += p
-                                accessory_details.append(
-                                    {
-                                        "accessory_id": str(r["accessory_id"]),
-                                        "name": r["name"],
-                                        "price": float(p),
-                                    }
-                                )
-
                 cake_subtotal = cake_base_total + accessories_total
 
                 if voucher_code and voucher_code.strip():
@@ -623,7 +548,8 @@ class PricingCalculationService:
             "shipping_policy": {
                 "free_radius_km": float(cls.FREE_DELIVERY_RADIUS_KM),
                 "max_radius_km": float(cls.MAX_DELIVERY_RADIUS_KM),
-                "rate_per_km_vnd": float(cls.SHIPPING_RATE_PER_KM),
+                "standard_delivery_fee_vnd": float(cls.STANDARD_DELIVERY_FEE),
+                "rate_per_km_vnd": float(cls.STANDARD_DELIVERY_FEE),
                 "free_shipping_subtotal_vnd": float(cls.FREE_SHIPPING_SUBTOTAL_THRESHOLD),
             },
             "max_daily_workshop_capacity": cls.MAX_DAILY_WORKSHOP_CAPACITY,

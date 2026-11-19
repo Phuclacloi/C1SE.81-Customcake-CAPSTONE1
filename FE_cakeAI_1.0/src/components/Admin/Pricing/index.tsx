@@ -45,14 +45,13 @@ interface PricingAccessory {
 
 export default function AdminPricingManagementView() {
   const [activeTab, setActiveTab] = useState<
-    "sizes" | "tiers" | "sponges" | "frostings" | "accessories"
+    "sizes" | "tiers" | "sponges" | "frostings"
   >("sizes");
 
   const [sizes, setSizes] = useState<PricingSize[]>([]);
   const [tiers, setTiers] = useState<PricingTier[]>([]);
   const [sponges, setSponges] = useState<PricingSponge[]>([]);
   const [frostings, setFrostings] = useState<PricingFrosting[]>([]);
-  const [accessories, setAccessories] = useState<PricingAccessory[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -65,16 +64,12 @@ export default function AdminPricingManagementView() {
   const [simTiers, setSimTiers] = useState<number>(1);
   const [simSpongeName, setSimSpongeName] = useState<string>("Classic Vanilla Sponge");
   const [simFrostingName, setSimFrostingName] = useState<string>("Swiss Vanilla Buttercream");
-  const [simAccessoryIds, setSimAccessoryIds] = useState<string[]>([]);
 
   // Add Item form controls
   const [newSpongeName, setNewSpongeName] = useState("");
   const [newSpongePrice, setNewSpongePrice] = useState<number>(20000);
   const [newFrostingName, setNewFrostingName] = useState("");
   const [newFrostingPrice, setNewFrostingPrice] = useState<number>(25000);
-  const [newAccName, setNewAccName] = useState("");
-  const [newAccCat, setNewAccCat] = useState("Candles & Toppers");
-  const [newAccPrice, setNewAccPrice] = useState<number>(20000);
 
   const fetchPricing = useCallback(async () => {
     setLoading(true);
@@ -86,7 +81,6 @@ export default function AdminPricingManagementView() {
         setTiers(json.data.tiers || []);
         setSponges(json.data.sponges || []);
         setFrostings(json.data.frostings || []);
-        setAccessories(json.data.accessories || []);
       }
     } catch {}
     setLoading(false);
@@ -103,7 +97,7 @@ export default function AdminPricingManagementView() {
     setSaving(true);
     setBannerMsg(null);
     try {
-      const payload = { sizes, tiers, sponges, frostings, accessories };
+      const payload = { sizes, tiers, sponges, frostings };
       const res = await fetch(`${API_BASE}/admin/pricing`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -116,7 +110,6 @@ export default function AdminPricingManagementView() {
           if (json.data.tiers) setTiers(json.data.tiers);
           if (json.data.sponges) setSponges(json.data.sponges);
           if (json.data.frostings) setFrostings(json.data.frostings);
-          if (json.data.accessories) setAccessories(json.data.accessories);
         }
         setBannerMsg(
           "Pricing matrix updated in PostgreSQL. Formulas synchronized with Studio & Checkout."
@@ -167,24 +160,6 @@ export default function AdminPricingManagementView() {
     setFrostings((prev) => prev.map((fr) => (fr.id === id ? { ...fr, active: !fr.active } : fr)));
   };
 
-  const handleAccessoryPriceChange = (id: string, val: number) => {
-    setAccessories((prev) =>
-      prev.map((acc) => (acc.id === id ? { ...acc, unitPrice: val } : acc))
-    );
-  };
-
-  const handleAccessoryStockChange = (id: string, val: number) => {
-    setAccessories((prev) =>
-      prev.map((acc) => (acc.id === id ? { ...acc, stockQty: val } : acc))
-    );
-  };
-
-  const handleAccessoryToggle = (id: string) => {
-    setAccessories((prev) =>
-      prev.map((acc) => (acc.id === id ? { ...acc, active: !acc.active } : acc))
-    );
-  };
-
   const handleAddSponge = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newSpongeName.trim()) return;
@@ -215,23 +190,6 @@ export default function AdminPricingManagementView() {
     setBannerMsg(`Added frosting finish "${newFr.name}". Click Save to persist.`);
   };
 
-  const handleAddAccessory = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newAccName.trim()) return;
-    const newAcc: PricingAccessory = {
-      id: `acc-${Date.now()}`,
-      name: newAccName.trim(),
-      category: newAccCat,
-      unitPrice: Number(newAccPrice),
-      stockQty: 50,
-      active: true,
-    };
-    setAccessories((prev) => [...prev, newAcc]);
-    setNewAccName("");
-    setNewAccPrice(20000);
-    setBannerMsg(`Added accessory "${newAcc.name}". Click Save to persist.`);
-  };
-
   // Live simulation calculate
   const simulatedBreakdown = (() => {
     const matchedSize = sizes.find((s) => s.diameterCm === simSizeCm) || sizes[0];
@@ -246,20 +204,10 @@ export default function AdminPricingManagementView() {
     const matchedFrosting = frostings.find((f) => f.name === simFrostingName) || frostings[0];
     const frostingFee = matchedFrosting ? Number(matchedFrosting.surchargePrice) : 0;
 
-    const accFee = accessories
-      .filter((a) => simAccessoryIds.includes(a.id))
-      .reduce((sum, a) => sum + Number(a.unitPrice), 0);
+    const total = sizeBase + tierFee + spongeFee + frostingFee;
 
-    const total = sizeBase + tierFee + spongeFee + frostingFee + accFee;
-
-    return { sizeBase, tierFee, spongeFee, frostingFee, accFee, total };
+    return { sizeBase, tierFee, spongeFee, frostingFee, total };
   })();
-
-  const toggleSimAccessory = (id: string) => {
-    setSimAccessoryIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
-  };
 
   return (
     <div className="w-full flex flex-col gap-4 font-sans">
@@ -267,7 +215,7 @@ export default function AdminPricingManagementView() {
       <section className="bg-white rounded-xl p-4 shadow-xs border border-[#7A3E2D]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="font-headline text-lg font-bold text-[#280006]">
-            5-Part Cake Pricing Matrix
+            4-Part Cake Pricing Matrix
           </h2>
         </div>
         <div className="flex items-center gap-2.5 flex-wrap shrink-0">
@@ -318,7 +266,6 @@ export default function AdminPricingManagementView() {
               { id: "tiers", label: `2. Tiers (${tiers.length})`, icon: "layers" },
               { id: "sponges", label: `3. Sponge Flavors (${sponges.length})`, icon: "cake" },
               { id: "frostings", label: `4. Frostings (${frostings.length})`, icon: "palette" },
-              { id: "accessories", label: `5. Accessories (${accessories.length})`, icon: "redeem" },
             ] as const
           ).map((t) => (
             <button
@@ -600,121 +547,6 @@ export default function AdminPricingManagementView() {
             </form>
           </div>
         )}
-
-        {/* Tab 5: Accessories */}
-        {activeTab === "accessories" && (
-          <div className="space-y-4">
-            <div className="w-full overflow-x-auto rounded-lg border border-[#7A3E2D]/15">
-              <table className="w-full border-collapse text-left text-xs">
-                <thead>
-                  <tr className="bg-[#F3EDE9] text-[#7A3E2D] text-[10px] font-bold uppercase tracking-wider h-10 border-b border-[#7A3E2D]/20">
-                    <th className="py-2.5 px-3.5">Accessory Embellishment</th>
-                    <th className="py-2.5 px-3.5">Category</th>
-                    <th className="py-2.5 px-3.5">Unit Price (VND)</th>
-                    <th className="py-2.5 px-3.5">Stock</th>
-                    <th className="py-2.5 px-3.5 text-center">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#7A3E2D]/10">
-                  {accessories.map((acc) => (
-                    <tr key={acc.id} className="hover:bg-[#FFF8F4]">
-                      <td className="py-3 px-3.5 font-bold text-[#280006] text-sm">{acc.name}</td>
-                      <td className="py-3 px-3.5 text-[#71594D]">{acc.category}</td>
-                      <td className="py-3 px-3.5">
-                        <input
-                          type="number"
-                          step="5000"
-                          value={acc.unitPrice}
-                          onChange={(e) =>
-                            handleAccessoryPriceChange(acc.id, Number(e.target.value))
-                          }
-                          className="w-32 px-3 py-1.5 rounded-lg border border-[#7A3E2D]/30 font-mono font-bold text-sm text-[#4C0816] bg-white"
-                        />
-                      </td>
-                      <td className="py-3 px-3.5">
-                        <input
-                          type="number"
-                          value={acc.stockQty}
-                          onChange={(e) =>
-                            handleAccessoryStockChange(acc.id, Number(e.target.value))
-                          }
-                          className="w-24 px-3 py-1.5 rounded-lg border border-[#7A3E2D]/30 font-mono text-sm text-[#280006] bg-white"
-                        />
-                      </td>
-                      <td className="py-3 px-3.5 text-center">
-                        <button
-                          type="button"
-                          onClick={() => handleAccessoryToggle(acc.id)}
-                          className={`px-3 py-1 rounded-full text-[10px] font-bold cursor-pointer ${
-                            acc.active
-                              ? "bg-[#D8F3DC] text-[#2D6A4F]"
-                              : "bg-stone-200 text-stone-600"
-                          }`}
-                        >
-                          {acc.active ? "ACTIVE" : "DISABLED"}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <form
-              onSubmit={handleAddAccessory}
-              className="p-3.5 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/20 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end"
-            >
-              <div className="sm:col-span-4">
-                <label className="block text-[10px] font-bold uppercase text-[#71594D] mb-1">
-                  New Accessory Name
-                </label>
-                <input
-                  type="text"
-                  value={newAccName}
-                  onChange={(e) => setNewAccName(e.target.value)}
-                  placeholder="e.g. Pearl Tiara Topper"
-                  className="w-full px-3 py-1.5 text-xs bg-white border border-[#7A3E2D]/30 rounded-lg"
-                  required
-                />
-              </div>
-              <div className="sm:col-span-3">
-                <label className="block text-[10px] font-bold uppercase text-[#71594D] mb-1">
-                  Category
-                </label>
-                <select
-                  value={newAccCat}
-                  onChange={(e) => setNewAccCat(e.target.value)}
-                  className="w-full px-3 py-1.5 text-xs bg-white border border-[#7A3E2D]/30 rounded-lg"
-                >
-                  <option value="Candles & Toppers">Candles &amp; Toppers</option>
-                  <option value="Sugar Figurines">Sugar Figurines</option>
-                  <option value="Packaging & Ribbons">Packaging &amp; Ribbons</option>
-                  <option value="Candies & Sweets">Candies &amp; Sweets</option>
-                </select>
-              </div>
-              <div className="sm:col-span-3">
-                <label className="block text-[10px] font-bold uppercase text-[#71594D] mb-1">
-                  Unit Price (VND)
-                </label>
-                <input
-                  type="number"
-                  step="5000"
-                  value={newAccPrice}
-                  onChange={(e) => setNewAccPrice(Number(e.target.value))}
-                  className="w-full px-3 py-1.5 text-xs font-mono bg-white border border-[#7A3E2D]/30 rounded-lg"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <button
-                  type="submit"
-                  className="w-full py-2 px-3 rounded-lg bg-[#4C0816] text-[#FFDEA4] text-xs font-bold cursor-pointer"
-                >
-                  + Add Item
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
       </section>
 
       {/* Pop-up Modal: Customer Price Simulator */}
@@ -807,33 +639,6 @@ export default function AdminPricingManagementView() {
                   ))}
                 </select>
               </div>
-
-              <div>
-                <label className="block text-[11px] font-bold uppercase text-[#71594D] mb-1">
-                  5. Optional Accessories
-                </label>
-                <div className="max-h-32 overflow-y-auto space-y-1.5 p-2.5 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/20">
-                  {accessories.map((acc) => (
-                    <label
-                      key={acc.id}
-                      className="flex items-center justify-between text-xs cursor-pointer"
-                    >
-                      <span className="flex items-center gap-2 truncate">
-                        <input
-                          type="checkbox"
-                          checked={simAccessoryIds.includes(acc.id)}
-                          onChange={() => toggleSimAccessory(acc.id)}
-                          className="accent-[#4C0816]"
-                        />
-                        <span className="truncate">{acc.name}</span>
-                      </span>
-                      <span className="font-mono text-[#4C0816] font-bold shrink-0">
-                        +{Number(acc.unitPrice).toLocaleString("vi-VN")} VND
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </div>
             </div>
 
             <div className="p-4 rounded-2xl bg-[#280006] text-[#FFF8F4] space-y-2 text-xs shadow-md">
@@ -853,12 +658,6 @@ export default function AdminPricingManagementView() {
                 <span>Sponge + Frosting:</span>
                 <span className="font-mono">
                   +{(simulatedBreakdown.spongeFee + simulatedBreakdown.frostingFee).toLocaleString("vi-VN")} VND
-                </span>
-              </div>
-              <div className="flex justify-between text-[#EDCDBE]">
-                <span>Accessories ({simAccessoryIds.length}):</span>
-                <span className="font-mono">
-                  +{simulatedBreakdown.accFee.toLocaleString("vi-VN")} VND
                 </span>
               </div>
               <div className="pt-2.5 border-t border-[#C9A45C]/30 flex items-center justify-between">

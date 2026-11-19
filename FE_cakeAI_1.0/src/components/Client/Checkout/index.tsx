@@ -19,18 +19,6 @@ import TimePicker, {
   formatTimeToEnglish,
 } from "./TimePicker";
 
-const DeliveryRouteMap = dynamic(() => import("./DeliveryRouteMap"), {
-  ssr: false,
-  loading: () => (
-    <div className="w-full h-64 rounded-2xl bg-[#F3EDE9] animate-pulse flex items-center justify-center text-xs text-[#71594D] border border-[#7A3E2D]/20">
-      <span className="flex items-center gap-2">
-        <span className="w-2 h-2 rounded-full bg-[#4C0816] animate-ping"></span>
-        <span>Loading Real-Time Delivery Route &amp; Maps...</span>
-      </span>
-    </div>
-  ),
-});
-
 interface DaNangLocation {
   name: string;
   address: string;
@@ -646,7 +634,7 @@ export default function CheckoutView() {
     return Math.min(appliedVoucher.value, rawCakeSubtotal);
   }, [isTest1dMode, appliedVoucher, rawCakeSubtotal]);
   const taxableBase = Math.max(0, cakeSubtotal - discountAmount);
-  const taxAmount = isTest1dMode ? 0 : Math.round(taxableBase * 0.1); // 10% VAT
+  const taxAmount = isTest1dMode ? 0 : Math.round(taxableBase * 0.1); // 10% VAT (State Tax Law)
 
   const isDelivery = fulfillmentType === "delivery";
   const isOver10Km = isDelivery && currentDistance > 10.0;
@@ -829,21 +817,11 @@ export default function CheckoutView() {
   const isSnackUnder100kDeliveryBlocked =
     !isTest1dMode && isDelivery && items.length > 0 && snackStatus.isUnderMinimum;
 
-  let standardDistanceFee = 0;
+  const standardDistanceFee = isDelivery && !isTest1dMode ? 15000 : 0;
   let calculatedShippingFee = 0;
 
   if (isDelivery && !isTest1dMode) {
-    if (currentDistance <= 2.0) {
-      standardDistanceFee = 0;
-    } else if (currentDistance <= 10.0) {
-      standardDistanceFee = Math.round((currentDistance - 2.0) * 10000);
-    } else {
-      standardDistanceFee = 0;
-    }
-
-    if (isOver10Km) {
-      calculatedShippingFee = 0;
-    } else if (isFreeShip500K) {
+    if (isOver10Km || isFreeShip500K || currentDistance <= 2.0) {
       calculatedShippingFee = 0;
     } else {
       calculatedShippingFee = standardDistanceFee;
@@ -999,7 +977,7 @@ export default function CheckoutView() {
               <div style="font-size:10.5px;color:#544243;">${invFulfillment === "pickup" ? "439 Phan Chau Trinh Flagship Boutique" : `${invDistance.toFixed(1)} km from 439 Phan Chau Trinh`}</div>
             </td>
             <td style="padding:8px 8px;border-bottom:1px solid #eadfd9;text-align:center;font-size:11.5px;">1</td>
-            <td style="padding:8px 10px;border-bottom:1px solid #eadfd9;text-align:right;color:#4C0816;font-weight:700;font-size:11.5px;">${invShipping === 0 ? "FREE" : `+${Number(invShipping).toLocaleString("vi-VN")}`}</td>
+            <td style="padding:8px 10px;border-bottom:1px solid #eadfd9;text-align:right;color:${invShipping === 0 ? "#2D6A4F" : "#4C0816"};font-weight:700;font-size:11.5px;">${invShipping === 0 ? "FREE" : `+${Number(invShipping).toLocaleString("vi-VN")} VND`}</td>
           </tr>
         </tbody>
       </table>
@@ -1149,6 +1127,7 @@ export default function CheckoutView() {
           district && !streetAddress.toLowerCase().includes(district.toLowerCase().trim())
             ? `${streetAddress}, ${district}`
             : streetAddress,
+        distance_km: isDelivery ? currentDistance : 0.0,
         due_time: targetDueIso,
         test_amount: isTest1dMode ? testAmountChoice : null,
         payment_method: paymentMethod,
@@ -1444,7 +1423,7 @@ export default function CheckoutView() {
             </div>
 
             <h1 className="font-headline text-3xl sm:text-4xl lg:text-5xl font-bold text-[#4C0816] tracking-tight">
-              {totalAmount.toLocaleString("vi-VN")} VND
+              {Number(invoiceSnapshot?.totalAmount ?? vietQrInfo?.amount ?? totalAmount).toLocaleString("vi-VN")} VND
             </h1>
             <p className="text-xs sm:text-sm text-[#544243] max-w-lg mx-auto mt-2 leading-relaxed">
               {locale === "vi"
@@ -1479,7 +1458,7 @@ export default function CheckoutView() {
                     src={
                       vietQrInfo?.qr_data_url ||
                       vietQrInfo?.sepay_qr_url ||
-                      `https://qr.sepay.vn/img?acc=0909322844&bank=VPBank&amount=${totalAmount}&des=${(createdOrderCode || displayOrderCode).replace(/#/g, "").replace(/-/g, "")}&template=qr_only`
+                      `https://qr.sepay.vn/img?acc=0909322844&bank=VPBank&amount=${Number(invoiceSnapshot?.totalAmount ?? vietQrInfo?.amount ?? totalAmount)}&des=${(createdOrderCode || displayOrderCode).replace(/#/g, "").replace(/-/g, "")}&template=qr_only`
                     }
                     alt="VietQR Napas 24/7 Payment Code"
                     className="w-full h-full object-contain"
@@ -1492,7 +1471,7 @@ export default function CheckoutView() {
                     href={
                       vietQrInfo?.qr_data_url ||
                       vietQrInfo?.sepay_qr_url ||
-                      `https://qr.sepay.vn/img?acc=0909322844&bank=VPBank&amount=${totalAmount}&des=${(createdOrderCode || displayOrderCode).replace(/#/g, "").replace(/-/g, "")}&template=qr_only`
+                      `https://qr.sepay.vn/img?acc=0909322844&bank=VPBank&amount=${Number(invoiceSnapshot?.totalAmount ?? vietQrInfo?.amount ?? totalAmount)}&des=${(createdOrderCode || displayOrderCode).replace(/#/g, "").replace(/-/g, "")}&template=qr_only`
                     }
                     target="_blank"
                     rel="noreferrer"
@@ -1505,13 +1484,14 @@ export default function CheckoutView() {
                   <button
                     type="button"
                     onClick={() => {
+                      const payable = Number(invoiceSnapshot?.totalAmount ?? vietQrInfo?.amount ?? totalAmount);
                       if (navigator.share) {
                         navigator.share({
                           title: "CustomCakeAI VietQR Invoice",
                           text:
                             locale === "vi"
-                              ? `Chuyển khoản thanh toán đơn ${orderCode} (${totalAmount.toLocaleString("vi-VN")} VND)`
-                              : `Payment transfer for Order ${orderCode} (${totalAmount.toLocaleString("vi-VN")} VND)`,
+                              ? `Chuyển khoản thanh toán đơn ${orderCode} (${payable.toLocaleString("vi-VN")} VND)`
+                              : `Payment transfer for Order ${orderCode} (${payable.toLocaleString("vi-VN")} VND)`,
                           url: window.location.href,
                         }).catch(() => {});
                       } else {
@@ -1807,8 +1787,8 @@ export default function CheckoutView() {
               <Icon name="check_circle" className="text-[16px]" />
               <span>
                 {locale === "vi"
-                  ? `Đơn #${orderCode.replace("#", "")} • ${totalAmount.toLocaleString("vi-VN")} VND • Đã xác nhận`
-                  : `Order #${orderCode.replace("#", "")} • ${totalAmount.toLocaleString("vi-VN")} VND • Confirmed via SePay Webhook`}
+                  ? `Đơn #${orderCode.replace("#", "")} • ${Number(invoiceSnapshot?.totalAmount ?? vietQrInfo?.amount ?? totalAmount).toLocaleString("vi-VN")} VND • Đã xác nhận`
+                  : `Order #${orderCode.replace("#", "")} • ${Number(invoiceSnapshot?.totalAmount ?? vietQrInfo?.amount ?? totalAmount).toLocaleString("vi-VN")} VND • Confirmed via SePay Webhook`}
               </span>
             </div>
 
@@ -1816,7 +1796,7 @@ export default function CheckoutView() {
             <p className="text-xs sm:text-sm text-[#544243] leading-relaxed px-2">
               {locale === "vi" ? (
                 <>
-                  Cảm ơn <strong className="text-[#1D1B19] font-semibold">{customerName}</strong>! Đơn bánh của bạn đã được ghi nhận và chuyển đến nhân viên tư vấn của tiệm để kiểm tra trước khi làm bánh.
+                  Cảm ơn <strong className="text-[#1D1B19] font-semibold">{customerName}</strong>! Đơn bánh của bạn đã được ghi nhận và chuyển đến nhân viên bán hàng (NV-BH) của tiệm để kiểm tra trước khi làm bánh.
                 </>
               ) : (
                 <>
@@ -2056,10 +2036,14 @@ export default function CheckoutView() {
                         </span>
                       </td>
                       <td className="py-2.5 px-2 text-center text-[#544243]">1</td>
-                      <td className="py-2.5 px-3 text-right text-[#4C0816] font-bold">
+                      <td className={`py-2.5 px-3 text-right font-bold ${
+                        (invoiceSnapshot?.shippingFee ?? calculatedShippingFee) === 0
+                          ? "text-[#2D6A4F]"
+                          : "text-[#4C0816]"
+                      }`}>
                         {(invoiceSnapshot?.shippingFee ?? calculatedShippingFee) === 0
-                          ? "FREE"
-                          : `+${Number(invoiceSnapshot?.shippingFee ?? calculatedShippingFee).toLocaleString("vi-VN")}`}
+                          ? (locale === "vi" ? "MIỄN PHÍ" : "FREE")
+                          : `+${Number(invoiceSnapshot?.shippingFee ?? calculatedShippingFee).toLocaleString("vi-VN")} VND`}
                       </td>
                     </tr>
                   </tbody>
@@ -2369,6 +2353,10 @@ export default function CheckoutView() {
                         ? locale === "vi"
                           ? "QUÁ 10KM"
                           : "EXCEEDS 10KM"
+                        : isFreeShip500K
+                        ? locale === "vi"
+                          ? "MIỄN PHÍ (≥ 500k)"
+                          : "FREE (≥ 500k)"
                         : `+${calculatedShippingFee.toLocaleString("vi-VN")} VND`}
                     </span>
                     <span className="text-xs text-[#71594D] font-medium">
@@ -2884,14 +2872,14 @@ export default function CheckoutView() {
                         referrerPolicy="no-referrer-when-downgrade"
                         src={
                           selectedPlaceInfo?.lat && selectedPlaceInfo?.lng
-                            ? `https://maps.google.com/maps?q=${selectedPlaceInfo.lat},${selectedPlaceInfo.lng}&t=&z=16&ie=UTF8&iwloc=B&output=embed`
+                            ? `https://maps.google.com/maps?q=${selectedPlaceInfo.lat},${selectedPlaceInfo.lng}&hl=en&t=&z=16&ie=UTF8&iwloc=B&output=embed`
                             : `https://maps.google.com/maps?q=${encodeURIComponent(
                                 (streetAddress || "439 Phan Chau Trinh") +
                                   (streetAddress.toLowerCase().includes("da nang")
                                     ? ""
                                     : ", Da Nang") +
                                   ", Vietnam"
-                              )}&t=&z=16&ie=UTF8&iwloc=B&output=embed`
+                              )}&hl=en&t=&z=16&ie=UTF8&iwloc=B&output=embed`
                         }
                         className="w-full h-full object-cover"
                       />
@@ -3001,7 +2989,7 @@ export default function CheckoutView() {
                               ? "Out of bounds"
                               : currentDistance <= 2.0
                               ? "Within free radius"
-                              : `+${(currentDistance - 2).toFixed(1)} km × 10,000 ₫`}
+                              : `+${standardDistanceFee.toLocaleString("vi-VN")} ₫ Standard Delivery`}
                           </span>
                           <span className="text-[10px] text-[#544243] block">
                             {isFreeShip500K
@@ -3565,7 +3553,7 @@ export default function CheckoutView() {
                       <span className="text-[#2D6A4F] font-bold">
                         {locale === "vi" ? "MIỄN PHÍ (Đơn ≥ 500k)" : "FREE (Order ≥ 500k)"}
                       </span>
-                    ) : calculatedShippingFee === 0 ? (
+                    ) : calculatedShippingFee === 0 || currentDistance <= 2.0 ? (
                       <span className="text-[#2D6A4F]">
                         {locale === "vi" ? "MIỄN PHÍ (≤ 2 km)" : "FREE (≤ 2 km)"}
                       </span>
