@@ -1,5 +1,6 @@
-import { redirect } from "next/navigation";
+import React from "react";
+import QaStation from "@/components/Decorator/QaStation";
 
-export default function DecoratorQaAliasPage() {
-  redirect("/decorator/board");
+export default function DecoratorQaPage() {
+  return <QaStation />;
 }

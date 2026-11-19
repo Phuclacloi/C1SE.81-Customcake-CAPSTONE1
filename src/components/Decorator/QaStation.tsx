@@ -34,12 +34,16 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
   const router = useRouter();
 
   // State
+  const [activeOrderId, setActiveOrderId] = useState<string>(orderId);
+  const [availableTasks, setAvailableTasks] = useState<any[]>([]);
   const [cakeDetail, setCakeDetail] = useState<CakeDetailData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const fileInputRef1 = useRef<HTMLInputElement>(null);
   const fileInputRef2 = useRef<HTMLInputElement>(null);
+  const file1Ref = useRef<File | null>(null);
+  const file2Ref = useRef<File | null>(null);
 
   const [photo1Url, setPhoto1Url] = useState(
     "https://lh3.googleusercontent.com/aida-public/AB6AXuBzG7giCg6L5u76Esn2P2MPZf4PUOYrMuviy1jR8EhKZi0smhvXgFEopus-UKS87GWQaWmUfXzxGFnGKTnQ8mbeRUksieFbF3F-qwLKWsvD3aExigzGomAafXXzTrLc5w5pS73bbWYW37aewNe45BhDOr3y5MUqrsaGz2WcY_aIclvKIFPIF4svjerMMXwtcYpi0nOZXuzMGjnLGmkS_np6FyRCi3M14_9WIIfd-ga-6Dhbm2MEQOE"
@@ -66,7 +70,22 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
     const loadDetail = async () => {
       setIsLoading(true);
       try {
-        const data = await decoratorService.fetchCakeDetail(orderId);
+        // Fetch active tasks from DB to support direct /decorator/qa navigation
+        const tasks = await decoratorService.fetchTasks();
+        if (mounted && tasks && tasks.length > 0) {
+          setAvailableTasks(tasks);
+        }
+
+        let targetId = activeOrderId;
+        let data = await decoratorService.fetchCakeDetail(targetId);
+
+        // If targetId not found directly in DB, fallback to the first active decorator task
+        if (!data && tasks && tasks.length > 0) {
+          targetId = tasks[0].id;
+          setActiveOrderId(targetId);
+          data = await decoratorService.fetchCakeDetail(targetId);
+        }
+
         if (mounted && data) {
           setCakeDetail(data);
           if (data.cake_pic) setPhoto1Url(data.cake_pic);
@@ -82,23 +101,47 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
     return () => {
       mounted = false;
     };
-  }, [orderId]);
+  }, [activeOrderId]);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>, photoNumber: 1 | 2) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>, photoNumber: 1 | 2) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const result = event.target?.result as string;
-      if (photoNumber === 1) {
-        setPhoto1Url(result);
-        showToast("✓ Turntable cake photo uploaded successfully!");
-      } else {
-        setPhoto2Url(result);
-        showToast("✓ Packaged gift box photo uploaded successfully!");
+
+    if (photoNumber === 1) file1Ref.current = file;
+    else file2Ref.current = file;
+
+    // Immediately display preview from local file
+    const localUrl = URL.createObjectURL(file);
+    if (photoNumber === 1) setPhoto1Url(localUrl);
+    else setPhoto2Url(localUrl);
+
+    showToast(`Uploading photo ${photoNumber}...`);
+    try {
+      const uploadRes = await decoratorService.uploadQaPhoto(file);
+      if (uploadRes.success && uploadRes.url) {
+        if (photoNumber === 1) setPhoto1Url(uploadRes.url);
+        else setPhoto2Url(uploadRes.url);
+        showToast(`✓ Photo ${photoNumber} saved to database repository!`);
+        return;
       }
-    };
-    reader.readAsDataURL(file);
+      // If server upload failed, fallback to dataURL so submit-qa will decode & persist
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const result = event.target?.result as string;
+        if (photoNumber === 1) setPhoto1Url(result);
+        else setPhoto2Url(result);
+        showToast(`✓ Photo ${photoNumber} loaded locally`);
+      };
+      reader.readAsDataURL(file);
+    } catch {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const result = event.target?.result as string;
+        if (photoNumber === 1) setPhoto1Url(result);
+        else setPhoto2Url(result);
+      };
+      reader.readAsDataURL(file);
+    }
   };
 
   const showToast = (msg: string) => {
@@ -114,15 +157,41 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
     }
   };
 
+  const resolveImagePayload = async (url: string, file: File | null): Promise<string> => {
+    if (!url.startsWith("blob:")) return url;
+    if (file) {
+      try {
+        const up = await decoratorService.uploadQaPhoto(file);
+        if (up.success && up.url) return up.url;
+      } catch {
+        // Fallback to dataURL
+      }
+      return new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = () => resolve(url);
+        reader.readAsDataURL(file);
+      });
+    }
+    return url;
+  };
+
   const handleConfirmAndHandoff = async () => {
     setIsSubmitting(true);
-    showToast("Recording QA inspection dossier...");
-    const targetTaskId = cakeDetail?.production_task_id || orderId;
+    showToast("Recording QA inspection dossier to PostgreSQL...");
+    const targetTaskId = cakeDetail?.production_task_id || activeOrderId || orderId;
+
     try {
+      // Ensure no blob: URLs are sent; convert to uploaded static path or base64
+      const [finalPhoto1, finalPhoto2] = await Promise.all([
+        resolveImagePayload(photo1Url, file1Ref.current),
+        resolveImagePayload(photo2Url, file2Ref.current),
+      ]);
+
       const res = await decoratorService.submitQaInspection({
         taskId: targetTaskId,
-        cakePicUrl: photo1Url,
-        boxPicUrl: photo2Url,
+        cakePicUrl: finalPhoto1,
+        boxPicUrl: finalPhoto2,
         notes: handoverNote,
       });
       if (res.success) {
@@ -202,14 +271,27 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
           <div className="flex flex-col gap-3 pb-6 border-b border-[#7A3E2D]/15">
             <div className="flex flex-wrap items-center gap-2">
               <span className="bg-[#4C0816] text-[#FFFFFF] font-mono text-xs font-bold px-3 py-1 rounded-md shadow-sm tracking-wide">
-                #{orderId.replace("#", "")}
+                #{cakeDetail?.order_code?.replace("#", "") || activeOrderId.replace("#", "")}
               </span>
+              {availableTasks.length > 1 && (
+                <select
+                  value={activeOrderId}
+                  onChange={(e) => setActiveOrderId(e.target.value)}
+                  className="bg-[#F3EDE9] text-[#4C0816] font-mono text-xs font-bold px-2 py-1 rounded-md border border-[#7A3E2D]/20 cursor-pointer"
+                >
+                  {availableTasks.map((t: any) => (
+                    <option key={t.id} value={t.id}>
+                      {t.code} - {t.cakeName}
+                    </option>
+                  ))}
+                </select>
+              )}
               <span className="bg-[#FFDEA4] text-[#261900] text-xs font-bold px-3 py-1 rounded-full border border-[#C9A45C]">
                 Stage 4: Mandatory QA Gate
               </span>
               <span className="bg-[#FFDAD6] text-[#93000A] text-xs font-bold px-3 py-1 rounded-lg border border-[#FFB4AB] flex items-center gap-1">
                 <Schedule className="w-3.5 h-3.5" />
-                <span>Due: 14:00 Today</span>
+                <span>Due: {cakeDetail?.due_time || "14:00 Today"}</span>
               </span>
               <span className="bg-[#F3EDE9] text-[#71594D] text-xs font-bold px-3 py-1 rounded-full">
                 {removeVietnameseTones(cakeDetail?.customer_name || 'Valued Patron')} ({cakeDetail?.customer_phone || '0905 123 456'})
@@ -220,11 +302,6 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
               <h1 className="font-headline text-2xl sm:text-3xl font-bold text-[#280006] tracking-tight">
                 Upload 2 Mandatory QA Photos (Finished Cake &amp; Gift Box)
               </h1>
-              <p className="text-xs sm:text-sm text-[#71594D] mt-1 max-w-4xl leading-relaxed">
-                Please capture 2 clear photos before sending cake to the front counter. Both photos
-                are published directly to the customer's live tracking timeline and verified
-                by sales at dispatch.
-              </p>
             </div>
           </div>
 
@@ -248,45 +325,40 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
               </div>
 
               {/* Preview Frame */}
-              <div className="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-[#FFFFFF] shadow-inner flex items-center justify-center border border-[#7A3E2D]/15">
+              <div 
+                onClick={() => handleRetake(1)}
+                className="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-[#FFFFFF] shadow-inner flex items-center justify-center border border-[#7A3E2D]/15 cursor-pointer group/frame"
+                title="Click to Upload / Change Photo 1"
+              >
                 <img
                   src={photo1Url}
                   alt="Finished cake on turntable"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  className="w-full h-full object-cover group-hover/frame:scale-105 transition-transform duration-500"
                 />
-                <div className="absolute bottom-3 left-3 bg-[#280006]/90 backdrop-blur-sm text-[#FFF8F4] px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1.5 shadow">
+                <div className="absolute inset-0 bg-black/20 opacity-0 group-hover/frame:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
+                  <span className="bg-[#4C0816]/90 text-white text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5 shadow-lg">
+                    <PhotoCamera className="w-4 h-4" />
+                    <span>Upload New Photo</span>
+                  </span>
+                </div>
+                <div className="absolute bottom-3 left-3 bg-[#280006]/90 backdrop-blur-sm text-[#FFF8F4] px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1.5 shadow pointer-events-none">
                   <span className="w-2 h-2 rounded-full bg-[#FFDEA4]"></span>
                   <span>Captured: 13:42 Today • 4.2 MB</span>
                 </div>
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={(e) => {
+                    e.stopPropagation();
                     setZoomTarget({
                       url: photo1Url,
                       title: "1. Finished Cake on Turntable",
-                    })
-                  }
+                    });
+                  }}
                   className="absolute top-3 right-3 bg-[#4C0816]/90 hover:bg-[#4C0816] text-white w-8 h-8 rounded-lg flex items-center justify-center backdrop-blur-sm transition-all shadow"
                   title="Inspect Zoom"
                 >
                   <ZoomIn className="w-4 h-4" />
                 </button>
-              </div>
-
-              {/* Checklist */}
-              <div className="bg-[#FFFFFF] rounded-xl p-3.5 text-xs space-y-1.5 border border-[#7A3E2D]/10">
-                <div className="flex items-center gap-2 text-[#280006] font-medium">
-                  <CheckCircle className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>
-                    {cakeDetail?.lettering_text?.trim()
-                      ? `Clear angle displaying verbatim lettering: “${cakeDetail.lettering_text.trim()}”`
-                      : "Clean finish without inscription verified"}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 text-[#280006] font-medium">
-                  <CheckCircle className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>Gold acrylic topper and candle placement verified</span>
-                </div>
               </div>
 
               {/* Actions */}
@@ -333,41 +405,40 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
               </div>
 
               {/* Preview Frame */}
-              <div className="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-[#FFFFFF] shadow-inner flex items-center justify-center border border-[#7A3E2D]/15">
+              <div 
+                onClick={() => handleRetake(2)}
+                className="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-[#FFFFFF] shadow-inner flex items-center justify-center border border-[#7A3E2D]/15 cursor-pointer group/frame"
+                title="Click to Upload / Change Photo 2"
+              >
                 <img
                   src={photo2Url}
                   alt="Packaged cake in luxury gift box"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  className="w-full h-full object-cover group-hover/frame:scale-105 transition-transform duration-500"
                 />
-                <div className="absolute bottom-3 left-3 bg-[#280006]/90 backdrop-blur-sm text-[#FFF8F4] px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1.5 shadow">
+                <div className="absolute inset-0 bg-black/20 opacity-0 group-hover/frame:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
+                  <span className="bg-[#4C0816]/90 text-white text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5 shadow-lg">
+                    <PhotoCamera className="w-4 h-4" />
+                    <span>Upload New Photo</span>
+                  </span>
+                </div>
+                <div className="absolute bottom-3 left-3 bg-[#280006]/90 backdrop-blur-sm text-[#FFF8F4] px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1.5 shadow pointer-events-none">
                   <span className="w-2 h-2 rounded-full bg-[#FFDEA4]"></span>
                   <span>Captured: 13:45 Today • 3.8 MB</span>
                 </div>
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={(e) => {
+                    e.stopPropagation();
                     setZoomTarget({
                       url: photo2Url,
                       title: "2. Packaged Cake in Gift Box with Ribbon",
-                    })
-                  }
+                    });
+                  }}
                   className="absolute top-3 right-3 bg-[#4C0816]/90 hover:bg-[#4C0816] text-white w-8 h-8 rounded-lg flex items-center justify-center backdrop-blur-sm transition-all shadow"
                   title="Inspect Zoom"
                 >
                   <ZoomIn className="w-4 h-4" />
                 </button>
-              </div>
-
-              {/* Checklist */}
-              <div className="bg-[#FFFFFF] rounded-xl p-3.5 text-xs space-y-1.5 border border-[#7A3E2D]/10">
-                <div className="flex items-center gap-2 text-[#280006] font-medium">
-                  <CheckCircle className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>Transparent acrylic box securely fastened with ribbon bow</span>
-                </div>
-                <div className="flex items-center gap-2 text-[#280006] font-medium">
-                  <CheckCircle className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>Cutlery knife and safety candle accessory securely attached</span>
-                </div>
               </div>
 
               {/* Actions */}

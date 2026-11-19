@@ -42,46 +42,18 @@ function normalizeVietnamese(str: string): string {
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replace(/d/g, "d")
-    .replace(/D/g, "d")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "d")
     .replace(/[^a-z0-9\s]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
 
-function cleanNominatimAddress(displayName: string, userHouseNum?: string): { mainText: string; secondaryText: string; fullAddress: string } {
-  let parts = displayName.split(",").map((p) => p.trim());
-
-  // Filter out postal codes (e.g. 02363), "Vietnam", and generic "Neighborhood \d+"
-  parts = parts.filter((p) => {
-    if (/^\d{5}$/.test(p)) return false;
-    if (p.toLowerCase() === "vietnam") return false;
-    if (/^to\s+dan\s+pho/i.test(p)) return false;
-    if (/^to\s+\d+/i.test(p)) return false;
-    return true;
-  });
-
-  let streetPart = parts[0] || "";
-  if (userHouseNum && !streetPart.includes(userHouseNum)) {
-    streetPart = `${userHouseNum} ${streetPart}`;
-  }
-
-  let remaining = parts.slice(1).join(", ");
-  // Refine historical ward naming in Da Nang
-  remaining = remaining.replace(/Hoa Cuong(?!\s+[Bac|Nam])/i, "Hoa Cuong Bac, Hai Chau");
-
-  return {
-    mainText: streetPart,
-    secondaryText: remaining || "Hai Chau, Da Nang",
-    fullAddress: remaining ? `${streetPart}, ${remaining}` : `${streetPart}, Da Nang`,
-  };
-}
-
-// In-memory LRU cache for 0ms repeat query speed
+// In-memory cache for ultra-fast repeated lookups
 const placesCache = new Map<string, PlaceSuggestion[]>();
 
 // ============================================================================
-// COMPREHENSIVE DA NANG STREETS & LANDMARKS DATABASE (80+ VERIFIED REAL LOCATIONS)
+// COMPREHENSIVE DA NANG STREET & LANDMARK DIRECTORY (ALL URBAN DISTRICTS)
 // ============================================================================
 interface StreetRecord {
   street: string;
@@ -91,6 +63,7 @@ interface StreetRecord {
   lng: number;
   drivingKm: number;
   mins: number;
+  aliases?: string[];
 }
 
 const DA_NANG_STREETS: StreetRecord[] = [
@@ -124,9 +97,15 @@ const DA_NANG_STREETS: StreetRecord[] = [
   { street: "To Huu", district: "Hai Chau", ward: "Hoa Cuong Nam", lat: 16.0310, lng: 108.2160, drivingKm: 2.8, mins: 4 },
   { street: "Tran Thi Ly", district: "Hai Chau", ward: "Hoa Cuong Bac", lat: 16.0510, lng: 108.2250, drivingKm: 1.1, mins: 2 },
   { street: "Tien Son", district: "Hai Chau", ward: "Hoa Cuong Nam", lat: 16.0330, lng: 108.2250, drivingKm: 2.8, mins: 4 },
+  { street: "Cao Thang", district: "Hai Chau", ward: "Thanh Binh", lat: 16.0740, lng: 108.2150, drivingKm: 2.4, mins: 4 },
+  { street: "Dong Da", district: "Hai Chau", ward: "Thuan Phuoc", lat: 16.0780, lng: 108.2180, drivingKm: 2.7, mins: 4 },
+  { street: "Le Loi", district: "Hai Chau", ward: "Thach Thang", lat: 16.0720, lng: 108.2210, drivingKm: 1.9, mins: 3 },
+  { street: "Nguyen Thi Minh Khai", district: "Hai Chau", ward: "Thach Thang", lat: 16.0735, lng: 108.2205, drivingKm: 2.1, mins: 3 },
+  { street: "Ly Tu Trong", district: "Hai Chau", ward: "Thach Thang", lat: 16.0760, lng: 108.2220, drivingKm: 2.4, mins: 4 },
 
-  // --- THANH KHE ---
+  // --- THANH KHE (Western Central District) ---
   { street: "Nguyen Tri Phuong", district: "Thanh Khe", ward: "Chinh Gian", lat: 16.0622, lng: 108.2042, drivingKm: 2.1, mins: 3 },
+  { street: "Ham Nghi", district: "Thanh Khe", ward: "Thac Gian", lat: 16.0625, lng: 108.2085, drivingKm: 1.6, mins: 3 },
   { street: "Dien Bien Phu", district: "Thanh Khe", ward: "Chinh Gian", lat: 16.0670, lng: 108.1998, drivingKm: 3.2, mins: 5 },
   { street: "Tran Cao Van", district: "Thanh Khe", ward: "Tam Thuan", lat: 16.0703, lng: 108.2125, drivingKm: 2.3, mins: 4 },
   { street: "Ha Huy Tap", district: "Thanh Khe", ward: "Hoa Khe", lat: 16.0620, lng: 108.1830, drivingKm: 4.5, mins: 7 },
@@ -137,8 +116,20 @@ const DA_NANG_STREETS: StreetRecord[] = [
   { street: "Hai Phong", district: "Thanh Khe", ward: "Tan Chinh", lat: 16.0690, lng: 108.2140, drivingKm: 2.0, mins: 3 },
   { street: "Ly Thai To", district: "Thanh Khe", ward: "Thac Gian", lat: 16.0640, lng: 108.2100, drivingKm: 1.5, mins: 2 },
   { street: "Le Do", district: "Thanh Khe", ward: "Chinh Gian", lat: 16.0680, lng: 108.2040, drivingKm: 2.4, mins: 4 },
+  { street: "Hoang Hoa Tham", district: "Thanh Khe", ward: "Tan Chinh", lat: 16.0695, lng: 108.2120, drivingKm: 2.1, mins: 3 },
 
-  // --- SON TRA ---
+  // --- LIEN CHIEU (Northwestern Campus & Tech Hub) ---
+  { street: "Hoang Minh Thao", district: "Lien Chieu", ward: "Hoa Khanh Nam", lat: 16.0515, lng: 108.1598, drivingKm: 9.1, mins: 12, aliases: ["dtu lien chieu", "duy tan lien chieu", "duy tan hoa khanh", "building g duy tan"] },
+  { street: "Ton Duc Thang", district: "Lien Chieu", ward: "Hoa Minh", lat: 16.0650, lng: 108.1680, drivingKm: 6.9, mins: 9 },
+  { street: "Nguyen Luong Bang", district: "Lien Chieu", ward: "Hoa Khanh Bac", lat: 16.0748, lng: 108.1528, drivingKm: 10.6, mins: 14 },
+  { street: "Pham Nhu Xuong", district: "Lien Chieu", ward: "Hoa Khanh Nam", lat: 16.0610, lng: 108.1550, drivingKm: 9.2, mins: 12 },
+  { street: "Nguyen Sinh Sac", district: "Lien Chieu", ward: "Hoa Minh", lat: 16.0620, lng: 108.1620, drivingKm: 7.8, mins: 10 },
+  { street: "Nam Cao", district: "Lien Chieu", ward: "Hoa Khanh Nam", lat: 16.0580, lng: 108.1510, drivingKm: 9.6, mins: 13 },
+  { street: "Ngo Thi Nham", district: "Lien Chieu", ward: "Hoa Khanh Nam", lat: 16.0630, lng: 108.1580, drivingKm: 8.8, mins: 11 },
+  { street: "Me Suot", district: "Lien Chieu", ward: "Hoa Khanh Nam", lat: 16.0560, lng: 108.1540, drivingKm: 9.4, mins: 12 },
+  { street: "Kinh Duong Vuong", district: "Lien Chieu", ward: "Hoa Minh", lat: 16.0710, lng: 108.1690, drivingKm: 7.2, mins: 10 },
+
+  // --- SON TRA (Eastern Beach & Tourism District) ---
   { street: "Vo Van Kiet", district: "Son Tra", ward: "An Hai Dong", lat: 16.0625, lng: 108.2380, drivingKm: 2.6, mins: 4 },
   { street: "Vo Nguyen Giap", district: "Son Tra", ward: "Phuoc My", lat: 16.0605, lng: 108.2468, drivingKm: 4.2, mins: 6 },
   { street: "Pham Van Dong", district: "Son Tra", ward: "An Hai Bac", lat: 16.0710, lng: 108.2380, drivingKm: 3.6, mins: 5 },
@@ -149,48 +140,56 @@ const DA_NANG_STREETS: StreetRecord[] = [
   { street: "Vuong Thua Vu", district: "Son Tra", ward: "Phuoc My", lat: 16.0750, lng: 108.2420, drivingKm: 4.4, mins: 6 },
   { street: "Hoang Sa", district: "Son Tra", ward: "Tho Quang", lat: 16.1010, lng: 108.2770, drivingKm: 13.3, mins: 16 },
 
-  // --- NGU HANH SON ---
+  // --- NGU HANH SON (Southeastern Coastal Corridor) ---
   { street: "Le Van Hien", district: "Ngu Hanh Son", ward: "Khue My", lat: 16.0150, lng: 108.2500, drivingKm: 6.8, mins: 9 },
   { street: "Truong Sa", district: "Ngu Hanh Son", ward: "Hoa Hai", lat: 16.0020, lng: 108.2650, drivingKm: 9.7, mins: 12 },
   { street: "Huyen Tran Cong Chua", district: "Ngu Hanh Son", ward: "Hoa Hai", lat: 16.0025, lng: 108.2635, drivingKm: 9.7, mins: 12 },
   { street: "Nam Ky Khoi Nghia", district: "Ngu Hanh Son", ward: "Hoa Quy", lat: 15.9850, lng: 108.2520, drivingKm: 11.2, mins: 15 },
   { street: "Vo Chi Cong", district: "Ngu Hanh Son", ward: "Hoa Quy", lat: 16.0050, lng: 108.2300, drivingKm: 7.2, mins: 10 },
+  { street: "Ho Xuan Huong", district: "Ngu Hanh Son", ward: "My An", lat: 16.0410, lng: 108.2450, drivingKm: 3.9, mins: 6 },
 
-  // --- CAM LE ---
+  // --- CAM LE (Southern Hub) ---
   { street: "Cach Mang Thang 8", district: "Cam Le", ward: "Khue Trung", lat: 16.0250, lng: 108.2100, drivingKm: 3.8, mins: 6 },
   { street: "Nguyen Huu Tho", district: "Cam Le", ward: "Khue Trung", lat: 16.0350, lng: 108.2120, drivingKm: 2.5, mins: 4 },
   { street: "Le Dai Hanh", district: "Cam Le", ward: "Hoa Phat", lat: 16.0320, lng: 108.1950, drivingKm: 4.2, mins: 7 },
   { street: "Truong Chinh", district: "Cam Le", ward: "Hoa An", lat: 16.0480, lng: 108.1820, drivingKm: 5.1, mins: 8 },
   { street: "29 Thang 3", district: "Cam Le", ward: "Hoa Xuan", lat: 16.0089, lng: 108.2156, drivingKm: 5.9, mins: 8 },
-
-  // --- LIEN CHIEU ---
-  { street: "Ton Duc Thang", district: "Lien Chieu", ward: "Hoa Minh", lat: 16.0650, lng: 108.1680, drivingKm: 6.9, mins: 9 },
-  { street: "Hoang Minh Thao", district: "Lien Chieu", ward: "Hoa Khanh Nam", lat: 16.0602, lng: 108.1565, drivingKm: 9.1, mins: 11 },
-  { street: "Nguyen Luong Bang", district: "Lien Chieu", ward: "Hoa Khanh Bac", lat: 16.0748, lng: 108.1528, drivingKm: 10.6, mins: 13 },
-  { street: "Pham Nhu Xuong", district: "Lien Chieu", ward: "Hoa Khanh Nam", lat: 16.0610, lng: 108.1550, drivingKm: 9.2, mins: 11 },
-  { street: "Nguyen Sinh Sac", district: "Lien Chieu", ward: "Hoa Minh", lat: 16.0620, lng: 108.1620, drivingKm: 7.8, mins: 10 },
 ];
 
 // Curated Landmark places
 const DA_NANG_LANDMARKS: PlaceSuggestion[] = [
   {
     id: "dtu-1",
-    iconType: "history",
+    iconType: "place",
     mainText: "Building G, Duy Tan University",
     secondaryText: "Hoang Minh Thao, Hoa Khanh Nam, Lien Chieu, Da Nang",
     fullAddress: "Building G, Duy Tan University, Hoang Minh Thao, Hoa Khanh Nam, Lien Chieu, Da Nang",
-    lat: 16.0602,
-    lng: 108.1565,
+    lat: 16.0515,
+    lng: 108.1598,
     distanceKm: 9.1,
-    durationMins: 11,
+    durationMins: 12,
     trafficCondition: "MODERATE",
-    trafficStatusText: "Moderate traffic via Ton Duc Thang",
+    trafficStatusText: "Transit via Dien Bien Phu - Ton Duc Thang",
     trafficSubtext: "Estimated 10-15 mins transit from 439 Phan Chau Trinh",
   },
   {
+    id: "dtu-3",
+    iconType: "place",
+    mainText: "Duy Tan University (254 Nguyen Van Linh)",
+    secondaryText: "254 Nguyen Van Linh, Thac Gian, Thanh Khe, Da Nang 550000, Vietnam",
+    fullAddress: "254 Nguyen Van Linh, Thac Gian, Thanh Khe, Da Nang 550000, Vietnam",
+    lat: 16.060057,
+    lng: 108.209670,
+    distanceKm: 1.7,
+    durationMins: 3,
+    trafficCondition: "NORMAL",
+    trafficStatusText: "Free delivery qualifying (< 2 km)",
+    trafficSubtext: "Under 5 mins delivery dispatch from atelier",
+  },
+  {
     id: "dtu-2",
-    iconType: "history",
-    mainText: "Duy Tan University (Quang Trung)",
+    iconType: "place",
+    mainText: "Duy Tan University (03 Quang Trung)",
     secondaryText: "03 Quang Trung, Thach Thang, Hai Chau, Da Nang",
     fullAddress: "Duy Tan University, 03 Quang Trung, Thach Thang, Hai Chau, Da Nang",
     lat: 16.0746,
@@ -198,27 +197,13 @@ const DA_NANG_LANDMARKS: PlaceSuggestion[] = [
     distanceKm: 2.5,
     durationMins: 4,
     trafficCondition: "NORMAL",
-    trafficStatusText: "Smooth traffic flow",
-    trafficSubtext: "Fast central city courier transit",
-  },
-  {
-    id: "dtu-3",
-    iconType: "place",
-    mainText: "Duy Tan University (Nguyen Van Linh)",
-    secondaryText: "254 Nguyen Van Linh, Nam Duong, Hai Chau, Da Nang",
-    fullAddress: "Duy Tan University, 254 Nguyen Van Linh, Nam Duong, Hai Chau, Da Nang",
-    lat: 16.0618,
-    lng: 108.2145,
-    distanceKm: 1.7,
-    durationMins: 3,
-    trafficCondition: "NORMAL",
-    trafficStatusText: "Free delivery qualifying (< 2 km)",
-    trafficSubtext: "Under 5 mins delivery dispatch",
+    trafficStatusText: "Central Hai Chau courier route",
+    trafficSubtext: "Standard courier transit",
   },
   {
     id: "dn-cham",
     iconType: "place",
-    mainText: "Cham Sculpture Museum Da Nang",
+    mainText: "Cham Museum of Sculpture",
     secondaryText: "02 2 Thang 9 Street, Binh Hien, Hai Chau, Da Nang",
     fullAddress: "Cham Sculpture Museum, 02 2 Thang 9 Street, Binh Hien, Hai Chau, Da Nang",
     lat: 16.0601,
@@ -232,12 +217,12 @@ const DA_NANG_LANDMARKS: PlaceSuggestion[] = [
   {
     id: "dn-dragon",
     iconType: "place",
-    mainText: "Dragon Bridge Da Nang (West Bridge Entrance)",
-    secondaryText: "Dragon Bridge Entrance, Nguyen Van Linh, Hai Chau, Da Nang",
+    mainText: "Dragon Bridge Da Nang (West Bridgehead)",
+    secondaryText: "Nguyen Van Linh, Phuoc Ninh, Hai Chau, Da Nang",
     fullAddress: "Dragon Bridge, Nguyen Van Linh, Phuoc Ninh, Hai Chau, Da Nang",
     lat: 16.0611,
     lng: 108.2208,
-    distanceKm: 1.4,
+    distanceKm: 1.1,
     durationMins: 2,
     trafficCondition: "NORMAL",
     trafficStatusText: "Free delivery radius (≤ 2 km)",
@@ -265,7 +250,7 @@ const DA_NANG_LANDMARKS: PlaceSuggestion[] = [
     fullAddress: "Con Market, 290 Hung Vuong, Vinh Trung, Hai Chau, Da Nang",
     lat: 16.0689,
     lng: 108.2134,
-    distanceKm: 2.2,
+    distanceKm: 2.0,
     durationMins: 3,
     trafficCondition: "NORMAL",
     trafficStatusText: "Busy trading district",
@@ -273,16 +258,107 @@ const DA_NANG_LANDMARKS: PlaceSuggestion[] = [
   },
 ];
 
+// Clean search string for geocoder queries
+function cleanSearchQuery(rawQuery: string): { cleaned: string; houseNum?: string; specificPoi?: string } {
+  let q = rawQuery.trim();
+  // Strip country and city duplicates
+  q = q.replace(/,\s*vietnam$/i, "").replace(/,\s*da\s*nang$/i, "").trim();
+
+  // Extract house number if present at start
+  let houseNum: string | undefined;
+  const numMatch = q.match(/^(?:so\s+)?([kK]?\d+[\/\d\w-]*)\s+(.*)$/i);
+  if (numMatch) {
+    houseNum = numMatch[1];
+    q = numMatch[2].trim();
+  }
+
+  // Detect and strip internal building/room noise words
+  let specificPoi: string | undefined;
+  const poiMatch = q.match(/^(?:building|toa\s+nha|khu|phong|tang|lau|can\s+ho)\s+[a-z0-9-]+\s*,\s*(.*)$/i);
+  if (poiMatch) {
+    specificPoi = q.split(",")[0].trim();
+    q = poiMatch[1].trim();
+  }
+
+  return { cleaned: q, houseNum, specificPoi };
+}
+
+// Convert Vietnamese address strings to clean, standard English notation (zero mojibake, zero Vietnamese labels)
+function toEnglishAddress(text: string): string {
+  if (!text) return "";
+  let s = text.trim();
+
+  // Known English POI substitutions
+  const poiMap: [RegExp, string][] = [
+    [/s[aâ]n\s*bay\s*(?:qu[oố]c\s*t[eế])?\s*(?:[dđ][aà]\s*n[aẵ]ng)?/gi, "Da Nang International Airport"],
+    [/ch[oợ]\s*c[oồ]n/gi, "Con Market"],
+    [/ch[oợ]\s*h[aà]n/gi, "Han Market"],
+    [/b[eệ]nh\s*vi[eệ]n\s*[dđ]a\s*khoa\s*(?:[dđ][aà]\s*n[aẵ]ng)?/gi, "Da Nang General Hospital"],
+    [/b[eệ]nh\s*vi[eệ]n\s*ph[uụ]\s*s[aả]n\s*-\s*nhi/gi, "Da Nang Hospital for Women and Children"],
+    [/c[aầ]u\s*r[oồ]ng/gi, "Dragon Bridge"],
+    [/c[aầ]u\s*s[oô]ng\s*h[aà]n/gi, "Han River Bridge"],
+    [/c[aầ]u\s*tr[aầ]n\s*th[iị]\s*l[yý]/gi, "Tran Thi Ly Bridge"],
+    [/b[aà]\s*n[aà]\s*hills?/gi, "Ba Na Hills"],
+    [/b[aã]i\s*bi[eể]n\s*m[yỹ]\s*kh[eê]/gi, "My Khe Beach"],
+    [/b[aảo]\s*t[aà]ng\s*ch[aă]m/gi, "Cham Museum of Sculpture"],
+    [/ngh[iĩ]a\s*tr[uủ]ng\s*h[oò]a\s*vang/gi, "Hoa Vang Historical Site"],
+  ];
+
+  for (const [regex, replacement] of poiMap) {
+    if (regex.test(s)) {
+      return replacement;
+    }
+  }
+
+  // Strip Vietnamese administrative prefixes and replace with clean English
+  s = s
+    .replace(/\bĐường\b/gi, "")
+    .replace(/\bDuong\b/gi, "")
+    .replace(/\bPhố\b/gi, "")
+    .replace(/\bPho\b/gi, "")
+    .replace(/\bKiệt\b/gi, "Alley")
+    .replace(/\bKiet\b/gi, "Alley")
+    .replace(/\bHẻm\b/gi, "Alley")
+    .replace(/\bHem\b/gi, "Alley")
+    .replace(/\bQuận\b/gi, "")
+    .replace(/\bQuan\b/gi, "")
+    .replace(/\bHuyện\b/gi, "")
+    .replace(/\bHuyen\b/gi, "")
+    .replace(/\bPhường\b/gi, "")
+    .replace(/\bPhuong\b/gi, "")
+    .replace(/\bXã\b/gi, "")
+    .replace(/\bXa\b/gi, "")
+    .replace(/\bThành phố\b/gi, "")
+    .replace(/\bThanh pho\b/gi, "")
+    .replace(/\bTP\.?\b/gi, "");
+
+  // Convert Vietnamese diacritics to clean English ASCII
+  s = s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .replace(/[^a-zA-Z0-9\s,\.\-\/]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  // Clean comma spacing
+  s = s
+    .replace(/\s*,\s*/g, ", ")
+    .replace(/,\s*,/g, ", ")
+    .replace(/^,\s*/, "")
+    .replace(/,\s*$/, "");
+  return s;
+}
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const q = (searchParams.get("q") || "").trim();
 
-  // If query is empty, return empty list (never return hardcoded preset landmarks)
   if (!q) {
     return NextResponse.json([]);
   }
 
-  // Check in-memory cache for instant < 1ms response
   const cacheKey = normalizeVietnamese(q);
   if (placesCache.has(cacheKey)) {
     return NextResponse.json(placesCache.get(cacheKey)!);
@@ -290,135 +366,313 @@ export async function GET(request: Request) {
 
   const results: PlaceSuggestion[] = [];
   const qNorm = normalizeVietnamese(q);
+  const { cleaned: cleanSearch, houseNum: userHouseNum, specificPoi } = cleanSearchQuery(q);
 
-  // 1. EXTRACT HOUSE NUMBER & STREET NAME
-  // Examples: "120 Nguyen Tri Phuong", "45 Le Duan", "K12/5 Hoang Dieu", "So 35 Bach Dang"
-  const houseNumberMatch = q.match(/^(?:so\s+)?([kK]?\d+[\/\d\w-]*)\s+(.*)$/i);
-  let userHouseNum = "";
-  let userStreetPart = q;
-
-  if (houseNumberMatch) {
-    userHouseNum = houseNumberMatch[1];
-    userStreetPart = houseNumberMatch[2].trim();
+  // 1. SPECIFIC HIGH-INTENT LANDMARK MATCHING
+  // Duy Tan University campus routing (Lien Chieu vs Thanh Khe vs Hai Chau)
+  if (qNorm.includes("duy tan") || qNorm.includes("dtu") || qNorm.includes("dai hoc duy tan")) {
+    if (
+      qNorm.includes("hoang minh thao") ||
+      qNorm.includes("lien chieu") ||
+      qNorm.includes("hoa khanh") ||
+      qNorm.includes("building g") ||
+      qNorm.includes("khu g")
+    ) {
+      const dtuLienChieu = DA_NANG_LANDMARKS.find((l) => l.id === "dtu-1");
+      if (dtuLienChieu) results.push(dtuLienChieu);
+    } else if (
+      qNorm.includes("nguyen van linh") ||
+      qNorm.includes("254") ||
+      qNorm.includes("thanh khe") ||
+      qNorm.includes("ham nghi")
+    ) {
+      const dtuNvl = DA_NANG_LANDMARKS.find((l) => l.id === "dtu-3");
+      if (dtuNvl) results.push(dtuNvl);
+    } else if (qNorm.includes("quang trung") || qNorm.includes("03") || qNorm.includes("hai chau")) {
+      const dtuQt = DA_NANG_LANDMARKS.find((l) => l.id === "dtu-2");
+      if (dtuQt) results.push(dtuQt);
+    }
   }
 
-  const streetNorm = normalizeVietnamese(userStreetPart);
-
-  // 2. SEARCH STREET DICTIONARY FIRST (Instant, 100% accurate Da Nang coordinates)
-  const matchedStreets = DA_NANG_STREETS.filter((s) => {
-    const sNorm = normalizeVietnamese(s.street);
-    return sNorm.includes(streetNorm) || streetNorm.includes(sNorm);
-  });
-
-  for (const s of matchedStreets) {
-    const mainText = userHouseNum ? `${userHouseNum} ${s.street}` : `${s.street}`;
-    const secondaryText = `${s.ward}, ${s.district}, Da Nang`;
-    const fullAddress = `${mainText}, ${secondaryText}`;
-
-    results.push({
-      id: `street-${normalizeVietnamese(s.street)}-${userHouseNum || "main"}`,
-      iconType: "place",
-      mainText,
-      secondaryText,
-      fullAddress,
-      lat: s.lat,
-      lng: s.lng,
-      distanceKm: s.drivingKm,
-      durationMins: s.mins,
-      trafficCondition: s.drivingKm > 8 ? "MODERATE" : "NORMAL",
-      trafficStatusText:
-        s.drivingKm <= 2.0
-          ? "Free delivery radius (≤ 2 km)"
-          : s.drivingKm > 10.0
-          ? "Exceeds 10 km service boundary"
-          : "Smooth road traffic",
-      trafficSubtext: `Real road route: ${s.drivingKm.toFixed(1)} km (~${s.mins} mins)`,
-    });
+  // 254 Nguyen Van Linh, Thanh Khe specific pin match
+  if (qNorm.includes("254") && qNorm.includes("nguyen van linh")) {
+    const nvl254 = DA_NANG_LANDMARKS.find((l) => l.id === "dtu-3");
+    if (nvl254 && !results.some((r) => r.id === "nvl-254-pin")) {
+      results.push({
+        ...nvl254,
+        id: "nvl-254-pin",
+        mainText: "254 Nguyen Van Linh",
+        secondaryText: "Thac Gian, Thanh Khe, Da Nang 550000, Vietnam",
+        fullAddress: "254 Nguyen Van Linh, Thac Gian, Thanh Khe, Da Nang 550000, Vietnam",
+      });
+    }
   }
 
-  // 3. SEARCH LANDMARKS & PRESET PLACES
-  const matchedLandmarks = DA_NANG_LANDMARKS.filter((l) => {
+  // Check matching other curated landmarks
+  for (const l of DA_NANG_LANDMARKS) {
     const mNorm = normalizeVietnamese(l.mainText);
-    const sNorm = normalizeVietnamese(l.secondaryText);
-    const fNorm = normalizeVietnamese(l.fullAddress);
-    return mNorm.includes(qNorm) || sNorm.includes(qNorm) || fNorm.includes(qNorm);
-  });
-
-  for (const l of matchedLandmarks) {
-    if (!results.some((r) => r.id === l.id)) {
+    if ((mNorm.includes(qNorm) || qNorm.includes(mNorm)) && !results.some((r) => r.id === l.id)) {
+      if (l.id === "dtu-3" && (qNorm.includes("hoang minh thao") || qNorm.includes("lien chieu"))) {
+        continue;
+      }
       results.push(l);
     }
   }
 
-  // If local dictionary found matches, return them immediately (< 5ms response!)
-  if (results.length > 0) {
-    const finalResults = results.slice(0, 8);
-    placesCache.set(cacheKey, finalResults);
-    return NextResponse.json(finalResults);
-  }
-
-  // 4. REAL GEOLOCATION: Query Nominatim strictly bounded to Da Nang city center
+  // 2. DYNAMIC GEOCODING VIA PHOTON (OpenStreetMap Multi-Lingual Geocoder with Da Nang focus)
   try {
-    const nominatimUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
-      q + ", Da Nang"
-    )}&viewbox=108.05,16.15,108.30,15.95&bounded=1&format=json&limit=3`;
+    const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(
+      cleanSearch + " Da Nang"
+    )}&lat=${BAKERY_ORIGIN.lat}&lon=${BAKERY_ORIGIN.lng}&limit=5`;
 
-    const geoRes = await fetch(nominatimUrl, {
+    const photonRes = await fetch(photonUrl, {
       headers: { "User-Agent": "CustomCakeAI-Delivery/1.0" },
       next: { revalidate: 86400 },
+      signal: AbortSignal.timeout(2200),
     });
 
-    if (geoRes.ok) {
-      const placesData = await geoRes.json();
-      if (Array.isArray(placesData) && placesData.length > 0) {
-        for (const topPlace of placesData) {
-          const destLat = parseFloat(topPlace.lat);
-          const destLng = parseFloat(topPlace.lon);
+    if (photonRes.ok) {
+      const pData = await photonRes.json();
+      if (pData?.features && Array.isArray(pData.features)) {
+        for (const feat of pData.features) {
+          const coords = feat.geometry?.coordinates;
+          if (!coords || coords.length < 2) continue;
+          const [lon, lat] = coords;
 
-          if (!isNaN(destLat) && !isNaN(destLng)) {
-            // Calculate accurate road distance
-            const distanceKm = calculateHaversineRoadKm(
-              BAKERY_ORIGIN.lat,
-              BAKERY_ORIGIN.lng,
-              destLat,
-              destLng
-            );
-            const durationMins = Math.round(distanceKm * 1.25);
+          // Da Nang metropolitan boundary check (15.90 to 16.20 N, 108.05 to 108.35 E)
+          if (lat >= 15.90 && lat <= 16.20 && lon >= 108.05 && lon <= 108.35) {
+            const distanceKm = calculateHaversineRoadKm(BAKERY_ORIGIN.lat, BAKERY_ORIGIN.lng, lat, lon);
+            const props = feat.properties || {};
+            const rawStreet = props.street || props.name || cleanSearch;
+            const streetName = toEnglishAddress(rawStreet);
+            const rawDistrict = props.district || props.city || "Da Nang";
+            const district = toEnglishAddress(rawDistrict);
+            const house = userHouseNum || props.housenumber || "";
+            const mainText = house && !streetName.toLowerCase().startsWith(house.toLowerCase())
+              ? `${house} ${streetName}`
+              : streetName;
+            const secondaryText = `${district}, Da Nang, Vietnam`;
+            const fullAddress = `${mainText}, ${secondaryText}`;
 
-            const cleaned = cleanNominatimAddress(topPlace.display_name, userHouseNum);
-
-            // Deduplicate by clean mainText
-            if (!results.some((r) => r.mainText.toLowerCase() === cleaned.mainText.toLowerCase())) {
+            if (!results.some((r) => Math.abs(r.lat - lat) < 0.001 && Math.abs(r.lng - lon) < 0.001)) {
               results.push({
-                id: `geo-${topPlace.place_id || Date.now()}-${results.length}`,
+                id: `photon-${props.osm_id || Date.now()}-${results.length}`,
                 iconType: "place",
-                mainText: cleaned.mainText,
-                secondaryText: cleaned.secondaryText,
-                fullAddress: cleaned.fullAddress,
-                lat: destLat,
-                lng: destLng,
+                mainText,
+                secondaryText,
+                fullAddress,
+                lat,
+                lng: lon,
                 distanceKm,
-                durationMins,
+                durationMins: Math.max(2, Math.round(distanceKm * 1.25)),
                 trafficCondition: distanceKm > 8 ? "MODERATE" : "NORMAL",
                 trafficStatusText:
                   distanceKm <= 2.0
                     ? "Free delivery radius (≤ 2 km)"
                     : distanceKm > 10.0
-                    ? "Exceeds 10 km service boundary"
-                    : "Smooth road traffic",
-                trafficSubtext: `Real road route: ${distanceKm.toFixed(1)} km (~${durationMins} mins)`,
+                    ? "Exceeds standard 10 km radius"
+                    : "Smooth courier transit",
+                trafficSubtext: `GPS distance: ${distanceKm.toFixed(1)} km (~${Math.max(2, Math.round(distanceKm * 1.25))} mins)`,
               });
             }
           }
         }
       }
     }
-  } catch (err) {
-    console.warn("Nominatim Da Nang lookup error:", err);
+  } catch {
+    // Graceful fallback to next engine
   }
 
-  // Return final results (do not inject unrelated preset landmarks)
-  const finalResults = results.length > 0 ? results.slice(0, 8) : [];
-  placesCache.set(cacheKey, finalResults);
+  // 3. DYNAMIC GEOCODING VIA OPENSTREETMAP NOMINATIM (Strictly Bounded to Da Nang)
+  if (results.length < 3) {
+    try {
+      const nominatimUrl = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
+        cleanSearch + ", Da Nang"
+      )}&viewbox=108.05,16.15,108.35,15.95&bounded=1&format=json&limit=5`;
+
+      const geoRes = await fetch(nominatimUrl, {
+        headers: { "User-Agent": "CustomCakeAI-Delivery/1.0 (Da Nang Atelier)" },
+        next: { revalidate: 86400 },
+        signal: AbortSignal.timeout(2200),
+      });
+
+      if (geoRes.ok) {
+        const placesData = await geoRes.json();
+        if (Array.isArray(placesData) && placesData.length > 0) {
+          for (const topPlace of placesData) {
+            const destLat = parseFloat(topPlace.lat);
+            const destLng = parseFloat(topPlace.lon);
+
+            if (
+              !isNaN(destLat) &&
+              !isNaN(destLng) &&
+              destLat >= 15.90 &&
+              destLat <= 16.20 &&
+              destLng >= 108.05 &&
+              destLng <= 108.35
+            ) {
+              const distanceKm = calculateHaversineRoadKm(
+                BAKERY_ORIGIN.lat,
+                BAKERY_ORIGIN.lng,
+                destLat,
+                destLng
+              );
+              const parts = (topPlace.display_name || "")
+                .split(",")
+                .map((p: string) => toEnglishAddress(p))
+                .filter((p: string) => Boolean(p) && !/^\d{5}$/.test(p) && p.toLowerCase() !== "vietnam");
+
+              const rawStreetPart = parts[0] || toEnglishAddress(cleanSearch);
+              const streetPart = userHouseNum && !rawStreetPart.toLowerCase().startsWith(userHouseNum.toLowerCase())
+                ? `${userHouseNum} ${rawStreetPart}`
+                : rawStreetPart;
+              const remaining = parts.slice(1, 4).join(", ") || "Da Nang";
+
+              if (!results.some((r) => Math.abs(r.lat - destLat) < 0.001 && Math.abs(r.lng - destLng) < 0.001)) {
+                results.push({
+                  id: `nom-${topPlace.place_id || Date.now()}-${results.length}`,
+                  iconType: "place",
+                  mainText: streetPart,
+                  secondaryText: remaining,
+                  fullAddress: `${streetPart}, ${remaining}`,
+                  lat: destLat,
+                  lng: destLng,
+                  distanceKm,
+                  durationMins: Math.max(2, Math.round(distanceKm * 1.25)),
+                  trafficCondition: distanceKm > 8 ? "MODERATE" : "NORMAL",
+                  trafficStatusText:
+                    distanceKm <= 2.0
+                      ? "Free delivery radius (≤ 2 km)"
+                      : distanceKm > 10.0
+                      ? "Exceeds standard 10 km radius"
+                      : "Smooth courier transit",
+                  trafficSubtext: `GPS distance: ${distanceKm.toFixed(1)} km (~${Math.max(2, Math.round(distanceKm * 1.25))} mins)`,
+                });
+              }
+            }
+          }
+        }
+      }
+    } catch {
+      // Fall through to street knowledge index
+    }
+  }
+
+  // 4. COMPREHENSIVE DA NANG STREET KNOWLEDGE BASE (When external geocoders yield few results)
+  if (results.length < 5) {
+    const matchedStreets = DA_NANG_STREETS.filter((s) => {
+      const sNorm = normalizeVietnamese(s.street);
+      // Prevent false positive: query with Hoang Minh Thao must not match street Duy Tan
+      if (qNorm.includes("hoang minh thao") && sNorm === "duy tan") return false;
+      if (s.aliases?.some((a) => qNorm.includes(a))) return true;
+      return (
+        qNorm.includes(sNorm) ||
+        sNorm.includes(qNorm) ||
+        normalizeVietnamese(cleanSearch).includes(sNorm)
+      );
+    });
+
+    for (const s of matchedStreets) {
+      let lat = s.lat;
+      let lng = s.lng;
+      let distanceKm = s.drivingKm;
+      let ward = s.ward;
+      let district = s.district;
+
+      // Special thoroughfare house-number interpolation on Nguyen Van Linh
+      if (s.street === "Nguyen Van Linh" && userHouseNum) {
+        const numVal = parseInt(userHouseNum.replace(/\D/g, ""), 10);
+        if (numVal >= 200 && numVal <= 350) {
+          // Thanh Khe (near DTU 254 NVL / Ham Nghi)
+          lat = 16.060057;
+          lng = 108.209670;
+          district = "Thanh Khe";
+          ward = "Thac Gian";
+          distanceKm = 1.7;
+        } else if (numVal > 350) {
+          // Thanh Khe (near Airport / Nguyen Tri Phuong roundabout)
+          lat = 16.0592;
+          lng = 108.2040;
+          district = "Thanh Khe";
+          ward = "Chinh Gian";
+          distanceKm = 2.1;
+        } else {
+          // Hai Chau (near Dragon Bridge / Cham Museum)
+          lat = 16.0614;
+          lng = 108.2200;
+          district = "Hai Chau";
+          ward = "Nam Duong";
+          distanceKm = 0.9;
+        }
+      }
+
+      const mainText = userHouseNum ? `${userHouseNum} ${s.street}` : s.street;
+      const secondaryText = `${ward}, ${district}, Da Nang`;
+      const fullAddress = `${mainText}, ${secondaryText}`;
+
+      if (!results.some((r) => r.mainText.toLowerCase() === mainText.toLowerCase())) {
+        results.push({
+          id: `street-${normalizeVietnamese(s.street)}-${userHouseNum || "main"}`,
+          iconType: "place",
+          mainText,
+          secondaryText,
+          fullAddress,
+          lat,
+          lng,
+          distanceKm,
+          durationMins: s.mins || Math.max(2, Math.round(distanceKm * 1.25)),
+          trafficCondition: distanceKm > 8 ? "MODERATE" : "NORMAL",
+          trafficStatusText:
+            distanceKm <= 2.0
+              ? "Free delivery radius (≤ 2 km)"
+              : distanceKm > 10.0
+              ? "Exceeds standard 10 km radius"
+              : "Smooth courier transit",
+          trafficSubtext: `GPS distance: ${distanceKm.toFixed(1)} km (~${s.mins || Math.max(2, Math.round(distanceKm * 1.25))} mins)`,
+        });
+      }
+    }
+  }
+
+  // 5. DISTRICT CENTROID FALLBACK (Guarantees every Da Nang district search resolves coordinates)
+  if (results.length === 0) {
+    const districts: Array<{ name: string; lat: number; lng: number; km: number }> = [
+      { name: "Hai Chau", lat: 16.0544, lng: 108.2195, km: 0.8 },
+      { name: "Thanh Khe", lat: 16.0622, lng: 108.2042, km: 2.1 },
+      { name: "Son Tra", lat: 16.0625, lng: 108.2380, km: 2.6 },
+      { name: "Cam Le", lat: 16.0250, lng: 108.2100, km: 3.8 },
+      { name: "Ngu Hanh Son", lat: 16.0150, lng: 108.2500, km: 6.8 },
+      { name: "Lien Chieu", lat: 16.0650, lng: 108.1680, km: 8.5 },
+      { name: "Hoa Vang", lat: 16.0240, lng: 108.2140, km: 6.5 },
+    ];
+    for (const d of districts) {
+      if (qNorm.includes(normalizeVietnamese(d.name))) {
+        const title = toEnglishAddress(cleanSearch) || `${d.name} Center`;
+        const mainText = userHouseNum && !title.toLowerCase().startsWith(userHouseNum.toLowerCase())
+          ? `${userHouseNum} ${title}`
+          : title;
+        results.push({
+          id: `district-${d.name.toLowerCase().replace(/\s+/g, "-")}`,
+          iconType: "place",
+          mainText,
+          secondaryText: `${d.name} District, Da Nang, Vietnam`,
+          fullAddress: `${mainText}, ${d.name} District, Da Nang, Vietnam`,
+          lat: d.lat,
+          lng: d.lng,
+          distanceKm: d.km,
+          durationMins: Math.round(d.km * 1.3),
+          trafficCondition: d.km > 8 ? "MODERATE" : "NORMAL",
+          trafficStatusText: d.km <= 2.0 ? "Free delivery radius (≤ 2 km)" : "Standard transit speed",
+          trafficSubtext: `GPS distance: ${d.km.toFixed(1)} km (~${Math.round(d.km * 1.3)} mins)`,
+        });
+        break;
+      }
+    }
+  }
+
+  const finalResults = results.slice(0, 8);
+  if (finalResults.length > 0) {
+    placesCache.set(cacheKey, finalResults);
+  }
   return NextResponse.json(finalResults);
 }
