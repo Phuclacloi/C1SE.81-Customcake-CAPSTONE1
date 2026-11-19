@@ -2983,3 +2983,104 @@ def get_sales_revenue_overview(time_range: Optional[str] = "TODAY"):
         },
         message="Sales revenue overview loaded successfully",
     )
+
+
+class DelayApologyRequest(BaseModel):
+    note: Optional[str] = None
+    actor_role: Optional[str] = "STAFF"
+
+
+@router.post("/orders/{order_id}/send-delay-apology", response_model=ApiResponse)
+def send_order_delay_apology(order_id: str, req: Optional[DelayApologyRequest] = None):
+    """
+    Send a warm, cute apology email directly to the exact email address recorded
+    on an overdue/delayed order, promising priority completion as soon as possible.
+    """
+    clean_id = (order_id or "").strip().replace("#", "")
+    is_uuid = False
+    try:
+        UUID(clean_id)
+        is_uuid = True
+    except ValueError:
+        is_uuid = False
+
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            if is_uuid:
+                cur.execute(
+                    """
+                    SELECT o.order_id, o.order_code, o.user_id,
+                           COALESCE(NULLIF(TRIM(o.notification_email), ''), u.email) AS recipient_email
+                    FROM orders o
+                    LEFT JOIN users u ON o.user_id = u.user_id
+                    WHERE o.order_id = %s::uuid
+                    LIMIT 1;
+                    """,
+                    (clean_id,),
+                )
+            else:
+                cur.execute(
+                    """
+                    SELECT o.order_id, o.order_code, o.user_id,
+                           COALESCE(NULLIF(TRIM(o.notification_email), ''), u.email) AS recipient_email
+                    FROM orders o
+                    LEFT JOIN users u ON o.user_id = u.user_id
+                    WHERE UPPER(REPLACE(o.order_code, '#', '')) = UPPER(%s)
+                    LIMIT 1;
+                    """,
+                    (clean_id,),
+                )
+            order = cur.fetchone()
+            if not order:
+                raise HTTPException(status_code=404, detail=f"Order '{order_id}' not found.")
+
+            order_code = str(order["order_code"])
+            recipient_email = str(order.get("recipient_email") or "").strip()
+            if not recipient_email:
+                raise HTTPException(status_code=400, detail=f"Order #{order_code} has no customer email address on file.")
+
+            note_text = (
+                (req.note or "").strip()
+                if req and req.note
+                else "We sincerely apologize for the slight delay — our pastry team has prioritized your cake and will complete it as soon as possible!"
+            )
+
+            if order.get("user_id"):
+                cur.execute(
+                    """
+                    INSERT INTO notifications (user_id, title, message, type, link_url)
+                    VALUES (%s, %s, %s, 'ORDER_STATUS', %s);
+                    """,
+                    (
+                        order["user_id"],
+                        f"Priority Update for Order #{order_code}",
+                        note_text,
+                        f"/track?code={order_code}",
+                    ),
+                )
+
+    log_system_audit(
+        actor_name="Atelier Production Team",
+        actor_role=(req.actor_role if req and req.actor_role else "STAFF"),
+        action_category="DELAY_APOLOGY_EMAIL",
+        action_title="Delay Apology Email Dispatched",
+        target_ref=f"Order #{order_code}",
+        details=f"Sent cute delay apology email for Order #{order_code} to {recipient_email}.",
+        severity="INFO",
+    )
+
+    MailService.dispatch_order_email_async(
+        order_code=order_code,
+        stage_key="DELAY_APOLOGY",
+        note=note_text,
+    )
+
+    return ApiResponse.success(
+        data={
+            "order_code": order_code,
+            "recipient_email": recipient_email,
+            "stage_key": "DELAY_APOLOGY",
+            "sent": True,
+        },
+        message=f"Delay apology email sent to {recipient_email} for Order #{order_code}.",
+    )

@@ -171,6 +171,20 @@ STAGE_CATALOG: Dict[str, Dict[str, Any]] = {
             "craft a centerpiece for your celebration."
         ),
     },
+    "DELAY_APOLOGY": {
+        "step": 4,
+        "marquee": "ATELIER CARE NOTE &bull; PRIORITY FINISHING",
+        "headline": "A Little Extra Love Takes a Moment More &#x1F9C1;&#x1F380;",
+        "badge": "PRIORITY &bull; FINISHING SOON",
+        "tone": "#9D174D",
+        "badge_bg": "#FCE7F3",
+        "default_actor": "CustomCakeAI Atelier Care Team",
+        "summary": (
+            "We are truly sorry for the slight delay with your sweet order. Our pastry artisans are "
+            "putting extra care into every delicate detail and will finish and deliver your cake "
+            "to you as soon as possible. Thank you so much for your patience and kindness!"
+        ),
+    },
 }
 
 _BARCODE_WEIGHTS = [3, 1, 2, 1, 1, 3, 2, 1, 2, 2, 1, 3, 1, 1, 2, 3, 1, 2, 1, 3, 2, 1, 1, 2, 3, 1, 2]
@@ -853,6 +867,7 @@ class MailService:
             "READY_FOR_HANDOFF": "QA Passed & Ready for Handoff",
             "OUT_FOR_DELIVERY": "Courier Dispatched",
             "COMPLETED": "Delivered & Settled Receipt",
+            "DELAY_APOLOGY": "Sweet Apology — Finishing Your Cake Soon",
         }.get(effective_stage, "Order Update")
 
         subject = f"[Ticket #{order_code}] {subject_stage_tag} — CustomCakeAI Atelier"
@@ -863,6 +878,40 @@ class MailService:
         )
         barcode_html = _render_barcode_block(f"CCAI-{order_code}")
 
+        cute_delay_style = ""
+        cute_delay_banner = ""
+        if effective_stage == "DELAY_APOLOGY":
+            cute_delay_style = """
+            <style>
+                @keyframes sweetBounce {
+                    0%, 100% { transform: translateY(0px) rotate(-2deg); }
+                    50% { transform: translateY(-6px) rotate(2deg); }
+                }
+                @keyframes heartPulse {
+                    0%, 100% { transform: scale(1); }
+                    50% { transform: scale(1.14); }
+                }
+                .sweet-cake-anim { display: inline-block; animation: sweetBounce 2.2s ease-in-out infinite; }
+                .sweet-heart-anim { display: inline-block; animation: heartPulse 1.8s ease-in-out infinite; }
+            </style>
+            """
+            cute_delay_banner = """
+            <div style="margin: 0 auto 18px auto; max-width: 600px; background: linear-gradient(135deg, #FFF0F6 0%, #FFF8F4 100%); border: 1.5px solid #F9A8D4; border-radius: 18px; padding: 18px 20px; text-align: center;">
+                <div style="font-size: 36px; line-height: 1.2; margin-bottom: 6px;">
+                    <span class="sweet-cake-anim">&#x1F9C1;</span>
+                    <span class="sweet-heart-anim" style="margin: 0 6px;">&#x1F380;</span>
+                    <span class="sweet-cake-anim">&#x1F370;</span>
+                </div>
+                <div style="font-size: 16px; font-weight: 800; color: #9D174D; margin-bottom: 6px;">
+                    So Sorry for Keeping You Waiting! &#x1F497;
+                </div>
+                <div style="font-size: 13px; line-height: 1.55; color: #544243;">
+                    Our pastry chefs are carefully perfecting your cake right now and have marked your order as
+                    <strong style="color: #9D174D;">Top Priority</strong>. We will complete and bring it to you as soon as possible!
+                </div>
+            </div>
+            """
+
         html_body = f"""
         <!DOCTYPE html>
         <html lang="en">
@@ -870,8 +919,10 @@ class MailService:
             <meta charset="UTF-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
             <title>{_esc(subject)}</title>
+            {cute_delay_style}
         </head>
         <body style="margin: 0; padding: 24px 10px; background-color: #F6EEE7; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #280006;">
+            {cute_delay_banner}
             <!-- CINEMA PATISSERIE TICKET FRAME -->
             <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width: 600px; margin: 0 auto; background-color: #FFFDF9; border: 1px solid #C9A45C; border-radius: 18px; overflow: hidden; box-shadow: 0 8px 28px rgba(76, 8, 22, 0.08);">
                 <!-- THEATER MARQUEE TOP BAND -->
