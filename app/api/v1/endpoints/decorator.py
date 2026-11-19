@@ -471,6 +471,16 @@ def _persist_image_if_base64(data_or_url: str, prefix: str = "qa") -> str:
         file_path = upload_dir / filename
         with open(file_path, "wb") as f:
             f.write(binary_data)
+
+        # Mirror to BE storage as well for guaranteed backend availability
+        try:
+            be_upload_dir = Path("storage/uploads/qa")
+            be_upload_dir.mkdir(parents=True, exist_ok=True)
+            with open(be_upload_dir / filename, "wb") as bf:
+                bf.write(binary_data)
+        except Exception:
+            pass
+
         return f"/uploads/qa/{filename}"
     except Exception as e:
         logger.error(f"Failed to persist base64 image: {e}")

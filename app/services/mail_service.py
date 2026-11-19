@@ -1,12 +1,18 @@
+import base64
 import html
 import logging
 import re
 import smtplib
 import threading
 from datetime import datetime, timedelta, timezone
+from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from typing import Any, Dict, List, Optional, Tuple
+from email.utils import formatdate, make_msgid
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple, Union
+import urllib.request
+from urllib.parse import urlparse
 
 from app.core.config import settings
 
@@ -222,6 +228,206 @@ def _resolve_public_media_url(raw_url: Optional[str]) -> Optional[str]:
     return None
 
 
+class CinemaTicketResult(tuple):
+    """
+    Two-element tuple (subject, html_body) with attached .inline_images attribute.
+    Ensures 100% backward compatibility with `subject, html_body = build_cinema_ticket_html(...)`
+    while exposing `res.inline_images` for MIME CID attachment embedding.
+    """
+    inline_images: List[Dict[str, Any]]
+
+    def __new__(cls, subject: str, html_body: str, inline_images: Optional[List[Dict[str, Any]]] = None):
+        instance = super().__new__(cls, (subject, html_body))
+        instance.inline_images = inline_images or []
+        return instance
+
+    @property
+    def subject(self) -> str:
+        return self[0]
+
+    @property
+    def html_body(self) -> str:
+        return self[1]
+
+
+def _sniff_image_subtype(data: bytes, fallback: str = "jpeg") -> str:
+    """Detect image MIME subtype from binary magic bytes."""
+    if not data or len(data) < 4:
+        return fallback
+    if data.startswith(b"\xff\xd8\xff"):
+        return "jpeg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if data.startswith(b"GIF87a") or data.startswith(b"GIF89a"):
+        return "gif"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    if data.startswith(b"BM"):
+        return "bmp"
+    return fallback
+
+
+def _resolve_image_file_path(raw_url_or_path: Optional[str]) -> Optional[Path]:
+    """
+    Locates an image file on disk whether given as an absolute path, relative path,
+    or localhost/relative URL (e.g. /uploads/qa/..., http://localhost:8000/uploads/qa/...).
+    Strips URL query parameters (?v=...) and hash fragments cleanly across all URL formats.
+    """
+    if not raw_url_or_path:
+        return None
+    raw = str(raw_url_or_path).strip()
+    if not raw:
+        return None
+
+    if raw.startswith("file:///"):
+        raw = raw[8:]
+    elif raw.startswith("file://"):
+        raw = raw[7:]
+
+    # Parse path and strip query/fragment parameters regardless of scheme
+    if "://" in raw or raw.startswith("//"):
+        parsed = urlparse(raw)
+        path_str = parsed.path
+    else:
+        parsed = urlparse(raw)
+        path_str = parsed.path if parsed.path else raw
+
+    # Explicitly strip any remaining query or hash fragment
+    path_str = path_str.split("?")[0].split("#")[0]
+
+    direct = Path(path_str)
+    try:
+        if direct.is_file():
+            return direct.resolve()
+    except Exception:
+        pass
+
+    clean = path_str.lstrip("/\\")
+    clean_fn = Path(clean).name
+
+    # Mail service lives at CODE/BE_cakeAI_1.0/app/services/mail_service.py
+    # parents[2] = CODE/BE_cakeAI_1.0; parents[3] = CODE
+    be_dir = Path(__file__).resolve().parents[2]
+    code_dir = Path(__file__).resolve().parents[3]
+    fe_dir = code_dir / "FE_cakeAI_1.0"
+
+    search_candidates = [
+        Path.cwd() / clean,
+        Path.cwd() / "storage" / clean,
+        be_dir / clean,
+        be_dir / "storage" / clean,
+        be_dir / "storage" / "uploads" / "qa" / clean_fn,
+        be_dir / "storage" / "uploads" / clean_fn,
+        fe_dir / "public" / clean,
+        fe_dir / "public" / "uploads" / "qa" / clean_fn,
+        fe_dir / "public" / "uploads" / clean_fn,
+        fe_dir / "public" / "images" / clean_fn,
+        fe_dir / "public" / "images" / "cakes" / clean_fn,
+        Path("C:/xampp/htdocs/CAPSTONE1/CODE/BE_cakeAI_1.0/storage/uploads/qa") / clean_fn,
+        Path("C:/xampp/htdocs/CAPSTONE1/CODE/FE_cakeAI_1.0/public/uploads/qa") / clean_fn,
+    ]
+
+    for cand in search_candidates:
+        try:
+            if cand.is_file():
+                return cand.resolve()
+        except Exception:
+            continue
+
+    # Graceful fallback for mock placeholders or generic test filenames
+    if clean_fn.lower() in ("cake.jpg", "cake_pic.jpg", "cake.png", "cake"):
+        fallback_cake = fe_dir / "public" / "images" / "cakes" / "cake_002_15659580.jpg"
+        if fallback_cake.is_file():
+            return fallback_cake.resolve()
+    if clean_fn.lower() in ("box.jpg", "box_pic.jpg", "box.png", "box"):
+        fallback_box = fe_dir / "public" / "images" / "cakes" / "cake_luxury_gift_packaging_box.jpg"
+        if fallback_box.is_file():
+            return fallback_box.resolve()
+
+    return None
+
+
+def _resolve_image_bytes(
+    raw_url_or_path: Optional[str],
+    fallback_cid: str = "qa_evidence_01",
+) -> Optional[Dict[str, Any]]:
+    """
+    Resolve an image URL, disk path, or base64 data string into raw binary bytes,
+    filename, MIME subtype, and CID ready for inline MIME attachment.
+    Supports local disk resolution, base64 data URLs, and localhost/127.0.0.1 HTTP fetch.
+    Returns dict {"cid": str, "data": bytes, "filename": str, "subtype": str} or None.
+    """
+    if not raw_url_or_path:
+        return None
+    raw = str(raw_url_or_path).strip()
+    if not raw:
+        return None
+
+    # 1. Base64 Data URL (e.g. data:image/jpeg;base64,...)
+    if raw.startswith("data:image/"):
+        match = re.match(r"^data:image\/([a-zA-Z0-9\+\.-]+);base64,(.+)$", raw, re.DOTALL)
+        if match:
+            raw_ext = match.group(1).lower()
+            subtype = "jpeg" if raw_ext in ("jpg", "jpeg") else raw_ext
+            ext = "jpg" if subtype == "jpeg" else subtype
+            try:
+                data = base64.b64decode(match.group(2))
+                detected_sub = _sniff_image_subtype(data, fallback=subtype)
+                return {
+                    "cid": fallback_cid,
+                    "data": data,
+                    "filename": f"{fallback_cid}.{ext}",
+                    "subtype": detected_sub,
+                }
+            except Exception as exc:
+                logger.warning("Failed to decode base64 image for email CID %s: %s", fallback_cid, exc)
+                return None
+
+    # 2. Local disk file
+    fp = _resolve_image_file_path(raw)
+    if fp and fp.is_file():
+        try:
+            data = fp.read_bytes()
+            ext = fp.suffix.lower().lstrip(".") or "jpg"
+            fallback_sub = "jpeg" if ext in ("jpg", "jpeg") else ext
+            subtype = _sniff_image_subtype(data, fallback=fallback_sub)
+            fname = fp.name or f"{fallback_cid}.{ext}"
+            return {
+                "cid": fallback_cid,
+                "data": data,
+                "filename": fname,
+                "subtype": subtype,
+            }
+        except Exception as exc:
+            logger.warning("Failed to read image file %s for email CID %s: %s", fp, fallback_cid, exc)
+            return None
+
+    # 3. Localhost / 127.0.0.1 HTTP fetch fallback (e.g. MinIO S3 at :9000, FastAPI at :8000)
+    if raw.startswith("http://") or raw.startswith("https://"):
+        parsed = urlparse(raw)
+        hostname = (parsed.hostname or "").lower()
+        if hostname in ("localhost", "127.0.0.1", "0.0.0.0", "::1"):
+            try:
+                req = urllib.request.Request(raw, headers={"User-Agent": "CustomCakeAI-Mailer/1.0"})
+                with urllib.request.urlopen(req, timeout=3.0) as resp:
+                    if resp.status == 200:
+                        content = resp.read()
+                        if content:
+                            subtype = _sniff_image_subtype(content, fallback="jpeg")
+                            ext = "jpg" if subtype == "jpeg" else subtype
+                            clean_fn = Path(parsed.path).name or f"{fallback_cid}.{ext}"
+                            return {
+                                "cid": fallback_cid,
+                                "data": content,
+                                "filename": clean_fn,
+                                "subtype": subtype,
+                            }
+            except Exception as http_err:
+                logger.debug("Local HTTP fetch fallback failed for %s: %s", raw, http_err)
+
+    return None
+
+
 def _auth_badge_label(auth_provider: Optional[str]) -> str:
     p = (auth_provider or "LOCAL").upper()
     if p == "GOOGLE":
@@ -328,9 +534,15 @@ def _render_barcode_block(serial: str) -> str:
 
 class MailService:
     @staticmethod
-    def send_email(to_email: str, subject: str, html_body: str) -> bool:
+    def send_email(
+        to_email: str,
+        subject: str,
+        html_body: str,
+        inline_images: Optional[List[Dict[str, Any]]] = None,
+    ) -> bool:
         """
         Send an HTML email synchronously via Google SMTP using app settings credentials.
+        Supports inline CID attachments (multipart/related) for direct rendering in external email clients (e.g. Gmail).
         Returns True on success, False otherwise.
         """
         if not settings.MAIL_USERNAME or not settings.MAIL_PASSWORD:
@@ -345,13 +557,46 @@ class MailService:
             print("[MAIL WARN] Sender email is not configured; skipping delivery.")
             return False
 
-        msg = MIMEMultipart("alternative")
-        msg["Subject"] = subject
-        msg["From"] = f"{settings.MAIL_FROM_NAME} <{sender_email}>"
-        msg["To"] = to_email.strip()
+        msg_date = formatdate(localtime=True)
+        domain = sender_email.split("@")[-1] if "@" in sender_email else None
+        msg_id = make_msgid(domain=domain)
 
-        part_html = MIMEText(html_body, "html", "utf-8")
-        msg.attach(part_html)
+        if inline_images:
+            msg = MIMEMultipart("related")
+            msg["Subject"] = subject
+            msg["From"] = f"{settings.MAIL_FROM_NAME} <{sender_email}>"
+            msg["To"] = to_email.strip()
+            msg["Date"] = msg_date
+            msg["Message-ID"] = msg_id
+
+            part_html = MIMEText(html_body, "html", "utf-8")
+            msg.attach(part_html)
+
+            for item in inline_images:
+                try:
+                    cid = item.get("cid") or "image"
+                    data = item.get("data")
+                    if not data:
+                        continue
+                    filename = item.get("filename") or f"{cid}.jpg"
+                    subtype = item.get("subtype") or _sniff_image_subtype(data, fallback="jpeg")
+                    part_img = MIMEImage(data, _subtype=subtype, name=filename)
+                    part_img.add_header("Content-ID", f"<{cid}>")
+                    part_img.add_header("X-Attachment-Id", cid)
+                    part_img.add_header("Content-Disposition", "inline", filename=filename)
+                    msg.attach(part_img)
+                except Exception as img_err:
+                    logger.warning("Failed to attach inline image %s: %s", item.get("cid"), img_err)
+        else:
+            msg = MIMEMultipart("alternative")
+            msg["Subject"] = subject
+            msg["From"] = f"{settings.MAIL_FROM_NAME} <{sender_email}>"
+            msg["To"] = to_email.strip()
+            msg["Date"] = msg_date
+            msg["Message-ID"] = msg_id
+
+            part_html = MIMEText(html_body, "html", "utf-8")
+            msg.attach(part_html)
 
         try:
             with smtplib.SMTP(settings.MAIL_HOST, settings.MAIL_PORT, timeout=15) as server:
@@ -360,7 +605,7 @@ class MailService:
                 server.ehlo()
                 server.login(settings.MAIL_USERNAME, settings.MAIL_PASSWORD)
                 server.sendmail(sender_email, [to_email.strip()], msg.as_string())
-            print(f"[MAIL SUCCESS] Sent '{subject}' to {to_email.strip()}")
+            print(f"[MAIL SUCCESS] Sent '{subject}' to {to_email.strip()} (inline_images={len(inline_images or [])})")
             return True
         except Exception as exc:
             print(f"[MAIL ERROR] Failed to send email to {to_email}: {exc}")
@@ -810,29 +1055,39 @@ class MailService:
             """
 
         # Dual QA Photo Strip (when READY_FOR_HANDOFF / COMPLETED has inspection photos)
-        photo_urls: List[Tuple[str, str]] = []
+        raw_photos: List[Tuple[str, str, str]] = []  # (label, raw_url_or_path, alt_text)
         if extra_photos:
             for idx_p, p_url in enumerate(extra_photos[:2]):
-                resolved = _resolve_public_media_url(p_url)
-                if resolved:
-                    photo_urls.append((f"QA Evidence 0{idx_p + 1}", resolved))
+                if p_url:
+                    lbl = "Finished Cake QA" if idx_p == 0 else "Sealed Box QA"
+                    alt_t = f"QA Evidence 0{idx_p + 1}"
+                    raw_photos.append((lbl, str(p_url), alt_t))
         elif qa_info:
-            c_pic = _resolve_public_media_url(qa_info.get("cake_pic"))
-            b_pic = _resolve_public_media_url(qa_info.get("box_pic"))
+            c_pic = qa_info.get("cake_pic")
+            b_pic = qa_info.get("box_pic")
             if c_pic:
-                photo_urls.append(("Finished Cake QA", c_pic))
+                raw_photos.append(("Finished Cake QA", str(c_pic), "QA Evidence 01"))
             if b_pic:
-                photo_urls.append(("Sealed Box QA", b_pic))
+                raw_photos.append(("Sealed Box QA", str(b_pic), "QA Evidence 02"))
 
-        qa_gallery_html = ""
-        if photo_urls:
-            photo_tds = []
-            for label_txt, img_src in photo_urls:
+        inline_images: List[Dict[str, Any]] = []
+        photo_tds: List[str] = []
+
+        for idx, (label_txt, raw_target, alt_txt) in enumerate(raw_photos, start=1):
+            cid = f"qa_evidence_{idx:02d}"
+            img_item = _resolve_image_bytes(raw_target, fallback_cid=cid)
+            if img_item:
+                inline_images.append(img_item)
+                img_src = f"cid:{cid}"
+            else:
+                img_src = _resolve_public_media_url(raw_target) or ""
+
+            if img_src:
                 photo_tds.append(
                     f"""
                     <td width="50%" style="padding: 4px; vertical-align: top;">
                         <div style="border: 1px solid #E5D6C8; border-radius: 10px; overflow: hidden; background-color: #FFFFFF; padding: 6px; text-align: center;">
-                            <img src="{_esc(img_src)}" alt="{_esc(label_txt)}" style="display: block; width: 100%; max-height: 170px; object-fit: cover; border-radius: 6px;" />
+                            <img src="{_esc(img_src)}" alt="{_esc(alt_txt)}" width="240" style="display: block; width: 100%; max-width: 100%; height: auto; max-height: 170px; object-fit: cover; border-radius: 6px; margin: 0 auto;" />
                             <div style="margin-top: 6px; font-family: 'Courier New', Courier, monospace; font-size: 10px; font-weight: 700; color: #4C0816; text-transform: uppercase;">
                                 {label_txt}
                             </div>
@@ -840,6 +1095,9 @@ class MailService:
                     </td>
                     """
                 )
+
+        qa_gallery_html = ""
+        if photo_tds:
             qa_gallery_html = f"""
             <div style="margin-top: 16px;">
                 <div style="font-family: 'Courier New', Courier, monospace; font-size: 10px; font-weight: 700; letter-spacing: 1.4px; color: #8C6926; text-transform: uppercase; margin-bottom: 6px;">
@@ -1102,7 +1360,7 @@ class MailService:
         </body>
         </html>
         """
-        return subject, html_body
+        return CinemaTicketResult(subject, html_body, inline_images)
 
     @classmethod
     def dispatch_order_email(
@@ -1134,14 +1392,18 @@ class MailService:
             print(f"[MAIL SKIP] No valid recipient email on file for Order #{order.get('order_code')}.")
             return False
 
-        subject, html_body = cls.build_cinema_ticket_html(
+        ticket_res = cls.build_cinema_ticket_html(
             ctx=ctx,
             stage_key=stage_key,
             actor_name=actor_name,
             note=note,
             extra_photos=extra_photos,
         )
-        return cls.send_email(dest_email, subject, html_body)
+        subject = ticket_res.subject if hasattr(ticket_res, "subject") else ticket_res[0]
+        html_body = ticket_res.html_body if hasattr(ticket_res, "html_body") else ticket_res[1]
+        inline_images = getattr(ticket_res, "inline_images", [])
+
+        return cls.send_email(dest_email, subject, html_body, inline_images=inline_images)
 
     @classmethod
     def dispatch_order_email_async(
