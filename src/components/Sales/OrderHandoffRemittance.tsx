@@ -57,6 +57,8 @@ export const OrderHandoffRemittance: React.FC = () => {
   const [isInspectOpen, setIsInspectOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [handoffSuccessMsg, setHandoffSuccessMsg] = useState("");
+  const [toastMsg, setToastMsg] = useState("");
 
   const [metrics, setMetrics] = useState<RemittanceMetrics>({
     ready_count: 0,
@@ -162,10 +164,12 @@ export const OrderHandoffRemittance: React.FC = () => {
         return;
       }
       const nextStatus = data?.data?.status || "COMPLETED";
+      setSelectedOrder((prev) => (prev ? { ...prev, orderStatus: nextStatus, isDispatched: true } : null));
       updateOrderStatus(selectedOrder.id, nextStatus);
-      setIsInspectOpen(false);
+      setHandoffSuccessMsg(`Order #${selectedOrder.orderCode} successfully confirmed and handed over! Receipt email dispatched.`);
+      setToastMsg(`✓ Order #${selectedOrder.orderCode} completed & settled.`);
       await Promise.all([fetchOverview(), fetchQueue()]);
-      alert(data.message || `Confirmed handoff for order ${selectedOrder.orderCode}.`);
+      setTimeout(() => setToastMsg(""), 6000);
     } catch (err) {
       console.error("Handoff API error:", err);
       alert("Network error confirming handoff. Please check backend connection.");
@@ -175,7 +179,19 @@ export const OrderHandoffRemittance: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col w-full px-4 sm:px-6 py-4 gap-4">
+    <div className="flex flex-col w-full px-4 sm:px-6 py-4 gap-4 relative">
+      {toastMsg && (
+        <div className="fixed top-4 right-4 z-50 bg-[#2D6A4F] text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-3 border border-white/20 animate-in slide-in-from-top duration-300">
+          <span className="material-symbols-outlined text-[20px] text-[#A7F3D0]">check_circle</span>
+          <span className="text-xs font-bold">{toastMsg}</span>
+          <button
+            onClick={() => setToastMsg("")}
+            className="text-white/80 hover:text-white ml-2 text-xs font-bold"
+          >
+            ✕
+          </button>
+        </div>
+      )}
       {/* Top Operational Header - Clean, Zero Bloat */}
       <div className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white px-4 py-3 rounded-2xl shadow-xs border border-[#7A3E2D]/20 mb-1">
         <h1 className="font-display text-lg sm:text-xl font-bold text-[#4C0816] leading-tight">
@@ -337,15 +353,20 @@ export const OrderHandoffRemittance: React.FC = () => {
             Dispatched / Completed ({metrics.dispatched_all})
           </button>
         </div>
-        <div className="relative w-full lg:w-72 flex-shrink-0">
+        <div className="relative w-full lg:w-80 flex-shrink-0">
           <span className="material-symbols-outlined absolute left-3 top-2.5 text-secondary text-[18px]">search</span>
           <input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-9 pr-4 py-2 rounded-lg border-[1.5px] border-[#7A3E2D] bg-surface-container-lowest text-on-surface font-body-md text-xs placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-[#C9A45C]"
-            placeholder="Search Order Ref (#CAKE-...), name, phone..."
+            placeholder="Search across all active & completed orders..."
             type="text"
           />
+          {searchQuery.trim() && (
+            <span className="absolute right-3 top-2.5 text-[10px] text-[#2D6A4F] font-mono font-bold bg-[#D8F3DC] px-1.5 py-0.5 rounded">
+              Omni-Search
+            </span>
+          )}
         </div>
       </div>
 
@@ -399,9 +420,19 @@ export const OrderHandoffRemittance: React.FC = () => {
                       <span className="material-symbols-outlined text-[16px] text-[#4C0816]">schedule</span>
                       <span>{item.scheduleTime}</span>
                     </div>
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#B45309] mt-0.5 whitespace-nowrap">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#B45309]"></span> {item.orderStatus || item.scheduleDue}
-                    </span>
+                    {item.orderStatus === "COMPLETED" || item.orderStatus === "DELIVERED" ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#2D6A4F] mt-0.5 whitespace-nowrap bg-[#D8F3DC] px-2 py-0.5 rounded-full border border-[#B7E4C7]">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#2D6A4F]"></span> COMPLETED
+                      </span>
+                    ) : item.orderStatus === "OUT_FOR_DELIVERY" ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#1565C0] mt-0.5 whitespace-nowrap bg-[#E3F2FD] px-2 py-0.5 rounded-full border border-[#BBDEFB]">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#1565C0]"></span> IN TRANSIT
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#B45309] mt-0.5 whitespace-nowrap">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#B45309]"></span> {item.orderStatus || item.scheduleDue}
+                      </span>
+                    )}
                   </td>
                   <td className="px-5 py-3.5 align-middle">
                     <span className="font-semibold text-on-surface text-sm block truncate max-w-full">{item.customerName}</span>
@@ -460,7 +491,7 @@ export const OrderHandoffRemittance: React.FC = () => {
       {isInspectOpen && selectedOrder && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
-          onClick={() => setIsInspectOpen(false)}
+          onClick={() => { setIsInspectOpen(false); setHandoffSuccessMsg(""); }}
         >
           <div
             className="relative bg-white rounded-2xl border border-[#7A3E2D]/30 shadow-2xl p-4 sm:p-5 max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden"
@@ -470,13 +501,25 @@ export const OrderHandoffRemittance: React.FC = () => {
             <div className="flex items-start justify-between pb-3 border-b border-[#7A3E2D]/20 gap-4 shrink-0">
               <div className="flex flex-col">
                 <div className="flex items-center gap-2 mb-1">
-                  <span className="inline-flex items-center gap-1.5 bg-[#D8F3DC] text-[#2D6A4F] text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-[#B7E4C7]">
-                    <span className="material-symbols-outlined text-[13px]">task_alt</span> Ready for Departure
-                  </span>
+                  {selectedOrder.orderStatus === "COMPLETED" || selectedOrder.orderStatus === "DELIVERED" ? (
+                    <span className="inline-flex items-center gap-1.5 bg-[#D8F3DC] text-[#2D6A4F] text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-[#B7E4C7]">
+                      <span className="material-symbols-outlined text-[13px]">verified</span> Delivery Completed &amp; Settled
+                    </span>
+                  ) : selectedOrder.orderStatus === "OUT_FOR_DELIVERY" ? (
+                    <span className="inline-flex items-center gap-1.5 bg-[#E3F2FD] text-[#1565C0] text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-[#BBDEFB]">
+                      <span className="material-symbols-outlined text-[13px]">local_shipping</span> Out for Courier Delivery
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 bg-[#FEF3C7] text-[#B45309] text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-[#FDE68A]">
+                      <span className="material-symbols-outlined text-[13px]">task_alt</span> Ready for Handoff / Dispatch
+                    </span>
+                  )}
                   <span className="font-mono text-xs text-secondary">STATION: SALES-01</span>
                 </div>
                 <h2 className="font-headline-md text-primary-container font-bold tracking-tight text-xl sm:text-2xl">
-                  ORDER DISPATCH VERIFICATION • {selectedOrder.orderCode}
+                  {selectedOrder.orderStatus === "COMPLETED" || selectedOrder.orderStatus === "DELIVERED"
+                    ? `ORDER DISPATCH RECORD • ${selectedOrder.orderCode}`
+                    : `ORDER DISPATCH VERIFICATION • ${selectedOrder.orderCode}`}
                 </h2>
                 <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-secondary font-body-md">
                   <span className="font-semibold text-on-surface">{selectedOrder.customerName}</span>
@@ -487,7 +530,7 @@ export const OrderHandoffRemittance: React.FC = () => {
                 </div>
               </div>
               <button
-                onClick={() => setIsInspectOpen(false)}
+                onClick={() => { setIsInspectOpen(false); setHandoffSuccessMsg(""); }}
                 className="w-8 h-8 rounded-full bg-[#F3EDE9] hover:bg-[#FDDCCC] flex items-center justify-center text-[#4C0816] transition-colors flex-shrink-0 cursor-pointer"
                 title="Close Panel"
                 type="button"
@@ -498,6 +541,24 @@ export const OrderHandoffRemittance: React.FC = () => {
 
             {/* Modal Scrollable Body */}
             <div className="flex-1 overflow-y-auto pr-1 flex flex-col gap-3 py-2">
+              {handoffSuccessMsg && (
+                <div className="bg-[#D8F3DC] border-2 border-[#52B788] text-[#1B4332] px-4 py-3 rounded-xl flex items-center justify-between gap-3 animate-in fade-in shadow-xs">
+                  <div className="flex items-center gap-2.5">
+                    <span className="material-symbols-outlined text-[24px] text-[#2D6A4F]">task_alt</span>
+                    <div>
+                      <p className="text-xs font-bold">{handoffSuccessMsg}</p>
+                      <p className="text-[11px] text-[#2D6A4F]/80">Status in client tracking is now marked 100% complete.</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setHandoffSuccessMsg("")}
+                    className="text-xs font-bold text-[#2D6A4F] hover:text-[#1B4332] underline"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              )}
             {/* Cake Inspection Photos Section */}
             <div>
               <div className="flex items-center justify-between mb-3">
