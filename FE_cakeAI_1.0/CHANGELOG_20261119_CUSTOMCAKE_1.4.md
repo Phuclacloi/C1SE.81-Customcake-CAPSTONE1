@@ -78,6 +78,9 @@ All 26 automated unit/integration tests in the affected backend domains (`test_c
     - $\le 2.0\text{ km}$: **$0\text{ \dj}$ (Free Local Delivery)**.
     - $> 2.0\text{ km}$: **$15,000\text{ \dj}$ base fee** $+ 5,000\text{ \dj}/\text{km}$ for each kilometer exceeding $2.0\text{ km}$.
   - Added dedicated test suite `tests/test_checkout_shipping_fee.py` covering edge cases ($0.0\text{ km}$, $0.1\text{ km}$, $1.9\text{ km}$, $2.0\text{ km}$, $2.1\text{ km}$, $5.0\text{ km}$, $10.0\text{ km}$, pickup in-store).
+- **Store Pickup Address & Distance Normalization**:
+  - Bound self-pickup orders directly to the flagship bakery atelier address (`439 Phan Chau Trinh, Hai Chau, Da Nang`), replacing legacy customer address placeholders.
+  - Strictly normalized delivery distance to `0.0 km` and shipping fee to `0 ₫` across order payload, receipt printable slips, and live payment invoice modals.
 
 ### 7. Next.js Dev Server Cache Recovery & CSS Chunk Collision Fix
 - Resolved Next.js 14 HMR and webpack cache corruption causing CSS chunk collision errors during hot reloading.
@@ -97,7 +100,15 @@ All 26 automated unit/integration tests in the affected backend domains (`test_c
 
 ## Git Branches & Remotes
 - **Remote**: `https://github.com/Phuclacloi/C1SE.81-Customcake-CAPSTONE1.git`
-- **New Branch**: `customcake_1.4`
+- **Unified Release Branch**: `origin/customcake_1.4` (Commit: `73c90f5`)
+  - Contains complete unified codebase: `AI/`, `BE_cakeAI_1.0/`, `FE_cakeAI_1.0/`, `DATABASE/`, and `CHANGELOG_20261119_CUSTOMCAKE_1.4.md`.
+  - PR Link: `https://github.com/Phuclacloi/C1SE.81-Customcake-CAPSTONE1/pull/new/customcake_1.4`
+- **Isolated Backend Tracking Branch**: `origin/BE-customcake_1.4` (Commit: `bcfc523`)
+  - For backend developers working directly inside `CODE/BE_cakeAI_1.0`.
+  - PR Link: `https://github.com/Phuclacloi/C1SE.81-Customcake-CAPSTONE1/pull/new/BE-customcake_1.4`
+- **Isolated Frontend Tracking Branch**: `origin/FE-customcake_1.4` (Commit: `ecb2d14`)
+  - For frontend developers working directly inside `CODE/FE_cakeAI_1.0`.
+  - PR Link: `https://github.com/Phuclacloi/C1SE.81-Customcake-CAPSTONE1/pull/new/FE-customcake_1.4`
 - **Commit Author**: `NguyenHuuPhuc <huuking439@gmail.com>`
 - **Co-Authored-By**: `Antigravity <antigravity@google.com>`
 
