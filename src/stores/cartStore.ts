@@ -354,7 +354,7 @@ export const useCartStore = create<CartState>()(
     if (deliveryInfo.distanceKm <= 2.0) {
       return 0;
     }
-    return Math.round((deliveryInfo.distanceKm - 2.0) * 10000);
+    return 15000;
   },
 
   getGrandTotal: () => {
