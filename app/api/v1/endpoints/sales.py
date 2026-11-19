@@ -1851,11 +1851,9 @@ def confirm_order_handoff(req: HandoffConfirmRequest):
                     message=f"Order #{order_code} is already {current_status}.",
                 )
 
-            delivery_type = "SELF_PICKUP" if "PICKUP" in str(order["fulfillment_type"]).upper() else "HOME_DELIVERY"
-            if current_status in ("OUT_FOR_DELIVERY", "READY_FOR_PICKUP") or delivery_type == "SELF_PICKUP":
-                new_status = "COMPLETED"
-            else:
-                new_status = "OUT_FOR_DELIVERY"
+            # Streamlined 1-click completion at Sales Handoff & Remittance:
+            # Confirming handoff / dispatch immediately settles and completes the order.
+            new_status = "COMPLETED"
 
             cur.execute(
                 """
