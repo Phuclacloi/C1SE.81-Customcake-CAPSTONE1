@@ -1187,6 +1187,172 @@ def recommend_by_query(
         }
 
 
+def _call_ai_embed_image(
+    image_url: str,
+    ai_base_url: Optional[str] = None,
+    http_client: Optional[httpx.Client] = None,
+) -> Dict[str, Any]:
+    """Call AI microservice ``POST /api/v1/ai/embed-image`` to compute a CLIP vision vector."""
+    import base64
+    from urllib.parse import urlsplit
+    from scripts.embed_catalog import build_embed_image_payload
+
+    cleaned = (image_url or "").strip()
+    if not cleaned:
+        raise ValueError("Cannot embed empty image_url.")
+
+    if cleaned.startswith("data:image/"):
+        req_payload: Dict[str, str] = {"image_b64": cleaned}
+    elif cleaned.startswith("/"):
+        req_payload, _ = build_embed_image_payload(cleaned)
+    elif cleaned.startswith(("http://", "https://")):
+        parsed = urlsplit(cleaned)
+        host_port = parsed.netloc.lower()
+        hostname = (parsed.hostname or "").lower()
+        allowlisted = host_port in {"127.0.0.1:9000", "localhost:9000"} or hostname in {
+            "lh3.googleusercontent.com",
+            "images.unsplash.com",
+        }
+        if allowlisted:
+            req_payload = {"image_url": cleaned}
+        else:
+            own_dl = http_client is None
+            dl_client = http_client or httpx.Client(timeout=15.0)
+            try:
+                img_resp = dl_client.get(cleaned)
+                img_resp.raise_for_status()
+                req_payload = {"image_b64": base64.b64encode(img_resp.content).decode("ascii")}
+            except Exception as exc:
+                raise AIServiceUnavailableError(f"Unable to fetch Studio concept image: {exc}") from exc
+            finally:
+                if own_dl:
+                    dl_client.close()
+    else:
+        raise ValueError(f"Unsupported image_url format: {cleaned[:64]}")
+
+    base_url = (ai_base_url or settings.AI_SERVICE_URL).rstrip("/")
+    url = f"{base_url}/api/v1/ai/embed-image"
+
+    own_client = http_client is None
+    client = http_client or httpx.Client(timeout=20.0)
+    try:
+        resp = client.post(url, json=req_payload)
+    except (httpx.RequestError, httpx.TimeoutException) as exc:
+        raise AIServiceUnavailableError(f"AI embedding service unreachable: {exc}") from exc
+    finally:
+        if own_client:
+            client.close()
+
+    if resp.status_code >= 500:
+        raise AIServiceUnavailableError(
+            f"AI embedding service returned HTTP {resp.status_code}."
+        )
+    if resp.status_code != 200:
+        raise AIServiceUnavailableError(
+            f"AI embedding service rejected image request (HTTP {resp.status_code})."
+        )
+
+    payload = resp.json()
+    vec = payload.get("embedding")
+    if not isinstance(vec, list) or len(vec) != DEFAULT_DIM:
+        raise AIServiceUnavailableError("AI embedding service returned malformed vision vector.")
+    return payload
+
+
+def recommend_by_image(
+    image_url: str,
+    *,
+    query_text: str = "",
+    limit: int = 5,
+    model_id: str = DEFAULT_IMAGE_MODEL_ID,
+    ai_base_url: Optional[str] = None,
+    http_client: Optional[httpx.Client] = None,
+) -> Dict[str, Any]:
+    """Recommend catalog cakes matching a Studio-generated concept image via CLIP + pgvector kNN."""
+    cleaned_img = (image_url or "").strip()
+    cleaned_query = (query_text or "").strip()
+    if not cleaned_img:
+        return recommend_by_query(
+            query=cleaned_query,
+            limit=limit,
+            model_id=model_id,
+            ai_base_url=ai_base_url,
+            http_client=http_client,
+        )
+
+    emb_res = _call_ai_embed_image(
+        cleaned_img, ai_base_url=ai_base_url, http_client=http_client
+    )
+    image_vec = emb_res["embedding"]
+
+    with get_db() as conn:
+        raw_candidates = _fetch_knn_candidates(
+            conn,
+            image_vec,
+            model_id=model_id,
+            limit=40,
+        )
+
+        # Merge theme-matching catalog items when prompt/title context is available
+        if cleaned_query:
+            normalized_q = normalize_query_vi_to_en(cleaned_query) or cleaned_query
+            seen_ids = {str(r["cake_id"]) for r in raw_candidates}
+            all_catalog = _fetch_all_catalog_with_embeddings(conn, model_id=model_id)
+            for cat_row in all_catalog:
+                cid = str(cat_row["cake_id"])
+                if cid in seen_ids:
+                    continue
+                if compute_theme_overlap(normalized_q, str(cat_row.get("cake_name") or "")) > 0.0:
+                    merged = dict(cat_row)
+                    merged["cos_sim"] = (
+                        cosine_similarity(image_vec, cat_row["embedding"])
+                        if cat_row.get("embedding")
+                        else 0.0
+                    )
+                    raw_candidates.append(merged)
+                    seen_ids.add(cid)
+
+        eligible = filter_eligible_candidates(raw_candidates)
+        if not eligible:
+            items = _cold_start_recommendations(
+                conn,
+                limit=limit,
+                model_id=model_id,
+            )
+            return {
+                "image_url": cleaned_img,
+                "query": cleaned_query,
+                "model_id": model_id,
+                "items": items,
+            }
+
+        max_orders = max((r["order_count"] for r in eligible), default=0)
+        normalized_q = normalize_query_vi_to_en(cleaned_query) if cleaned_query else ""
+        for row in eligible:
+            theme_bonus = (
+                compute_theme_overlap(normalized_q or cleaned_query, str(row.get("cake_name") or ""))
+                if cleaned_query
+                else 0.0
+            )
+            row["score"] = rerank_score(
+                float(row.get("cos_sim") or 0.0),
+                same_category=False,
+                order_count=row["order_count"],
+                max_orders=max_orders,
+                theme_bonus=theme_bonus,
+            )
+            row["_reason"] = REASON_SAME_THEME_STYLE if theme_bonus > 0.0 else REASON_SIMILAR_VISUAL
+
+        selected = mmr_select(eligible, limit=limit, lambda_param=0.88)
+        items = [_format_item_contract(r, reason=r["_reason"]) for r in selected]
+        return {
+            "image_url": cleaned_img,
+            "query": cleaned_query,
+            "model_id": model_id,
+            "items": items,
+        }
+
+
 def index_single_cake_embedding(
     cake_id: str,
     image_url: str,

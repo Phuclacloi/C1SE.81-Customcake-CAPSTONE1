@@ -139,3 +139,49 @@ def test_get_query_recommendations_503_when_ai_down(monkeypatch):
 def test_get_query_recommendations_limit_validation():
     resp = client.get("/api/v1/client/catalog/recommendations?limit=100")
     assert resp.status_code == 422
+
+
+def test_post_studio_image_recommendations_route_and_503(monkeypatch):
+    def fake_recommend_by_image(image_url: str, query_text: str = "", limit: int = 5):
+        return {
+            "image_url": image_url,
+            "query": query_text,
+            "model_id": "Qdrant/clip-ViT-B-32-vision",
+            "items": [
+                {
+                    "cake_id": "624805b9-c54e-43b0-adab-b0c78c1277f1",
+                    "name": "Doraemon Blue Cloud Cake",
+                    "image": "/images/cakes/bday_doraemon_blue_cloud.jpg",
+                    "price": 140000.0,
+                    "category": "Birthday Cakes",
+                    "fulfillment_type": "PRE_ORDER",
+                    "daily_stock": 0,
+                    "score": 0.912,
+                    "reason": "Same theme & visual style",
+                }
+            ],
+        }
+
+    monkeypatch.setattr(rec_ep, "recommend_by_image", fake_recommend_by_image)
+    resp = client.post(
+        "/api/v1/client/catalog/recommendations/by-image",
+        json={
+            "image_url": "http://127.0.0.1:9000/customcakeai-media/concepts/163678d4-3c73-4495-a071-f6ead00d06fe.jpg",
+            "query_text": "Nobita Doraemon",
+            "limit": 5,
+        },
+    )
+    assert resp.status_code == 200
+    data = resp.json()["data"]
+    assert data["model_id"] == "Qdrant/clip-ViT-B-32-vision"
+    assert data["items"][0]["name"] == "Doraemon Blue Cloud Cake"
+
+    def fake_image_ai_down(image_url: str, query_text: str = "", limit: int = 5):
+        raise AIServiceUnavailableError("AI vision embedding unavailable")
+
+    monkeypatch.setattr(rec_ep, "recommend_by_image", fake_image_ai_down)
+    resp_503 = client.post(
+        "/api/v1/client/catalog/recommendations/by-image",
+        json={"image_url": "http://127.0.0.1:9000/customcakeai-media/concepts/x.jpg", "limit": 5},
+    )
+    assert resp_503.status_code == 503
