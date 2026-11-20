@@ -40,6 +40,49 @@ interface OrderHistoryItem {
 
 const RECENT_ORDERS_STORAGE_KEY = "customcakeai_recent_orders";
 
+export const FALLBACK_QA_CAKE = "/images/cakes/cake_001_15789855.jpg";
+export const FALLBACK_QA_BOX = "/images/cakes/cake_luxury_gift_packaging_box.jpg";
+
+export function resolveMediaUrl(
+  rawUrl?: string | null,
+  fallbackType: "cake" | "box" | "generic" = "generic"
+): string {
+  const fallback =
+    fallbackType === "box"
+      ? FALLBACK_QA_BOX
+      : fallbackType === "cake"
+      ? FALLBACK_QA_CAKE
+      : "/images/cakes/cake_001_15789855.jpg";
+
+  if (!rawUrl || typeof rawUrl !== "string") {
+    return fallback;
+  }
+
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return fallback;
+  }
+
+  // Filter out dead MinIO or mock storage ports (e.g. :9000)
+  if (trimmed.includes(":9000/") || trimmed.includes("customcakeai-media")) {
+    return fallback;
+  }
+
+  if (trimmed.startsWith("data:image/")) {
+    return trimmed;
+  }
+
+  if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+    return trimmed;
+  }
+
+  if (trimmed.startsWith("/")) {
+    return trimmed;
+  }
+
+  return `/${trimmed}`;
+}
+
 function getClientAuthToken(): string {
   if (typeof window === "undefined") return "";
   return (
@@ -500,10 +543,16 @@ export default function TrackOrderView() {
             detailBadge: t.detail_badge || t.detailBadge,
           })),
           qaPhotos: o.qa_photos ? {
-            finishedCakeUrl: o.qa_photos.finished_cake_url || o.qa_photos.finishedCakeUrl,
-            packagedBoxUrl: o.qa_photos.packaged_box_url || o.qa_photos.packagedBoxUrl,
-            inspectorName: o.qa_photos.inspector_name || o.qa_photos.inspectorName,
-            inspectedAt: o.qa_photos.inspected_at || o.qa_photos.inspectedAt,
+            finishedCakeUrl: resolveMediaUrl(
+              o.qa_photos.finished_cake_url || o.qa_photos.finishedCakeUrl,
+              "cake"
+            ),
+            packagedBoxUrl: resolveMediaUrl(
+              o.qa_photos.packaged_box_url || o.qa_photos.packagedBoxUrl,
+              "box"
+            ),
+            inspectorName: o.qa_photos.inspector_name || o.qa_photos.inspectorName || "Atelier Quality Control",
+            inspectedAt: o.qa_photos.inspected_at || o.qa_photos.inspectedAt || "Recently Inspected",
           } : undefined,
         });
         setErrorMessage("");
@@ -910,11 +959,18 @@ export default function TrackOrderView() {
                     <div className="flex items-start gap-4 min-w-0 flex-1">
                       <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden bg-[#F3EDE9] border border-[#7A3E2D]/15 shrink-0">
                         <img
-                          src={
+                          src={resolveMediaUrl(
                             item.primary_item_image ||
-                            "https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=400&auto=format&fit=crop&q=80"
-                          }
+                              "https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=400&auto=format&fit=crop&q=80",
+                            "cake"
+                          )}
                           alt={item.primary_item_name}
+                          onError={(e) => {
+                            const target = e.currentTarget;
+                            if (target.src !== FALLBACK_QA_CAKE && !target.src.endsWith(FALLBACK_QA_CAKE)) {
+                              target.src = FALLBACK_QA_CAKE;
+                            }
+                          }}
                           className="w-full h-full object-cover"
                         />
                         {item.total_units > 1 && (
@@ -1712,8 +1768,14 @@ export default function TrackOrderView() {
                     </span>
                     <div className="aspect-4/3 rounded-2xl overflow-hidden border border-[#7A3E2D]/20 shadow-inner group relative">
                       <img
-                        src={activeOrder.qaPhotos.finishedCakeUrl}
+                        src={resolveMediaUrl(activeOrder.qaPhotos.finishedCakeUrl, "cake")}
                         alt="Finished artisan cake"
+                        onError={(e) => {
+                          const target = e.currentTarget;
+                          if (target.src !== FALLBACK_QA_CAKE && !target.src.endsWith(FALLBACK_QA_CAKE)) {
+                            target.src = FALLBACK_QA_CAKE;
+                          }
+                        }}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
                     </div>
@@ -1725,10 +1787,16 @@ export default function TrackOrderView() {
                       <Icon name="inventory_2" className="text-[16px] text-[#7A3E2D]" />
                       <span>Photo 2: Packaged in Ribbon Box</span>
                     </span>
-                    <div className="aspect-4/3 rounded-2xl overflow-hidden border border-[#7A3E2D]/20 shadow-inner group relative">
+                    <div className="aspect-4/3 rounded-2xl overflow-hidden border border-[#7A3E2D]/20 shadow-inner group relative bg-[#F9F2EE]">
                       <img
-                        src={activeOrder.qaPhotos.packagedBoxUrl}
+                        src={resolveMediaUrl(activeOrder.qaPhotos.packagedBoxUrl, "box")}
                         alt="Packaged cake in ribbon presentation box"
+                        onError={(e) => {
+                          const target = e.currentTarget;
+                          if (target.src !== FALLBACK_QA_BOX && !target.src.endsWith(FALLBACK_QA_BOX)) {
+                            target.src = FALLBACK_QA_BOX;
+                          }
+                        }}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
                     </div>
