@@ -116,10 +116,10 @@ export function ResilientQaImage({
   }, [src, fallbackType]);
 
   const handleError = () => {
-    if (errorLevel === 0) {
+    if (currentSrc !== localFallback && !currentSrc.endsWith(localFallback)) {
       setErrorLevel(1);
       setCurrentSrc(localFallback);
-    } else if (errorLevel === 1) {
+    } else if (currentSrc !== cloudFallback) {
       setErrorLevel(2);
       setCurrentSrc(cloudFallback);
     }
