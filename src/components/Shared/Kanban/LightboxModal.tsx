@@ -158,12 +158,18 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
             src={currentPhoto.url}
             alt={currentPhoto.label}
             onError={(e) => {
-              const fallback =
-                currentIndex === 1 || currentPhoto.label.toLowerCase().includes("box")
-                  ? "/images/cakes/cake_luxury_gift_packaging_box.jpg"
-                  : "/images/cakes/cake_001_15789855.jpg";
-              if (e.currentTarget.src !== fallback && !e.currentTarget.src.endsWith(fallback)) {
-                e.currentTarget.src = fallback;
+              const isBox = currentIndex === 1 || currentPhoto.label.toLowerCase().includes("box");
+              const fallback = isBox
+                ? "/images/cakes/cake_luxury_gift_packaging_box.jpg"
+                : "/images/cakes/cake_001_15789855.jpg";
+              const cloudFallback = isBox
+                ? "https://images.unsplash.com/photo-1558301211-0d8c8ddee6ec?w=800"
+                : "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=800";
+              const target = e.currentTarget;
+              if (target.src !== fallback && !target.src.endsWith(fallback)) {
+                target.src = fallback;
+              } else if (target.src !== cloudFallback) {
+                target.src = cloudFallback;
               }
             }}
             className="max-h-[75vh] max-w-[90vw] object-contain rounded-md shadow-2xl transition-transform duration-200"

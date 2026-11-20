@@ -237,7 +237,14 @@ export default function QaModal({
                   src={photo1Url}
                   alt="Finished cake on turntable"
                   onError={(e) => {
-                    e.currentTarget.src = "/images/cakes/cake_001_15789855.jpg";
+                    const fallback = "/images/cakes/cake_001_15789855.jpg";
+                    const cloudFallback = "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=800";
+                    const target = e.currentTarget;
+                    if (target.src !== fallback && !target.src.endsWith(fallback)) {
+                      target.src = fallback;
+                    } else if (target.src !== cloudFallback) {
+                      target.src = cloudFallback;
+                    }
                   }}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />
@@ -309,7 +316,14 @@ export default function QaModal({
                   src={photo2Url}
                   alt="Packaged cake in luxury gift box"
                   onError={(e) => {
-                    e.currentTarget.src = "/images/cakes/cake_luxury_gift_packaging_box.jpg";
+                    const fallback = "/images/cakes/cake_luxury_gift_packaging_box.jpg";
+                    const cloudFallback = "https://images.unsplash.com/photo-1558301211-0d8c8ddee6ec?w=800";
+                    const target = e.currentTarget;
+                    if (target.src !== fallback && !target.src.endsWith(fallback)) {
+                      target.src = fallback;
+                    } else if (target.src !== cloudFallback) {
+                      target.src = cloudFallback;
+                    }
                   }}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />
