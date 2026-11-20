@@ -745,13 +745,15 @@ export default function CartView() {
                 )}
 
                 
-                <div className="flex justify-between py-1.5 text-[#4C0816]">
+                <div className="flex justify-between py-1.5 text-[#2D6A4F]">
                   <span className="flex items-center gap-1 font-semibold">
                     <Icon name="receipt_long" className="text-[14px]" />
-                    <span>{locale === "vi" ? "Thuế GTGT (10% VAT)" : "Value Added Tax (10% VAT)"}</span>
+                    <span>{locale === "vi" ? "Thuế GTGT (10% VAT đã gồm)" : "Value Added Tax (10% VAT Included)"}</span>
                   </span>
                   <span className="font-bold tabular-nums">
-                    +{taxAmount.toLocaleString("vi-VN")} ₫
+                    {locale === "vi"
+                      ? `(Đã gồm: ${taxAmount.toLocaleString("vi-VN")} ₫)`
+                      : `(Included: ${taxAmount.toLocaleString("vi-VN")} VND)`}
                   </span>
                 </div>
 
@@ -786,8 +788,8 @@ export default function CartView() {
                           </span>
                         ) : (
                           locale === "vi"
-                            ? "Phí tiêu chuẩn: (khoảng cách - 2km) × 10k/km"
-                            : "Standard distance rate: (distance - 2km) * 10k/km"
+                            ? "Miễn phí ≤ 2.0 km hoặc đơn ≥ 500.000 ₫ • Phí đồng giá 15.000 ₫ trong 10 km"
+                            : "Free within 2.0 km or orders ≥ 500,000 VND • Flat 15,000 VND within 10 km"
                         )
                       ) : (
                         locale === "vi"

@@ -37,6 +37,7 @@ export interface SettledOrderRecord {
   paymentMethod: "VIETQR_SEPAY" | "COUNTER_CASH" | "COD";
   sepayRef: string;
   subtotal: number;
+  includedVat?: number;
   voucherDiscount: number;
   voucherCode?: string | null;
   shippingFee: number;
@@ -685,6 +686,12 @@ export default function AdminRevenueView() {
                 <div className="flex justify-between text-[#544243]">
                   <span>Cake Subtotal:</span>
                   <span className="font-mono font-semibold">{selectedOrder.subtotal.toLocaleString("vi-VN")} ₫</span>
+                </div>
+                <div className="flex justify-between text-[#2D6A4F]">
+                  <span>10% Confectionery VAT:</span>
+                  <span className="font-mono font-semibold">
+                    (Included: {(selectedOrder.includedVat ?? Math.round(Math.max(0, selectedOrder.subtotal - selectedOrder.voucherDiscount) * 10 / 110)).toLocaleString("vi-VN")} ₫)
+                  </span>
                 </div>
                 <div className="flex justify-between text-[#544243]">
                   <span>Delivery Fee:</span>

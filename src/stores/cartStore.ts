@@ -334,7 +334,7 @@ export const useCartStore = create<CartState>()(
     const subtotal = get().getCakeSubtotal();
     const discount = get().getDiscountAmount();
     const taxableBase = Math.max(0, subtotal - discount);
-    return Math.round(taxableBase * 0.1);
+    return Math.round(taxableBase - taxableBase / 1.1);
   },
 
   getShippingFee: () => {
@@ -361,9 +361,8 @@ export const useCartStore = create<CartState>()(
     const subtotal = get().getCakeSubtotal();
     const discount = get().getDiscountAmount();
     const taxableBase = Math.max(0, subtotal - discount);
-    const tax = Math.round(taxableBase * 0.1);
     const shipping = get().getShippingFee();
-    return taxableBase + tax + shipping;
+    return taxableBase + shipping;
   },
 
   isFreeShippingEligible: () => {

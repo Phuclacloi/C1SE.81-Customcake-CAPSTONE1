@@ -570,7 +570,7 @@ export default function TrackOrderView() {
           customMessage: o.custom_message || "",
           image: o.image || "https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=600&auto=format&fit=crop&q=80",
           cakeSubtotal: o.cake_subtotal || o.grand_total,
-          vat: 0,
+          vat: o.vat !== undefined ? Number(o.vat) : Math.round((o.cake_subtotal || o.grand_total) - (o.cake_subtotal || o.grand_total) / 1.1),
           shippingFee: o.shipping_fee || 0,
           total: o.total || o.grand_total,
           items: (o.items || []).map((it: any) => ({
@@ -1999,13 +1999,11 @@ export default function TrackOrderView() {
                     <span className="text-[#544243] flex items-center gap-2">
                       <Icon name="receipt" className="text-[18px] text-[#7A3E2D]" /> {locale === "vi" ? "Thuế GTGT (10% VAT)" : "10% Confectionery VAT"}
                     </span>
-                    {activeOrder.vat > 0 ? (
-                      <span className="font-bold text-[#1D1B19]">+{activeOrder.vat.toLocaleString("vi-VN")} VND</span>
-                    ) : (
-                      <span className="font-semibold text-[#2D6A4F] text-xs bg-[#D8F3DC] px-2.5 py-0.5 rounded-full border border-[#2D6A4F]/25">
-                        {locale === "vi" ? "Đã bao gồm trong giá" : "Included in Subtotal"}
-                      </span>
-                    )}
+                    <span className="font-semibold text-[#2D6A4F] text-xs bg-[#D8F3DC] px-2.5 py-0.5 rounded-full border border-[#2D6A4F]/25">
+                      {locale === "vi"
+                        ? `Đã gồm (${(activeOrder.vat > 0 ? activeOrder.vat : Math.round(activeOrder.cakeSubtotal - activeOrder.cakeSubtotal / 1.1)).toLocaleString("vi-VN")} VND)`
+                        : `Included (${(activeOrder.vat > 0 ? activeOrder.vat : Math.round(activeOrder.cakeSubtotal - activeOrder.cakeSubtotal / 1.1)).toLocaleString("vi-VN")} VND)`}
+                    </span>
                   </li>
                   <li className="py-2.5 flex items-center justify-between">
                     <span className="text-[#544243] flex items-center gap-2">
