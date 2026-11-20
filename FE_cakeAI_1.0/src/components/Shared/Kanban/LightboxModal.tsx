@@ -157,6 +157,15 @@ export const LightboxModal: React.FC<LightboxModalProps> = ({
           <img
             src={currentPhoto.url}
             alt={currentPhoto.label}
+            onError={(e) => {
+              const fallback =
+                currentIndex === 1 || currentPhoto.label.toLowerCase().includes("box")
+                  ? "/images/cakes/cake_luxury_gift_packaging_box.jpg"
+                  : "/images/cakes/cake_001_15789855.jpg";
+              if (e.currentTarget.src !== fallback && !e.currentTarget.src.endsWith(fallback)) {
+                e.currentTarget.src = fallback;
+              }
+            }}
             className="max-h-[75vh] max-w-[90vw] object-contain rounded-md shadow-2xl transition-transform duration-200"
           />
           <div className="mt-3 px-3 py-1 bg-black/70 backdrop-blur-sm rounded-full text-xs font-semibold tracking-wide text-[#FFDEA4] border border-[#FFDEA4]/30">

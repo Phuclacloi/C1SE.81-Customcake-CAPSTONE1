@@ -1075,7 +1075,7 @@ export default function DecorBoardView() {
                       src={task.qaPhotos.boxUrl}
                       alt="Box QA"
                       onError={(e) => {
-                        e.currentTarget.src = "/images/cakes/cake_001_15789855.jpg";
+                        e.currentTarget.src = "/images/cakes/cake_luxury_gift_packaging_box.jpg";
                       }}
                       className="w-full h-full object-cover"
                     />

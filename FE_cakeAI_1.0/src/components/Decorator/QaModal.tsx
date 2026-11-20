@@ -236,6 +236,9 @@ export default function QaModal({
                 <img
                   src={photo1Url}
                   alt="Finished cake on turntable"
+                  onError={(e) => {
+                    e.currentTarget.src = "/images/cakes/cake_001_15789855.jpg";
+                  }}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />
                 <div className="absolute bottom-3 left-3 bg-[#280006]/90 backdrop-blur-sm text-[#FFF8F4] px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1.5 shadow">
@@ -305,6 +308,9 @@ export default function QaModal({
                 <img
                   src={photo2Url}
                   alt="Packaged cake in luxury gift box"
+                  onError={(e) => {
+                    e.currentTarget.src = "/images/cakes/cake_luxury_gift_packaging_box.jpg";
+                  }}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />
                 <div className="absolute bottom-3 left-3 bg-[#280006]/90 backdrop-blur-sm text-[#FFF8F4] px-2.5 py-1 rounded-md text-[11px] font-bold flex items-center gap-1.5 shadow">

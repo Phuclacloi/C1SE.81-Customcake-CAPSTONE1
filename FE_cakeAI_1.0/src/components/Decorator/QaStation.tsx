@@ -333,6 +333,9 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
                 <img
                   src={photo1Url}
                   alt="Finished cake on turntable"
+                  onError={(e) => {
+                    e.currentTarget.src = "/images/cakes/cake_001_15789855.jpg";
+                  }}
                   className="w-full h-full object-cover group-hover/frame:scale-105 transition-transform duration-500"
                 />
                 <div className="absolute inset-0 bg-black/20 opacity-0 group-hover/frame:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
@@ -413,6 +416,9 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
                 <img
                   src={photo2Url}
                   alt="Packaged cake in luxury gift box"
+                  onError={(e) => {
+                    e.currentTarget.src = "/images/cakes/cake_luxury_gift_packaging_box.jpg";
+                  }}
                   className="w-full h-full object-cover group-hover/frame:scale-105 transition-transform duration-500"
                 />
                 <div className="absolute inset-0 bg-black/20 opacity-0 group-hover/frame:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">

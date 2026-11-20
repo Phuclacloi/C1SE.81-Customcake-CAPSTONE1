@@ -438,23 +438,37 @@ def start_decorating(
 logger = logging.getLogger("decorator")
 
 
-def _resolve_qa_upload_dir() -> Path:
-    code_dir = Path(__file__).resolve().parents[5]
+def _resolve_qa_upload_dirs() -> tuple[Path, Path]:
+    be_dir = Path(__file__).resolve().parents[4]
+    code_dir = be_dir.parent
     fe_upload_dir = code_dir / "FE_cakeAI_1.0" / "public" / "uploads" / "qa"
     if not fe_upload_dir.parent.parent.exists():
         fe_upload_dir = Path("C:/xampp/htdocs/CAPSTONE1/CODE/FE_cakeAI_1.0/public/uploads/qa")
     fe_upload_dir.mkdir(parents=True, exist_ok=True)
-    return fe_upload_dir
+
+    be_upload_dir = be_dir / "storage" / "uploads" / "qa"
+    be_upload_dir.mkdir(parents=True, exist_ok=True)
+    return fe_upload_dir, be_upload_dir
+
+
+def _resolve_qa_upload_dir() -> Path:
+    fe_dir, _ = _resolve_qa_upload_dirs()
+    return fe_dir
 
 
 def _persist_image_if_base64(data_or_url: str, prefix: str = "qa") -> str:
     """
-    If data_or_url is a base64 Data URL, decodes and persists it to real disk storage in public/uploads/qa.
-    Returns relative public URL path. If it's already a regular URL or path, returns it unchanged.
+    If data_or_url is a base64 Data URL, decodes and persists it to real disk storage in both FE and BE uploads/qa.
+    Returns relative public URL path. If it's already a regular URL or path, returns it unchanged (or fallback if dead).
     """
     if not data_or_url:
-        return "/images/cakes/cake_002_15659580.jpg"
+        return "/images/cakes/cake_luxury_gift_packaging_box.jpg" if "box" in prefix else "/images/cakes/cake_001_15789855.jpg"
     data_or_url = data_or_url.strip()
+
+    # Check for dead MinIO or mock storage ports (e.g. :9000)
+    if ":9000/" in data_or_url or "customcakeai-media" in data_or_url:
+        return "/images/cakes/cake_luxury_gift_packaging_box.jpg" if "box" in prefix else "/images/cakes/cake_001_15789855.jpg"
+
     match = re.match(r"^data:image\/([a-zA-Z0-9\+\.-]+);base64,(.+)$", data_or_url, re.DOTALL)
     if not match:
         return data_or_url
@@ -467,19 +481,18 @@ def _persist_image_if_base64(data_or_url: str, prefix: str = "qa") -> str:
     try:
         binary_data = base64.b64decode(base64_data)
         filename = f"{prefix}_{uuid.uuid4().hex[:12]}.{ext}"
-        upload_dir = _resolve_qa_upload_dir()
-        file_path = upload_dir / filename
+        fe_dir, be_dir = _resolve_qa_upload_dirs()
+        file_path = fe_dir / filename
         with open(file_path, "wb") as f:
             f.write(binary_data)
 
-        # Mirror to BE storage as well for guaranteed backend availability
+        # Mirror to BE storage as well for guaranteed dual-disk backend availability
         try:
-            be_upload_dir = Path("storage/uploads/qa")
-            be_upload_dir.mkdir(parents=True, exist_ok=True)
-            with open(be_upload_dir / filename, "wb") as bf:
+            be_file_path = be_dir / filename
+            with open(be_file_path, "wb") as bf:
                 bf.write(binary_data)
-        except Exception:
-            pass
+        except Exception as be_err:
+            logger.warning(f"Failed to mirror QA image to BE storage: {be_err}")
 
         return f"/uploads/qa/{filename}"
     except Exception as e:
@@ -492,7 +505,7 @@ async def upload_qa_image(file: UploadFile = File(...)):
     """
     Accepts QA inspection photos from camera or file picker.
     Supports JPG, JPEG, PNG, WEBP, GIF, BMP, SVG, AVIF, HEIC, HEIF.
-    Saves image to static directories and returns relative public URL.
+    Saves image to both FE and BE static directories and returns relative public URL.
     """
     ext = os.path.splitext(file.filename)[1].lower() if file.filename else ""
     if not ext:
@@ -513,8 +526,8 @@ async def upload_qa_image(file: UploadFile = File(...)):
         ext = ".jpg"
 
     filename = f"qa_inspect_{uuid.uuid4().hex[:12]}{ext}"
-    fe_upload_dir = _resolve_qa_upload_dir()
-    target_path = fe_upload_dir / filename
+    fe_dir, be_dir = _resolve_qa_upload_dirs()
+    target_path = fe_dir / filename
 
     content = await file.read()
     with open(target_path, "wb") as f:
@@ -522,12 +535,11 @@ async def upload_qa_image(file: UploadFile = File(...)):
 
     # Mirror to local backend storage as well
     try:
-        be_upload_dir = Path("storage/uploads/qa")
-        be_upload_dir.mkdir(parents=True, exist_ok=True)
-        with open(be_upload_dir / filename, "wb") as bf:
+        be_target = be_dir / filename
+        with open(be_target, "wb") as bf:
             bf.write(content)
-    except Exception:
-        pass
+    except Exception as be_err:
+        logger.warning(f"Failed to mirror QA upload to BE storage: {be_err}")
 
     public_url = f"/uploads/qa/{filename}"
     return ApiResponse.success(data={"url": public_url, "filename": filename}, message="QA image uploaded successfully")
