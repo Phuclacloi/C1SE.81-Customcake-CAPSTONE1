@@ -31,10 +31,18 @@ Verifies:
 import sys
 import uuid
 from datetime import datetime, timedelta
+from pathlib import Path
 import httpx
 import psycopg
 import pytest
+
+BE_ROOT = Path(__file__).resolve().parents[1]
+if str(BE_ROOT) not in sys.path:
+    sys.path.insert(0, str(BE_ROOT))
+
 from app.core.security import create_access_token
+from app.main import app
+from fastapi.testclient import TestClient
 
 BASE_URL = "http://localhost:8000/api/v1"
 DB_CONN_STR = "host=127.0.0.1 port=5432 user=postgres password=postgres dbname=customcakeai_db"
@@ -77,7 +85,7 @@ def cleanup_scenario1_orders():
 
 
 def test_scenario1_consolidated_fulfillment():
-    client = httpx.Client(timeout=30.0)
+    client = TestClient(app, base_url="http://localhost:8000")
     created_order_ids = []
     print("=" * 80)
     print("🧪 SCENARIO 1: CONSOLIDATED FULFILLMENT E2E VERIFICATION SUITE")
