@@ -1003,6 +1003,7 @@ class CounterTicketCreateRequest(BaseModel):
     customer_email: Optional[str] = None
     fulfillment_type: Optional[str] = "PICKUP"  # PICKUP | DELIVERY
     delivery_address: Optional[str] = None
+    distance_km: Optional[float] = None
     due_time: Optional[datetime] = None
     pay_method: str = "VIETQR"
     notes: Optional[str] = ""
@@ -1270,7 +1271,26 @@ def create_counter_ticket(req: CounterTicketCreateRequest):
 
             cake_revenue = float(computed_total)
             if order_flow_type != "READY_TO_EAT_ONLY" and fulfillment_norm == "DELIVERY":
-                shipping_fee = 0.0 if cake_revenue >= 500000.0 else 15000.0
+                dist_val = 2.5
+                if req.distance_km is not None:
+                    dist_val = max(0.0, float(req.distance_km))
+                elif clean_delivery_addr:
+                    addr_lower = clean_delivery_addr.lower()
+                    if "439 phan chau trinh" in addr_lower or "phan chau trinh" in addr_lower:
+                        dist_val = 0.1
+                    else:
+                        dist_val = 2.5
+                ship_calc = PricingCalculationService.calculate_shipping_fee(
+                    fulfillment_type=fulfillment_norm,
+                    distance_km=dist_val,
+                    cake_subtotal=Decimal(str(cake_revenue)),
+                )
+                if not ship_calc["allowed"]:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Delivery distance exceeds the 10.0 km cold-chain limit. Please switch to Store Pickup.",
+                    )
+                shipping_fee = float(ship_calc["shipping_fee"])
             else:
                 shipping_fee = 0.0
             final_total = cake_revenue + shipping_fee

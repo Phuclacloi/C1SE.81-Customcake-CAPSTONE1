@@ -1683,6 +1683,12 @@ def get_admin_revenue_analytics():
         else:
             pm_label = "COD"
 
+        o_sub = float(r.get("cake_revenue") or amt)
+        o_disc = float(r.get("discount_amount") or 0.0)
+        o_ship = float(r.get("shipping_fee") or 0.0)
+        o_taxable = max(0.0, o_sub - o_disc)
+        o_inc_vat = float(round(o_taxable - (o_taxable / 1.1)))
+
         settled_orders.append(
             {
                 "id": oid_str,
@@ -1693,10 +1699,11 @@ def get_admin_revenue_analytics():
                 "channel": "BESPOKE_STUDIO" if is_bespoke else ("COUNTER_POS" if "COUNTER" in str(r.get("fulfillment_type") or "").upper() else "WEB_CATALOG"),
                 "paymentMethod": pm_label,
                 "sepayRef": r.get("sepay_tx_id") or f"TX-{r['order_code'][-4:]}",
-                "subtotal": float(r.get("cake_revenue") or amt),
-                "voucherDiscount": float(r.get("discount_amount") or 0.0),
+                "subtotal": o_sub,
+                "includedVat": o_inc_vat,
+                "voucherDiscount": o_disc,
                 "voucherCode": r.get("voucher_code"),
-                "shippingFee": float(r.get("shipping_fee") or 0.0),
+                "shippingFee": o_ship,
                 "netSettled": amt,
                 "items": line_items,
             }

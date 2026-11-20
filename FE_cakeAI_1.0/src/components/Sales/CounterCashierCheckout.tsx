@@ -83,6 +83,8 @@ interface CompletedReceipt {
 }
 
 const FREE_SHIPPING_THRESHOLD = 500000;
+const FREE_DELIVERY_RADIUS_KM = 2.0;
+const MAX_DELIVERY_RADIUS_KM = 10.0;
 const DELIVERY_FLAT_FEE = 15000;
 
 function getDefaultDateTimeLocal(hoursAhead = 4): string {
@@ -132,6 +134,7 @@ export const CounterCashierCheckout: React.FC = () => {
   const [customerEmail, setCustomerEmail] = useState<string>("");
   const [handoffMethod, setHandoffMethod] = useState<"PICKUP" | "DELIVERY">("PICKUP");
   const [deliveryAddress, setDeliveryAddress] = useState<string>("");
+  const [deliveryDistanceKm, setDeliveryDistanceKm] = useState<number>(1.5);
   const [dueTimeInput, setDueTimeInput] = useState<string>(() => getDefaultDateTimeLocal(4));
   const [orderNote, setOrderNote] = useState<string>("");
 
@@ -281,10 +284,14 @@ export const CounterCashierCheckout: React.FC = () => {
     [cart]
   );
 
+  const isFreeDelivery = useMemo(() => {
+    return subtotal >= FREE_SHIPPING_THRESHOLD || deliveryDistanceKm <= FREE_DELIVERY_RADIUS_KM;
+  }, [subtotal, deliveryDistanceKm]);
+
   const shippingFee = useMemo(() => {
     if (!hasPreOrder || handoffMethod !== "DELIVERY") return 0;
-    return subtotal >= FREE_SHIPPING_THRESHOLD ? 0 : DELIVERY_FLAT_FEE;
-  }, [hasPreOrder, handoffMethod, subtotal]);
+    return isFreeDelivery ? 0 : DELIVERY_FLAT_FEE;
+  }, [hasPreOrder, handoffMethod, isFreeDelivery]);
 
   const grandTotal = subtotal + shippingFee;
   const minPreOrderDueTime = useMemo(() => getDefaultDateTimeLocal(2), [hasPreOrder]);
@@ -481,9 +488,15 @@ export const CounterCashierCheckout: React.FC = () => {
         setErrorMsg("Valid customer phone number (at least 9-10 digits) is required for Pre-Order cakes.");
         return;
       }
-      if (handoffMethod === "DELIVERY" && !cleanAddr) {
-        setErrorMsg("Delivery address in Da Nang is required when Home Delivery is selected.");
-        return;
+      if (handoffMethod === "DELIVERY") {
+        if (!cleanAddr) {
+          setErrorMsg("Delivery address in Da Nang is required when Home Delivery is selected.");
+          return;
+        }
+        if (deliveryDistanceKm > MAX_DELIVERY_RADIUS_KM) {
+          setErrorMsg("Delivery distance exceeds maximum 10.0 km cold-chain limit. Please switch to Store Pickup.");
+          return;
+        }
       }
       if (!dueTimeInput) {
         setErrorMsg("Scheduled pickup or delivery date & time is required for Pre-Order cakes.");
@@ -511,6 +524,7 @@ export const CounterCashierCheckout: React.FC = () => {
         customer_email: cleanEmail || undefined,
         fulfillment_type: effectiveFulfillment,
         delivery_address: effectiveFulfillment === "DELIVERY" ? cleanAddr : undefined,
+        distance_km: effectiveFulfillment === "DELIVERY" ? deliveryDistanceKm : 0.0,
         due_time: dueIso,
         pay_method: tenderMethod === "cash" ? "CASH" : "VIETQR",
         notes: orderNote.trim(),
@@ -1109,24 +1123,46 @@ export const CounterCashierCheckout: React.FC = () => {
                       >
                         <span className="material-symbols-outlined text-[13px]">local_shipping</span>
                         <span>
-                          Delivery ({subtotal >= FREE_SHIPPING_THRESHOLD ? "Free" : "+15k"})
+                          Delivery ({isFreeDelivery ? "Free" : "+15k"})
                         </span>
                       </button>
                     </div>
                   </div>
 
                   {handoffMethod === "DELIVERY" && (
-                    <div className="flex flex-col gap-0.5">
-                      <label className="text-[10px] font-bold text-[#280006]">
-                        Delivery Address (Da Nang) <span className="text-rose-600">*</span>
-                      </label>
-                      <input
-                        type="text"
-                        value={deliveryAddress}
-                        onChange={(e) => setDeliveryAddress(e.target.value)}
-                        placeholder="House no., street, ward, district..."
-                        className="w-full h-7.5 px-2 bg-white border border-[#7A3E2D]/25 rounded-lg text-[11px] text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
-                      />
+                    <div className="flex flex-col gap-1.5">
+                      <div className="flex flex-col gap-0.5">
+                        <label className="text-[10px] font-bold text-[#280006]">
+                          Delivery Address (Da Nang) <span className="text-rose-600">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={deliveryAddress}
+                          onChange={(e) => setDeliveryAddress(e.target.value)}
+                          placeholder="House no., street, ward, district..."
+                          className="w-full h-7.5 px-2 bg-white border border-[#7A3E2D]/25 rounded-lg text-[11px] text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
+                        />
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-[10px] font-bold text-[#280006] whitespace-nowrap">
+                          Delivery Distance:
+                        </label>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            min="0.1"
+                            max="10.0"
+                            step="0.1"
+                            value={deliveryDistanceKm}
+                            onChange={(e) => setDeliveryDistanceKm(Math.max(0, parseFloat(e.target.value) || 0))}
+                            className="w-16 h-6 px-1.5 text-right font-mono text-[11px] bg-white border border-[#7A3E2D]/25 rounded text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
+                          />
+                          <span className="text-[10px] text-[#544243]">km</span>
+                          <span className="text-[9.5px] font-semibold text-[#2D6A4F]">
+                            {isFreeDelivery ? "(Free ≤2km/≥500k)" : "(+15k Flat)"}
+                          </span>
+                        </div>
+                      </div>
                     </div>
                   )}
 
@@ -1177,8 +1213,8 @@ export const CounterCashierCheckout: React.FC = () => {
                     <div className="flex items-center justify-between text-[11px] text-[#71594D]">
                       <span>
                         {handoffMethod === "DELIVERY"
-                          ? subtotal >= FREE_SHIPPING_THRESHOLD
-                            ? "Home Delivery (Free >= 500k):"
+                          ? isFreeDelivery
+                            ? `Home Delivery (Free ${deliveryDistanceKm <= FREE_DELIVERY_RADIUS_KM ? "≤ 2km" : "≥ 500k"}):`
                             : "Home Delivery Fee:"
                           : "Store Pickup (439 Phan Chau Trinh):"}
                       </span>
@@ -1188,6 +1224,12 @@ export const CounterCashierCheckout: React.FC = () => {
                     </div>
                   </>
                 )}
+                <div className="flex items-center justify-between text-[11px] text-[#2D6A4F]">
+                  <span>10% Confectionery VAT:</span>
+                  <span className="font-mono font-semibold">
+                    (Included: {Math.round(subtotal - subtotal / 1.1).toLocaleString("vi-VN")} VND)
+                  </span>
+                </div>
                 <div className="flex items-baseline justify-between pt-0.5">
                   <span className="font-bold text-xs text-[#1D1B19]">Grand Total:</span>
                   <span className="font-mono text-base font-bold text-[#4C0816]">
@@ -1595,6 +1637,12 @@ export const CounterCashierCheckout: React.FC = () => {
                   </div>
                 </>
               )}
+              <div className="flex justify-between text-[#2D6A4F] text-[10px]">
+                <span>10% Confectionery VAT:</span>
+                <span className="font-mono">
+                  Included ({Math.round((receiptData.cakeSubtotal || receiptData.subtotal) - (receiptData.cakeSubtotal || receiptData.subtotal) / 1.1).toLocaleString("vi-VN")} VND)
+                </span>
+              </div>
               <div className="flex justify-between text-[#4C0816] font-bold text-xs pt-0.5">
                 <span>Grand Total:</span>
                 <span className="font-mono text-sm">{receiptData.subtotal.toLocaleString("vi-VN")} VND</span>

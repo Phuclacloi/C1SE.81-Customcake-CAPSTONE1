@@ -645,7 +645,7 @@ export default function CheckoutView() {
     return Math.min(appliedVoucher.value, rawCakeSubtotal);
   }, [isTest1dMode, appliedVoucher, rawCakeSubtotal]);
   const taxableBase = Math.max(0, cakeSubtotal - discountAmount);
-  const taxAmount = isTest1dMode ? 0 : Math.round(taxableBase * 0.1); // 10% VAT (State Tax Law)
+  const taxAmount = isTest1dMode ? 0 : Math.round(taxableBase - taxableBase / 1.1); // 10% VAT Included (Vietnamese B2C Retail Standard)
 
   const isDelivery = fulfillmentType === "delivery";
   const isOver10Km = isDelivery && currentDistance > 10.0;
@@ -839,7 +839,7 @@ export default function CheckoutView() {
     }
   }
 
-  const totalAmount = isTest1dMode ? testAmountChoice : (taxableBase + taxAmount + calculatedShippingFee);
+  const totalAmount = isTest1dMode ? testAmountChoice : (taxableBase + calculatedShippingFee);
 
   const displayOrderCode = createdOrderCode || "#CC-2609-881";
   const orderCode = displayOrderCode;
@@ -880,7 +880,7 @@ export default function CheckoutView() {
     const invSlot = invoiceSnapshot?.timeSlot || timeSlot;
     const invMethod = invoiceSnapshot?.paymentMethod || paymentMethod;
     const invPaid = invoiceSnapshot?.isPaid ?? isPaymentConfirmed;
-    const invSubtotal = invoiceSnapshot?.subtotalItemsAndDelivery ?? taxableBase + calculatedShippingFee;
+    const invSubtotal = invoiceSnapshot?.subtotalItemsAndDelivery ?? taxableBase;
     const invTax = invoiceSnapshot?.taxAmount ?? taxAmount;
     const invTotal = invoiceSnapshot?.totalAmount ?? totalAmount;
     const invShipping = invoiceSnapshot?.shippingFee ?? calculatedShippingFee;
@@ -995,12 +995,16 @@ export default function CheckoutView() {
 
       <div style="background:#F9F2EE;border-radius:10px;padding:10px 12px;font-size:11.5px;margin-bottom:10px;">
         <div style="display:flex;justify-content:space-between;color:#544243;margin-bottom:4px;">
-          <span>Subtotal Items &amp; Handover</span>
+          <span>Confectionery Subtotal</span>
           <strong>${Number(invSubtotal).toLocaleString("vi-VN")} VND</strong>
         </div>
+        <div style="display:flex;justify-content:space-between;color:#2D6A4F;margin-bottom:4px;">
+          <span>10% Confectionery VAT (Included)</span>
+          <strong>Included in Subtotal (${Number(invTax).toLocaleString("vi-VN")} VND)</strong>
+        </div>
         <div style="display:flex;justify-content:space-between;color:#544243;margin-bottom:6px;">
-          <span>10% Confectionery VAT</span>
-          <strong>+${Number(invTax).toLocaleString("vi-VN")} VND</strong>
+          <span>Atelier Delivery Fee</span>
+          <strong>${invShipping === 0 ? "Complimentary (0 VND)" : `+${Number(invShipping).toLocaleString("vi-VN")} VND`}</strong>
         </div>
         <div style="display:flex;justify-content:space-between;padding-top:7px;border-top:1px solid #d9c5bd;font-weight:700;color:#4C0816;font-size:14px;">
           <span>${invPaid ? "Total Amount Paid" : invMethod === "COD" ? "Total Amount Due (COD)" : "Total Amount Due"}</span>
@@ -1208,28 +1212,33 @@ export default function CheckoutView() {
         // 5. Totals Box
         curY += 6;
         doc.setFillColor(249, 242, 238);
-        doc.roundedRect(14, curY, 182, 25, 2, 2, "F");
+        doc.roundedRect(14, curY, 182, 30, 2, 2, "F");
         doc.setDrawColor(218, 197, 189);
-        doc.roundedRect(14, curY, 182, 25, 2, 2, "S");
+        doc.roundedRect(14, curY, 182, 30, 2, 2, "S");
 
         doc.setFont("helvetica", "normal");
         doc.setFontSize(8.5);
         doc.setTextColor(84, 66, 67);
-        doc.text("Subtotal Items & Handover", 20, curY + 6);
+        doc.text("Confectionery Subtotal", 20, curY + 6);
         doc.text(`${Number(invSubtotal).toLocaleString("vi-VN")} VND`, 190, curY + 6, { align: "right" });
 
-        doc.text("10% Confectionery VAT", 20, curY + 12);
-        doc.text(`+${Number(invTax).toLocaleString("vi-VN")} VND`, 190, curY + 12, { align: "right" });
+        doc.setTextColor(45, 106, 79);
+        doc.text("10% Confectionery VAT (Included)", 20, curY + 11.5);
+        doc.text(`(Included: ${Number(invTax).toLocaleString("vi-VN")} VND)`, 190, curY + 11.5, { align: "right" });
+
+        doc.setTextColor(84, 66, 67);
+        doc.text("Atelier Delivery Fee", 20, curY + 17);
+        doc.text(invShipping === 0 ? "Complimentary (0 VND)" : `+${Number(invShipping).toLocaleString("vi-VN")} VND`, 190, curY + 17, { align: "right" });
 
         doc.setFont("helvetica", "bold");
         doc.setFontSize(10.5);
         doc.setTextColor(76, 8, 22);
         const totalLabel = invPaid ? "Total Amount Paid" : invMethod === "COD" ? "Total Due (COD)" : "Total Amount Due";
-        doc.text(totalLabel, 20, curY + 19);
-        doc.text(`${Number(invTotal).toLocaleString("vi-VN")} VND`, 190, curY + 19, { align: "right" });
+        doc.text(totalLabel, 20, curY + 24.5);
+        doc.text(`${Number(invTotal).toLocaleString("vi-VN")} VND`, 190, curY + 24.5, { align: "right" });
 
         // 6. Payment Badge
-        curY += 30;
+        curY += 35;
         if (invPaid) {
           doc.setFillColor(216, 243, 220);
           doc.setDrawColor(183, 228, 199);
@@ -1477,7 +1486,7 @@ export default function CheckoutView() {
           paymentMethod,
           isPaid: false,
           items: snapshotItems,
-          subtotalItemsAndDelivery: taxableBase + calculatedShippingFee,
+          subtotalItemsAndDelivery: taxableBase,
           taxAmount,
           totalAmount: serverTotal,
           shippingFee: calculatedShippingFee,
@@ -2328,15 +2337,27 @@ export default function CheckoutView() {
               
               <div className="bg-[#F9F2EE] rounded-xl p-3 space-y-1.5 text-xs">
                 <div className="flex justify-between items-center text-[#544243]">
-                  <span>{locale === "vi" ? "Tạm tính bánh & giao nhận" : "Subtotal Items & Handover"}</span>
+                  <span>{locale === "vi" ? "Tiền bánh (Tạm tính)" : "Confectionery Subtotal"}</span>
                   <span className="font-semibold">
-                    {Number(invoiceSnapshot?.subtotalItemsAndDelivery ?? (taxableBase + calculatedShippingFee)).toLocaleString("vi-VN")} VND
+                    {Number(invoiceSnapshot?.subtotalItemsAndDelivery ?? taxableBase).toLocaleString("vi-VN")} VND
+                  </span>
+                </div>
+                <div className="flex justify-between items-center text-[#2D6A4F]">
+                  <span>{locale === "vi" ? "Thuế GTGT 10% (Đã gồm)" : "10% Confectionery VAT (Included)"}</span>
+                  <span className="font-semibold">
+                    {locale === "vi"
+                      ? `(Đã gồm: ${Number(invoiceSnapshot?.taxAmount ?? taxAmount).toLocaleString("vi-VN")} VND)`
+                      : `Included in Subtotal (${Number(invoiceSnapshot?.taxAmount ?? taxAmount).toLocaleString("vi-VN")} VND)`}
                   </span>
                 </div>
                 <div className="flex justify-between items-center text-[#544243]">
-                  <span>{locale === "vi" ? "Thuế GTGT (10% VAT)" : "10% Confectionery VAT"}</span>
+                  <span>{locale === "vi" ? "Phí giao hàng" : "Atelier Delivery Fee"}</span>
                   <span className="font-semibold">
-                    +{Number(invoiceSnapshot?.taxAmount ?? taxAmount).toLocaleString("vi-VN")} VND
+                    {(invoiceSnapshot?.shippingFee ?? calculatedShippingFee) === 0
+                      ? locale === "vi"
+                        ? "Miễn phí (0 VND)"
+                        : "Complimentary (0 VND)"
+                      : `+${Number(invoiceSnapshot?.shippingFee ?? calculatedShippingFee).toLocaleString("vi-VN")} VND`}
                   </span>
                 </div>
                 <div className="flex justify-between items-center pt-2 border-t border-[#7A3E2D]/15 font-bold text-[#4C0816] text-sm">
@@ -3792,13 +3813,15 @@ export default function CheckoutView() {
                 )}
 
                 
-                <div className="flex justify-between text-[#4C0816]">
+                <div className="flex justify-between text-[#2D6A4F]">
                   <span className="font-semibold flex items-center gap-1">
                     <Icon name="receipt_long" className="text-[14px]" />
-                    <span>{locale === "vi" ? "Thuế GTGT (10% VAT)" : "Value Added Tax (10% VAT)"}</span>
+                    <span>{locale === "vi" ? "Thuế GTGT 10% (Đã gồm)" : "10% Confectionery VAT (Included)"}</span>
                   </span>
                   <span className="font-bold tabular-nums">
-                    +{taxAmount.toLocaleString("vi-VN")} ₫
+                    {locale === "vi"
+                      ? `(Đã gồm: ${taxAmount.toLocaleString("vi-VN")} ₫)`
+                      : `(Included: ${taxAmount.toLocaleString("vi-VN")} VND)`}
                   </span>
                 </div>
 

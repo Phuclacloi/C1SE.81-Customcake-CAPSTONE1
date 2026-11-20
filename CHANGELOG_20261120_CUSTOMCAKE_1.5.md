@@ -60,6 +60,13 @@ This release integrates end-to-end Quality Assurance (QA) inspection workflows, 
   - Exported verified PostgreSQL 16 database dump to `DATABASE/customcakeai_db_20261120_customcake_1.5.sql` and `CODE/BE_cakeAI_1.0/database/customcakeai_db_20261120_customcake_1.5.sql`.
   - Retains 17 base tables + 1 view, with active seed data for 105 catalog cakes, 4-part pricing matrix tiers, and live inspection logs.
 
+### 8. Standardized 10% VAT-Inclusive Retail Pricing (Phương Án 1 — B2C Chuẩn Việt Nam)
+- **Financial Architecture**:
+  - Listed cake prices and subtotals already include 10% VAT. No additive +10% tax surcharge is added on top (`grand_total = taxable_gross + shipping_fee`).
+  - Informative included VAT breakdown: `included_vat = round(taxable_gross - (taxable_gross / 1.1))` (i.e. `taxable_gross * 10 / 110`).
+  - Synchronized across Cart, Checkout, Studio preview & payment modal, Track badge (`Included ({vat} VND)`), Sales Counter Cashier POS (`<= 2.0 km` free delivery rule + included VAT breakdown), Admin Revenue settled order breakdown (`Subtotal + Delivery - Discount = Net Settled`), and Email transaction notifications.
+  - Reconciled all 136/136 orders (100%) and 114/114 payments (100%) in PostgreSQL database to ensure absolute historical consistency.
+
 ---
 
 ## Verification & Test Results
@@ -67,6 +74,9 @@ This release integrates end-to-end Quality Assurance (QA) inspection workflows, 
   - `tests/test_checkout_shipping_fee.py`: 9/9 PASSED
   - `tests/test_mail_service_qa_cid.py`: 9/9 PASSED
   - `tests/test_decorator_qa_upload.py`: 3/3 PASSED
+  - `tests/test_pricing_and_accessories_addresses.py`: 12/12 PASSED
+  - `tests/test_menu_order_e2e_flows.py`: 5/5 PASSED
+  - Total test pass: 48/48 automated backend tests.
 - **Frontend Compiler**:
   - `npx tsc --noEmit`: 0 errors, completely clean build.
 - **Git Commits & Branch**:

@@ -1114,9 +1114,10 @@ export default function StudioView() {
   const deliveryFee = fulfillmentType === "delivery" && canvasBakeryTotal < 500000 ? 15000 : 0;
   const voucherDiscount = isVoucherApplied ? Math.round(canvasBakeryTotal * 0.1) : 0;
   const studioTaxableBase = Math.max(0, canvasBakeryTotal - voucherDiscount);
-  const studioTaxAmount = Math.round(studioTaxableBase * 0.1);
-  const rawFinalDue = studioTaxableBase + studioTaxAmount + deliveryFee;
+  const studioTaxAmount = Math.round(studioTaxableBase - studioTaxableBase / 1.1);
+  const rawFinalDue = studioTaxableBase + deliveryFee;
   const finalDue = rawFinalDue;
+  const gd16PreviewVat = Math.round(canvasBakeryTotal - canvasBakeryTotal / 1.1);
   const gd16PreviewTotal = canvasBakeryTotal + deliveryFee;
 
   useEffect(() => {
@@ -5058,12 +5059,12 @@ export default function StudioView() {
                             {locale === "vi" ? "Giao bánh tận nơi nội thành Đà Nẵng" : "Atelier Metro Express Delivery"}
                           </span>
                           <span className="text-[11px] text-[#71594D] block">
-                            {locale === "vi" ? "Giao giữ lạnh khu vực Hải Châu / Sơn Trà" : "Da Nang Metro: Hai Chau / Son Tra handover courier"}
+                            {locale === "vi" ? "Miễn phí ≤ 2.0 km hoặc đơn ≥ 500k • Đồng giá 15.000đ trong 10 km" : "Free ≤ 2.0 km or orders ≥ 500k • Flat 15,000 VND within 10 km"}
                           </span>
                         </td>
                         <td className="py-3 px-2 text-center text-[#544243] font-mono">1</td>
                         <td className="py-3 pl-3 text-right font-bold text-[#1d1b19] whitespace-nowrap font-mono">
-                          25,000 VND
+                          {deliveryFee === 0 ? (locale === "vi" ? "MIỄN PHÍ" : "FREE") : `${deliveryFee.toLocaleString("vi-VN")} VND`}
                         </td>
                       </tr>
 
@@ -5119,9 +5120,19 @@ export default function StudioView() {
                         {canvasBakeryTotal.toLocaleString("vi-VN")} VND
                       </span>
                     </div>
+                    <div className="flex justify-between text-[#D8F3DC]">
+                      <span>{locale === "vi" ? "Thuế GTGT 10% (Đã gồm):" : "10% Confectionery VAT (Included):"}</span>
+                      <span className="font-mono">
+                        {locale === "vi"
+                          ? `(Đã gồm: ${gd16PreviewVat.toLocaleString("vi-VN")} VND)`
+                          : `(Included: ${gd16PreviewVat.toLocaleString("vi-VN")} VND)`}
+                      </span>
+                    </div>
                     <div className="flex justify-between">
                       <span>{locale === "vi" ? "Phí giao hàng:" : "Atelier Metro Dispatch:"}</span>
-                      <span className="font-mono text-white">25,000 VND</span>
+                      <span className="font-mono text-white">
+                        {deliveryFee === 0 ? "0 VND" : `${deliveryFee.toLocaleString("vi-VN")} VND`}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -5876,12 +5887,14 @@ export default function StudioView() {
                         : `+${deliveryFee.toLocaleString("vi-VN")} VND`}
                     </span>
                   </div>
-                  <div className="flex justify-between text-[#4C0816]">
+                  <div className="flex justify-between text-[#2D6A4F]">
                     <span className="font-semibold">
-                      {locale === "vi" ? "Thuế GTGT (10% VAT):" : "Value Added Tax (10% VAT):"}
+                      {locale === "vi" ? "Thuế GTGT 10% (Đã gồm):" : "10% Confectionery VAT (Included):"}
                     </span>
                     <span className="font-bold">
-                      +{studioTaxAmount.toLocaleString("vi-VN")} VND
+                      {locale === "vi"
+                        ? `(Đã gồm: ${studioTaxAmount.toLocaleString("vi-VN")} VND)`
+                        : `(Included: ${studioTaxAmount.toLocaleString("vi-VN")} VND)`}
                     </span>
                   </div>
                 </div>

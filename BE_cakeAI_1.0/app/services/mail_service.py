@@ -964,6 +964,8 @@ class MailService:
         shipping_fee = float(order.get("shipping_fee") or 0.0)
         discount_amount = float(order.get("discount_amount") or 0.0)
         grand_total = float(order.get("grand_total") or 0.0)
+        taxable_gross = max(0.0, cake_revenue - discount_amount)
+        included_vat = float(round(taxable_gross - (taxable_gross / 1.1)))
 
         pay_method = str(order.get("pay_method") or "VIETQR").upper()
         pay_status = str(order.get("pay_status") or "PENDING").upper()
@@ -1347,6 +1349,10 @@ class MailService:
                             <tr>
                                 <td style="padding: 4px 10px; color: #71594D; font-size: 12.5px;">Confectionery Subtotal:</td>
                                 <td style="padding: 4px 10px; text-align: right; font-family: 'Courier New', Courier, monospace; color: #544243; font-size: 12.5px; font-weight: 600;">{cake_revenue:,.0f} VND</td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 4px 10px; color: #1D5B3F; font-size: 12px;">10% Confectionery VAT (Included):</td>
+                                <td style="padding: 4px 10px; text-align: right; font-family: 'Courier New', Courier, monospace; color: #1D5B3F; font-size: 12px; font-weight: 600;">{included_vat:,.0f} VND (Included in subtotal)</td>
                             </tr>
                             <tr>
                                 <td style="padding: 4px 10px; color: #71594D; font-size: 12.5px;">Atelier Dispatch Fee:</td>
