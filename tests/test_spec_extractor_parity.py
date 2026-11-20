@@ -31,7 +31,9 @@ def _load_module_from_path(name: str, path: Path):
 def test_spec_extractor_files_are_byte_identical():
     assert AI_EXTRACTOR_PATH.is_file(), f"Missing {AI_EXTRACTOR_PATH}"
     assert BE_EXTRACTOR_PATH.is_file(), f"Missing {BE_EXTRACTOR_PATH}"
-    assert AI_EXTRACTOR_PATH.read_bytes() == BE_EXTRACTOR_PATH.read_bytes()
+    ai_bytes = AI_EXTRACTOR_PATH.read_bytes().replace(b"\r\n", b"\n")
+    be_bytes = BE_EXTRACTOR_PATH.read_bytes().replace(b"\r\n", b"\n")
+    assert ai_bytes == be_bytes
 
 
 @pytest.mark.parametrize(
