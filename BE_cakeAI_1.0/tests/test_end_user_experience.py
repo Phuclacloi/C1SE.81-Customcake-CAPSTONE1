@@ -1,3 +1,4 @@
+from datetime import datetime, timezone, timedelta
 import httpx
 
 def test_end_user_experience():
@@ -12,9 +13,10 @@ def test_end_user_experience():
     print(f"[End User] Browsed menu. Found '{sample['cake_name']}' with {initial_stock} units in showcase.")
 
     # 2. Place order for 1 unit
+    target_due = (datetime.now(timezone.utc) + timedelta(days=2)).strftime("%Y-%m-%dT15:00:00Z")
     order_payload = {
         "fulfillment_type": "PICKUP",
-        "due_time": "2026-11-13T10:00:00Z",
+        "due_time": target_due,
         "recipient_name": "Nguyen Van An",
         "recipient_phone": "0905123456",
         "recipient_email": "an.nguyen@example.com",

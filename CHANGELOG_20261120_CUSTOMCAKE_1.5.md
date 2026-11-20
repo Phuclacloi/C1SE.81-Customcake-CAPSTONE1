@@ -71,12 +71,26 @@ This release integrates end-to-end Quality Assurance (QA) inspection workflows, 
 
 ## Verification & Test Results
 - **Backend Test Suite**:
+  - `tests/test_admin_ai_studio.py`: 4/4 PASSED
   - `tests/test_checkout_shipping_fee.py`: 9/9 PASSED
-  - `tests/test_mail_service_qa_cid.py`: 9/9 PASSED
+  - `tests/test_counter_pos_flows.py`: 1/1 PASSED
   - `tests/test_decorator_qa_upload.py`: 3/3 PASSED
-  - `tests/test_pricing_and_accessories_addresses.py`: 12/12 PASSED
+  - `tests/test_dual_track_fulfillment_e2e.py`: 1/1 PASSED
+  - `tests/test_end_user_experience.py`: 1/1 PASSED
+  - `tests/test_eval_metrics.py`: 7/7 PASSED
+  - `tests/test_live_sales_indexing.py`: 1/1 PASSED
+  - `tests/test_mail_service_qa_cid.py`: 9/9 PASSED
   - `tests/test_menu_order_e2e_flows.py`: 5/5 PASSED
-  - Total test pass: 48/48 automated backend tests.
+  - `tests/test_pricing_and_accessories_addresses.py`: 12/12 PASSED
+  - `tests/test_qa_photo_resilience.py`: 5/5 PASSED
+  - `tests/test_recommendation_api.py`: 6/6 PASSED
+  - `tests/test_recommendation_service.py`: 10/10 PASSED
+  - `tests/test_sales_pricing.py`: 4/4 PASSED
+  - `tests/test_scenario1_consolidated_fulfillment.py`: 1/1 PASSED
+  - `tests/test_sketch_gateway.py`: 3/3 PASSED
+  - `tests/test_spec_extractor_parity.py`: 17/17 PASSED
+  - `tests/test_voice_acceptance_criteria.py`: 5/5 PASSED
+  - **Total automated test pass**: 104/104 (100%) automated backend tests PASSED.
 - **Frontend Compiler**:
   - `npx tsc --noEmit`: 0 errors, completely clean build.
 - **Git Commits & Branch**:
