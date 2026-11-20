@@ -14,7 +14,7 @@ client = TestClient(app)
 
 
 def test_sanitize_qa_pic_url():
-    """Verify that _sanitize_qa_pic_url strips dead ports and returns fallbacks."""
+    """Verify that _sanitize_qa_pic_url strips dead ports and returns fallbacks for missing/corrupt files."""
     # Dead MinIO / 9000
     assert _sanitize_qa_pic_url(
         "http://127.0.0.1:9000/customcakeai-media/cake.jpg",
@@ -31,10 +31,14 @@ def test_sanitize_qa_pic_url():
     assert _sanitize_qa_pic_url("", fallback="/fb.jpg") == "/fb.jpg"
     assert _sanitize_qa_pic_url("   ", fallback="/fb.jpg") == "/fb.jpg"
 
-    # Valid relative or absolute URLs
-    assert _sanitize_qa_pic_url("/uploads/qa/my_cake.jpg", fallback="/fb.jpg") == "/uploads/qa/my_cake.jpg"
-    assert _sanitize_qa_pic_url("uploads/qa/my_cake.jpg", fallback="/fb.jpg") == "/uploads/qa/my_cake.jpg"
+    # Missing file under /uploads/qa/ -> must return fallback
+    assert _sanitize_qa_pic_url("/uploads/qa/missing_non_existent_cake.jpg", fallback="/fb.jpg") == "/fb.jpg"
+
+    # Valid external Cloud/CDN URLs
     assert _sanitize_qa_pic_url("https://images.unsplash.com/photo-123", fallback="/fb.jpg") == "https://images.unsplash.com/photo-123"
+
+    # Valid verified relative asset paths
+    assert _sanitize_qa_pic_url("/images/cakes/cake_001_15789855.jpg", fallback="/fb.jpg") == "/images/cakes/cake_001_15789855.jpg"
 
 
 def test_serve_uploaded_media_fallback():
@@ -69,6 +73,18 @@ def test_mail_service_inline_fallback_on_missing_file():
     assert res_box["cid"] == "qa_evidence_02"
     assert len(res_box["data"]) > 1000
     assert res_box["subtype"] == "jpeg"
+
+
+def test_mail_service_inline_fallback_on_corrupt_dummy_file(tmp_path):
+    """Verify MailService rejects corrupt dummy files (< 500 bytes) and falls back to authentic image bytes."""
+    corrupt_file = tmp_path / "corrupt_dummy_cake.jpg"
+    corrupt_file.write_bytes(b"\xff\xd8\xff\xe0photo1")  # 10 bytes
+
+    res = _resolve_image_bytes(str(corrupt_file), fallback_cid="qa_evidence_01")
+    assert res is not None
+    assert res["cid"] == "qa_evidence_01"
+    assert len(res["data"]) > 1000  # Must be authentic fallback bytes, NOT the 10-byte dummy!
+    assert res["subtype"] == "jpeg"
 
 
 def test_build_cinema_ticket_html_with_missing_qa_photos():
