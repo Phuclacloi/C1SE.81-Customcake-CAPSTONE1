@@ -2233,7 +2233,15 @@ def _sanitize_qa_pic_url(raw_url: Optional[str], fallback: str) -> str:
     if ":9000/" in clean or "customcakeai-media" in clean:
         return fallback
 
-    code_dir = Path(__file__).resolve().parents[4]
+    # Resolve project root dynamically to guarantee fe_pub and be_storage resolution
+    curr = Path(__file__).resolve()
+    code_dir = None
+    for p in curr.parents:
+        if p.name == "CODE" or (p / "FE_cakeAI_1.0").is_dir():
+            code_dir = p
+            break
+    if not code_dir:
+        code_dir = curr.parents[5] if len(curr.parents) > 5 else curr.parents[-1]
     fe_pub = code_dir / "FE_cakeAI_1.0" / "public"
     be_storage = code_dir / "BE_cakeAI_1.0" / "storage"
 
