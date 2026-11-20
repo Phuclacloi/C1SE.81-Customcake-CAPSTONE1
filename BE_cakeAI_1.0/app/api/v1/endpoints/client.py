@@ -2460,7 +2460,7 @@ def _build_tracking_payload(cur, order):
             },
             {
                 "step": 2,
-                "title": "2. Showcase Packaging",
+                "title": "2. Showcase Chilled Packaging",
                 "subtitle": "Showcase items retrieved from daily display and packaged in luxury atelier boxes." if is_step2_done else ("Sales Staff (NV-BH) verifying showcase stock and presentation packaging." if is_paid else "Showcase stock allocated. Pending order settlement."),
                 "actor": "Sales Staff (NV-BH)",
                 "time": "Packaged" if is_step2_done else ("In Queue" if is_paid else "Pending"),
@@ -2586,8 +2586,8 @@ def _build_tracking_payload(cur, order):
             "is_consolidated": True,
             "badge_text": "Consolidated Handover • 1 Single Trip",
             "notice_title": "Consolidated Handover Notice",
-            "notice_message": "This order combines your celebration cake with ready-to-eat showcase pastries. All items are staged and handed over together in 1 single trip on your scheduled slot.",
-            "chilled_items_status": "Reserved in Atelier Showcase",
+            "notice_message": "This consolidated order combines your celebration cake with ready-to-eat chilled showcase pastries. All items are staged and handed over together in 1 single trip on your scheduled slot.",
+            "chilled_items_status": "Reserved in Atelier Chilled Showcase",
             "chilled_items": chilled_items,
         }
 
