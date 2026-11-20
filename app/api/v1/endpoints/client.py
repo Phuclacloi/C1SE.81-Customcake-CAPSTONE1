@@ -2219,6 +2219,22 @@ def get_order_vietqr(order_code: str):
 
 
 
+def _sanitize_qa_pic_url(raw_url: Optional[str], fallback: str) -> str:
+    """Sanitizes QA photographic evidence paths against dead mock ports, empty strings, or bad paths."""
+    if not raw_url:
+        return fallback
+    clean = str(raw_url).strip()
+    if not clean:
+        return fallback
+    if ":9000/" in clean or "customcakeai-media" in clean:
+        return fallback
+    if clean.startswith("http://") or clean.startswith("https://") or clean.startswith("data:image/"):
+        return clean
+    if clean.startswith("/"):
+        return clean
+    return f"/{clean}"
+
+
 def _build_tracking_payload(cur, order):
     order_id = order["order_id"]
     order_code = order["order_code"]
@@ -2338,10 +2354,18 @@ def _build_tracking_payload(cur, order):
         """, (order_id,))
         qa_row = cur.fetchone()
         if qa_row:
+            cake_url = _sanitize_qa_pic_url(
+                qa_row.get("cake_pic"),
+                fallback="/images/cakes/cake_001_15789855.jpg"
+            )
+            box_url = _sanitize_qa_pic_url(
+                qa_row.get("box_pic"),
+                fallback="/images/cakes/cake_luxury_gift_packaging_box.jpg"
+            )
             qa_photos = {
-                "finished_cake_url": qa_row["cake_pic"],
-                "packaged_box_url": qa_row["box_pic"],
-                "inspector_name": qa_row["inspector_name"],
+                "finished_cake_url": cake_url,
+                "packaged_box_url": box_url,
+                "inspector_name": qa_row.get("inspector_name") or "Atelier Quality Control",
                 "inspected_at": qa_row["inspected_at"].strftime("%A, %b %d • %I:%M %p") if qa_row.get("inspected_at") else "Recently Inspected"
             }
 
