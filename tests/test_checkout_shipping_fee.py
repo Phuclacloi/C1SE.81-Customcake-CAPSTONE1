@@ -64,7 +64,7 @@ def test_checkout_shipping_fee_under_2km():
     data = resp.json()["data"]
     assert data["shipping_fee"] == 0.0
     taxable = float(data["cake_revenue"]) - float(data["discount_amount"])
-    expected_grand_total = taxable + round(taxable * 0.1)
+    expected_grand_total = taxable  # VAT-inclusive: subtotal already includes 10% VAT
     assert float(data["grand_total"]) == expected_grand_total
 
 
@@ -146,7 +146,7 @@ def test_checkout_shipping_fee_just_over_2km():
     data = resp.json()["data"]
     assert data["shipping_fee"] == 15000.0
     taxable = float(data["cake_revenue"]) - float(data["discount_amount"])
-    assert float(data["grand_total"]) == taxable + round(taxable * 0.1) + 15000.0
+    assert float(data["grand_total"]) == taxable + 15000.0  # VAT-inclusive: subtotal + shipping_fee
 
 
 def test_checkout_shipping_fee_over_2km_standard():
@@ -175,7 +175,7 @@ def test_checkout_shipping_fee_over_2km_standard():
     data = resp.json()["data"]
     assert data["shipping_fee"] == 15000.0
     taxable = float(data["cake_revenue"]) - float(data["discount_amount"])
-    assert float(data["grand_total"]) == taxable + round(taxable * 0.1) + 15000.0
+    assert float(data["grand_total"]) == taxable + 15000.0  # VAT-inclusive: subtotal + shipping_fee
 
 
 def test_checkout_shipping_fee_pickup_is_free():

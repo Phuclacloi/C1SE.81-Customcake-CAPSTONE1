@@ -1962,8 +1962,10 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                         (voucher_id,),
                     )
 
+                # Option 1 (VAT-Inclusive Vietnamese B2C Retail Standard):
+                # Listed cake prices already include 10% VAT. Do NOT add 10% surcharge on top.
                 taxable_base = max(0.0, cake_revenue - discount_amount)
-                tax_amount = float(round(taxable_base * 0.1))  # 10% VAT (State Tax Law)
+                included_vat = float(round(taxable_base - (taxable_base / 1.1)))
 
                 # Determine effective road distance in km
                 dist_val = 0.0
@@ -1991,7 +1993,7 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                     )
 
                 shipping_fee = float(ship_calc["shipping_fee"])
-                grand_total = taxable_base + tax_amount + shipping_fee
+                grand_total = taxable_base + shipping_fee
 
             # Deduplicate any repeated segments in delivery_address
             clean_addr_str = req.delivery_address or ""
@@ -2589,6 +2591,9 @@ def _build_tracking_payload(cur, order):
             "chilled_items": chilled_items,
         }
 
+    taxable_gross = max(0.0, cake_revenue - discount_amount)
+    included_vat = float(round(taxable_gross - (taxable_gross / 1.1)))
+
     return {
         "order_id": str(order_id),
         "code": order_code,
@@ -2619,7 +2624,8 @@ def _build_tracking_payload(cur, order):
         "custom_message": custom_message_primary,
         "image": cake_image_primary,
         "cake_subtotal": cake_revenue,
-        "vat": 0,
+        "vat": included_vat,
+        "vat_included": True,
         "shipping_fee": shipping_fee,
         "discount_amount": discount_amount,
         "total": grand_total,
