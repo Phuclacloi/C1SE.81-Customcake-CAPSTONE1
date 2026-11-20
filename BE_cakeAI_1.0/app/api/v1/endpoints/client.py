@@ -1,4 +1,5 @@
 import re
+from pathlib import Path
 
 def _is_valid_uuid(val):
     if not val:
@@ -13,7 +14,6 @@ import json
 import jwt
 import random
 import string
-import re
 from decimal import Decimal
 from datetime import datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any
@@ -2220,7 +2220,11 @@ def get_order_vietqr(order_code: str):
 
 
 def _sanitize_qa_pic_url(raw_url: Optional[str], fallback: str) -> str:
-    """Sanitizes QA photographic evidence paths against dead mock ports, empty strings, or bad paths."""
+    """
+    Sanitizes QA photographic evidence paths against dead mock ports, empty strings,
+    missing files, or corrupt dummy files (< 500 bytes).
+    Guarantees that the returned URL is valid and renderable.
+    """
     if not raw_url:
         return fallback
     clean = str(raw_url).strip()
@@ -2228,11 +2232,42 @@ def _sanitize_qa_pic_url(raw_url: Optional[str], fallback: str) -> str:
         return fallback
     if ":9000/" in clean or "customcakeai-media" in clean:
         return fallback
-    if clean.startswith("http://") or clean.startswith("https://") or clean.startswith("data:image/"):
+
+    code_dir = Path(__file__).resolve().parents[4]
+    fe_pub = code_dir / "FE_cakeAI_1.0" / "public"
+    be_storage = code_dir / "BE_cakeAI_1.0" / "storage"
+
+    # Extract pathname if full localhost URL
+    path_part = clean
+    if clean.startswith("http://") or clean.startswith("https://"):
+        try:
+            from urllib.parse import urlparse
+            parsed = urlparse(clean)
+            if parsed.hostname in ("localhost", "127.0.0.1"):
+                path_part = parsed.path
+            else:
+                # External CDN / Cloud URL (Unsplash etc.)
+                return clean
+        except Exception:
+            return clean
+
+    if clean.startswith("data:image/"):
         return clean
-    if clean.startswith("/"):
-        return clean
-    return f"/{clean}"
+
+    rel_clean = path_part.lstrip("/")
+    if rel_clean.startswith("uploads/"):
+        fe_file = fe_pub / rel_clean
+        be_file = be_storage / rel_clean
+        # If the file exists and is a valid image (>= 500 bytes), return relative path
+        if (fe_file.is_file() and fe_file.stat().st_size >= 500) or (be_file.is_file() and be_file.stat().st_size >= 500):
+            return f"/{rel_clean}"
+        # Missing or corrupt on disk -> return fallback
+        return fallback
+
+    # For other relative paths (e.g. /images/cakes/...)
+    if path_part.startswith("/"):
+        return path_part
+    return f"/{path_part}"
 
 
 def _build_tracking_payload(cur, order):
@@ -2347,7 +2382,7 @@ def _build_tracking_payload(cur, order):
             SELECT qi.cake_pic, qi.box_pic, qi.inspected_at, u.full_name as inspector_name
             FROM qa_inspections qi
             JOIN production_tasks pt ON qi.production_task_id = pt.production_task_id
-            JOIN users u ON qi.inspected_by_id = u.user_id
+            LEFT JOIN users u ON qi.inspected_by_id = u.user_id
             WHERE pt.order_id = %s
             ORDER BY qi.inspected_at DESC
             LIMIT 1;

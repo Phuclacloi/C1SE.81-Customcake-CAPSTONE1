@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useEffect, useCallback } from "react";
+import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import Icon from "@/components/Common/Icon";
@@ -42,6 +42,8 @@ const RECENT_ORDERS_STORAGE_KEY = "customcakeai_recent_orders";
 
 export const FALLBACK_QA_CAKE = "/images/cakes/cake_001_15789855.jpg";
 export const FALLBACK_QA_BOX = "/images/cakes/cake_luxury_gift_packaging_box.jpg";
+export const TIER3_FALLBACK_CAKE = "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=800&auto=format&fit=crop&q=80";
+export const TIER3_FALLBACK_BOX = "https://images.unsplash.com/photo-1558301211-0d8c8ddee6ec?w=800&auto=format&fit=crop&q=80";
 
 export function resolveMediaUrl(
   rawUrl?: string | null,
@@ -81,6 +83,57 @@ export function resolveMediaUrl(
   }
 
   return `/${trimmed}`;
+}
+
+export interface ResilientQaImageProps {
+  src?: string | null;
+  alt: string;
+  fallbackType: "cake" | "box";
+  className?: string;
+}
+
+export function ResilientQaImage({
+  src,
+  alt,
+  fallbackType,
+  className = "w-full h-full object-cover",
+}: ResilientQaImageProps) {
+  const localFallback = fallbackType === "box" ? FALLBACK_QA_BOX : FALLBACK_QA_CAKE;
+  const cloudFallback = fallbackType === "box" ? TIER3_FALLBACK_BOX : TIER3_FALLBACK_CAKE;
+
+  const initialUrl = resolveMediaUrl(src, fallbackType);
+  const [currentSrc, setCurrentSrc] = useState<string>(initialUrl);
+  const [errorLevel, setErrorLevel] = useState<number>(0);
+
+  const prevSrcRef = useRef<string | null | undefined>(src);
+  useEffect(() => {
+    if (src !== prevSrcRef.current) {
+      prevSrcRef.current = src;
+      const nextUrl = resolveMediaUrl(src, fallbackType);
+      setCurrentSrc(nextUrl);
+      setErrorLevel(0);
+    }
+  }, [src, fallbackType]);
+
+  const handleError = () => {
+    if (errorLevel === 0) {
+      setErrorLevel(1);
+      setCurrentSrc(localFallback);
+    } else if (errorLevel === 1) {
+      setErrorLevel(2);
+      setCurrentSrc(cloudFallback);
+    }
+  };
+
+  return (
+    <img
+      src={currentSrc}
+      alt={alt}
+      onError={handleError}
+      className={className}
+      loading="eager"
+    />
+  );
 }
 
 function getClientAuthToken(): string {
@@ -958,19 +1011,10 @@ export default function TrackOrderView() {
                   >
                     <div className="flex items-start gap-4 min-w-0 flex-1">
                       <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden bg-[#F3EDE9] border border-[#7A3E2D]/15 shrink-0">
-                        <img
-                          src={resolveMediaUrl(
-                            item.primary_item_image ||
-                              "https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=400&auto=format&fit=crop&q=80",
-                            "cake"
-                          )}
+                        <ResilientQaImage
+                          src={item.primary_item_image || "https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=400&auto=format&fit=crop&q=80"}
                           alt={item.primary_item_name}
-                          onError={(e) => {
-                            const target = e.currentTarget;
-                            if (target.src !== FALLBACK_QA_CAKE && !target.src.endsWith(FALLBACK_QA_CAKE)) {
-                              target.src = FALLBACK_QA_CAKE;
-                            }
-                          }}
+                          fallbackType="cake"
                           className="w-full h-full object-cover"
                         />
                         {item.total_units > 1 && (
@@ -1767,15 +1811,10 @@ export default function TrackOrderView() {
                       <span>Photo 1: Finished Cake Photo</span>
                     </span>
                     <div className="aspect-4/3 rounded-2xl overflow-hidden border border-[#7A3E2D]/20 shadow-inner group relative">
-                      <img
-                        src={resolveMediaUrl(activeOrder.qaPhotos.finishedCakeUrl, "cake")}
+                      <ResilientQaImage
+                        src={activeOrder.qaPhotos.finishedCakeUrl}
                         alt="Finished artisan cake"
-                        onError={(e) => {
-                          const target = e.currentTarget;
-                          if (target.src !== FALLBACK_QA_CAKE && !target.src.endsWith(FALLBACK_QA_CAKE)) {
-                            target.src = FALLBACK_QA_CAKE;
-                          }
-                        }}
+                        fallbackType="cake"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
                     </div>
@@ -1788,15 +1827,10 @@ export default function TrackOrderView() {
                       <span>Photo 2: Packaged in Ribbon Box</span>
                     </span>
                     <div className="aspect-4/3 rounded-2xl overflow-hidden border border-[#7A3E2D]/20 shadow-inner group relative bg-[#F9F2EE]">
-                      <img
-                        src={resolveMediaUrl(activeOrder.qaPhotos.packagedBoxUrl, "box")}
+                      <ResilientQaImage
+                        src={activeOrder.qaPhotos.packagedBoxUrl}
                         alt="Packaged cake in ribbon presentation box"
-                        onError={(e) => {
-                          const target = e.currentTarget;
-                          if (target.src !== FALLBACK_QA_BOX && !target.src.endsWith(FALLBACK_QA_BOX)) {
-                            target.src = FALLBACK_QA_BOX;
-                          }
-                        }}
+                        fallbackType="box"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
                     </div>

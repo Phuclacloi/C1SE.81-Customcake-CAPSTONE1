@@ -20,5 +20,9 @@ __pycache__/
 Thumbs.db
 
 
+/storage/uploads/*
+!/storage/uploads/.gitkeep
+!/storage/uploads/cake_001_15789855.jpg
+!/storage/uploads/cake_luxury_gift_packaging_box.jpg
 /storage/uploads/qa/*
 !/storage/uploads/qa/.gitkeep

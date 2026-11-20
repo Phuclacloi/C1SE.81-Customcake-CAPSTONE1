@@ -55,14 +55,20 @@ def test_decorator_submit_qa_database_persistence():
     task_id = str(task["production_task_id"])
     order_id = str(task["order_id"])
 
-    # 1. Upload photo 1 & 2 via multipart
+    # 1. Upload photo 1 & 2 via multipart with valid image payloads
+    fe_cakes = Path("C:/xampp/htdocs/CAPSTONE1/CODE/FE_cakeAI_1.0/public/images/cakes")
+    cake_f = fe_cakes / "cake_001_15789855.jpg"
+    box_f = fe_cakes / "cake_luxury_gift_packaging_box.jpg"
+    cake_bytes = cake_f.read_bytes() if cake_f.is_file() else b"\xff\xd8\xff\xe0" + b"0" * 600
+    box_bytes = box_f.read_bytes() if box_f.is_file() else b"\x89PNG\r\n\x1a\n" + b"0" * 600
+
     r1 = client.post(
         "/api/v1/decorator/upload-qa-image",
-        files={"file": ("finished_turntable.jpg", io.BytesIO(b"\xff\xd8\xff\xe0photo1"), "image/jpeg")},
+        files={"file": ("finished_turntable.jpg", io.BytesIO(cake_bytes), "image/jpeg")},
     )
     r2 = client.post(
         "/api/v1/decorator/upload-qa-image",
-        files={"file": ("packaged_box.png", io.BytesIO(b"\x89PNG\r\n\x1a\nphoto2"), "image/png")},
+        files={"file": ("packaged_box.png", io.BytesIO(box_bytes), "image/png")},
     )
     cake_url = r1.json()["data"]["url"]
     box_url = r2.json()["data"]["url"]
