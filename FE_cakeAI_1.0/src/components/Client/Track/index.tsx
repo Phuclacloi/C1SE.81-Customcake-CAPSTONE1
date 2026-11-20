@@ -1805,33 +1805,33 @@ export default function TrackOrderView() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-2">
                   {/* Photo 1: Finished Cake */}
-                  <div className="space-y-2">
+                  <div className="space-y-2 flex flex-col">
                     <span className="text-xs font-bold text-[#280006] flex items-center gap-1.5">
                       <Icon name="cake" className="text-[16px] text-[#7A3E2D]" />
                       <span>Photo 1: Finished Cake Photo</span>
                     </span>
-                    <div className="aspect-4/3 rounded-2xl overflow-hidden border border-[#7A3E2D]/20 shadow-inner group relative">
+                    <div className="aspect-[4/3] w-full rounded-2xl overflow-hidden border border-[#7A3E2D]/20 shadow-inner group relative bg-[#F9F2EE] flex items-center justify-center">
                       <ResilientQaImage
                         src={activeOrder.qaPhotos.finishedCakeUrl}
                         alt="Finished artisan cake"
                         fallbackType="cake"
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 block"
                       />
                     </div>
                   </div>
 
                   {/* Photo 2: Packaged Box */}
-                  <div className="space-y-2">
+                  <div className="space-y-2 flex flex-col">
                     <span className="text-xs font-bold text-[#280006] flex items-center gap-1.5">
                       <Icon name="inventory_2" className="text-[16px] text-[#7A3E2D]" />
                       <span>Photo 2: Packaged in Ribbon Box</span>
                     </span>
-                    <div className="aspect-4/3 rounded-2xl overflow-hidden border border-[#7A3E2D]/20 shadow-inner group relative bg-[#F9F2EE]">
+                    <div className="aspect-[4/3] w-full rounded-2xl overflow-hidden border border-[#7A3E2D]/20 shadow-inner group relative bg-[#F9F2EE] flex items-center justify-center">
                       <ResilientQaImage
                         src={activeOrder.qaPhotos.packagedBoxUrl}
                         alt="Packaged cake in ribbon presentation box"
                         fallbackType="box"
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 block"
                       />
                     </div>
                   </div>
@@ -1997,9 +1997,15 @@ export default function TrackOrderView() {
                   </li>
                   <li className="py-2.5 flex items-center justify-between">
                     <span className="text-[#544243] flex items-center gap-2">
-                      <Icon name="receipt" className="text-[18px] text-[#7A3E2D]" /> 10% VAT
+                      <Icon name="receipt" className="text-[18px] text-[#7A3E2D]" /> {locale === "vi" ? "Thuế GTGT (10% VAT)" : "10% Confectionery VAT"}
                     </span>
-                    <span className="font-bold text-[#1D1B19]">+{activeOrder.vat.toLocaleString("vi-VN")} VND</span>
+                    {activeOrder.vat > 0 ? (
+                      <span className="font-bold text-[#1D1B19]">+{activeOrder.vat.toLocaleString("vi-VN")} VND</span>
+                    ) : (
+                      <span className="font-semibold text-[#2D6A4F] text-xs bg-[#D8F3DC] px-2.5 py-0.5 rounded-full border border-[#2D6A4F]/25">
+                        {locale === "vi" ? "Đã bao gồm trong giá" : "Included in Subtotal"}
+                      </span>
+                    )}
                   </li>
                   <li className="py-2.5 flex items-center justify-between">
                     <span className="text-[#544243] flex items-center gap-2">
@@ -2017,32 +2023,6 @@ export default function TrackOrderView() {
                     <span className="font-bold text-[#4C0816] text-base">{activeOrder.total.toLocaleString("vi-VN")} VND</span>
                   </li>
                 </ul>
-              </div>
-
-              {/* Clarification Alert Banner per Stitch GD-20 */}
-              <div className="p-4 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] flex flex-col gap-2.5 text-[#92400E]">
-                <div className="flex items-center gap-2">
-                  <Icon name="warning" className="text-[20px] text-[#B45309]" />
-                  <span className="text-xs uppercase tracking-wider font-bold">
-                    Bakery Clarification Note
-                  </span>
-                </div>
-                <p className="text-xs leading-relaxed text-[#92400E]">
-                  Your chosen gold acrylic crown stands 18cm tall, exceeding the standard box height. Atelier has packaged with Tall Showcase Box (+15,000 VND waived as Atelier Gift) with insulated ribbon seal.
-                </p>
-              </div>
-
-              {/* 100% Immediate Refund Guarantee Box per Stitch GD-20 */}
-              <div className="p-4 rounded-xl bg-[#FEE2E2] border border-[#FECACA] flex items-start gap-3 text-[#991B1B]">
-                <Icon name="verified_user" className="text-[20px] text-[#B91C1C] shrink-0 mt-0.5" />
-                <div className="flex flex-col gap-1">
-                  <span className="text-xs font-bold uppercase tracking-wider">
-                    100% Immediate Refund Guarantee
-                  </span>
-                  <p className="text-[11px] text-[#991B1B]/90 leading-relaxed">
-                    If daily oven capacity cannot fulfill your bespoke bake, 100% of your {activeOrder.total.toLocaleString("vi-VN")} VND payment is reversed directly to your bank account within 24 hours.
-                  </p>
-                </div>
               </div>
 
               {/* Concierge & Quick Actions */}

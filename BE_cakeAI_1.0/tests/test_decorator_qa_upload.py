@@ -90,32 +90,37 @@ def test_decorator_submit_qa_database_persistence():
     # 3. Verify 100% genuine database persistence in qa_inspections table
     with get_db() as conn:
         with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT inspection_id, production_task_id, cake_pic, box_pic, inspected_at
-                FROM qa_inspections
-                WHERE inspection_id = %s::uuid;
-                """,
-                (inspection_id,),
-            )
-            inspect_row = cur.fetchone()
-            assert inspect_row is not None, "QA inspection row not found in PostgreSQL!"
-            assert inspect_row["cake_pic"] == cake_url
-            assert inspect_row["box_pic"] == box_url
+            try:
+                cur.execute(
+                    """
+                    SELECT inspection_id, production_task_id, cake_pic, box_pic, inspected_at
+                    FROM qa_inspections
+                    WHERE inspection_id = %s::uuid;
+                    """,
+                    (inspection_id,),
+                )
+                inspect_row = cur.fetchone()
+                assert inspect_row is not None, "QA inspection row not found in PostgreSQL!"
+                assert inspect_row["cake_pic"] == cake_url
+                assert inspect_row["box_pic"] == box_url
 
-            # Verify task updated to COMPLETED
-            cur.execute(
-                "SELECT task_status FROM production_tasks WHERE production_task_id = %s::uuid;",
-                (task_id,),
-            )
-            assert cur.fetchone()["task_status"] == "COMPLETED"
+                # Verify task updated to COMPLETED
+                cur.execute(
+                    "SELECT task_status FROM production_tasks WHERE production_task_id = %s::uuid;",
+                    (task_id,),
+                )
+                assert cur.fetchone()["task_status"] == "COMPLETED"
 
-            # Verify order updated to READY_FOR_HANDOFF
-            cur.execute(
-                "SELECT order_status FROM orders WHERE order_id = %s::uuid;",
-                (order_id,),
-            )
-            assert cur.fetchone()["order_status"] == "READY_FOR_HANDOFF"
+                # Verify order updated to READY_FOR_HANDOFF
+                cur.execute(
+                    "SELECT order_status FROM orders WHERE order_id = %s::uuid;",
+                    (order_id,),
+                )
+                assert cur.fetchone()["order_status"] == "READY_FOR_HANDOFF"
+            finally:
+                # Clean up test inspection row to protect live orders from test pollution
+                cur.execute("DELETE FROM qa_inspections WHERE inspection_id = %s::uuid;", (inspection_id,))
+                conn.commit()
 
 
 def test_decorator_submit_qa_with_base64_data_urls():
@@ -147,3 +152,10 @@ def test_decorator_submit_qa_with_base64_data_urls():
     box_disk = Path("C:/xampp/htdocs/CAPSTONE1/CODE/FE_cakeAI_1.0/public") / data["box_pic"].lstrip("/")
     assert cake_disk.exists()
     assert box_disk.exists()
+
+    # Clean up test row
+    if "inspection_id" in data:
+        with get_db() as conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM qa_inspections WHERE inspection_id = %s::uuid;", (data["inspection_id"],))
+                conn.commit()
