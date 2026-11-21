@@ -465,7 +465,7 @@ export default function SketchCanvas({
 
   const handleCaptureAndGenerate = useCallback(() => {
     if (!isPhysicsValid || isGenerating) return;
-    const verdict = analyzeSketchQuality(strokes, locale);
+    const verdict = analyzeSketchQuality(strokes, locale, moldLayout.cakeBounds);
     if (!verdict.passed) {
       setQualityNotice(verdict);
       return;

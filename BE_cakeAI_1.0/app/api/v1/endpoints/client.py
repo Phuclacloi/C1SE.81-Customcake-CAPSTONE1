@@ -1133,6 +1133,10 @@ async def extract_studio_specs(req: ExtractSpecsRequest = Body(default_factory=E
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(6.0, connect=1.0)) as http_client:
             resp = await http_client.post(ai_url, json={"prompt_text": text_to_extract})
+            if resp.status_code == 400:
+                err_data = resp.json() if resp.content else {}
+                detail_msg = err_data.get("detail") or "Request declined due to bakery confectionery standards."
+                return ApiResponse.error(message=str(detail_msg))
             if resp.status_code == 200:
                 data = resp.json()
                 if data.get("status") == 1 and "specs" in data:
@@ -1158,8 +1162,57 @@ async def extract_studio_specs(req: ExtractSpecsRequest = Body(default_factory=E
     return ApiResponse.success(data=payload, message="Specifications extracted via domain rules.")
 
 
+async def _post_ai_with_disconnect_guard(
+    request: Optional[Request],
+    http_client: httpx.AsyncClient,
+    url: str,
+    json_payload: dict,
+) -> Optional[httpx.Response]:
+    """
+    Forwards an AI synthesis request to Port 8001 while watching for browser disconnect.
+    If the customer clicks browser Back / Cancel, immediately cancels the httpx request
+    (closing the TCP socket to Port 8001 so Port 8001 aborts 9router image generation)
+    and returns None so no session row or daily quota is recorded.
+    """
+    if request is None:
+        return await http_client.post(url, json=json_payload)
+
+    if await request.is_disconnected():
+        logger.info("[STUDIO ABORTED BY CLIENT] Disconnected before forwarding to Port 8001 — 0 quota deducted.")
+        return None
+
+    import asyncio
+
+    post_task = asyncio.create_task(http_client.post(url, json=json_payload))
+    try:
+        while not post_task.done():
+            done, _ = await asyncio.wait({post_task}, timeout=0.2)
+            if done:
+                resp = post_task.result()
+                if await request.is_disconnected():
+                    logger.info("[STUDIO ABORTED BY CLIENT] Disconnected upon AI response — skipping DB quota insert.")
+                    return None
+                return resp
+            if await request.is_disconnected():
+                post_task.cancel()
+                try:
+                    await post_task
+                except (asyncio.CancelledError, Exception):
+                    pass
+                logger.info("[STUDIO ABORTED BY CLIENT] In-flight AI request cancelled — 0 quota deducted.")
+                return None
+        return await post_task
+    except asyncio.CancelledError:
+        post_task.cancel()
+        raise
+
+
 @router.post("/studio/generate-form-concept", response_model=ApiResponse)
-async def generate_form_concept(req: FormConceptRequest, user: Optional[dict] = Depends(get_optional_current_user)):
+async def generate_form_concept(
+    req: FormConceptRequest,
+    request: Request = None,
+    user: Optional[dict] = Depends(get_optional_current_user),
+):
     """
     Generate 3 grounded artisanal cake concepts via dedicated AI Microservice (Port 8001).
     Enforces OKF Police Chief gate (Cash-pull interception) & Physics feasibility.
@@ -1185,7 +1238,12 @@ async def generate_form_concept(req: FormConceptRequest, user: Optional[dict] = 
 
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=2.0)) as http_client:
-            resp = await http_client.post(ai_url, json=payload)
+            resp = await _post_ai_with_disconnect_guard(request, http_client, ai_url, payload)
+            if resp is None or resp.status_code == 499:
+                return JSONResponse(
+                    status_code=499,
+                    content={"status": 0, "code": "CLIENT_ABORTED", "message": "Generation cancelled by client."},
+                )
             if resp.status_code == 400:
                 err_data = resp.json()
                 detail_msg = err_data.get("detail", "Request declined due to bakery confectionery standards.")
@@ -1322,7 +1380,11 @@ async def generate_form_concept(req: FormConceptRequest, user: Optional[dict] = 
 
 
 @router.post("/studio/generate-sketch-concept", response_model=ApiResponse)
-async def generate_sketch_concept(req: SketchConceptRequest, user: Optional[dict] = Depends(get_optional_current_user)):
+async def generate_sketch_concept(
+    req: SketchConceptRequest,
+    request: Request = None,
+    user: Optional[dict] = Depends(get_optional_current_user),
+):
     """
     Option 3: 2D Canvas Sketch -> OKF + RAG + 9router AI synthesis via dedicated AI Microservice (Port 8001).
     Enforces scribble rejection (422), OKF policy scope (400), fail-loudly 9router status (503),
@@ -1357,7 +1419,12 @@ async def generate_sketch_concept(req: SketchConceptRequest, user: Optional[dict
 
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(65.0, connect=2.5)) as http_client:
-            resp = await http_client.post(ai_url, json=payload)
+            resp = await _post_ai_with_disconnect_guard(request, http_client, ai_url, payload)
+            if resp is None or resp.status_code == 499:
+                return JSONResponse(
+                    status_code=499,
+                    content={"status": 0, "code": "CLIENT_ABORTED", "message": "Generation cancelled by client."},
+                )
             if resp.status_code in (400, 413, 422, 503):
                 try:
                     err_body = resp.json()

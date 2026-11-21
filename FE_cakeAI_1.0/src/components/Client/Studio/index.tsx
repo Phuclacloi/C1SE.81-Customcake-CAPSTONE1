@@ -814,18 +814,27 @@ export default function StudioView() {
     if (!isDisabled && !isLimitReached) {
       return { locked: false, isMaintenance: false, badge: "", reason: "" };
     }
+    const FIXED_LIMIT_VI = "BẠN ĐÃ HẾT LƯỢT DÙNG HÔM NAY HẸN BẠN NGÀY MAI, MỜI QUA XEM QUA MENU CỦA QUÁN!";
+    const FIXED_LIMIT_EN = "YOU HAVE REACHED TODAY'S USAGE LIMIT. SEE YOU TOMORROW, PLEASE EXPLORE OUR BAKERY MENU!";
     const fallbackMsg = isDisabled
       ? locale === "vi"
-        ? "Tùy chọn này hiện đang bảo trì. Hẹn gặp lại quý khách!"
-        : "This option is currently under maintenance. See you again soon!"
+        ? FIXED_LIMIT_VI
+        : FIXED_LIMIT_EN
       : locale === "vi"
-      ? "Đã hết lượt thiết kế hôm nay. Hẹn gặp lại quý khách vào ngày mai!"
-      : "Today's daily quota has been reached. See you again soon!";
+      ? FIXED_LIMIT_VI
+      : FIXED_LIMIT_EN;
+    const rawMsg = (info.message || "").trim();
+    const isDefaultOrFixed =
+      !rawMsg ||
+      rawMsg === FIXED_LIMIT_VI ||
+      rawMsg === FIXED_LIMIT_EN ||
+      rawMsg.startsWith("Daily limit (") ||
+      rawMsg.startsWith("YOU HAVE REACHED TODAY");
     return {
       locked: true,
       isMaintenance: isDisabled,
       badge: isDisabled ? t.studio.maintenanceBadge : t.studio.dailyLimitBadge,
-      reason: (info.message || "").trim() || fallbackMsg,
+      reason: isDefaultOrFixed ? fallbackMsg : rawMsg,
     };
   };
   const [savedBlueprintId, setSavedBlueprintId] = useState<string | null>(null);
@@ -838,6 +847,34 @@ export default function StudioView() {
   const [sketchSnapshotUrl, setSketchSnapshotUrl] = useState<string | null>(null);
   const [sketchVariation, setSketchVariation] = useState<number>(1);
   const [lastSketchPayload, setLastSketchPayload] = useState<SketchGeneratePayload | null>(null);
+  const generationAbortRef = useRef<AbortController | null>(null);
+
+  const handleCancelGeneration = () => {
+    if (generationAbortRef.current) {
+      generationAbortRef.current.abort();
+      generationAbortRef.current = null;
+    }
+    setStage("CONFIRM_SPECS");
+  };
+
+  useEffect(() => {
+    const onPopStateOrUnload = () => {
+      if (generationAbortRef.current) {
+        generationAbortRef.current.abort();
+        generationAbortRef.current = null;
+      }
+    };
+    window.addEventListener("popstate", onPopStateOrUnload);
+    window.addEventListener("beforeunload", onPopStateOrUnload);
+    return () => {
+      window.removeEventListener("popstate", onPopStateOrUnload);
+      window.removeEventListener("beforeunload", onPopStateOrUnload);
+      if (generationAbortRef.current) {
+        generationAbortRef.current.abort();
+        generationAbortRef.current = null;
+      }
+    };
+  }, []);
 
   const handleGenerateFromSketch = async (
     payload: SketchGeneratePayload,
@@ -846,6 +883,12 @@ export default function StudioView() {
     const activeVariation = overrideVariation ?? 1;
     setLastSketchPayload(payload);
     setSketchSnapshotUrl(payload.sketchImageB64);
+
+    if (generationAbortRef.current) {
+      generationAbortRef.current.abort();
+    }
+    const abortController = new AbortController();
+    generationAbortRef.current = abortController;
 
     setStage("GENERATING_CONCEPTS");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -899,6 +942,7 @@ export default function StudioView() {
       const resp = await fetch(`${apiBase}/client/studio/generate-sketch-concept`, {
         method: "POST",
         headers,
+        signal: abortController.signal,
         body: JSON.stringify({
           tiers: payload.tiers,
           shape: payload.shape,
@@ -915,6 +959,9 @@ export default function StudioView() {
       });
 
       clearInterval(progressInterval);
+      if (abortController.signal.aborted) {
+        return;
+      }
       const json = await resp.json().catch(() => ({ status: 0, message: "Invalid server response." }));
 
       if (!resp.ok || json.status === 0) {
@@ -989,8 +1036,11 @@ export default function StudioView() {
       setLoadingProgress(100);
       setStage("CHOOSE_CONCEPT");
       window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch (err) {
+    } catch (err: any) {
       clearInterval(progressInterval);
+      if (err?.name === "AbortError" || abortController.signal.aborted) {
+        return;
+      }
       console.warn("Sketch AI generation network error:", err);
       setStage("CONFIRM_SPECS");
       setPoliceChiefAlert({
@@ -1063,6 +1113,9 @@ export default function StudioView() {
     : selectedTiers === 2
     ? 40000
     : 0;
+  const twoTierSurcharge = Number(
+    livePricingMatrix?.tiers?.find((t) => Number(t.tiers) === 2)?.surchargePrice ?? 40000
+  );
   const spongeSurcharge = liveSpongeMatch
     ? Number(liveSpongeMatch.surchargePrice)
     : selectedSponge.surcharge || 0;
@@ -1559,9 +1612,16 @@ export default function StudioView() {
         });
         const json = await resp.json();
         if (json.status === 0) {
+          const localizedMsg =
+            locale === "vi"
+              ? json.errors?.message_vi || json.message
+              : json.errors?.message_en || json.message;
           setPoliceChiefAlert({
-            title: "Bakery Standards Policy Gate Notice",
-            message: json.message || "Request declined due to bakery confectionery standards.",
+            title:
+              locale === "vi"
+                ? json.errors?.policy_title || "Thông Báo Kiểm Duyệt Tiêu Chuẩn Xưởng Bánh"
+                : "Bakery Standards Policy Gate Notice",
+            message: localizedMsg || "Request declined due to bakery confectionery standards.",
           });
           setIsValidatingPrompt(false);
           return;
@@ -1589,6 +1649,15 @@ export default function StudioView() {
   };
 
   const handleGenerateDrafts = async () => {
+    if (generationAbortRef.current) {
+      generationAbortRef.current.abort();
+    }
+    const abortController = new AbortController();
+    generationAbortRef.current = abortController;
+    if (typeof window !== "undefined") {
+      window.history.pushState({ studioGenerating: true }, "");
+    }
+
     setStage("GENERATING_CONCEPTS");
     window.scrollTo({ top: 0, behavior: "smooth" });
 
@@ -1664,10 +1733,14 @@ export default function StudioView() {
       const resp = await fetch(`${apiBase}/client/studio/generate-form-concept`, {
         method: "POST",
         headers,
+        signal: abortController.signal,
         body: JSON.stringify(payload),
       });
 
       clearInterval(progressInterval);
+      if (abortController.signal.aborted) {
+        return;
+      }
       const json = await resp
         .json()
         .catch(() => ({ status: 0, message: "Invalid server response." }));
@@ -1726,8 +1799,11 @@ export default function StudioView() {
       setLoadingProgress(100);
       setStage("CHOOSE_CONCEPT");
       window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch (err) {
+    } catch (err: any) {
       clearInterval(progressInterval);
+      if (err?.name === "AbortError" || abortController.signal.aborted) {
+        return;
+      }
       console.warn("AI generation network error:", err);
       setStage("CONFIRM_SPECS");
       setPoliceChiefAlert({
@@ -2868,7 +2944,7 @@ export default function StudioView() {
                           <Icon name="dynamic_feed" className="text-[18px]" />
                           {locale === "vi" ? "Bánh 2 tầng" : "2 Tiers Cake"}
                         </span>
-                        <span className="font-bold text-xs text-[#4C0816]">+{tierExtraFee.toLocaleString("vi-VN")} VND</span>
+                        <span className="font-bold text-xs text-[#4C0816]">+{twoTierSurcharge.toLocaleString("vi-VN")} VND</span>
                       </div>
                       <p className="text-xs text-[#71594D]">
                         {locale === "vi"
@@ -4227,14 +4303,14 @@ export default function StudioView() {
               <div className="pt-1">
                 <button
                   type="button"
-                  onClick={() => setStage("CONFIRM_SPECS")}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#71594D] hover:text-[#4C0816] transition-colors hover:underline cursor-pointer"
+                  onClick={handleCancelGeneration}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[#7A3E2D]/25 bg-[#FFF8F4] text-xs font-bold text-[#4C0816] hover:bg-[#fddccc]/60 transition-colors cursor-pointer"
                 >
-                  <Icon name="edit_note" className="text-[16px]" />
+                  <Icon name="close" className="text-[16px]" />
                   <span>
                     {locale === "vi"
-                      ? "Cần chỉnh lại? Quay lại sửa thông số"
-                      : "Need to change something? Edit Specifications"}
+                      ? "Hủy tạo mẫu & Quay lại sửa thông số"
+                      : "Cancel Generation & Edit Specifications"}
                   </span>
                 </button>
               </div>

@@ -2,7 +2,7 @@ import { VectorStroke } from "./strokeStore";
 
 export interface SketchQualityVerdict {
   passed: boolean;
-  reasonCode?: "EMPTY_SKETCH" | "INK_TOO_SPARSE" | "CHAOTIC_SCRIBBLE";
+  reasonCode?: "EMPTY_SKETCH" | "INK_TOO_SPARSE" | "CHAOTIC_SCRIBBLE" | "OUT_OF_CAKE_BOUNDS";
   title?: string;
   message?: string;
   tips?: string[];
@@ -13,12 +13,15 @@ export interface SketchQualityVerdict {
     bboxHeight: number;
     sharpReversalRate: number;
     inkDensityRatio: number;
+    outsideRatio?: number;
+    boundaryCrossings?: number;
   };
 }
 
 export function analyzeSketchQuality(
   strokes: VectorStroke[],
-  locale: "en" | "vi" = "en"
+  locale: "en" | "vi" = "en",
+  cakeBounds?: { minX: number; minY: number; maxX: number; maxY: number }
 ): SketchQualityVerdict {
   const brushStrokes = strokes.filter((s) => s.tool === "brush" && s.points.length >= 2);
   if (brushStrokes.length === 0) {
@@ -106,7 +109,7 @@ export function analyzeSketchQuality(
   const inkDensityRatio = totalLengthPx / bboxPerimeter;
   const sharpReversalRate = evaluatedTurns > 0 ? sharpReversals / evaluatedTurns : 0;
 
-  const metrics = {
+  const metrics: SketchQualityVerdict["metrics"] = {
     brushStrokeCount: brushStrokes.length,
     totalLengthPx: Math.round(totalLengthPx),
     bboxWidth: Math.round(bboxWidth),
@@ -141,8 +144,8 @@ export function analyzeSketchQuality(
   if (
     brushStrokes.length <= 4 &&
     totalLengthPx > 900 &&
-    inkDensityRatio > 4.2 &&
-    sharpReversalRate > 0.24
+    inkDensityRatio > 3.0 &&
+    sharpReversalRate > 0.16
   ) {
     return {
       passed: false,
@@ -164,6 +167,97 @@ export function analyzeSketchQuality(
             ],
       metrics,
     };
+  }
+
+  // Catch destructive out-of-bounds strokes ("out tầm bánh") that slash outside the cake mold & plate
+  if (cakeBounds) {
+    const zoneMinX = cakeBounds.minX - 28;
+    const zoneMaxX = cakeBounds.maxX + 28;
+    const zoneMinY = cakeBounds.minY - 125; // allow tall toppers directly above the cake top
+    const zoneMaxY = cakeBounds.maxY + 22;  // bottom edge of cake plate
+
+    let totalPts = 0;
+    let outsideZonePts = 0;
+    let farOutsidePts = 0;
+    let onCakeOrTopperPts = 0;
+    let boundaryCrossings = 0;
+
+    for (const stroke of brushStrokes) {
+      const pts = stroke.points;
+      let prevOnCake: boolean | null = null;
+      for (let i = 0; i < pts.length; i += 2) {
+        const x = pts[i];
+        const y = pts[i + 1];
+        totalPts += 1;
+
+        const inZone = x >= zoneMinX && x <= zoneMaxX && y >= zoneMinY && y <= zoneMaxY;
+        if (!inZone) {
+          outsideZonePts += 1;
+        }
+
+        const isFarOut =
+          y > cakeBounds.maxY + 42 ||
+          x < cakeBounds.minX - 50 ||
+          x > cakeBounds.maxX + 50 ||
+          y < cakeBounds.minY - 165;
+        if (isFarOut) {
+          farOutsidePts += 1;
+        }
+
+        const onCakeBody =
+          x >= cakeBounds.minX - 16 &&
+          x <= cakeBounds.maxX + 16 &&
+          y >= cakeBounds.minY - 60 &&
+          y <= cakeBounds.maxY + 14;
+        if (onCakeBody) {
+          onCakeOrTopperPts += 1;
+        }
+
+        if (prevOnCake !== null && prevOnCake !== onCakeBody) {
+          boundaryCrossings += 1;
+        }
+        prevOnCake = onCakeBody;
+      }
+    }
+
+    const outsideRatio = totalPts > 0 ? outsideZonePts / totalPts : 0;
+    const farOutRatio = totalPts > 0 ? farOutsidePts / totalPts : 0;
+    const onCakeRatio = totalPts > 0 ? onCakeOrTopperPts / totalPts : 1;
+
+    metrics.outsideRatio = Number(outsideRatio.toFixed(3));
+    metrics.boundaryCrossings = boundaryCrossings;
+
+    const isOutDestructive =
+      boundaryCrossings >= 4 ||
+      outsideRatio > 0.2 ||
+      farOutRatio > 0.1 ||
+      onCakeRatio < 0.2;
+
+    if (isOutDestructive) {
+      return {
+        passed: false,
+        reasonCode: "OUT_OF_CAKE_BOUNDS",
+        title:
+          locale === "vi"
+            ? "Nét vẽ tràn ra ngoài phạm vi chiếc bánh"
+            : "Strokes Outside Cake Boundaries",
+        message:
+          locale === "vi"
+            ? "Hệ thống phát hiện nhiều nét vẽ tràn ra ngoài khuôn bánh và đế bánh (hoặc gạch ngoạch ngoặc xuyên qua khung bánh). Bạn vui lòng xóa và chỉ vẽ họa tiết trang trí nằm gọn trên mặt bánh, thành bánh hoặc phần topper trên đỉnh bánh nhé!"
+            : "Your strokes extend far outside the cake mold and base plate (or slash repeatedly across the cake boundary). Please clear and draw decorations strictly on the cake surface or topper zone.",
+        tips:
+          locale === "vi"
+            ? [
+                "Vẽ các họa tiết (mặt cười, trái tim, bông hoa, ngôi sao, cây thông) nằm gọn bên trong mặt bánh hoặc thành bánh.",
+                "Không gạch các đường dài tràn xuống dưới đế bánh hoặc ra ngoài nền giấy.",
+              ]
+            : [
+                "Keep your decorations (smiley faces, hearts, flowers, stars, toppers) inside the cake surface or directly on top.",
+                "Avoid drawing long loops that spill below the cake plate or onto the empty background grid.",
+              ],
+        metrics,
+      };
+    }
   }
 
   return {

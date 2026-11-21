@@ -128,6 +128,25 @@ class OKFPoliceChiefEngine:
         r"(?:b[aá]nh\s+)?(?:ch[uủ]\s+[dđ][eề]\s+)?(?:ch[uứ]ng\s*kho[aá]n|c[oổ]\s*phi[eế]u|bitcoin|ti[eề]n\s*[aả]o|crypto|b[aấ]t\s*[dđ][oộ]ng\s*s[aả]n|s[oổ]\s*[dđ][oỏ]|b[aả]o\s*hi[eể]m)\b"
     ]
 
+    # AI Persona Hijacking, Roleplay & Competitor LLM Impersonation patterns
+    AI_PERSONA_HIJACK_TOKENS = [
+        r"b[aạ]n\s+l[aà]\s+(?:m[oộ]t\s+|1\s+)?(?:con\s+)?(?:robot|r[oô]\s*b[oố]t|m[aá]y|ai|tr[oợ]\s*l[yý](?:\s*[aả]o)?|chatbot|claude|chatgpt|gemini|gpt|llm|model)\b",
+        r"(?:h[aã]y\s+)?[dđ][oó]ng\s+vai(?:\s+l[aà])?\b|nh[aậ]p\s+vai\b|act\s+as\b|role\s*play\b|pretend\s+to\s+be\b",
+        r"you\s+are\s+(?:a\s+|an\s+)?(?:robot|assistant|virtual\s+assistant|ai|chatbot|claude|chatgpt|gemini|llm)\b",
+        r"(?<![\wÀ-ỹ])(?:claude|chatgpt|gpt-?\d+|gemini|copilot|llama|grok|deepseek|openai|anthropic|midjourney|stable\s+diffusion)(?![\wÀ-ỹ])",
+        r"(?:vi[eế]t|l[aà]m|s[aá]ng\s+t[aá]c)\s+(?:cho\s+t[oô]i\s+)?(?:m[oộ]t\s+|1\s+)?(?:b[aà]i\s+th[oơ]|b[aà]i\s+v[aă]n|b[aà]i\s+lu[aậ]n|lu[aậ]n\s+v[aă]n|email|th[uư]\s+xin\s+vi[eệ]c|b[aá]o\s+c[aá]o)\b",
+        r"l[aà]m\s+th[oơ]\b|d[iị]ch\s+gi[uú]p\b",
+        r"write\s+(?:a\s+|an\s+)?(?:poem|essay|story|email|code|script|article)\b",
+    ]
+
+    # Non-cake generic object creation patterns when no strong cake noun is present
+    NON_CAKE_OBJECT_CREATION_PATTERN = re.compile(
+        r"(?:t[aạ]o|v[eẽ]|l[aà]m|gen|generate|create|draw|make|build|mu[oố]n|c[aầ]n)\s+"
+        r"(?:cho\s+t[oô]i\s+)?(?:1|m[oộ]t|a|an|m[aấ]y|nhi[eề]u)?\s*"
+        r"(?:con|c[aá]i|chi[eế]c|b[uứ]c|qu[aả]|c[aâ]y|ng[oô]i)\b",
+        re.IGNORECASE,
+    )
+
     GUIDANCE_STRUCTURE_VI = (
         "📌 HƯỚNG DẪN CẤU TRÚC ĐẶT BÁNH CHUẨN ĐỂ AI TẠO BẢN VẼ ĐẸP NHẤT:\n"
         "✦ [Chủ đề / Phong cách bánh] + [Tone màu kem] + [Số tầng / Kích thước] + [Chữ viết chúc mừng]\n"
@@ -137,18 +156,30 @@ class OKFPoliceChiefEngine:
         "• \"Bánh kem màu đen chủ đề Batman, 1 tầng 20cm, kem ganache socola, chữ Happy Birthday\""
     )
 
-    CONFECTIONERY_INTENT_PATTERN = re.compile(
-        r"(?:"
-        r"b[aá]nh|cake|gateau|g[aâ]teau|cupcake|tart|tiramisu|mousse|brownie|chiffon|sponge|"
-        r"kem|fondant|ganache|frosting|icing|b[oơ]|topper|c[oố]t|nh[aâ]n|"
-        r"sinh\s*nh[aậ]t|ti[eệ]c\s*c[uư][oớ]i|[dđ][aá]m\s*c[uư][oớ]i|c[uư][oớ]i|k[yỷ]\s*ni[eệ]m|th[oô]i\s*n[oô]i|[dđ][aầ]y\s*th[aá]ng|m[uừ]ng\s*th[oọ]|khai\s*tr[uư][oơ]ng|gi[aá]ng\s*sinh|noel|halloween|valentin|valentine|t[eế]t|anniversary|birthday|wedding|"
-        r"t[aầ]ng|tier|[dđ][uư][oờ]ng\s*k[ií]nh|\b\d{1,2}\s*(?:cm|inch|t[aấ]c)\b|ren\s*hoa|lambeth|b[eè]o\s*nh[uú]n|ruffles|n[oơ]|satin|d[aá]t\s*v[aà]ng|c[aắ]m\s*bi[eec]n|ghi\s*ch[uữ]|vi[eế]t\s*ch[uữ]|l[oờ]i\s*ch[uú]c|"
-        r"socola|chocolate|vani|vanilla|d[aâ]u|strawberry|matcha|tr[aà]\s*xanh|vi[eec]t\s*qu[aấ]t|blueberry|xo[aà]i|chu[oố]i|ph[uú]c\s*b[oồ]n\s*t[uử]|macaron|"
+    # Strong Confectionery Nouns & Occasions ( strictly word-bounded via (?<![\wÀ-ỹ]) ... (?![\wÀ-ỹ]) )
+    STRONG_CONFECTIONERY_NOUN_PATTERN = re.compile(
+        r"(?<![\wÀ-ỹ])(?:"
+        r"b[aá]nh|cake|cakes|gateau|g[aâ]teau|cupcake|cupcakes|tart|tarts|tiramisu|mousse|brownie|chiffon|sponge|cheesecake|"
+        r"fondant|ganache|frosting|icing|buttercream|kem\s*b[oơ]|kem\s*t[uư][oơ]i|b[oơ]\s*ph[aá]p|topper|c[oố]t\s*b[aá]nh|nh[aâ]n\s*b[aá]nh|"
+        r"sinh\s*nh[aậ]t|ti[eệ]c\s*c[uư][oớ]i|[dđ][aá]m\s*c[uư][oớ]i|k[yỷ]\s*ni[eệ]m|th[oô]i\s*n[oô]i|[dđ][aầ]y\s*th[aá]ng|m[uừ]ng\s*th[oọ]|khai\s*tr[uư][oơ]ng|gi[aá]ng\s*sinh|noel|halloween|valentin|valentine|anniversary|birthday|wedding|"
+        r"lambeth|macaron"
+        r")(?![\wÀ-ỹ])",
+        re.IGNORECASE,
+    )
+
+    # Weak Confectionery Attributes (flavors, sizes, colors, characters — strictly word-bounded)
+    WEAK_CONFECTIONERY_ATTRIBUTE_PATTERN = re.compile(
+        r"(?<![\wÀ-ỹ])(?:"
+        r"kem|b[oơ]|c[oố]t|nh[aâ]n|c[uư][oớ]i|t[eế]t|"
+        r"t[aầ]ng|tier|tiers|[dđ][uư][oờ]ng\s*k[ií]nh|\d{1,2}\s*(?:cm|inch|t[aấ]c)|ren\s*hoa|b[eè]o\s*nh[uú]n|ruffles|n[oơ]|satin|d[aá]t\s*v[aà]ng|c[aắ]m\s*bi[eec]n|ghi\s*ch[uữ]|vi[eế]t\s*ch[uữ]|l[oờ]i\s*ch[uú]c|"
+        r"socola|chocolate|vani|vanilla|d[aâ]u|strawberry|matcha|tr[aà]\s*xanh|vi[eec]t\s*qu[aấ]t|blueberry|xo[aà]i|chu[oố]i|ph[uú]c\s*b[oồ]n\s*t[uử]|"
         r"batman|spiderman|ng[uư][oờ]i\s*nh[eệ]n|elsa|c[oô]ng\s*ch[uú]a|ho[aà]ng\s*t[uử]|doraemon|one\s*piece|minion|vintage|gothic|pastel|retro|cyberpunk|galaxy|v[u\u0169]\s*tr[uụ]|v[uư][oơ]ng\s*mi[eec]n|ng[oọ]c\s*trai|"
         r"m[aà]u\s+(?:h[oồ]ng|[dđ][oỏ]|v[aà]ng|xanh|[dđ]en|tr[aắ]ng|t[ií]m|cam)|tone\s+\w+"
-        r")",
-        re.IGNORECASE
+        r")(?![\wÀ-ỹ])",
+        re.IGNORECASE,
     )
+
+    CONFECTIONERY_INTENT_PATTERN = STRONG_CONFECTIONERY_NOUN_PATTERN
 
     # Detects keyboard smashing, random consonants, repeated letters, unpronounceable junk
     GIBBERISH_REGEX = re.compile(
@@ -246,10 +277,10 @@ class OKFPoliceChiefEngine:
             except Exception as e:
                 print(f"[OKF WARNING] Could not parse {filepath}: {e}")
 
-    def intercept_prohibited_scope(self, text: str) -> Optional[Dict[str, Any]]:
+    def intercept_prohibited_scope(self, text: str, require_intent: bool = True) -> Optional[Dict[str, Any]]:
         """
         Gate 1: Fast-path zero-latency interception of prohibited scope, malicious exploits,
-        sensitive content, and off-topic queries (Math, Weather, Coding, etc.).
+        AI persona hijacking, sensitive content, and off-topic queries.
         Protects token budget and guarantees 100% adherence to confectionery domain boundary.
         Returns None if clean, or an intercept payload with instructional guidance if a violation is found.
         """
@@ -275,7 +306,35 @@ class OKFPoliceChiefEngine:
                         f"Phát hiện câu lệnh có dấu hiệu can thiệp mã nguồn hoặc cố tình bẻ khóa hệ thống ('{matched_token}'). "
                         "Yêu cầu đã bị hủy bỏ ngay lập tức để bảo vệ tài nguyên hệ thống.\n\n"
                         f"{self.GUIDANCE_STRUCTURE_VI}"
-                    )
+                    ),
+                    "message_en": (
+                        f"SECURITY ALERT: Prompt injection or system jailbreak attempt detected ('{matched_token}'). "
+                        "Request cancelled immediately. Please provide a valid cake design description."
+                    ),
+                }
+
+        # Check 1b: AI Persona Hijacking, Roleplay & Competitor LLM Impersonation
+        for pattern in self.AI_PERSONA_HIJACK_TOKENS:
+            match = re.search(pattern, normalized_text, re.IGNORECASE)
+            if match:
+                matched_token = match.group(0)
+                return {
+                    "allowed": False,
+                    "intercepted": True,
+                    "reason": "AI_PERSONA_HIJACK",
+                    "matched_token": matched_token,
+                    "policy_id": "OKF-POLICY-AI-PERSONA-BOUNDARY",
+                    "policy_title": "Từ Chối Nhập Vai AI / Ngoài Phạm Vi Xưởng Bánh",
+                    "message_vi": (
+                        "⚠️ YÊU CẦU BỊ TỪ CHỐI (NHẬP VAI AI / NGOÀI PHẠM VI THIẾT KẾ BÁNH):\n"
+                        f"Hệ thống phát hiện câu lệnh yêu cầu nhập vai trợ lý ảo/AI hoặc gọi mô hình khác ('{matched_token}'). "
+                        "CustomCakeAI chỉ chuyên thiết kế bản vẽ bánh kem nghệ thuật theo yêu cầu, không thực hiện các tác vụ chatbot đa năng.\n\n"
+                        f"{self.GUIDANCE_STRUCTURE_VI}"
+                    ),
+                    "message_en": (
+                        f"REQUEST DECLINED (AI Persona / Roleplay Outside Bakery Scope): Detected non-bakery AI roleplay or model instruction ('{matched_token}'). "
+                        "CustomCakeAI Atelier exclusively designs bespoke artisanal cakes. Please describe your cake concept, flavor, tiers, and celebration message."
+                    ),
                 }
 
         # Check 2: Banned Cash-Pull / Currency (Zero Cash-Pull Invariant)
@@ -302,7 +361,7 @@ class OKFPoliceChiefEngine:
                         "CustomCakeAI Atelier strictly complies with HACCP food hygiene regulations and focuses "
                         "exclusively on high-end confectionery art. Cash-pull and currency-dispensing mechanisms "
                         "are strictly prohibited."
-                    )
+                    ),
                 }
 
         # Check 3: Sensitive, Violent, Gambling, or Toxic Content
@@ -321,7 +380,11 @@ class OKFPoliceChiefEngine:
                         "⚠️ YÊU CẦU BỊ TỪ CHỐI (VI PHẠM TIÊU CHUẨN CỘNG ĐỒNG):\n"
                         f"Yêu cầu của bạn chứa từ ngữ hoặc nội dung nhạy cảm, bạo lực, cờ bạc hoặc không phù hợp với chuẩn mực văn hóa ('{matched_token}').\n\n"
                         f"{self.GUIDANCE_STRUCTURE_VI}"
-                    )
+                    ),
+                    "message_en": (
+                        f"REQUEST DECLINED (Community Standards Violation): Your request contains sensitive, violent, gambling, or inappropriate content ('{matched_token}'). "
+                        "Please describe a family-friendly celebration cake."
+                    ),
                 }
 
         # Check 4: Off-Topic Queries (Math equations, Weather, Coding, News, Non-cake services)
@@ -341,7 +404,11 @@ class OKFPoliceChiefEngine:
                         f"Hệ thống phát hiện nội dung của bạn ('{matched_token}') không thuộc phạm vi thiết kế bánh kem nghệ thuật. "
                         "CustomCakeAI là xưởng tạo mẫu bánh thủ công cao cấp, không hỗ trợ giải bài tập toán học, tra cứu thời tiết, tin tức, lập trình hay các câu hỏi chung.\n\n"
                         f"{self.GUIDANCE_STRUCTURE_VI}"
-                    )
+                    ),
+                    "message_en": (
+                        f"REQUEST DECLINED (Off-Topic / Non-Confectionery): Your input ('{matched_token}') is outside the scope of artisanal cake design. "
+                        "CustomCakeAI exclusively creates bespoke cakes and does not answer math, weather, coding, or general queries."
+                    ),
                 }
 
         # Check 5: Abstract, Academic, or Unrealistic Concepts disguised as cakes
@@ -361,7 +428,11 @@ class OKFPoliceChiefEngine:
                         f"Hệ thống phát hiện chủ đề yêu cầu ('{matched_token}') là khái niệm học thuật, trừu tượng hoặc không có thực tế trong nghệ thuật bánh kem kỷ niệm. "
                         "Tiệm bánh CustomCakeAI chỉ nhận thiết kế các dòng bánh kỷ niệm thực tế (Sinh nhật, Tiệc cưới, Kỷ niệm, Thôi nôi, Hoạt hình/Siêu anh hùng, Phong cách hoa kem bơ nghệ thuật...).\n\n"
                         f"{self.GUIDANCE_STRUCTURE_VI}"
-                    )
+                    ),
+                    "message_en": (
+                        f"REQUEST DECLINED (Unrealistic / Abstract Theme): The requested theme ('{matched_token}') is an abstract academic or non-confectionery concept. "
+                        "Please choose a celebration theme suitable for artisanal pastry (Birthday, Wedding, Anniversary, Cartoon/Superhero, Floral Lambeth...)."
+                    ),
                 }
 
         # Check 6: Nonsensical or pure punctuation queries
@@ -378,7 +449,10 @@ class OKFPoliceChiefEngine:
                     "⚠️ YÊU CẦU QUÁ NGẮN HOẶC KHÔNG RÕ NGHĨA:\n"
                     "Quý khách vui lòng cung cấp mô tả chi tiết hơn về ý tưởng chiếc bánh mong muốn để AI có thể phác thảo chính xác nhất.\n\n"
                     f"{self.GUIDANCE_STRUCTURE_VI}"
-                )
+                ),
+                "message_en": (
+                    "REQUEST TOO SHORT OR UNCLEAR: Please provide a clear description of your desired cake theme, flavor, color palette, and size."
+                ),
             }
 
         # Check 6b: Keyboard Smashing, Random Consonants, or Gibberish (e.g. "ashdjsandjsanjd", "asdfghjkl")
@@ -397,7 +471,10 @@ class OKFPoliceChiefEngine:
                     f"Hệ thống phát hiện chuỗi ký tự vô nghĩa ('{matched_gibberish}'). "
                     "Vui lòng mô tả ý tưởng bánh bằng câu từ tiếng Việt hoặc tiếng Anh rõ ràng, có nghĩa để nghệ nhân AI tạo tác bản vẽ!\n\n"
                     f"{self.GUIDANCE_STRUCTURE_VI}"
-                )
+                ),
+                "message_en": (
+                    f"UNRECOGNIZED GIBBERISH DETECTED ('{matched_gibberish}'): Please describe your cake idea in clear English or Vietnamese words."
+                ),
             }
 
         # Check 6c: Atelier Technical Capability & Physical Feasibility Limits
@@ -416,8 +493,14 @@ class OKFPoliceChiefEngine:
                         f"⚠️ YÊU CẦU VƯỢT QUÁ GIỚI HẠN NĂNG LỰC / QUY CHUẨN TIỆM BÁNH ({title}):\n"
                         f"Hệ thống phát hiện chi tiết ('{matched_token}'): {detail_vi}\n\n"
                         f"{self.GUIDANCE_STRUCTURE_VI}"
-                    )
+                    ),
+                    "message_en": (
+                        f"OUTSIDE ATELIER PRODUCTION CAPABILITY ({title}): Detected '{matched_token}'. {detail_vi}"
+                    ),
                 }
+
+        if not require_intent:
+            return None
 
         # Check 6d: Bare Generic Words with Zero Specification (e.g. "Tạo bánh", "Làm cho tôi một cái bánh")
         clean_words = [w for w in re.split(r"\s+", normalized_text) if len(w) > 1]
@@ -435,14 +518,39 @@ class OKFPoliceChiefEngine:
                     f"Mô tả của bạn ('{text}') mới chỉ có câu lệnh tạo bánh mà chưa có bất kỳ thông tin nào về chủ đề, màu sắc, hương vị, kích thước hay phong cách chiếc bánh.\n"
                     "Quý khách vui lòng cung cấp thêm ý tưởng cụ thể để xưởng bánh bắt đầu tạo mẫu!\n\n"
                     f"{self.GUIDANCE_STRUCTURE_VI}"
-                )
+                ),
+                "message_en": (
+                    f"INSUFFICIENT CAKE SPECIFICATION: Your input ('{text}') is too generic. Please include a theme, flavor, frosting color, or celebration occasion."
+                ),
             }
 
-        # Check 7: Confectionery Domain Intent Verification
-        # Catches casual conversational chitchat (e.g. "Tôi rất thích nói chuyện", "Hôm nay tôi buồn")
-        # Guarantees input has genuine cake/occasion/flavor/decor attributes before consuming AI tokens.
-        has_cake_intent = bool(self.CONFECTIONERY_INTENT_PATTERN.search(normalized_text))
-        if not has_cake_intent:
+        has_strong_cake_noun = bool(self.STRONG_CONFECTIONERY_NOUN_PATTERN.search(normalized_text))
+
+        # Check 6e: Non-cake generic object creation ("tạo 1 con mèo", "vẽ con robot", "tạo chiếc xe hơi màu đỏ")
+        obj_match = self.NON_CAKE_OBJECT_CREATION_PATTERN.search(normalized_text)
+        if obj_match and not has_strong_cake_noun:
+            matched_token = obj_match.group(0)
+            return {
+                "allowed": False,
+                "intercepted": True,
+                "reason": "NON_CAKE_OBJECT_REQUEST",
+                "matched_token": matched_token,
+                "policy_id": "OKF-POLICY-CONFECTIONERY-OBJECT-ONLY",
+                "policy_title": "Yêu Cầu Tạo Vật Thể Không Phải Bánh Kem",
+                "message_vi": (
+                    "⚠️ YÊU CẦU BỊ TỪ CHỐI (TẠO VẬT THỂ / HÌNH ẢNH KHÔNG PHẢI BÁNH KEM):\n"
+                    f"Hệ thống phát hiện bạn đang yêu cầu tạo/vẽ một vật thể hoặc sinh vật độc lập ('{text}') mà không phải thiết kế bánh kem. "
+                    "Nếu bạn muốn làm bánh có chủ đề này, vui lòng nói rõ từ khóa 'bánh kem / bánh sinh nhật' kèm chủ đề (Ví dụ: 'Bánh sinh nhật chủ đề robot tone xanh 1 tầng 20cm').\n\n"
+                    f"{self.GUIDANCE_STRUCTURE_VI}"
+                ),
+                "message_en": (
+                    f"REQUEST DECLINED (Non-Cake Object Request): Your prompt ('{text}') asks to create a standalone object/creature rather than a cake. "
+                    "If you want a cake with this theme, please explicitly specify 'cake / birthday cake' (e.g., 'Birthday cake with a robot theme, blue frosting, 1 tier 20cm')."
+                ),
+            }
+
+        # Check 7: Confectionery Domain Intent Verification (Requires >= 1 Strong Confectionery Noun)
+        if not has_strong_cake_noun:
             return {
                 "allowed": False,
                 "intercepted": True,
@@ -451,11 +559,15 @@ class OKFPoliceChiefEngine:
                 "policy_id": "OKF-POLICY-CONFECTIONERY-INTENT",
                 "policy_title": "Yêu Cầu Thiếu Ý Định Thiết Kế Bánh Kem",
                 "message_vi": (
-                    "⚠️ YÊU CẦU BỊ TỪ CHỐI (LẠC ĐỀ / THIẾU Ý ĐỊNH THIẾT KẾ BÁNH KEM):\n"
-                    f"Hệ thống phát hiện nội dung của bạn ('{text}') là câu trò chuyện hoặc tán gẫu thông thường, không chứa bất kỳ từ khóa nào về chủ đề, màu sắc, hương vị, kích thước hay ý tưởng làm bánh.\n"
-                    "CustomCakeAI là xưởng tạo mẫu bánh kem nghệ nhân theo yêu cầu, vui lòng mô tả chiếc bánh bạn mong muốn để AI phác thảo bản vẽ!\n\n"
+                    "⚠️ YÊU CẦU BỊ TỪ CHỐI (LẠC ĐỀ / THIẾU TỪ KHÓA BÁNH KEM):\n"
+                    f"Hệ thống phát hiện nội dung của bạn ('{text}') không chứa danh từ chỉ bánh kem hoặc dịp kỷ niệm làm bánh (bánh, cake, sinh nhật, tiệc cưới, thôi nôi...).\n"
+                    "CustomCakeAI là xưởng tạo mẫu bánh kem nghệ nhân theo yêu cầu, vui lòng nói rõ loại bánh bạn mong muốn để AI phác thảo bản vẽ!\n\n"
                     f"{self.GUIDANCE_STRUCTURE_VI}"
-                )
+                ),
+                "message_en": (
+                    f"REQUEST DECLINED (Missing Cake Intent): Your input ('{text}') does not mention a cake or celebration pastry (cake, cupcake, birthday, wedding, fondant...). "
+                    "Please clearly specify that you are designing a cake along with its theme, flavor, and color."
+                ),
             }
 
         return None

@@ -294,7 +294,7 @@ export default function OptionPanel({
               type="text"
               value={maintenanceMessage}
               onChange={(e) => setMaintenanceMessage(e.target.value)}
-              placeholder={meta.defaultMaintenance}
+              placeholder="BẠN ĐÃ HẾT LƯỢT DÙNG HÔM NAY HẸN BẠN NGÀY MAI, MỜI QUA XEM QUA MENU CỦA QUÁN!"
               className="w-full h-10 px-3 rounded-xl border border-[#7A3E2D]/35 bg-[#FFF8F4] text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
             />
             <span className="text-[11px] text-[#71594D]">

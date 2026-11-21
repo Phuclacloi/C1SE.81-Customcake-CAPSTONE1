@@ -1,3 +1,4 @@
+import asyncio
 import re
 import time
 import uuid
@@ -6,7 +7,7 @@ import logging
 import urllib.parse
 from typing import Optional, List, Dict, Any
 from pydantic import BaseModel, Field
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 
 from app.core.okf_engine import OKFPoliceChiefEngine
 from app.services.gemini_service import GeminiSynthesisService
@@ -145,8 +146,56 @@ def validate_physics(req: PhysicsValidationRequest):
     return {"status": 1, "feasibility": result}
 
 
+async def _await_or_cancel_on_disconnect(
+    request: Optional[Request],
+    coro: Any,
+    stage_label: str = "ai_stage",
+) -> Any:
+    """
+    Runs an async coroutine while polling `request.is_disconnected()` every 0.2s.
+    If the caller disconnects (browser Back / Cancel -> BE closes socket), immediately
+    cancels the in-flight task and raises HTTP 499 so downstream image-generation
+    tokens and MinIO writes are never spent.
+    """
+    if request is None:
+        return await coro
+
+    if await request.is_disconnected():
+        try:
+            coro.close()
+        except Exception:
+            pass
+        logger.info(f"[AI ABORTED BY CLIENT] Pre-stage disconnect before '{stage_label}' — 0 tokens spent.")
+        raise HTTPException(
+            status_code=499,
+            detail={"code": "CLIENT_ABORTED", "message": "Generation cancelled by client."},
+        )
+
+    task = asyncio.create_task(coro)
+    try:
+        while not task.done():
+            done, _ = await asyncio.wait({task}, timeout=0.2)
+            if done:
+                return task.result()
+            if await request.is_disconnected():
+                task.cancel()
+                try:
+                    await task
+                except (asyncio.CancelledError, Exception):
+                    pass
+                logger.info(f"[AI ABORTED BY CLIENT] In-flight stage '{stage_label}' cancelled on disconnect.")
+                raise HTTPException(
+                    status_code=499,
+                    detail={"code": "CLIENT_ABORTED", "message": "Generation cancelled by client."},
+                )
+        return await task
+    except asyncio.CancelledError:
+        task.cancel()
+        raise
+
+
 @router.post("/generate-form-concept", response_model=FormConceptGenerationResponse)
-async def generate_form_concept(req: FormConceptGenerationRequest):
+async def generate_form_concept(req: FormConceptGenerationRequest, request: Request = None):
     """
     Core Form AI Pipeline (Pipe-and-Filter Pattern):
       1. OKF Police Chief Gate -> Blocks cash-pull requests instantly.
@@ -192,14 +241,18 @@ async def generate_form_concept(req: FormConceptGenerationRequest):
             }
         )
 
-    raw_concepts = await gemini_service.generate_concepts(
-        occasion=effective_occasion,
-        tiers=effective_tiers,
-        diameter_cm=effective_diameter,
-        sponge_flavor=effective_sponge,
-        frosting_color=effective_frosting,
-        prompt_text=req.prompt_text or "",
-        lettering_text=effective_lettering
+    raw_concepts = await _await_or_cancel_on_disconnect(
+        request,
+        gemini_service.generate_concepts(
+            occasion=effective_occasion,
+            tiers=effective_tiers,
+            diameter_cm=effective_diameter,
+            sponge_flavor=effective_sponge,
+            frosting_color=effective_frosting,
+            prompt_text=req.prompt_text or "",
+            lettering_text=effective_lettering,
+        ),
+        stage_label="form_text_llm",
     )
 
     session_id = str(uuid.uuid4())
@@ -292,7 +345,11 @@ async def generate_form_concept(req: FormConceptGenerationRequest):
                 "prompt": clean_img_prompt
             }
             img_headers = {"Authorization": f"Bearer {live_key}", "Content-Type": "application/json"}
-            img_resp = await client.post(f"{live_proxy}/images/generations", json=img_req, headers=img_headers)
+            img_resp = await _await_or_cancel_on_disconnect(
+                request,
+                client.post(f"{live_proxy}/images/generations", json=img_req, headers=img_headers),
+                stage_label="form_image_gen",
+            )
             if img_resp.status_code == 200:
                 resp_json = img_resp.json()
                 data_list = resp_json.get("data", [])
@@ -312,6 +369,8 @@ async def generate_form_concept(req: FormConceptGenerationRequest):
                 last_err_detail = "Quota limit reached on 9Router provider."
             else:
                 last_err_detail = f"9Router responded with code {img_resp.status_code}: {img_resp.text[:120]}"
+    except HTTPException:
+        raise
     except httpx.TimeoutException:
         logger.info("[GEMINI IMAGE TIMEOUT] 9Router generation exceeded 20s window. Serving instant theme-dominant concept.")
         last_err_detail = "Synthesis exceeded 20s."
@@ -460,6 +519,7 @@ async def run_sketch_pipeline(
     req: SketchConceptRequest,
     vision_transport: Any = None,
     image_transport: Any = None,
+    request: Optional[Request] = None,
 ) -> Dict[str, Any]:
     """
     Core Option 3 AI Pipeline (2D Canvas Sketch):
@@ -484,9 +544,9 @@ async def run_sketch_pipeline(
     ])).strip()
 
     if text_to_check:
-        # Prefix domain context ("cake frosting") so OKF enforces cash-pull, safety,
+        # Use require_intent=False so OKF enforces cash-pull, safety, AI persona hijack,
         # profanity, and gibberish rules without false-rejecting short lettering like "Merry Xmas".
-        violation = okf_engine.intercept_prohibited_scope(f"cake frosting {text_to_check}")
+        violation = okf_engine.intercept_prohibited_scope(text_to_check, require_intent=False)
         if violation:
             logger.warning(
                 f"[OKF-SKETCH INTERCEPTED] Token: {violation.get('matched_token')} | "
@@ -567,14 +627,20 @@ async def run_sketch_pipeline(
 
     # ── Gate 3: 9router Multimodal Vision inspection ─────────────────────────
     try:
-        vision_result = await sketch_vision_service.analyze_sketch(
-            sketch_image_b64=raw_sketch,
-            shape=req.shape,
-            tiers=req.tiers,
-            frosting_color=req.frosting_color,
-            lettering_text=req.lettering_text or "",
-            transport=vision_transport,
+        vision_result = await _await_or_cancel_on_disconnect(
+            request,
+            sketch_vision_service.analyze_sketch(
+                sketch_image_b64=raw_sketch,
+                shape=req.shape,
+                tiers=req.tiers,
+                frosting_color=req.frosting_color,
+                lettering_text=req.lettering_text or "",
+                transport=vision_transport,
+            ),
+            stage_label="sketch_vision_llm",
         )
+    except HTTPException:
+        raise
     except SketchVisionUnavailableError as exc:
         logger.warning(f"[SKETCH VISION UNAVAILABLE] {exc}")
         raise HTTPException(
@@ -608,7 +674,7 @@ async def run_sketch_pipeline(
 
     # Check motif labels against OKF prohibited scope (e.g., drawn banknotes)
     if motif_labels:
-        motif_violation = okf_engine.intercept_prohibited_scope(f"cake decoration {' '.join(motif_labels)}")
+        motif_violation = okf_engine.intercept_prohibited_scope(" ".join(motif_labels), require_intent=False)
         if motif_violation:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -692,10 +758,14 @@ async def run_sketch_pipeline(
             live_proxy = getattr(gemini_service, "proxy_url", "http://127.0.0.1:20128/v1").rstrip("/")
             live_key = getattr(gemini_service, "api_key", "sk-9router-atelier-live")
             live_img_model = getattr(gemini_service, "image_model", "ag/gemini-3.1-flash-image")
-            img_resp = await client.post(
-                f"{live_proxy}/images/generations",
-                json={"model": live_img_model, "prompt": final_prompt, "n": 1},
-                headers={"Authorization": f"Bearer {live_key}", "Content-Type": "application/json"},
+            img_resp = await _await_or_cancel_on_disconnect(
+                request,
+                client.post(
+                    f"{live_proxy}/images/generations",
+                    json={"model": live_img_model, "prompt": final_prompt, "n": 1},
+                    headers={"Authorization": f"Bearer {live_key}", "Content-Type": "application/json"},
+                ),
+                stage_label="sketch_image_gen",
             )
             if img_resp.status_code == 200:
                 resp_json = img_resp.json()
@@ -721,6 +791,8 @@ async def run_sketch_pipeline(
                 last_err_detail = "9router image generation quota reached. Please retry shortly."
             else:
                 last_err_detail = f"9router returned HTTP {img_resp.status_code}."
+    except HTTPException:
+        raise
     except httpx.TimeoutException:
         last_err_detail = "9router image synthesis timed out."
     except Exception as exc:
@@ -778,8 +850,8 @@ async def run_sketch_pipeline(
 
 
 @router.post("/generate-sketch-concept")
-async def generate_sketch_concept(req: SketchConceptRequest):
-    return await run_sketch_pipeline(req)
+async def generate_sketch_concept(req: SketchConceptRequest, request: Request = None):
+    return await run_sketch_pipeline(req, request=request)
 
 
 # --- CLIP Embedding Module (RQ2 Catalog & Query Vectorization) ---

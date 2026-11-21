@@ -107,10 +107,10 @@ class SketchVisionService:
             "Your job:\n"
             "1. Determine whether the customer drew recognizable celebration figures/motifs "
             "(e.g., snowman, christmas tree, pine tree, star, heart, flower, rose, bow, ribbon, candle, "
-            "crown, butterfly, bear, rabbit, cat, smiley face, rainbow, banner, readable numbers/letters) "
+            "crown, butterfly, bear, rabbit, cat, smiley face, cute doodle face with X/wink eyes, rainbow, banner, readable numbers/letters) "
             "OR chaotic random scribbles / meaningless zigzags / stray lines.\n"
             "2. Note that simple childlike or doodle-style drawings (e.g., a simple pine tree with a star, "
-            "a round-circle snowman wearing a hat and scarf) ARE VALID and recognizable! Mark is_recognizable=true for clear doodles.\n"
+            "a round-circle snowman wearing a hat and scarf, or a minimalist face with X eyes and a smile) ARE VALID and recognizable! Mark is_recognizable=true for clear doodles.\n"
             "3. Only mark is_scribble=true / is_recognizable=false if the strokes form chaotic tangled loops, "
             "meaningless scribbling, or contain no identifiable figure/motif.\n"
             "4. Also flag prohibited currency motifs if the customer literally drew banknotes/dollar bills/money.\n\n"
@@ -137,7 +137,7 @@ class SketchVisionService:
             models_to_try.append(self.fallback_model)
 
         last_error: Optional[str] = None
-        client_kwargs: Dict[str, Any] = {"timeout": httpx.Timeout(25.0, connect=2.5)}
+        client_kwargs: Dict[str, Any] = {"timeout": httpx.Timeout(45.0, connect=3.0)}
         if transport is not None:
             client_kwargs["transport"] = transport
 
