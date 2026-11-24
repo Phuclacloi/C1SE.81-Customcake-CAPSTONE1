@@ -1,0 +1,21 @@
+﻿# Environment secrets
+.env
+.env.local
+.env.*.local
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+storage/audio_temp/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+dist/
+build/
+*.log

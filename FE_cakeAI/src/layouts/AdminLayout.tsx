@@ -1,0 +1,55 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { AdminSidebar, AdminHeader } from "@/components/Common";
+import {
+  useStaffAuthStore,
+  getStaffAuthToken,
+  getStaffHomeByRole,
+} from "@/stores/staffAuthStore";
+
+export default function AdminLayout({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const staff = useStaffAuthStore((s) => s.currentStaff);
+  const [authorized, setAuthorized] = useState(false);
+
+  useEffect(() => {
+    const token = getStaffAuthToken();
+    const role = (staff?.role || localStorage.getItem("staff_role") || "").toUpperCase();
+    if (!token || !role) {
+      setAuthorized(false);
+      router.replace("/staff/login");
+      return;
+    }
+    if (role !== "ADMIN") {
+      setAuthorized(false);
+      router.replace(getStaffHomeByRole(role));
+      return;
+    }
+    setAuthorized(true);
+  }, [router, staff]);
+
+  if (!authorized) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#FFF8F4] text-[#4C0816] text-xs font-bold">
+        Verifying Admin Workstation Authorization...
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex bg-[#FFF8F4] text-[#1D1B19] text-[14px]">
+      <AdminSidebar />
+      <div className="flex-1 ml-[60px] flex flex-col min-h-screen min-w-0 bg-[#FFF8F4]">
+        <AdminHeader />
+        <main
+          style={{ zoom: 0.9 }}
+          className="admin-viewport flex-1 w-full p-3.5 sm:p-4.5 lg:p-5 flex flex-col gap-3.5 text-[14px] leading-relaxed"
+        >
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}

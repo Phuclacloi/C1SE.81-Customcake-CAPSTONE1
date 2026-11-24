@@ -211,7 +211,7 @@ async def generate_form_concept(req: FormConceptGenerationRequest, request: Requ
         logger.warning(f"[OKF INTERCEPTED] Token: {violation.get('matched_token')} in prompt: '{req.prompt_text}'")
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=violation["message_vi"]
+            detail=violation.get("message_en") or violation["message_vi"]
         )
 
     # CONFIRM SCREEN WINS: Confirmed request fields are the sole source of truth.
@@ -236,7 +236,7 @@ async def generate_form_concept(req: FormConceptGenerationRequest, request: Requ
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail={
-                "message": "Thông số bánh không đạt chuẩn an toàn kết cấu vật lý (RQ3).",
+                "message": "Cake specifications fail structural feasibility standards (RQ3).",
                 "warnings": feasibility["warnings"]
             }
         )

@@ -590,12 +590,16 @@ class OKFPoliceChiefEngine:
         # Rule 1: Single Tier Baseline
         if tiers == 1:
             if diameter_cm < 12.0:
-                warnings.append(f"Đường kính {diameter_cm}cm quá nhỏ cho bánh 1 tầng (Tối thiểu 12cm).")
+                warnings.append(
+                    f"Diameter {diameter_cm}cm is too small for a single-tier cake (minimum 12cm)."
+                )
                 is_feasible = False
                 status = "REJECTED"
                 score = 30.0
             elif diameter_cm > 32.0:
-                warnings.append(f"Đường kính {diameter_cm}cm đơn tầng quá lớn, có nguy cơ nứt gãy đáy.")
+                warnings.append(
+                    f"Single-tier diameter {diameter_cm}cm is very large and risks base cracking during transport."
+                )
                 status = "WARNING"
                 score = 80.0
             return {
@@ -614,27 +618,36 @@ class OKFPoliceChiefEngine:
         min_base_diameter = 18.0 if tiers == 2 else (22.0 if tiers == 3 else 28.0)
         if diameter_cm < min_base_diameter:
             warnings.append(
-                f"Bánh {tiers} tầng yêu cầu đế tầng 1 tối thiểu {min_base_diameter}cm "
-                f"để đảm bảo trọng tâm (Hiện tại: {diameter_cm}cm)."
+                f"A {tiers}-tier cake requires at least a {min_base_diameter}cm base tier "
+                f"for center-of-gravity stability (current: {diameter_cm}cm)."
             )
             is_feasible = False
             status = "REJECTED"
             score = 40.0
 
         # Rule 3: Sponge Density & Load Bearing
-        fragile_sponges = ["Matcha Uji & White Peach", "Japanese Cotton Sponge", "Mousse"]
+        fragile_sponges = [
+            "Kyoto Uji Matcha Organic",
+            "Matcha Uji & White Peach",
+            "Japanese Cotton Sponge",
+            "Matcha",
+            "Mousse",
+            "Chiffon",
+            "Cotton Sponge",
+            "Japanese Sponge",
+        ]
         is_fragile = any(f.lower() in sponge_flavor.lower() for f in fragile_sponges)
         if tiers >= 3 and is_fragile:
             warnings.append(
-                f"Cốt bánh '{sponge_flavor}' có độ xốp nhẹ (Chiffon/Mousse), "
-                f"không thể chịu tải cho bánh {tiers} tầng. Yêu cầu chuyển sang cốt Socola Valrhona hoặc Red Velvet."
+                f"Sponge '{sponge_flavor}' has a light, tender crumb (Chiffon/Mousse/Matcha) and cannot bear "
+                f"{tiers}-tier structural load. Please switch to Valrhona Chocolate 70% or Red Velvet & Cream Cheese."
             )
             is_feasible = False
             status = "REJECTED"
             score = 25.0
         elif tiers == 2 and is_fragile:
             warnings.append(
-                f"Cốt '{sponge_flavor}' cần gia cố thêm đĩa lót chịu lực và cọc trụ acrylic giữa các tầng."
+                f"Sponge '{sponge_flavor}' is light and tender, requiring an internal support board and acrylic dowel rods between tiers."
             )
             status = "WARNING"
             score = 75.0

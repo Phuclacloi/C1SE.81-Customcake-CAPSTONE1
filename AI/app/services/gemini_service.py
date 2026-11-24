@@ -96,7 +96,7 @@ class GeminiSynthesisService:
         """
         violation = self.okf_engine.intercept_prohibited_scope(prompt_text or "")
         if violation:
-            raise ValueError(violation["message_vi"])
+            raise ValueError(violation.get("message_en") or violation["message_vi"])
 
         clean_prompt = (prompt_text or "").strip()
         base = deterministic_extract_specs(clean_prompt)
@@ -225,7 +225,7 @@ class GeminiSynthesisService:
         """
         violation = self.okf_engine.intercept_prohibited_scope(f"{prompt_text} {lettering_text}")
         if violation:
-            raise ValueError(violation["message_vi"])
+            raise ValueError(violation.get("message_en") or violation["message_vi"])
 
         physics = self.okf_engine.validate_physics(
             tiers=tiers,
