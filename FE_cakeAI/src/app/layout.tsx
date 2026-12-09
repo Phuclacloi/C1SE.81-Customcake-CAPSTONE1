@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import StudioJobFloatingBanner from "@/components/Client/Studio/StudioJobFloatingBanner";
 
 export const metadata: Metadata = {
   title: "CustomCakeAI — 2D Cake Personalization & Haute Pâtisserie Atelier",
@@ -35,6 +36,7 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen bg-[#FFF8F4] text-[#1D1B19] antialiased">
         {children}
+        <StudioJobFloatingBanner />
       </body>
     </html>
   );

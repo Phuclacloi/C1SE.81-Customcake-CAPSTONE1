@@ -853,8 +853,97 @@ export default function StudioView() {
   const [sketchVariation, setSketchVariation] = useState<number>(1);
   const [lastSketchPayload, setLastSketchPayload] = useState<SketchGeneratePayload | null>(null);
   const generationAbortRef = useRef<AbortController | null>(null);
+  const activeJobIdRef = useRef<string | null>(null);
+
+  const STUDIO_ACTIVE_JOB_KEY = "cakeai_studio_active_job_v1";
+  const STUDIO_STATE_KEY = "cakeai_studio_state_v1";
+
+  const clearPersistedActiveJob = useCallback(() => {
+    activeJobIdRef.current = null;
+    if (typeof window !== "undefined") {
+      try {
+        window.sessionStorage.removeItem(STUDIO_ACTIVE_JOB_KEY);
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }, []);
+
+  const pollStudioJob = useCallback(
+    async (
+      jobId: string,
+      signal: AbortSignal
+    ): Promise<{ ok: boolean; status: number; json: any; aborted?: boolean; expired?: boolean }> => {
+      const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+      const started = Date.now();
+      let firstDelay = true;
+
+      while (Date.now() - started < 120000) {
+        if (signal.aborted) {
+          return { ok: false, status: 499, json: null, aborted: true };
+        }
+        await new Promise<void>((resolve) => {
+          const timer = window.setTimeout(resolve, firstDelay ? 600 : 1500);
+          firstDelay = false;
+          const onAbort = () => {
+            window.clearTimeout(timer);
+            resolve();
+          };
+          signal.addEventListener("abort", onAbort, { once: true });
+        });
+        if (signal.aborted) {
+          return { ok: false, status: 499, json: null, aborted: true };
+        }
+
+        const pollResp = await fetch(`${apiBase}/client/studio/jobs/${jobId}`, {
+          method: "GET",
+          cache: "no-store",
+          signal,
+        });
+
+        if (pollResp.status === 404) {
+          return { ok: false, status: 404, json: null, expired: true };
+        }
+
+        const pollData = await pollResp.json().catch(() => null);
+        const jobInfo = pollData?.data;
+        if (!jobInfo) continue;
+
+        if (jobInfo.job_status === "CANCELLED") {
+          return { ok: false, status: 499, json: null, aborted: true };
+        }
+        if (jobInfo.job_status === "DONE") {
+          const httpStatus = Number(jobInfo.http_status) || 200;
+          return {
+            ok: httpStatus >= 200 && httpStatus < 300,
+            status: httpStatus,
+            json: jobInfo.result ?? { status: 0, message: "Invalid server response." },
+          };
+        }
+      }
+
+      return {
+        ok: false,
+        status: 504,
+        json: {
+          status: 0,
+          message:
+            locale === "vi"
+              ? "Quá thời gian chờ tạo mẫu bánh. Bạn vui lòng thử lại nhé."
+              : "Cake concept generation timed out. Please try again.",
+        },
+      };
+    },
+    [locale]
+  );
 
   const handleCancelGeneration = () => {
+    const jobIdToCancel = activeJobIdRef.current;
+    clearPersistedActiveJob();
+    if (jobIdToCancel) {
+      const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+      fetch(`${apiBase}/client/studio/jobs/${jobIdToCancel}`, { method: "DELETE" }).catch(() => {});
+    }
     if (generationAbortRef.current) {
       generationAbortRef.current.abort();
       generationAbortRef.current = null;
@@ -863,22 +952,195 @@ export default function StudioView() {
   };
 
   useEffect(() => {
-    const onPopStateOrUnload = () => {
+    const onPopState = () => {
       if (generationAbortRef.current) {
         generationAbortRef.current.abort();
         generationAbortRef.current = null;
       }
     };
-    window.addEventListener("popstate", onPopStateOrUnload);
-    window.addEventListener("beforeunload", onPopStateOrUnload);
+    window.addEventListener("popstate", onPopState);
     return () => {
-      window.removeEventListener("popstate", onPopStateOrUnload);
-      window.removeEventListener("beforeunload", onPopStateOrUnload);
+      window.removeEventListener("popstate", onPopState);
+      // Abort only the client polling loop on unmount/F5; keep server job alive so F5 resumes!
       if (generationAbortRef.current) {
         generationAbortRef.current.abort();
         generationAbortRef.current = null;
       }
     };
+  }, []);
+
+  // Persist completed Studio concept & pricing state across F5 page reloads
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      if (stage === "PAYMENT_SUCCESS") {
+        window.sessionStorage.removeItem(STUDIO_STATE_KEY);
+        return;
+      }
+      if (
+        (stage === "CHOOSE_CONCEPT" || stage === "SIZE_CHECK_PRICING") &&
+        chosenConcept?.imgUrl
+      ) {
+        window.sessionStorage.setItem(
+          STUDIO_STATE_KEY,
+          JSON.stringify({
+            stage,
+            creationMode,
+            concepts,
+            chosenConcept,
+            savedBlueprintId,
+            selectedTiers,
+            selectedSizeCm,
+            spongeId: selectedSponge.id,
+            frostingColorName: selectedColor.name,
+            letteringText,
+            promptText,
+            selectedOccasion,
+            savedAt: Date.now(),
+          })
+        );
+      }
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [
+    stage,
+    creationMode,
+    concepts,
+    chosenConcept,
+    savedBlueprintId,
+    selectedTiers,
+    selectedSizeCm,
+    selectedSponge.id,
+    selectedColor.name,
+    letteringText,
+    promptText,
+    selectedOccasion,
+  ]);
+
+  // Recover in-flight AI generation job OR completed concept state seamlessly after F5 / reload
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    let activeJob: any = null;
+    try {
+      const rawJob = window.sessionStorage.getItem(STUDIO_ACTIVE_JOB_KEY);
+      if (rawJob) activeJob = JSON.parse(rawJob);
+    } catch {
+      activeJob = null;
+    }
+
+    if (activeJob?.jobId && Date.now() - Number(activeJob.startedAt || 0) < 5 * 60 * 1000) {
+      activeJobIdRef.current = activeJob.jobId;
+      if (activeJob.creationMode) setCreationMode(activeJob.creationMode);
+      if (activeJob.tiers === 1 || activeJob.tiers === 2) setSelectedTiers(activeJob.tiers);
+      if (typeof activeJob.sizeCm === "number") setSelectedSizeCm(activeJob.sizeCm);
+      if (activeJob.frostingColorName) setSelectedColor(resolveFrostingColor(activeJob.frostingColorName));
+      if (activeJob.spongeFlavorName) setSelectedSponge(resolveSpongeFlavor(activeJob.spongeFlavorName));
+      if (typeof activeJob.letteringText === "string") setLetteringTextInput(activeJob.letteringText);
+      if (typeof activeJob.promptText === "string") setPromptText(activeJob.promptText);
+      if (typeof activeJob.occasion === "string") setSelectedOccasion(activeJob.occasion);
+
+      const elapsedSec = Math.max(0, Math.round((Date.now() - Number(activeJob.startedAt || Date.now())) / 1000));
+      setStage("GENERATING_CONCEPTS");
+      setLoadingProgress(Math.min(82, 25 + elapsedSec * 3));
+      setLoadingStatusText(
+        locale === "vi"
+          ? "Đang tiếp tục tiến trình tạo mẫu bánh của bạn..."
+          : "Resuming your cake concept generation in progress..."
+      );
+
+      const abortController = new AbortController();
+      generationAbortRef.current = abortController;
+
+      const progressInterval = setInterval(() => {
+        setLoadingProgress((prev) => (prev < 86 ? prev + 2 : prev));
+      }, 1800);
+
+      pollStudioJob(activeJob.jobId, abortController.signal)
+        .then((res) => {
+          clearInterval(progressInterval);
+          if (res.aborted || abortController.signal.aborted) return;
+          clearPersistedActiveJob();
+
+          if (res.expired) {
+            setStage("QUICK_FORM_VOICE_TEXT");
+            return;
+          }
+
+          const json = res.json || { status: 0, message: "Invalid server response." };
+          if (!res.ok || json.status === 0) {
+            setStage("CONFIRM_SPECS");
+            setPoliceChiefAlert({
+              title: locale === "vi" ? "Thông báo dịch vụ tạo mẫu" : "Atelier Generation System Notice",
+              message:
+                json.message ||
+                (locale === "vi"
+                  ? "Hiện chưa hoàn tất được mẫu bánh này. Bạn vui lòng thử lại nhé."
+                  : "Unable to complete this cake concept right now. Please try again."),
+            });
+            return;
+          }
+
+          const rawConcepts = json.data?.concepts;
+          if (Array.isArray(rawConcepts) && rawConcepts.length > 0 && rawConcepts[0]?.concept_img_url) {
+            const mappedConcepts: AiConceptDraft[] = rawConcepts.map((c: any, i: number) => ({
+              id: c.id ?? i + 1,
+              title: c.title,
+              structure: c.structure,
+              frostingStyle: c.frosting_style,
+              topper: c.topper,
+              imgUrl: c.concept_img_url,
+              cakePrice: c.cake_price_estimate,
+              tag: c.tag || (activeJob.kind === "sketch" ? "2D Canvas Sketch" : "Bespoke Concept"),
+            }));
+            setConcepts(mappedConcepts);
+            setChosenConcept(mappedConcepts[0]);
+            if (json.data?.blueprint_id) setSavedBlueprintId(json.data.blueprint_id);
+            setLoadingProgress(100);
+            setStage("CHOOSE_CONCEPT");
+          } else {
+            setStage("CONFIRM_SPECS");
+          }
+        })
+        .catch(() => {
+          clearInterval(progressInterval);
+        });
+
+      return () => {
+        clearInterval(progressInterval);
+        abortController.abort();
+      };
+    }
+
+    // No in-flight job -> restore last completed Studio result if within 30 minutes
+    try {
+      const rawState = window.sessionStorage.getItem(STUDIO_STATE_KEY);
+      if (!rawState) return;
+      const saved = JSON.parse(rawState);
+      if (
+        saved &&
+        Date.now() - Number(saved.savedAt || 0) < 30 * 60 * 1000 &&
+        saved.chosenConcept?.imgUrl &&
+        (saved.stage === "CHOOSE_CONCEPT" || saved.stage === "SIZE_CHECK_PRICING")
+      ) {
+        if (saved.creationMode) setCreationMode(saved.creationMode);
+        if (Array.isArray(saved.concepts) && saved.concepts.length > 0) setConcepts(saved.concepts);
+        setChosenConcept(saved.chosenConcept);
+        if (saved.savedBlueprintId) setSavedBlueprintId(saved.savedBlueprintId);
+        if (saved.selectedTiers === 1 || saved.selectedTiers === 2) setSelectedTiers(saved.selectedTiers);
+        if (typeof saved.selectedSizeCm === "number") setSelectedSizeCm(saved.selectedSizeCm);
+        if (saved.spongeId) setSelectedSponge(resolveSpongeFlavor(saved.spongeId));
+        if (saved.frostingColorName) setSelectedColor(resolveFrostingColor(saved.frostingColorName));
+        if (typeof saved.letteringText === "string") setLetteringTextInput(saved.letteringText);
+        if (typeof saved.promptText === "string") setPromptText(saved.promptText);
+        if (typeof saved.selectedOccasion === "string") setSelectedOccasion(saved.selectedOccasion);
+        setStage(saved.stage);
+      }
+    } catch {
+      // ignore corrupted sessionStorage
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleGenerateFromSketch = async (
@@ -944,7 +1206,7 @@ export default function StudioView() {
         headers["Authorization"] = `Bearer ${token}`;
       }
 
-      const resp = await fetch(`${apiBase}/client/studio/generate-sketch-concept`, {
+      const startResp = await fetch(`${apiBase}/client/studio/jobs/sketch-concept`, {
         method: "POST",
         headers,
         signal: abortController.signal,
@@ -963,13 +1225,48 @@ export default function StudioView() {
         }),
       });
 
-      clearInterval(progressInterval);
-      if (abortController.signal.aborted) {
-        return;
-      }
-      const json = await resp.json().catch(() => ({ status: 0, message: "Invalid server response." }));
+      const startJson = await startResp.json().catch(() => ({ status: 0, message: "Invalid server response." }));
+      let respOk = startResp.ok;
+      let json = startJson;
 
-      if (!resp.ok || json.status === 0) {
+      if (startResp.ok && startJson?.data?.job_id) {
+        const jobId = String(startJson.data.job_id);
+        activeJobIdRef.current = jobId;
+        try {
+          window.sessionStorage.setItem(
+            STUDIO_ACTIVE_JOB_KEY,
+            JSON.stringify({
+              jobId,
+              kind: "sketch",
+              startedAt: Date.now(),
+              creationMode: "SKETCH_CANVAS",
+              tiers: payload.tiers,
+              sizeCm: payload.bottomDiameterCm,
+              spongeFlavorName: payload.spongeFlavor,
+              frostingColorName: payload.frostingColor,
+              letteringText: payload.letteringText || "",
+            })
+          );
+        } catch {
+          // ignore storage errors
+        }
+
+        const polled = await pollStudioJob(jobId, abortController.signal);
+        clearInterval(progressInterval);
+        if (polled.aborted || abortController.signal.aborted) {
+          return;
+        }
+        clearPersistedActiveJob();
+        respOk = polled.ok;
+        json = polled.json || { status: 0, message: "Invalid server response." };
+      } else {
+        clearInterval(progressInterval);
+        if (abortController.signal.aborted) {
+          return;
+        }
+      }
+
+      if (!respOk || json.status === 0) {
         setStage("CONFIRM_SPECS");
         const isStudioGate =
           json.code === "STUDIO_OPTION_DISABLED" ||
@@ -1746,22 +2043,59 @@ export default function StudioView() {
         headers["Authorization"] = `Bearer ${token}`;
       }
 
-      const resp = await fetch(`${apiBase}/client/studio/generate-form-concept`, {
+      const startResp = await fetch(`${apiBase}/client/studio/jobs/form-concept`, {
         method: "POST",
         headers,
         signal: abortController.signal,
         body: JSON.stringify(payload),
       });
 
-      clearInterval(progressInterval);
-      if (abortController.signal.aborted) {
-        return;
-      }
-      const json = await resp
+      const startJson = await startResp
         .json()
         .catch(() => ({ status: 0, message: "Invalid server response." }));
+      let respOk = startResp.ok;
+      let json = startJson;
 
-      if (!resp.ok || json.status === 0) {
+      if (startResp.ok && startJson?.data?.job_id) {
+        const jobId = String(startJson.data.job_id);
+        activeJobIdRef.current = jobId;
+        try {
+          window.sessionStorage.setItem(
+            STUDIO_ACTIVE_JOB_KEY,
+            JSON.stringify({
+              jobId,
+              kind: "form",
+              startedAt: Date.now(),
+              creationMode,
+              tiers: selectedTiers,
+              sizeCm: selectedSizeCm,
+              spongeFlavorName: selectedSponge.name,
+              frostingColorName: selectedColor.name,
+              letteringText,
+              promptText,
+              occasion: effectiveOccasion,
+            })
+          );
+        } catch {
+          // ignore storage errors
+        }
+
+        const polled = await pollStudioJob(jobId, abortController.signal);
+        clearInterval(progressInterval);
+        if (polled.aborted || abortController.signal.aborted) {
+          return;
+        }
+        clearPersistedActiveJob();
+        respOk = polled.ok;
+        json = polled.json || { status: 0, message: "Invalid server response." };
+      } else {
+        clearInterval(progressInterval);
+        if (abortController.signal.aborted) {
+          return;
+        }
+      }
+
+      if (!respOk || json.status === 0) {
         setStage("CONFIRM_SPECS");
         const isStudioGate =
           json.code === "STUDIO_OPTION_DISABLED" ||
@@ -3988,28 +4322,6 @@ export default function StudioView() {
               </button>
             </div>
           </div>
-
-          
-          <div className="w-full max-w-2xl mt-8 grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
-            <div className="flex items-center justify-center gap-2 p-3 bg-white rounded-xl border border-[#7A3E2D]/15 shadow-xs">
-              <Icon name="palette" className="text-[#4C0816] text-[18px]" />
-              <span className="text-xs font-bold text-[#280006]">
-                {locale === "vi" ? "Miễn phí tạo phác thảo" : "Zero Cost for Sketches"}
-              </span>
-            </div>
-            <div className="flex items-center justify-center gap-2 p-3 bg-white rounded-xl border border-[#7A3E2D]/15 shadow-xs">
-              <Icon name="verified_user" className="text-[#4C0816] text-[18px]" />
-              <span className="text-xs font-bold text-[#280006]">
-                {locale === "vi" ? "Thợ bánh kiểm duyệt" : "Baker Feasibility Checked"}
-              </span>
-            </div>
-            <div className="flex items-center justify-center gap-2 p-3 bg-white rounded-xl border border-[#7A3E2D]/15 shadow-xs">
-              <Icon name="qr_code_2" className="text-[#4C0816] text-[18px]" />
-              <span className="text-xs font-bold text-[#280006]">
-                {locale === "vi" ? "Thanh toán VietQR an toàn" : "Verified VietQR Deposit"}
-              </span>
-            </div>
-          </div>
         </div>
       </main>
     );
@@ -4326,38 +4638,37 @@ export default function StudioView() {
               </div>
 
               
-              <div className="pt-1">
+              <div className="pt-1 flex flex-col sm:flex-row items-center justify-center gap-2.5">
+                <Link
+                  href="/menu"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-xs font-bold shadow-md hover:shadow-lg transition-all"
+                >
+                  <Icon name="storefront" className="text-[16px] text-[#C9A45C]" />
+                  <span>
+                    {locale === "vi"
+                      ? "Lướt Menu trong lúc chờ"
+                      : "Browse Menu While Waiting"}
+                  </span>
+                  <Icon name="arrow_forward" className="text-[15px]" />
+                </Link>
                 <button
                   type="button"
                   onClick={handleCancelGeneration}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[#7A3E2D]/25 bg-[#FFF8F4] text-xs font-bold text-[#4C0816] hover:bg-[#fddccc]/60 transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full border border-[#7A3E2D]/25 bg-[#FFF8F4] text-xs font-bold text-[#4C0816] hover:bg-[#fddccc]/60 transition-colors cursor-pointer"
                 >
                   <Icon name="close" className="text-[16px]" />
                   <span>
                     {locale === "vi"
-                      ? "Hủy tạo mẫu & Quay lại sửa thông số"
-                      : "Cancel Generation & Edit Specifications"}
+                      ? "Hủy & Sửa thông số"
+                      : "Cancel & Edit Specs"}
                   </span>
                 </button>
               </div>
-            </div>
-
-            
-            <div className="w-full max-w-lg mx-auto mt-4 mb-6">
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-6 text-xs text-[#544243] text-center">
-                <div className="flex items-center gap-1">
-                  <Icon name="check_circle" className="text-[16px] text-[#2D6A4F]" />
-                  <span>{locale === "vi" ? "Miễn phí tạo bản phác thảo" : "Zero Upfront Cost for Sketches"}</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <Icon name="check_circle" className="text-[16px] text-[#2D6A4F]" />
-                  <span>{locale === "vi" ? "Thợ bánh kiểm duyệt kỹ" : "Real Baker Feasibility Checked"}</span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <Icon name="check_circle" className="text-[16px] text-[#2D6A4F]" />
-                  <span>{locale === "vi" ? "Hoàn thành trong vài giây" : "Ready in Seconds"}</span>
-                </div>
-              </div>
+              <p className="text-[11px] text-[#71594D] max-w-md mx-auto mt-2.5 leading-relaxed">
+                {locale === "vi"
+                  ? "Tiến trình vẫn tiếp tục chạy ngầm — bạn có thể thoải mái chọn thêm bánh có sẵn & Macaron, tiệm sẽ báo ngay khi mẫu bánh hoàn tất."
+                  : "Your design continues in the background — explore ready-to-eat cakes & macarons freely, and we'll notify you the moment it's ready."}
+              </p>
             </div>
           </div>
         </div>

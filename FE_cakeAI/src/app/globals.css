@@ -13,6 +13,13 @@
   --brand-surface: #F3EDE9;
 }
 
+/* Refined desktop UI scale (~87.5% via root rem on >=1024px) without breaking Konva Canvas or Leaflet coordinates */
+@media (min-width: 1024px) {
+  html {
+    font-size: 14px;
+  }
+}
+
 body {
   background-color: var(--background);
   color: var(--foreground);

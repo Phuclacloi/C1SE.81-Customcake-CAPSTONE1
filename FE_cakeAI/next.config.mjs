@@ -9,6 +9,7 @@ const nextConfig = {
     return config;
   },
   images: {
+    unoptimized: true,
     remotePatterns: [
       {
         protocol: 'https',
@@ -29,6 +30,19 @@ const nextConfig = {
         port: '9000',
       },
     ],
+  },
+  async headers() {
+    return [
+      {
+        source: '/images/:path*',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=31536000, immutable',
+          },
+        ],
+      },
+    ];
   },
   async redirects() {
     return [
@@ -75,14 +89,15 @@ const nextConfig = {
     ];
   },
   async rewrites() {
+    const internalApiUrl = (process.env.INTERNAL_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '');
     return [
       {
         source: '/api/v1/:path*',
-        destination: 'http://127.0.0.1:8000/api/v1/:path*',
+        destination: `${internalApiUrl}/api/v1/:path*`,
       },
       {
         source: '/uploads/:path*',
-        destination: 'http://127.0.0.1:8000/uploads/:path*',
+        destination: `${internalApiUrl}/uploads/:path*`,
       },
     ];
   },

@@ -1594,6 +1594,186 @@ async def generate_sketch_concept(
     return ApiResponse.success(data=ai_data, message="2D sketch concept generated successfully!")
 
 
+# ==============================================================================
+# IN-MEMORY ASYNC STUDIO JOB WRAPPER (ZERO-DB F5 / PAGE-RELOAD RECOVERY)
+# ==============================================================================
+_STUDIO_ASYNC_JOBS: dict[str, dict] = {}
+_STUDIO_JOB_TASKS: dict[str, "asyncio.Task"] = {}
+_STUDIO_JOB_TTL_SECONDS = 1800  # 30 minutes ephemeral runtime state
+
+
+def _prune_studio_jobs() -> None:
+    import time as _time
+
+    now = _time.time()
+    expired = [
+        jid
+        for jid, meta in list(_STUDIO_ASYNC_JOBS.items())
+        if now - meta.get("created_at", 0) > _STUDIO_JOB_TTL_SECONDS
+        and meta.get("job_status") != "PROCESSING"
+    ]
+    for jid in expired:
+        _STUDIO_ASYNC_JOBS.pop(jid, None)
+        _STUDIO_JOB_TASKS.pop(jid, None)
+
+
+def _serialize_studio_endpoint_result(res) -> tuple[int, dict]:
+    if isinstance(res, JSONResponse):
+        try:
+            body = json.loads(res.body.decode("utf-8"))
+        except Exception:
+            body = {"status": 0, "message": "Invalid studio response."}
+        return res.status_code, body
+    if hasattr(res, "model_dump"):
+        return 200, res.model_dump()
+    if isinstance(res, dict):
+        return 200, res
+    return 200, {"status": 1, "data": res}
+
+
+async def _run_studio_async_job(job_id: str, coro) -> None:
+    import asyncio as _asyncio
+    import time as _time
+
+    try:
+        res = await coro
+        http_status, body = _serialize_studio_endpoint_result(res)
+        if job_id in _STUDIO_ASYNC_JOBS:
+            _STUDIO_ASYNC_JOBS[job_id].update(
+                {
+                    "job_status": "DONE",
+                    "http_status": http_status,
+                    "result": body,
+                    "finished_at": _time.time(),
+                }
+            )
+    except _asyncio.CancelledError:
+        if job_id in _STUDIO_ASYNC_JOBS:
+            _STUDIO_ASYNC_JOBS[job_id].update(
+                {
+                    "job_status": "CANCELLED",
+                    "http_status": 499,
+                    "result": {"status": 0, "code": "CLIENT_ABORTED", "message": "Generation cancelled by client."},
+                    "finished_at": _time.time(),
+                }
+            )
+        raise
+    except Exception as exc:
+        logger.warning(f"[STUDIO JOB {job_id}] Unhandled error: {exc}")
+        if job_id in _STUDIO_ASYNC_JOBS:
+            _STUDIO_ASYNC_JOBS[job_id].update(
+                {
+                    "job_status": "DONE",
+                    "http_status": 503,
+                    "result": {
+                        "status": 0,
+                        "code": "SERVICE_UNAVAILABLE",
+                        "message": "Our Cake Design Studio is currently undergoing brief maintenance. Please try again in a few minutes or explore our Signature Cake Menu.",
+                    },
+                    "finished_at": _time.time(),
+                }
+            )
+    finally:
+        _STUDIO_JOB_TASKS.pop(job_id, None)
+
+
+@router.post("/studio/jobs/form-concept", response_model=ApiResponse)
+async def create_form_concept_job(
+    req: FormConceptRequest,
+    user: Optional[dict] = Depends(get_optional_current_user),
+):
+    """Start Option 1 / Option 2 concept generation as an in-memory background job so page reload (F5) resumes seamlessly."""
+    import asyncio as _asyncio
+    import time as _time
+
+    _prune_studio_jobs()
+    job_id = str(uuid.uuid4())
+    _STUDIO_ASYNC_JOBS[job_id] = {
+        "job_id": job_id,
+        "kind": "form",
+        "job_status": "PROCESSING",
+        "http_status": 202,
+        "result": None,
+        "created_at": _time.time(),
+        "finished_at": None,
+    }
+    task = _asyncio.create_task(
+        _run_studio_async_job(job_id, generate_form_concept(req, request=None, user=user))
+    )
+    _STUDIO_JOB_TASKS[job_id] = task
+    return ApiResponse.success(
+        data={"job_id": job_id, "job_status": "PROCESSING", "kind": "form"},
+        message="Studio concept generation job started.",
+    )
+
+
+@router.post("/studio/jobs/sketch-concept", response_model=ApiResponse)
+async def create_sketch_concept_job(
+    req: SketchConceptRequest,
+    user: Optional[dict] = Depends(get_optional_current_user),
+):
+    """Start Option 3 sketch concept generation as an in-memory background job so page reload (F5) resumes seamlessly."""
+    import asyncio as _asyncio
+    import time as _time
+
+    _prune_studio_jobs()
+    job_id = str(uuid.uuid4())
+    _STUDIO_ASYNC_JOBS[job_id] = {
+        "job_id": job_id,
+        "kind": "sketch",
+        "job_status": "PROCESSING",
+        "http_status": 202,
+        "result": None,
+        "created_at": _time.time(),
+        "finished_at": None,
+    }
+    task = _asyncio.create_task(
+        _run_studio_async_job(job_id, generate_sketch_concept(req, request=None, user=user))
+    )
+    _STUDIO_JOB_TASKS[job_id] = task
+    return ApiResponse.success(
+        data={"job_id": job_id, "job_status": "PROCESSING", "kind": "sketch"},
+        message="Studio sketch generation job started.",
+    )
+
+
+@router.get("/studio/jobs/{job_id}", response_model=ApiResponse)
+async def get_studio_job_status(job_id: str):
+    """Poll status/result of an in-flight or completed Studio generation job."""
+    import time as _time
+
+    _prune_studio_jobs()
+    job = _STUDIO_ASYNC_JOBS.get(job_id)
+    if not job:
+        return JSONResponse(
+            status_code=404,
+            content={"status": 0, "code": "JOB_NOT_FOUND", "message": "Studio generation job not found or expired."},
+        )
+    elapsed = round(_time.time() - job["created_at"], 1)
+    return ApiResponse.success(
+        data={
+            "job_id": job["job_id"],
+            "kind": job["kind"],
+            "job_status": job["job_status"],
+            "http_status": job["http_status"],
+            "result": job["result"],
+            "elapsed_seconds": elapsed,
+        },
+        message="Studio job status retrieved.",
+    )
+
+
+@router.delete("/studio/jobs/{job_id}", response_model=ApiResponse)
+async def cancel_studio_job(job_id: str):
+    """Explicitly cancel an in-flight Studio generation job when user clicks Cancel/Back."""
+    task = _STUDIO_JOB_TASKS.get(job_id)
+    if task and not task.done():
+        task.cancel()
+    if job_id in _STUDIO_ASYNC_JOBS:
+        _STUDIO_ASYNC_JOBS[job_id]["job_status"] = "CANCELLED"
+    return ApiResponse.success(data={"job_id": job_id, "job_status": "CANCELLED"}, message="Studio job cancelled.")
+
+
 @router.get("/pricing/matrix", response_model=ApiResponse)
 @router.get("/pricing-config", response_model=ApiResponse)
 def get_client_pricing_config():

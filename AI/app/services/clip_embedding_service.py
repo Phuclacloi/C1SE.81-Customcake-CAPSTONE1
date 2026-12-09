@@ -4,6 +4,7 @@ import binascii
 import io
 import logging
 import math
+import os
 import threading
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 from urllib.parse import urljoin, urlsplit
@@ -23,13 +24,16 @@ MAX_IMAGE_BYTES = 5 * 1024 * 1024  # 5 MB
 FETCH_TIMEOUT_SECONDS = 15.0
 MAX_REDIRECTS = 2
 
+_public_domain = os.getenv("PUBLIC_DOMAIN", "").strip().lower()
 ALLOWED_IMAGE_ORIGINS: frozenset[Tuple[str, str, int]] = frozenset(
     {
         ("https", "lh3.googleusercontent.com", 443),
         ("https", "images.unsplash.com", 443),
         ("http", "127.0.0.1", 9000),
         ("http", "localhost", 9000),
+        ("http", "minio", 9000),
     }
+    | ({("https", _public_domain, 443)} if _public_domain else set())
 )
 
 

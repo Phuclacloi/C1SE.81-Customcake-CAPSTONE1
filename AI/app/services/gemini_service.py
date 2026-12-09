@@ -1,7 +1,8 @@
 import json
 import logging
+import os
 import re
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 import httpx
 
 from app.core.okf_engine import OKFPoliceChiefEngine
@@ -80,10 +81,11 @@ class GeminiSynthesisService:
 
     def __init__(
         self,
-        proxy_url: str = "http://127.0.0.1:20128/v1",
+        proxy_url: Optional[str] = None,
         model_name: str = "ag/gemini-3.8-flash-high",
     ):
-        self.proxy_url = proxy_url.rstrip("/")
+        resolved_proxy = proxy_url or os.getenv("NINEROUTER_PROXY_URL", "http://127.0.0.1:20128/v1")
+        self.proxy_url = resolved_proxy.rstrip("/")
         self.model_name = model_name
         self.okf_engine = OKFPoliceChiefEngine()
 

@@ -1,3 +1,4 @@
+import os
 from typing import Optional
 from pathlib import Path
 import httpx
@@ -86,7 +87,7 @@ def _run_startup_schema_checks():
                 row = cur.fetchone()
         if row and isinstance(row.get("setting_value"), dict):
             httpx.put(
-                "http://127.0.0.1:8001/api/v1/ai/ai-config",
+                f"{settings.AI_SERVICE_URL.rstrip('/')}/api/v1/ai/ai-config",
                 json=row["setting_value"],
                 timeout=2.0,
             )
@@ -120,9 +121,13 @@ app.include_router(webhook.router, prefix="", tags=["Payments & Webhook"], inclu
 
 # Mount Static Uploads for QA inspection images & media assets
 code_dir = Path(__file__).resolve().parents[2]
-uploads_dir = code_dir / "FE_cakeAI" / "public" / "uploads"
-if not uploads_dir.parent.parent.exists():
-    uploads_dir = Path("C:/xampp/htdocs/CAPSTONE1/CODE/FE_cakeAI/public/uploads")
+_env_uploads = os.getenv("UPLOADS_DIR", "").strip()
+if _env_uploads:
+    uploads_dir = Path(_env_uploads)
+elif (code_dir / "FE_cakeAI" / "public").exists():
+    uploads_dir = code_dir / "FE_cakeAI" / "public" / "uploads"
+else:
+    uploads_dir = Path(__file__).resolve().parents[1] / "uploads"
 uploads_dir.mkdir(parents=True, exist_ok=True)
 
 be_storage_dir = Path(__file__).resolve().parents[1] / "storage" / "uploads"
@@ -130,7 +135,7 @@ be_storage_dir.mkdir(parents=True, exist_ok=True)
 
 cake_images_dir = code_dir / "FE_cakeAI" / "public" / "images" / "cakes"
 if not cake_images_dir.exists():
-    cake_images_dir = Path("C:/xampp/htdocs/CAPSTONE1/CODE/FE_cakeAI/public/images/cakes")
+    cake_images_dir = Path(__file__).resolve().parents[1] / "storage" / "cakes"
 
 
 @app.api_route("/uploads/{file_path:path}", methods=["GET", "HEAD"], include_in_schema=False)

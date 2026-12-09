@@ -379,50 +379,12 @@ async def generate_form_concept(req: FormConceptGenerationRequest, request: Requ
         last_err_detail = str(e)
 
     if not final_img_url:
-        logger.info(f"[ATELIER CONCEPT GROUNDED FALLBACK] Serving theme-dominant atelier reference image. (Reason: {last_err_detail})")
-        floral_keys = ["hoa hồng", "hoa hong", "rose", "hoa", "floral", "flower", "phụ nữ", "phu nu", "women", "8/3", "20/10", "mẹ", "botanical"]
-
-        master_key = None
-        if theme_slug == "doraemon" or any(k in p_low for k in ["doraemon", "doremon", "doreamon", "đôrêmon", "đô-rê-mon", "đoremon", "nobita"]):
-            master_key = "concepts/doraemon_artisan_master.jpg"
-        elif theme_slug == "spiderman" or any(k in p_low for k in ["spiderman", "spider-man", "người nhện", "nhện"]):
-            master_key = "concepts/spiderman_artisan_master.jpg"
-        elif theme_slug == "batman" or any(k in p_low for k in ["batman", "người dơi"]):
-            master_key = "concepts/batman_artisan_master.jpg"
-        elif theme_slug == "minion" or "minion" in p_low:
-            master_key = "concepts/test_minion_cake.jpg"
-        elif theme_slug == "teachers_day" or effective_occasion == "Teachers' Day Celebration":
-            master_key = "concepts/2252f6c4-c41c-4c3e-a5b8-6193f0889edb.jpg"
-        elif theme_slug == "rose" or any(k in p_low for k in floral_keys) or effective_frosting in ["Blush Pink", "Pastel Rose"]:
-            master_key = "concepts/5802e5ad-dca4-44d0-82af-13934a4d8ea1.jpg"
-
-        if master_key:
-            try:
-                master_bytes = minio_service.client.get_object("customcakeai-media", master_key).read()
-                final_img_url = minio_service.upload_concept_bytes(
-                    image_data=master_bytes,
-                    filename=f"{session_id}.jpg",
-                    content_type="image/jpeg"
-                )
-                logger.info(f"[MINIO PERSISTENCE] Cloned master theme {master_key} to session {session_id}.jpg: {final_img_url}")
-            except Exception as e_minio:
-                logger.warning(f"Failed to copy master asset from MinIO: {e_minio}")
-
-        if not final_img_url:
-            if theme_slug == "doraemon" or any(k in p_low for k in ["doraemon", "doremon", "doreamon", "đôrêmon", "đô-rê-mon", "đoremon", "nobita"]):
-                final_img_url = "http://127.0.0.1:9000/customcakeai-media/concepts/doraemon_artisan_master.jpg"
-            elif theme_slug == "rose" or any(k in p_low for k in floral_keys) or effective_frosting in ["Blush Pink", "Pastel Rose"]:
-                final_img_url = "https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?w=1000&auto=format&fit=crop&q=80"
-            elif theme_slug == "teachers_day" or effective_occasion == "Teachers' Day Celebration":
-                final_img_url = "https://images.unsplash.com/photo-1535141192574-5d4897c13136?w=1000&auto=format&fit=crop&q=80"
-            elif effective_occasion == "Wedding Banquet" or effective_tiers >= 2:
-                final_img_url = "https://images.unsplash.com/photo-1606890737304-57a1ca8a5b62?w=1000&auto=format&fit=crop&q=80"
-            elif theme_slug == "spiderman" or any(k in p_low for k in ["spiderman", "spider-man", "người nhện", "nhện"]):
-                final_img_url = "https://images.unsplash.com/photo-1565958011703-44f9829ba187?w=1000&auto=format&fit=crop&q=80"
-            elif theme_slug == "batman" or any(k in p_low for k in ["batman", "người dơi"]):
-                final_img_url = "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=1000&auto=format&fit=crop&q=80"
-            else:
-                final_img_url = "https://images.unsplash.com/photo-1519869325930-281384150729?w=1000&auto=format&fit=crop&q=80"
+        reason = last_err_detail or "9Router provider disabled or unreachable"
+        logger.warning(f"[FORM/VOICE CONCEPT ERROR] 9Router image synthesis failed (zero fallback): {reason}")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Our Cake Design Studio is currently undergoing brief maintenance. Please try again in a few minutes or explore our Signature Cake Menu.",
+        )
 
     output_concepts.append(
         ConceptResponseItem(
@@ -489,6 +451,9 @@ def update_ai_service_config(req: AiConfigUpdateRequest):
     gemini_service.model_name = req.llm_model.strip()
     gemini_service.image_model = req.image_model.strip()
     gemini_service.fallback_llm_model = req.fallback_llm_model.strip()
+    sketch_vision_service.proxy_url = gemini_service.proxy_url
+    sketch_vision_service.api_key = gemini_service.api_key
+    sketch_vision_service.primary_model = gemini_service.llm_model
     return {
         "status": 1,
         "message": "AI Microservice 9Router configuration updated in runtime memory",
@@ -804,7 +769,7 @@ async def run_sketch_pipeline(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={
                 "code": "IMAGE_SYNTHESIS_UNAVAILABLE",
-                "message": f"Image generation service is busy or unreachable ({last_err_detail}). Please try again.",
+                "message": "Our Cake Design Studio is currently undergoing brief maintenance. Please try again in a few minutes or explore our Signature Cake Menu.",
             }
         )
 

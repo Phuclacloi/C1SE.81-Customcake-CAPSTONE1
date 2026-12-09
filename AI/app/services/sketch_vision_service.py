@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 import re
 from typing import Any, Dict, List, Optional
 import httpx
@@ -80,12 +81,13 @@ class SketchVisionService:
 
     def __init__(
         self,
-        proxy_url: str = "http://127.0.0.1:20128/v1",
+        proxy_url: Optional[str] = None,
         api_key: str = "sk-9router-atelier-live",
         primary_model: str = "ag/gemini-3.8-flash-high",
         fallback_model: str = "my-free-models",
     ):
-        self.proxy_url = proxy_url.rstrip("/")
+        resolved_proxy = proxy_url or os.getenv("NINEROUTER_PROXY_URL", "http://127.0.0.1:20128/v1")
+        self.proxy_url = resolved_proxy.rstrip("/")
         self.api_key = api_key
         self.primary_model = primary_model
         self.fallback_model = fallback_model

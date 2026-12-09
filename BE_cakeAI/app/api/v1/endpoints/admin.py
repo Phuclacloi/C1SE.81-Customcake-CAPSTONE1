@@ -7,6 +7,7 @@ from typing import Optional, List, Dict, Any
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import require_role, hash_password, verify_password, create_access_token
 from app.schemas import ApiResponse, BroadcastNotificationRequest, VoucherCreateRequest
@@ -2010,9 +2011,10 @@ def get_admin_ai_config():
             if row and row.get("setting_value"):
                 cfg.update(row["setting_value"])
 
+    ai_base = settings.AI_SERVICE_URL.rstrip("/")
     ai_service_online = False
     try:
-        resp = httpx.get("http://127.0.0.1:8001/api/v1/ai/ai-config", timeout=2.0)
+        resp = httpx.get(f"{ai_base}/api/v1/ai/ai-config", timeout=2.0)
         if resp.status_code == 200:
             ai_service_online = True
     except Exception:
@@ -2021,7 +2023,7 @@ def get_admin_ai_config():
     return ApiResponse.success(
         data={
             **cfg,
-            "ai_microservice_url": "http://127.0.0.1:8001",
+            "ai_microservice_url": ai_base,
             "ai_service_online": ai_service_online,
         },
         message="9Router AI Gateway configuration retrieved",
@@ -2055,8 +2057,9 @@ def update_admin_ai_config(req: AiGatewayConfigRequest):
             )
 
     synced_to_ai_service = False
+    ai_base = settings.AI_SERVICE_URL.rstrip("/")
     try:
-        resp = httpx.put("http://127.0.0.1:8001/api/v1/ai/ai-config", json=payload, timeout=3.0)
+        resp = httpx.put(f"{ai_base}/api/v1/ai/ai-config", json=payload, timeout=3.0)
         synced_to_ai_service = resp.status_code == 200
     except Exception:
         synced_to_ai_service = False
@@ -2112,13 +2115,14 @@ def test_admin_ai_connection(req: Optional[AiGatewayConfigRequest] = None):
             reachable = True
             detail_msg = f"9Router endpoint responded with HTTP {resp.status_code}."
     except Exception:
+        ai_base = settings.AI_SERVICE_URL.rstrip("/")
         try:
-            ai_resp = httpx.get("http://127.0.0.1:8001/api/v1/ai/ai-config", timeout=2.0)
+            ai_resp = httpx.get(f"{ai_base}/api/v1/ai/ai-config", timeout=2.0)
             status_code = ai_resp.status_code
             if ai_resp.status_code == 200:
                 reachable = True
                 models_found = [llm_model, image_model, fallback_model]
-                detail_msg = f"AI Microservice (http://127.0.0.1:8001) is online and synced with 9Router config ({proxy_url})."
+                detail_msg = f"AI Microservice ({ai_base}) is online and synced with 9Router config ({proxy_url})."
             else:
                 reachable = False
                 detail_msg = f"Could not reach {proxy_url} or AI Microservice."
@@ -2380,9 +2384,10 @@ def get_ai_studio_overview(range: str = Query(default="7d")):
                 if len(bucket) < 5:
                     bucket.append({"reason": str(rr["reason"]), "count": int(rr["cnt"] or 0)})
 
+    ai_base = settings.AI_SERVICE_URL.rstrip("/")
     ai_service_online = False
     try:
-        resp = httpx.get("http://127.0.0.1:8001/api/v1/ai/ai-config", timeout=1.5)
+        resp = httpx.get(f"{ai_base}/api/v1/ai/ai-config", timeout=1.5)
         ai_service_online = resp.status_code == 200
     except Exception:
         ai_service_online = False
@@ -2449,7 +2454,7 @@ def get_ai_studio_overview(range: str = Query(default="7d")):
                 "total_rejections": total_rejections,
                 "overall_conversion_rate": overall_conversion_rate,
                 "ai_service_online": ai_service_online,
-                "ai_microservice_url": "http://127.0.0.1:8001",
+                "ai_microservice_url": ai_base,
                 "proxy_url": gateway_cfg["proxy_url"],
                 "llm_model": gateway_cfg["llm_model"],
                 "image_model": gateway_cfg["image_model"],

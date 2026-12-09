@@ -211,7 +211,8 @@ async def test_generate_form_concept_confirm_screen_wins_over_prompt(monkeypatch
         async def post(self, url, json=None, **kwargs):
             if str(url).endswith("/images/generations"):
                 captured_prompts.append(json["prompt"])
-                return httpx.Response(503, json={"error": "offline"})
+                import base64
+                return httpx.Response(200, json={"data": [{"b64_json": base64.b64encode(b"\xff\xd8\xff" + b"0" * 6000).decode()}]})
             return httpx.Response(503, json={"error": "offline"})
 
     monkeypatch.setattr(httpx, "AsyncClient", _FakeClient)
@@ -350,7 +351,8 @@ async def test_generate_form_concept_open_ended_cars_and_unexpected_themes(monke
                 )
             if str(url).endswith("/images/generations"):
                 captured_prompts.append(json["prompt"])
-                return httpx.Response(503, json={"error": "offline"})
+                import base64
+                return httpx.Response(200, json={"data": [{"b64_json": base64.b64encode(b"\xff\xd8\xff" + b"0" * 6000).decode()}]})
             return httpx.Response(503, json={"error": "offline"})
 
     json_dumps = json.dumps
@@ -380,7 +382,7 @@ async def test_generate_form_concept_open_ended_cars_and_unexpected_themes(monke
     assert "race track" in captured_prompts[0].lower()
     assert "teddy" not in captured_prompts[0].lower()
     assert "images/cakes" not in resp_cars.concepts[0].concept_img_url
-    assert not uploaded_sizes
+    assert len(uploaded_sizes) == 1
 
     # 2. Wild unexpected 3-theme combo (guitar + kitten + astronaut) with Fresh Mint
     req_multi = endpoints.FormConceptGenerationRequest(
@@ -419,5 +421,39 @@ def test_prompts_without_chu_de_and_recipient_age_polish():
 
     res_xmas = extract_specs("bánh cây thông noel và ông già tuyết")
     assert res_xmas["prompt_hints"]["theme_raw"] == "cây thông noel và ông già tuyết"
+
+
+@pytest.mark.anyio
+async def test_generate_form_concept_fails_loudly_503_when_9router_offline(monkeypatch):
+    from fastapi import HTTPException
+
+    class _OfflineClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def post(self, url, json=None, **kwargs):
+            return httpx.Response(503, json={"error": "provider disabled"})
+
+    monkeypatch.setattr(httpx, "AsyncClient", _OfflineClient)
+    req = endpoints.FormConceptGenerationRequest(
+        occasion="Birthday",
+        tiers=1,
+        diameter_cm=20.0,
+        sponge_flavor="Vanille de Madagascar",
+        frosting_color="Peach Apricot",
+        lettering_text="",
+        prompt_text="Naruto birthday cake",
+    )
+    with pytest.raises(HTTPException) as exc_info:
+        await endpoints.generate_form_concept(req)
+    assert exc_info.value.status_code == 503
+    assert "maintenance" in str(exc_info.value.detail).lower()
+    assert "9router" not in str(exc_info.value.detail).lower()
 
 
