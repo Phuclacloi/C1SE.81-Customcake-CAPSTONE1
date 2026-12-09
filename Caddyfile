@@ -1,0 +1,36 @@
+# CustomCakeAI (C1SE.81) — Production Reverse Proxy with Automatic Let's Encrypt HTTPS
+# Set DOMAIN in .env.prod (e.g. DOMAIN=customcakeai.id.vn)
+
+{$DOMAIN} {
+    encode gzip zstd
+
+    # 1. Core Backend API, Swagger Docs, Uploads & SePay Webhook
+    handle /api/* {
+        reverse_proxy backend:8000
+    }
+    handle /uploads/* {
+        reverse_proxy backend:8000
+    }
+    handle /docs* {
+        reverse_proxy backend:8000
+    }
+    handle /openapi.json {
+        reverse_proxy backend:8000
+    }
+    handle /webhooks* {
+        reverse_proxy backend:8000
+    }
+    handle /webhook* {
+        reverse_proxy backend:8000
+    }
+
+    # 2. MinIO S3 Public Media (/media/<bucket>/<object> -> minio:9000/<bucket>/<object>)
+    handle_path /media/* {
+        reverse_proxy minio:9000
+    }
+
+    # 3. Next.js 14 Frontend Web/PWA
+    handle {
+        reverse_proxy frontend:3000
+    }
+}

@@ -1,0 +1,139 @@
+# CustomCakeAI (C1SE.81) — Full-Stack Docker Compose Infrastructure
+# Services:
+#   - postgres   (:5432)  PostgreSQL 16 + pgvector (17 3NF tables + CLIP embeddings)
+#   - minio      (:9000/:9001) MinIO S3 Object Storage (bucket: customcakeai-media)
+#   - ai-service (:8001)  Dedicated AI Microservice (OKF, CLIP, Option 1/2/3 -> 9Router)
+#   - backend    (:8000)  Core FastAPI Backend (5-Actor Portals, Pricing, SePay, SMTP)
+#   - frontend   (:3000)  Next.js 14 Web/PWA Storefront & Staff Portals
+#
+# Note: 9Router LLM Proxy runs on the host at :20128 and is reachable inside containers
+# via http://host.docker.internal:20128/v1.
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: customcakeai-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: ${DB_DATABASE:-customcakeai_db}
+    ports:
+      - "5432:5432"
+    volumes:
+      - customcakeai_pgdata:/var/lib/postgresql/data
+      - ./DATABASE/docker_init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-postgres} -d ${DB_DATABASE:-customcakeai_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - customcakeai-net
+
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    container_name: customcakeai-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${AWS_SECRET_ACCESS_KEY:-minioadmin}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - customcakeai_minio:/data
+    networks:
+      - customcakeai-net
+
+  ai-service:
+    build:
+      context: .
+      dockerfile: CODE/AI/Dockerfile
+    container_name: customcakeai-ai
+    restart: unless-stopped
+    environment:
+      NINEROUTER_PROXY_URL: http://host.docker.internal:20128/v1
+      MINIO_ENDPOINT: minio:9000
+      MINIO_PUBLIC_URL: http://localhost:9000
+      MINIO_ACCESS_KEY: ${AWS_ACCESS_KEY_ID:-minioadmin}
+      MINIO_SECRET_KEY: ${AWS_SECRET_ACCESS_KEY:-minioadmin}
+      MINIO_BUCKET: ${AWS_BUCKET:-customcakeai-media}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8001:8001"
+    volumes:
+      - customcakeai_fastembed:/root/.cache/fastembed
+    depends_on:
+      minio:
+        condition: service_started
+    networks:
+      - customcakeai-net
+
+  backend:
+    build:
+      context: .
+      dockerfile: CODE/BE_cakeAI/Dockerfile
+    container_name: customcakeai-backend
+    restart: unless-stopped
+    env_file:
+      - path: ./CODE/BE_cakeAI/.env
+        required: false
+    environment:
+      APP_URL: http://localhost:8000
+      FRONTEND_URL: http://localhost:3000
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: ${DB_DATABASE:-customcakeai_db}
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      AWS_ENDPOINT: http://minio:9000
+      AWS_URL: http://localhost:9000/customcakeai-media
+      AI_SERVICE_URL: http://ai-service:8001
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8000:8000"
+    volumes:
+      - customcakeai_uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      ai-service:
+        condition: service_started
+    networks:
+      - customcakeai-net
+
+  frontend:
+    build:
+      context: .
+      dockerfile: CODE/FE_cakeAI/Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: http://localhost:8000/api/v1
+        INTERNAL_API_URL: http://backend:8000
+    container_name: customcakeai-frontend
+    restart: unless-stopped
+    environment:
+      INTERNAL_API_URL: http://backend:8000
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:8000/api/v1
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - customcakeai-net
+
+volumes:
+  customcakeai_pgdata:
+  customcakeai_minio:
+  customcakeai_fastembed:
+  customcakeai_uploads:
+
+networks:
+  customcakeai-net:
+    driver: bridge

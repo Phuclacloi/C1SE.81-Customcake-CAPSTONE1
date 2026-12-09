@@ -1,0 +1,7 @@
+# Normalize line endings to LF across all operating systems
+*.py text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.md text eol=lf

@@ -1,0 +1,185 @@
+# CustomCakeAI (C1SE.81) — Production Docker Compose Stack (Ubuntu VPS + Automatic HTTPS)
+# Usage on VPS:
+#   1. cp .env.prod.example .env.prod && nano .env.prod
+#   2. docker compose -f docker-compose.prod.yml --env-file .env.prod up --build -d
+#
+# Security:
+#   - ONLY Caddy (:80 / :443) is exposed to the public Internet.
+#   - PostgreSQL, MinIO, Backend, AI Service, and Frontend communicate strictly over
+#     the isolated internal Docker bridge network (customcakeai-prod-net).
+#   - 9Router runs on the VPS host at 127.0.0.1:20128 (private!) and is reached from
+#     ai-service via http://host.docker.internal:20128/v1.
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: customcakeai-caddy
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env.prod (e.g. customcakeai.id.vn)}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - customcakeai_caddy_data:/data
+      - customcakeai_caddy_config:/config
+    depends_on:
+      frontend:
+        condition: service_started
+      backend:
+        condition: service_healthy
+    networks:
+      - customcakeai-prod-net
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: customcakeai-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set strong DB_PASSWORD in .env.prod}
+      POSTGRES_DB: ${DB_DATABASE:-customcakeai_db}
+    volumes:
+      - customcakeai_pgdata:/var/lib/postgresql/data
+      - ./DATABASE/docker_init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-postgres} -d ${DB_DATABASE:-customcakeai_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - customcakeai-prod-net
+
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    container_name: customcakeai-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${AWS_SECRET_ACCESS_KEY:?Set strong AWS_SECRET_ACCESS_KEY in .env.prod}
+    volumes:
+      - customcakeai_minio:/data
+    networks:
+      - customcakeai-prod-net
+
+  ai-service:
+    build:
+      context: .
+      dockerfile: CODE/AI/Dockerfile
+    container_name: customcakeai-ai
+    restart: unless-stopped
+    environment:
+      NINEROUTER_PROXY_URL: ${NINEROUTER_PROXY_URL:-http://host.docker.internal:20128/v1}
+      PUBLIC_DOMAIN: ${DOMAIN}
+      MINIO_ENDPOINT: minio:9000
+      MINIO_PUBLIC_URL: https://${DOMAIN}/media
+      MINIO_ACCESS_KEY: ${AWS_ACCESS_KEY_ID:-minioadmin}
+      MINIO_SECRET_KEY: ${AWS_SECRET_ACCESS_KEY}
+      MINIO_BUCKET: ${AWS_BUCKET:-customcakeai-media}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    sysctls:
+      - net.ipv6.conf.all.disable_ipv6=1
+      - net.ipv6.conf.default.disable_ipv6=1
+    volumes:
+      - customcakeai_fastembed:/root/.cache/fastembed
+    depends_on:
+      minio:
+        condition: service_started
+    networks:
+      - customcakeai-prod-net
+
+  backend:
+    build:
+      context: .
+      dockerfile: CODE/BE_cakeAI/Dockerfile
+    container_name: customcakeai-backend
+    restart: unless-stopped
+    environment:
+      APP_NAME: CustomCakeAI-Backend
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_URL: https://${DOMAIN}
+      APP_PORT: 8000
+      FRONTEND_URL: https://${DOMAIN}
+      UPLOADS_DIR: /app/uploads
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: ${DB_DATABASE:-customcakeai_db}
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-minioadmin}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      AWS_BUCKET: ${AWS_BUCKET:-customcakeai-media}
+      AWS_ENDPOINT: http://minio:9000
+      AWS_URL: https://${DOMAIN}/media/${AWS_BUCKET:-customcakeai-media}
+      AI_SERVICE_URL: http://ai-service:8001
+      AI_TIMEOUT_SECONDS: 60
+      JWT_SECRET: ${JWT_SECRET:?Set strong JWT_SECRET in .env.prod}
+      JWT_ALGORITHM: HS256
+      JWT_TTL_MINUTES: 10080
+      SEPAY_API_TOKEN: ${SEPAY_API_TOKEN:?Set SEPAY_API_TOKEN in .env.prod}
+      SEPAY_ACCOUNT_NUMBER: ${SEPAY_ACCOUNT_NUMBER:-0909322844}
+      SEPAY_BANK_NAME: ${SEPAY_BANK_NAME:-VPBank}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: https://${DOMAIN}/api/v1/client/auth/google/callback
+      MAIL_MAILER: smtp
+      MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_ENCRYPTION: tls
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-}
+      MAIL_FROM_NAME: CustomCakeAI Atelier
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    sysctls:
+      - net.ipv6.conf.all.disable_ipv6=1
+      - net.ipv6.conf.default.disable_ipv6=1
+    volumes:
+      - customcakeai_uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      ai-service:
+        condition: service_started
+    networks:
+      - customcakeai-prod-net
+
+  frontend:
+    build:
+      context: .
+      dockerfile: CODE/FE_cakeAI/Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: /api/v1
+        NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+        INTERNAL_API_URL: http://backend:8000
+    container_name: customcakeai-frontend
+    restart: unless-stopped
+    environment:
+      INTERNAL_API_URL: http://backend:8000
+      NEXT_PUBLIC_API_BASE_URL: /api/v1
+      NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - customcakeai-prod-net
+
+volumes:
+  customcakeai_pgdata:
+  customcakeai_minio:
+  customcakeai_fastembed:
+  customcakeai_uploads:
+  customcakeai_caddy_data:
+  customcakeai_caddy_config:
+
+networks:
+  customcakeai-prod-net:
+    driver: bridge

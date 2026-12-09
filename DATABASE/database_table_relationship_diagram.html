@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CustomCakeAI — Physical Database Table Relationship Diagram (17 Tables)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #ffffff;
+      color: #1e293b;
+      font-family: 'Times New Roman', Georgia, serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px;
+    }
+    .diagram-header {
+      width: 100%;
+      max-width: 2100px;
+      border-bottom: 2px solid #e65100;
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+    }
+    .diagram-title {
+      font-family: 'Instrument Serif', 'Times New Roman', serif;
+      font-size: 32px;
+      font-weight: 700;
+      color: #0f172a;
+      letter-spacing: 0.3px;
+    }
+    .diagram-subtitle {
+      font-size: 15px;
+      color: #475569;
+      margin-top: 4px;
+    }
+    .legend {
+      display: flex;
+      gap: 18px;
+      font-size: 13px;
+      color: #334155;
+      align-items: center;
+    }
+    .legend-item { display: flex; align-items: center; gap: 6px; }
+    .badge-pk {
+      background: #fef3c7;
+      color: #b45309;
+      border: 1px solid #f59e0b;
+      font-weight: 700;
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 3px;
+    }
+    .badge-fk {
+      background: #e0f2fe;
+      color: #0369a1;
+      border: 1px solid #38bdf8;
+      font-weight: 700;
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 3px;
+    }
+    .svg-wrap {
+      width: 100%;
+      max-width: 2100px;
+      overflow-x: auto;
+      background: #ffffff;
+    }
+    svg {
+      width: 100%;
+      height: auto;
+      display: block;
+      background: #ffffff;
+    }
+    .tbl-card {
+      fill: #ffffff;
+      stroke: #334155;
+      stroke-width: 1.4;
+    }
+    .tbl-card-new {
+      fill: #ffffff;
+      stroke: #e65100;
+      stroke-width: 1.8;
+    }
+    .tbl-hdr {
+      fill: #f1f5f9;
+      stroke: #334155;
+      stroke-width: 1.4;
+    }
+    .tbl-hdr-new {
+      fill: #fff7ed;
+      stroke: #e65100;
+      stroke-width: 1.8;
+    }
+    .tbl-title {
+      font-family: 'Times New Roman', serif;
+      font-size: 14px;
+      font-weight: 700;
+      fill: #0f172a;
+    }
+    .tbl-title-new {
+      font-family: 'Times New Roman', serif;
+      font-size: 14px;
+      font-weight: 700;
+      fill: #c2410c;
+    }
+    .col-text {
+      font-family: 'Consolas', 'Courier New', monospace;
+      font-size: 11.5px;
+      fill: #1e293b;
+    }
+    .col-pk {
+      font-family: 'Consolas', 'Courier New', monospace;
+      font-size: 11.5px;
+      font-weight: 700;
+      fill: #92400e;
+    }
+    .col-fk {
+      font-family: 'Consolas', 'Courier New', monospace;
+      font-size: 11.5px;
+      font-weight: 700;
+      fill: #075985;
+    }
+    .rel-line {
+      fill: none;
+      stroke: #475569;
+      stroke-width: 1.5;
+    }
+    .rel-line-accent {
+      fill: none;
+      stroke: #e65100;
+      stroke-width: 1.6;
+    }
+    .card-mask {
+      fill: #ffffff;
+    }
+    .card-label {
+      font-family: 'Times New Roman', serif;
+      font-size: 13px;
+      font-weight: 700;
+      fill: #0f172a;
+    }
+    .cluster-box {
+      fill: none;
+      stroke: #cbd5e1;
+      stroke-width: 1.2;
+      stroke-dasharray: 6 4;
+    }
+    .cluster-label {
+      font-family: 'Times New Roman', serif;
+      font-size: 12px;
+      font-weight: 700;
+      fill: #64748b;
+      letter-spacing: 0.8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="diagram-header">
+    <div>
+      <div class="diagram-title">CustomCakeAI — Physical Database Table Relationship Diagram</div>
+      <div class="diagram-subtitle">PostgreSQL 16 (customcakeai_db · public) — 17 Active Tables | 17 Foreign Key Relationships | 3 Standalone System Tables</div>
+    </div>
+    <div class="legend">
+      <div class="legend-item"><span class="badge-pk">PK</span> Primary Key</div>
+      <div class="legend-item"><span class="badge-fk">FK</span> Foreign Key</div>
+      <div class="legend-item"><span style="display:inline-block;width:16px;height:12px;border:1.8px solid #e65100;background:#fff7ed;"></span> New Table</div>
+      <div class="legend-item"><b>1 —— ∞</b> One-to-Many</div>
+    </div>
+  </div>
+
+  <div class="svg-wrap">
+    <svg id="erd-svg" viewBox="0 0 2100 1540" xmlns="http://www.w3.org/2000/svg">
+      <!-- Cluster Boundaries -->
+      <rect class="cluster-box" x="20" y="20" width="340" height="1140" rx="6" />
+      <text class="cluster-label" x="34" y="42">IDENTITY &amp; USER</text>
+
+      <rect class="cluster-box" x="430" y="20" width="340" height="1140" rx="6" />
+      <text class="cluster-label" x="444" y="42">PROMO &amp; AI DESIGN STUDIO</text>
+
+      <rect class="cluster-box" x="870" y="20" width="730" height="1140" rx="6" />
+      <text class="cluster-label" x="884" y="42">CORE ORDERS, PAYMENT &amp; PRODUCTION</text>
+
+      <rect class="cluster-box" x="1670" y="20" width="390" height="1140" rx="6" />
+      <text class="cluster-label" x="1684" y="42">CATALOG &amp; VECTOR STORE</text>
+
+      <rect class="cluster-box" x="20" y="1190" width="2040" height="330" rx="6" />
+      <text class="cluster-label" x="34" y="1215">STANDALONE / SYSTEM TABLES (NO FOREIGN KEYS)</text>
+
+      <!-- Connectors Layer (drawn behind tables) -->
+      <g id="connectors"></g>
+
+      <!-- Tables Layer -->
+      <g id="tables"></g>
+
+      <!-- Cardinality Labels Layer (drawn above lines) -->
+      <g id="labels"></g>
+    </svg>
+  </div>
+
+  <script>
+    const TABLES = [
+      // CLUSTER 1: IDENTITY & USER
+      {
+        id: 'customer_addresses', x: 50, y: 65, w: 280, isNew: false,
+        cols: [
+          { name: 'customer_address_id', type: 'PK' },
+          { name: 'user_id', type: 'FK' },
+          { name: 'district' },
+          { name: 'street_address' },
+          { name: 'distance_km' },
+          { name: 'is_default' },
+          { name: 'created_at' }
+        ]
+      },
+      {
+        id: 'users', x: 50, y: 325, w: 280, isNew: false,
+        cols: [
+          { name: 'user_id', type: 'PK' },
+          { name: 'full_name' },
+          { name: 'email' },
+          { name: 'password_hash' },
+          { name: 'phone' },
+          { name: 'role' },
+          { name: 'auth_provider' },
+          { name: 'is_active' },
+          { name: 'created_at' },
+          { name: 'updated_at' },
+          { name: 'staff_code' },
+          { name: 'workstation' },
+          { name: 'specialty' }
+        ]
+      },
+      {
+        id: 'notifications', x: 50, y: 715, w: 280, isNew: false,
+        cols: [
+          { name: 'notification_id', type: 'PK' },
+          { name: 'user_id', type: 'FK' },
+          { name: 'title' },
+          { name: 'message' },
+          { name: 'type' },
+          { name: 'link_url' },
+          { name: 'created_at' }
+        ]
+      },
+
+      // CLUSTER 2: PROMO & AI DESIGN STUDIO
+      {
+        id: 'vouchers', x: 460, y: 65, w: 280, isNew: false,
+        cols: [
+          { name: 'voucher_id', type: 'PK' },
+          { name: 'code' },
+          { name: 'discount_pct' },
+          { name: 'valid_until' },
+          { name: 'is_active' },
+          { name: 'created_at' },
+          { name: 'description' },
+          { name: 'discount_type' },
+          { name: 'discount_value' },
+          { name: 'min_order_value' },
+          { name: 'max_discount_amount' },
+          { name: 'usage_limit' },
+          { name: 'used_count' },
+          { name: 'valid_from' }
+        ]
+      },
+      {
+        id: 'ai_design_sessions', x: 460, y: 475, w: 280, isNew: false,
+        cols: [
+          { name: 'session_id', type: 'PK' },
+          { name: 'user_id', type: 'FK' },
+          { name: 'prompt_text' },
+          { name: 'voice_stt' },
+          { name: 'concept_img_url' },
+          { name: 'created_at' }
+        ]
+      },
+      {
+        id: 'design_blueprints', x: 460, y: 715, w: 280, isNew: false,
+        cols: [
+          { name: 'blueprint_id', type: 'PK' },
+          { name: 'session_id', type: 'FK' },
+          { name: 'diameter_cm' },
+          { name: 'tiers' },
+          { name: 'sponge_flavor' },
+          { name: 'frosting_color' },
+          { name: 'canvas_data' },
+          { name: 'created_at' }
+        ]
+      },
+
+      // CLUSTER 3: CORE ORDERS, PAYMENT & PRODUCTION
+      {
+        id: 'orders', x: 910, y: 65, w: 300, isNew: false,
+        cols: [
+          { name: 'order_id', type: 'PK' },
+          { name: 'user_id', type: 'FK' },
+          { name: 'approved_by_id', type: 'FK' },
+          { name: 'voucher_id', type: 'FK' },
+          { name: 'blueprint_id', type: 'FK' },
+          { name: 'order_code' },
+          { name: 'fulfillment_type' },
+          { name: 'delivery_address_snapshot' },
+          { name: 'cake_revenue' },
+          { name: 'shipping_fee' },
+          { name: 'discount_amount' },
+          { name: 'grand_total' },
+          { name: 'due_time' },
+          { name: 'order_status' },
+          { name: 'created_at' },
+          { name: 'updated_at' },
+          { name: 'order_flow_type' },
+          { name: 'notification_email' },
+          { name: 'send_email_updates' }
+        ]
+      },
+      {
+        id: 'order_items', x: 1285, y: 65, w: 290, isNew: false,
+        cols: [
+          { name: 'order_item_id', type: 'PK' },
+          { name: 'order_id', type: 'FK' },
+          { name: 'cake_id', type: 'FK' },
+          { name: 'quantity' },
+          { name: 'price_at_purchase' },
+          { name: 'selected_size_cm' },
+          { name: 'frosting_color' },
+          { name: 'lettering_text' },
+          { name: 'created_at' },
+          { name: 'item_fulfillment_type' },
+          { name: 'cake_name' },
+          { name: 'image_url' }
+        ]
+      },
+      {
+        id: 'payments', x: 1285, y: 430, w: 290, isNew: false,
+        cols: [
+          { name: 'payment_id', type: 'PK' },
+          { name: 'order_id', type: 'FK' },
+          { name: 'pay_method' },
+          { name: 'amount' },
+          { name: 'pay_status' },
+          { name: 'sepay_tx_id' },
+          { name: 'created_at' }
+        ]
+      },
+      {
+        id: 'production_tasks', x: 910, y: 585, w: 300, isNew: false,
+        cols: [
+          { name: 'production_task_id', type: 'PK' },
+          { name: 'order_id', type: 'FK' },
+          { name: 'assigned_staff_id', type: 'FK' },
+          { name: 'station_type' },
+          { name: 'task_status' },
+          { name: 'created_at' },
+          { name: 'completed_at' }
+        ]
+      },
+      {
+        id: 'qa_inspections', x: 910, y: 860, w: 300, isNew: false,
+        cols: [
+          { name: 'inspection_id', type: 'PK' },
+          { name: 'production_task_id', type: 'FK' },
+          { name: 'inspected_by_id', type: 'FK' },
+          { name: 'cake_pic' },
+          { name: 'box_pic' },
+          { name: 'inspected_at' }
+        ]
+      },
+
+      // CLUSTER 4: CATALOG & VECTOR STORE
+      {
+        id: 'cake_categories', x: 1710, y: 65, w: 310, isNew: false,
+        cols: [
+          { name: 'category_id', type: 'PK' },
+          { name: 'category_name' },
+          { name: 'icon' },
+          { name: 'created_at' }
+        ]
+      },
+      {
+        id: 'cakes', x: 1710, y: 260, w: 310, isNew: false,
+        cols: [
+          { name: 'cake_id', type: 'PK' },
+          { name: 'category_id', type: 'FK' },
+          { name: 'cake_name' },
+          { name: 'image_url' },
+          { name: 'base_price' },
+          { name: 'clip_embedding' },
+          { name: 'is_available' },
+          { name: 'created_at' },
+          { name: 'daily_stock' },
+          { name: 'fulfillment_type' },
+          { name: 'prep_time_minutes' },
+          { name: 'description' },
+          { name: 'flavor' }
+        ]
+      },
+      {
+        id: 'cake_embeddings', x: 1710, y: 645, w: 310, isNew: true,
+        cols: [
+          { name: 'embedding_id', type: 'PK' },
+          { name: 'cake_id', type: 'FK' },
+          { name: 'provider' },
+          { name: 'model_id' },
+          { name: 'model_version' },
+          { name: 'dim' },
+          { name: 'normalized' },
+          { name: 'embedding' },
+          { name: 'image_source' },
+          { name: 'image_license' },
+          { name: 'approval_status' },
+          { name: 'created_at' }
+        ]
+      },
+
+      // STANDALONE / SYSTEM TABLES (NO FOREIGN KEYS)
+      {
+        id: 'password_reset_codes', x: 120, y: 1245, w: 320, isNew: true,
+        cols: [
+          { name: 'id', type: 'PK' },
+          { name: 'email' },
+          { name: 'code' },
+          { name: 'expires_at' },
+          { name: 'is_used' },
+          { name: 'attempts' },
+          { name: 'created_at' }
+        ]
+      },
+      {
+        id: 'audit_logs', x: 780, y: 1245, w: 340, isNew: true,
+        cols: [
+          { name: 'log_id', type: 'PK' },
+          { name: 'actor_name' },
+          { name: 'actor_role' },
+          { name: 'action_category' },
+          { name: 'action_title' },
+          { name: 'target_ref' },
+          { name: 'details' },
+          { name: 'severity' },
+          { name: 'ip_address' },
+          { name: 'created_at' }
+        ]
+      },
+      {
+        id: 'system_settings', x: 1460, y: 1245, w: 320, isNew: true,
+        cols: [
+          { name: 'setting_key', type: 'PK' },
+          { name: 'setting_value' },
+          { name: 'updated_at' }
+        ]
+      }
+    ];
+
+    const ROW_H = 21;
+    const HDR_H = 30;
+    const PAD_B = 8;
+
+    const tblMap = {};
+    const tablesG = document.getElementById('tables');
+
+    TABLES.forEach(t => {
+      t.h = HDR_H + t.cols.length * ROW_H + PAD_B;
+      tblMap[t.id] = t;
+
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+
+      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      rect.setAttribute('x', t.x);
+      rect.setAttribute('y', t.y);
+      rect.setAttribute('width', t.w);
+      rect.setAttribute('height', t.h);
+      rect.setAttribute('rx', '4');
+      rect.setAttribute('class', t.isNew ? 'tbl-card-new' : 'tbl-card');
+      g.appendChild(rect);
+
+      const hdr = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      hdr.setAttribute('x', t.x);
+      hdr.setAttribute('y', t.y);
+      hdr.setAttribute('width', t.w);
+      hdr.setAttribute('height', HDR_H);
+      hdr.setAttribute('rx', '4');
+      hdr.setAttribute('class', t.isNew ? 'tbl-hdr-new' : 'tbl-hdr');
+      g.appendChild(hdr);
+
+      const title = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      title.setAttribute('x', t.x + 12);
+      title.setAttribute('y', t.y + 20);
+      title.setAttribute('class', t.isNew ? 'tbl-title-new' : 'tbl-title');
+      title.textContent = t.id + (t.isNew ? '  [NEW]' : '');
+      g.appendChild(title);
+
+      t.cols.forEach((c, idx) => {
+        const cy = t.y + HDR_H + 17 + idx * ROW_H;
+        const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        txt.setAttribute('x', t.x + 12);
+        txt.setAttribute('y', cy);
+        if (c.type === 'PK') {
+          txt.setAttribute('class', 'col-pk');
+          txt.textContent = '[PK] ' + c.name;
+        } else if (c.type === 'FK') {
+          txt.setAttribute('class', 'col-fk');
+          txt.textContent = '[FK] ' + c.name;
+        } else {
+          txt.setAttribute('class', 'col-text');
+          txt.textContent = '     ' + c.name;
+        }
+        g.appendChild(txt);
+      });
+
+      tablesG.appendChild(g);
+    });
+
+    function colY(tblId, colName) {
+      const t = tblMap[tblId];
+      const idx = t.cols.findIndex(c => c.name === colName);
+      return t.y + HDR_H + 13 + idx * ROW_H;
+    }
+
+    const connG = document.getElementById('connectors');
+    const labelsG = document.getElementById('labels');
+
+    function drawOrthogonal(pts, isAccent = false, startCard = '1', endCard = '∞') {
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      let d = `M ${pts[0][0]} ${pts[0][1]}`;
+      for (let i = 1; i < pts.length; i++) {
+        d += ` L ${pts[i][0]} ${pts[i][1]}`;
+      }
+      path.setAttribute('d', d);
+      path.setAttribute('class', isAccent ? 'rel-line-accent' : 'rel-line');
+      connG.appendChild(path);
+
+      const p0 = pts[0], p1 = pts[1];
+      const pn = pts[pts.length - 1], pn1 = pts[pts.length - 2];
+
+      function addLabel(p, pNext, text) {
+        const dx = Math.sign(pNext[0] - p[0]);
+        const dy = Math.sign(pNext[1] - p[1]);
+        let lx, ly;
+        if (dx !== 0) {
+          lx = p[0] + dx * 12;
+          ly = p[1] - 6;
+        } else {
+          lx = p[0] + 10;
+          ly = p[1] + dy * 18;
+        }
+        const mask = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        mask.setAttribute('x', lx - 5);
+        mask.setAttribute('y', ly - 11);
+        mask.setAttribute('width', 14);
+        mask.setAttribute('height', 14);
+        mask.setAttribute('class', 'card-mask');
+        labelsG.appendChild(mask);
+
+        const lbl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        lbl.setAttribute('x', lx);
+        lbl.setAttribute('y', ly);
+        lbl.setAttribute('text-anchor', 'middle');
+        lbl.setAttribute('class', 'card-label');
+        lbl.textContent = text;
+        labelsG.appendChild(lbl);
+      }
+
+      addLabel(p0, p1, startCard);
+      addLabel(pn, pn1, endCard);
+    }
+
+    // 1. users.user_id -> customer_addresses.user_id
+    drawOrthogonal([
+      [190, tblMap.users.y],
+      [190, tblMap.customer_addresses.y + tblMap.customer_addresses.h]
+    ]);
+
+    // 2. users.user_id -> notifications.user_id
+    drawOrthogonal([
+      [190, tblMap.users.y + tblMap.users.h],
+      [190, tblMap.notifications.y]
+    ]);
+
+    // 3. users.user_id -> ai_design_sessions.user_id
+    drawOrthogonal([
+      [tblMap.users.x + tblMap.users.w, 404],
+      [414, 404],
+      [414, colY('ai_design_sessions', 'user_id')],
+      [tblMap.ai_design_sessions.x, colY('ai_design_sessions', 'user_id')]
+    ]);
+
+    // 4. ai_design_sessions.session_id -> design_blueprints.session_id
+    drawOrthogonal([
+      [600, tblMap.ai_design_sessions.y + tblMap.ai_design_sessions.h],
+      [600, tblMap.design_blueprints.y]
+    ]);
+
+    // 5. users.user_id -> orders.user_id (Customer places order)
+    drawOrthogonal([
+      [tblMap.users.x + tblMap.users.w, colY('users', 'user_id')],
+      [378, colY('users', 'user_id')],
+      [378, 418],
+      [835, 418],
+      [835, colY('orders', 'user_id')],
+      [tblMap.orders.x, colY('orders', 'user_id')]
+    ]);
+
+    // 6. users.user_id -> orders.approved_by_id (Sales Staff approves order)
+    drawOrthogonal([
+      [tblMap.users.x + tblMap.users.w, 386],
+      [396, 386],
+      [396, 436],
+      [853, 436],
+      [853, colY('orders', 'approved_by_id')],
+      [tblMap.orders.x, colY('orders', 'approved_by_id')]
+    ]);
+
+    // 7. vouchers.voucher_id -> orders.voucher_id
+    drawOrthogonal([
+      [tblMap.vouchers.x + tblMap.vouchers.w, colY('vouchers', 'voucher_id')],
+      [871, colY('vouchers', 'voucher_id')],
+      [871, colY('orders', 'voucher_id')],
+      [tblMap.orders.x, colY('orders', 'voucher_id')]
+    ]);
+
+    // 8. design_blueprints.blueprint_id -> orders.blueprint_id
+    drawOrthogonal([
+      [tblMap.design_blueprints.x + tblMap.design_blueprints.w, colY('design_blueprints', 'blueprint_id')],
+      [817, colY('design_blueprints', 'blueprint_id')],
+      [817, colY('orders', 'blueprint_id')],
+      [tblMap.orders.x, colY('orders', 'blueprint_id')]
+    ]);
+
+    // 9. orders.order_id -> order_items.order_id (strictly 90° orthogonal)
+    drawOrthogonal([
+      [tblMap.orders.x + tblMap.orders.w, colY('orders', 'order_id')],
+      [1248, colY('orders', 'order_id')],
+      [1248, colY('order_items', 'order_id')],
+      [tblMap.order_items.x, colY('order_items', 'order_id')]
+    ]);
+
+    // 10. orders.order_id -> payments.order_id
+    drawOrthogonal([
+      [tblMap.orders.x + tblMap.orders.w, colY('orders', 'order_id') + 22],
+      [1230, colY('orders', 'order_id') + 22],
+      [1230, colY('payments', 'order_id')],
+      [tblMap.payments.x, colY('payments', 'order_id')]
+    ]);
+
+    // 11. orders.order_id -> production_tasks.order_id
+    drawOrthogonal([
+      [1060, tblMap.orders.y + tblMap.orders.h],
+      [1060, tblMap.production_tasks.y]
+    ]);
+
+    // 12. users.user_id -> production_tasks.assigned_staff_id
+    drawOrthogonal([
+      [tblMap.users.x + tblMap.users.w, 580],
+      [414, 580],
+      [414, colY('production_tasks', 'assigned_staff_id')],
+      [tblMap.production_tasks.x, colY('production_tasks', 'assigned_staff_id')]
+    ]);
+
+    // 13. production_tasks.production_task_id -> qa_inspections.production_task_id
+    drawOrthogonal([
+      [1060, tblMap.production_tasks.y + tblMap.production_tasks.h],
+      [1060, tblMap.qa_inspections.y]
+    ]);
+
+    // 14. users.user_id -> qa_inspections.inspected_by_id
+    drawOrthogonal([
+      [tblMap.users.x + tblMap.users.w, 610],
+      [396, 610],
+      [396, colY('qa_inspections', 'inspected_by_id')],
+      [tblMap.qa_inspections.x, colY('qa_inspections', 'inspected_by_id')]
+    ]);
+
+    // 15. cake_categories.category_id -> cakes.category_id
+    drawOrthogonal([
+      [1865, tblMap.cake_categories.y + tblMap.cake_categories.h],
+      [1865, tblMap.cakes.y]
+    ]);
+
+    // 16. cakes.cake_id -> cake_embeddings.cake_id
+    drawOrthogonal([
+      [1865, tblMap.cakes.y + tblMap.cakes.h],
+      [1865, tblMap.cake_embeddings.y]
+    ], true);
+
+    // 17. cakes.cake_id -> order_items.cake_id
+    drawOrthogonal([
+      [tblMap.cakes.x, colY('cakes', 'cake_id')],
+      [1635, colY('cakes', 'cake_id')],
+      [1635, colY('order_items', 'cake_id')],
+      [tblMap.order_items.x + tblMap.order_items.w, colY('order_items', 'cake_id')]
+    ]);
+  </script>
+</body>
+</html>
