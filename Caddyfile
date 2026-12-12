@@ -4,6 +4,14 @@
 {$DOMAIN} {
     encode gzip zstd
 
+    # 0. Next.js Internal OSM Geocoding (/api/places) & OSRM Road Routing (/api/route)
+    handle /api/places* {
+        reverse_proxy frontend:3000
+    }
+    handle /api/route* {
+        reverse_proxy frontend:3000
+    }
+
     # 1. Core Backend API, Swagger Docs, Uploads & SePay Webhook
     handle /api/* {
         reverse_proxy backend:8000

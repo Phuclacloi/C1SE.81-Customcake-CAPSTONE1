@@ -16,8 +16,8 @@ export interface PlaceSuggestion {
 }
 
 const BAKERY_ORIGIN = {
-  lat: 16.0544,
-  lng: 108.2195,
+  lat: 16.0542353,
+  lng: 108.2190725,
   address: "439 Phan Chau Trinh, Binh Thuan, Hai Chau, Da Nang",
 };
 
@@ -310,34 +310,27 @@ function toEnglishAddress(text: string): string {
     }
   }
 
-  // Strip Vietnamese administrative prefixes and replace with clean English
-  s = s
-    .replace(/\bĐường\b/gi, "")
-    .replace(/\bDuong\b/gi, "")
-    .replace(/\bPhố\b/gi, "")
-    .replace(/\bPho\b/gi, "")
-    .replace(/\bKiệt\b/gi, "Alley")
-    .replace(/\bKiet\b/gi, "Alley")
-    .replace(/\bHẻm\b/gi, "Alley")
-    .replace(/\bHem\b/gi, "Alley")
-    .replace(/\bQuận\b/gi, "")
-    .replace(/\bQuan\b/gi, "")
-    .replace(/\bHuyện\b/gi, "")
-    .replace(/\bHuyen\b/gi, "")
-    .replace(/\bPhường\b/gi, "")
-    .replace(/\bPhuong\b/gi, "")
-    .replace(/\bXã\b/gi, "")
-    .replace(/\bXa\b/gi, "")
-    .replace(/\bThành phố\b/gi, "")
-    .replace(/\bThanh pho\b/gi, "")
-    .replace(/\bTP\.?\b/gi, "");
-
-  // Convert Vietnamese diacritics to clean English ASCII
+  // Convert Vietnamese diacritics to clean ASCII FIRST so \b word boundaries work reliably
   s = s
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/đ/g, "d")
-    .replace(/Đ/g, "D")
+    .replace(/Đ/g, "D");
+
+  // Strip Vietnamese administrative prefixes (multi-word phrases FIRST so "Thanh pho" / "To dan pho" aren't broken by "Pho")
+  // Only replace "Kiet" -> "Alley" when followed by an alley/house number (never corrupting "Vo Van Kiet"!)
+  s = s
+    .replace(/\bTo dan pho\s*\d+\b/gi, "")
+    .replace(/\bThanh pho\b/gi, "")
+    .replace(/\bDuong\b/gi, "")
+    .replace(/\bPho\b/gi, "")
+    .replace(/\bKiet(?=\s+\d)/gi, "Alley")
+    .replace(/\bHem(?=\s+\d)/gi, "Alley")
+    .replace(/\bQuan\b/gi, "")
+    .replace(/\bHuyen\b/gi, "")
+    .replace(/\bPhuong\b/gi, "")
+    .replace(/\bXa\b/gi, "")
+    .replace(/\bTP\.?\b/gi, "")
     .replace(/[^a-zA-Z0-9\s,\.\-\/]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -349,6 +342,70 @@ function toEnglishAddress(text: string): string {
     .replace(/^,\s*/, "")
     .replace(/,\s*$/, "");
   return s;
+}
+
+function canonicalMainKey(text: string): string {
+  return normalizeVietnamese(text)
+    .replace(/\b(duong|pho|street|st|road|rd|avenue|ave)\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function isDuplicatePlace(
+  existing: PlaceSuggestion[],
+  mainText: string,
+  lat: number,
+  lng: number
+): boolean {
+  const key = canonicalMainKey(mainText);
+  return existing.some((r) => {
+    if (canonicalMainKey(r.mainText) === key) return true;
+    if (Math.abs(r.lat - lat) < 0.0018 && Math.abs(r.lng - lng) < 0.0018) return true;
+    return false;
+  });
+}
+
+async function enrichWithRealOsrmDistances(items: PlaceSuggestion[]): Promise<void> {
+  if (items.length === 0) return;
+  try {
+    const coordPairs = [
+      `${BAKERY_ORIGIN.lng},${BAKERY_ORIGIN.lat}`,
+      ...items.map((it) => `${it.lng},${it.lat}`),
+    ].join(";");
+    const osrmUrl = `https://router.project-osrm.org/table/v1/driving/${coordPairs}?sources=0&annotations=distance,duration`;
+    const res = await fetch(osrmUrl, {
+      headers: { "User-Agent": "CustomCakeAI-Delivery/1.0" },
+      signal: AbortSignal.timeout(1800),
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    const dists: Array<number | null> | undefined = data?.distances?.[0];
+    const durs: Array<number | null> | undefined = data?.durations?.[0];
+    if (!Array.isArray(dists)) return;
+
+    items.forEach((it, idx) => {
+      const m = dists[idx + 1];
+      const sec = Array.isArray(durs) ? durs[idx + 1] : null;
+      if (typeof m === "number" && Number.isFinite(m) && m >= 0) {
+        const km = Math.round((m / 1000) * 10) / 10;
+        const mins = typeof sec === "number" && Number.isFinite(sec)
+          ? Math.max(1, Math.round(sec / 60))
+          : Math.max(2, Math.round(km * 1.25));
+        it.distanceKm = km;
+        it.durationMins = mins;
+        it.trafficCondition = km > 8 ? "MODERATE" : "NORMAL";
+        it.trafficStatusText =
+          km <= 2.0
+            ? "Free delivery radius (≤ 2 km)"
+            : km > 10.0
+            ? "Exceeds standard 10 km radius"
+            : "Smooth courier transit";
+        it.trafficSubtext = `OSRM road distance: ${km.toFixed(1)} km (~${mins} mins)`;
+      }
+    });
+  } catch {
+    // Keep Haversine estimate gracefully if OSRM is slow
+  }
 }
 
 export async function GET(request: Request) {
@@ -408,14 +465,19 @@ export async function GET(request: Request) {
     }
   }
 
-  // Check matching other curated landmarks
+  // Check matching other curated landmarks (matches both Vietnamese & English landmark names)
+  const qEngNorm = normalizeVietnamese(toEnglishAddress(q));
   for (const l of DA_NANG_LANDMARKS) {
     const mNorm = normalizeVietnamese(l.mainText);
-    if ((mNorm.includes(qNorm) || qNorm.includes(mNorm)) && !results.some((r) => r.id === l.id)) {
+    const matched =
+      mNorm.includes(qNorm) ||
+      qNorm.includes(mNorm) ||
+      (qEngNorm.length >= 4 && (mNorm.includes(qEngNorm) || qEngNorm.includes(mNorm)));
+    if (matched && !results.some((r) => r.id === l.id)) {
       if (l.id === "dtu-3" && (qNorm.includes("hoang minh thao") || qNorm.includes("lien chieu"))) {
         continue;
       }
-      results.push(l);
+      results.push({ ...l });
     }
   }
 
@@ -454,7 +516,7 @@ export async function GET(request: Request) {
             const secondaryText = `${district}, Da Nang, Vietnam`;
             const fullAddress = `${mainText}, ${secondaryText}`;
 
-            if (!results.some((r) => Math.abs(r.lat - lat) < 0.001 && Math.abs(r.lng - lon) < 0.001)) {
+            if (!isDuplicatePlace(results, mainText, lat, lon)) {
               results.push({
                 id: `photon-${props.osm_id || Date.now()}-${results.length}`,
                 iconType: "place",
@@ -528,7 +590,7 @@ export async function GET(request: Request) {
                 : rawStreetPart;
               const remaining = parts.slice(1, 4).join(", ") || "Da Nang";
 
-              if (!results.some((r) => Math.abs(r.lat - destLat) < 0.001 && Math.abs(r.lng - destLng) < 0.001)) {
+              if (!isDuplicatePlace(results, streetPart, destLat, destLng)) {
                 results.push({
                   id: `nom-${topPlace.place_id || Date.now()}-${results.length}`,
                   iconType: "place",
@@ -610,7 +672,7 @@ export async function GET(request: Request) {
       const secondaryText = `${ward}, ${district}, Da Nang`;
       const fullAddress = `${mainText}, ${secondaryText}`;
 
-      if (!results.some((r) => r.mainText.toLowerCase() === mainText.toLowerCase())) {
+      if (!isDuplicatePlace(results, mainText, lat, lng)) {
         results.push({
           id: `street-${normalizeVietnamese(s.street)}-${userHouseNum || "main"}`,
           iconType: "place",
@@ -670,7 +732,8 @@ export async function GET(request: Request) {
     }
   }
 
-  const finalResults = results.slice(0, 8);
+  const finalResults = results.slice(0, 6);
+  await enrichWithRealOsrmDistances(finalResults);
   if (finalResults.length > 0) {
     placesCache.set(cacheKey, finalResults);
   }

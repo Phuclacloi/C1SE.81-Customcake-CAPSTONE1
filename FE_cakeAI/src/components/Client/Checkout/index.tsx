@@ -3186,15 +3186,19 @@ export default function CheckoutView() {
                         allowFullScreen
                         referrerPolicy="no-referrer-when-downgrade"
                         src={
-                          selectedPlaceInfo?.lat && selectedPlaceInfo?.lng
-                            ? `https://maps.google.com/maps?q=${selectedPlaceInfo.lat},${selectedPlaceInfo.lng}&hl=en&t=&z=16&ie=UTF8&iwloc=&output=embed`
-                            : `https://maps.google.com/maps?q=${encodeURIComponent(
-                                (streetAddress || "439 Phan Chau Trinh") +
-                                  (streetAddress.toLowerCase().includes("da nang")
-                                    ? ""
-                                    : ", Da Nang") +
-                                  ", Vietnam"
-                              )}&hl=en&t=&z=16&ie=UTF8&iwloc=&output=embed`
+                          (() => {
+                            const rawAddr = (selectedPlaceInfo?.fullAddress || streetAddress || "").trim();
+                            if (rawAddr) {
+                              const hasCity = rawAddr.toLowerCase().includes("da nang");
+                              const hasCountry = rawAddr.toLowerCase().includes("vietnam");
+                              const fullQ = `${rawAddr}${hasCity ? "" : ", Da Nang"}${hasCountry ? "" : ", Vietnam"}`;
+                              return `https://maps.google.com/maps?q=${encodeURIComponent(fullQ)}&hl=en&t=&z=16&ie=UTF8&iwloc=&output=embed`;
+                            }
+                            if (selectedPlaceInfo?.lat && selectedPlaceInfo?.lng) {
+                              return `https://maps.google.com/maps?q=${selectedPlaceInfo.lat},${selectedPlaceInfo.lng}&hl=en&t=&z=16&ie=UTF8&iwloc=&output=embed`;
+                            }
+                            return `https://maps.google.com/maps?q=${encodeURIComponent("439 Phan Chau Trinh, Hai Chau, Da Nang, Vietnam")}&hl=en&t=&z=16&ie=UTF8&iwloc=&output=embed`;
+                          })()
                         }
                         className="w-full h-full object-cover"
                       />

@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 
 const BAKERY_ORIGIN = {
-  lat: 16.0544,
-  lng: 108.2195,
+  lat: 16.0542353,
+  lng: 108.2190725,
 };
 
 // In-memory route cache: key = `${destLat},${destLng}`
