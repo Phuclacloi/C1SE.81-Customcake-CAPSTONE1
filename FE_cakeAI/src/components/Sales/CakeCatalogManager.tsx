@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { getStaffAuthHeaders } from "@/stores/staffAuthStore";
+import { broadcastLiveSync, subscribeLiveSync } from "@/lib/liveSync";
 
 export interface CakeCategoryItem {
   id: string;
@@ -155,12 +156,12 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
 
   useEffect(() => {
     loadCatalog();
+    const unsub = subscribeLiveSync(["pricing", "catalog"], () => loadCatalog(), 0);
     const onRefresh = () => loadCatalog();
     window.addEventListener("admin-refresh", onRefresh);
-    window.addEventListener("pricing-updated", onRefresh);
     return () => {
+      unsub();
       window.removeEventListener("admin-refresh", onRefresh);
-      window.removeEventListener("pricing-updated", onRefresh);
     };
   }, [loadCatalog]);
 
@@ -239,6 +240,7 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
       const json = await res.json();
       if (json.status === 1) {
         setStatusBanner(`Showcase stock for "${cake.name}" updated to ${newStock} units.`);
+        broadcastLiveSync("catalog");
       }
     } catch {
       await loadCatalog();
@@ -255,6 +257,7 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
         headers: getStaffAuthHeaders(),
       });
       setStatusBanner("Updated cake publication status on Storefront.");
+      broadcastLiveSync("catalog");
     } catch {}
   };
 
@@ -267,6 +270,7 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
       if (res.ok) {
         setCatalog((prev) => prev.filter((c) => c.id !== cake.id));
         setStatusBanner(`Deleted cake model "${cake.name}" from PostgreSQL catalog.`);
+        broadcastLiveSync("catalog");
       }
     } catch {}
   };
@@ -342,6 +346,7 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
         const json = await res.json();
         if (json.status === 1) {
           setStatusBanner(`Updated cake model "${formName.trim()}" in PostgreSQL.`);
+          broadcastLiveSync("catalog");
         }
       } else {
         const res = await fetch(`${apiBase}/sales/catalog/cakes`, {
@@ -352,6 +357,7 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
         const json = await res.json();
         if (json.status === 1) {
           setStatusBanner(`Created new cake model "${formName.trim()}" in PostgreSQL.`);
+          broadcastLiveSync("catalog");
         }
       }
     } catch {
@@ -382,6 +388,7 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
         setCategories((prev) => [...prev, json.data]);
         setActiveCategory(json.data.id);
         setStatusBanner(`Created category "${newCategoryName.trim()}".`);
+        broadcastLiveSync("catalog");
       }
     } catch {
     } finally {
@@ -402,6 +409,7 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
       if (res.ok) {
         setStatusBanner(`Removed category "${cat.name}".`);
         if (activeCategory === cat.id) setActiveCategory("ALL");
+        broadcastLiveSync("catalog");
         await loadCatalog();
       }
     } catch {}

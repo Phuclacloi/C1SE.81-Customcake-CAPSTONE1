@@ -633,7 +633,7 @@ export default function SketchCanvas({
             </h3>
 
             {/* Tier Selector */}
-            <div className="grid grid-cols-2 gap-2">
+            <div className={`grid ${tierOptions && tierOptions.length === 1 ? "grid-cols-1" : "grid-cols-2"} gap-2`}>
               {(tierOptions && tierOptions.length > 0
                 ? tierOptions
                 : ([
@@ -755,12 +755,12 @@ export default function SketchCanvas({
                     type="range"
                     min={
                       sizeOptions && sizeOptions.length > 0
-                        ? Math.min(16, ...sizeOptions.map((s) => Number(s.cm)))
+                        ? Math.min(...sizeOptions.map((s) => Number(s.cm)))
                         : 16
                     }
                     max={
                       sizeOptions && sizeOptions.length > 0
-                        ? Math.max(32, ...sizeOptions.map((s) => Number(s.cm)))
+                        ? Math.max(...sizeOptions.map((s) => Number(s.cm)))
                         : 32
                     }
                     step={1}

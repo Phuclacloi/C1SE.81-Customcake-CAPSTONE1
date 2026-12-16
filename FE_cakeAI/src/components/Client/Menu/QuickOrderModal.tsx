@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -8,6 +8,7 @@ import Icon from "@/components/Common/Icon";
 import { MenuCakeItem } from "./types";
 import { useCartStore } from "@/stores/cartStore";
 import { useClientTranslation } from "@/i18n/useClientTranslation";
+import { subscribeLiveSync } from "@/lib/liveSync";
 
 export interface QuickOrderModalProps {
   readonly cake: MenuCakeItem | null;
@@ -55,6 +56,7 @@ export default function QuickOrderModal({
   const [isSuccess, setIsSuccess] = useState(false);
   const [modalImgSrc, setModalImgSrc] = useState(cake?.img || "/images/cakes/vanilla_bean_fresh_cream.jpg");
   const [dynamicSizes, setDynamicSizes] = useState<SizeConfig[]>(DEFAULT_SIZE_CONFIGS);
+  const lastPricingJsonRef = useRef<string>("");
 
   useEffect(() => {
     const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000/api/v1";
@@ -67,11 +69,16 @@ export default function QuickOrderModal({
         const json = await res.json();
         const rawSizes = json.data?.sizes || json.data?.matrix?.sizes;
         if (json.status === 1 && Array.isArray(rawSizes)) {
+          const serialized = JSON.stringify(rawSizes);
+          if (serialized === lastPricingJsonRef.current) return;
+          lastPricingJsonRef.current = serialized;
+
           const activeSizes = rawSizes
             .filter(
               (s: any) =>
                 s &&
                 s.active !== false &&
+                s.active !== "false" &&
                 Number(s.diameterCm) > 0 &&
                 Number.isFinite(Number(s.basePrice))
             )
@@ -94,19 +101,24 @@ export default function QuickOrderModal({
                 };
               })
             );
+          } else {
+            setDynamicSizes([]);
           }
         }
       } catch {}
     };
 
-    fetchMatrix();
-    window.addEventListener("pricing-updated", fetchMatrix);
-    window.addEventListener("focus", fetchMatrix);
-    return () => {
-      window.removeEventListener("pricing-updated", fetchMatrix);
-      window.removeEventListener("focus", fetchMatrix);
-    };
+    void fetchMatrix();
+    return subscribeLiveSync(["pricing", "catalog"], () => {
+      void fetchMatrix();
+    }, 3000);
   }, []);
+
+  useEffect(() => {
+    if (dynamicSizes.length > 0 && !dynamicSizes.some((s) => s.cm === selectedSizeCm)) {
+      setSelectedSizeCm(dynamicSizes[0].cm);
+    }
+  }, [dynamicSizes, selectedSizeCm]);
 
   // Reset state when opening a new cake
   useEffect(() => {

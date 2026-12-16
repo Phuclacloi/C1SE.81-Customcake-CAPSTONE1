@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 from app.schemas.response_envelope import ApiResponse
 from app.services.pricing_service import PricingCalculationService
 
@@ -16,8 +16,10 @@ api_router = APIRouter()
 
 # Authoritative Root Pricing Engine (/api/v1/pricing)
 @api_router.get("/pricing", response_model=ApiResponse, tags=["Pricing Engine"])
-def get_root_pricing_matrix():
+def get_root_pricing_matrix(response: Response):
     """Retrieve authoritative live 5-part pricing matrix directly from PostgreSQL."""
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
     return ApiResponse.success(
         data=PricingCalculationService.get_catalog_pricing_matrix(),
         message="Live pricing matrix retrieved successfully from PostgreSQL",

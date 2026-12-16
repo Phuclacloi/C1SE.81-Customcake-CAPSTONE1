@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { getStaffAuthHeaders } from "@/stores/staffAuthStore";
+import { broadcastLiveSync } from "@/lib/liveSync";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
 
@@ -226,6 +227,7 @@ export default function AdminCapacityManagementView() {
           }.`
         );
         setIsDayModalOpen(false);
+        broadcastLiveSync("capacity");
         if (typeof window !== "undefined") {
           window.dispatchEvent(new CustomEvent("admin-refresh"));
         }
@@ -258,6 +260,7 @@ export default function AdminCapacityManagementView() {
       if (res.ok && json.status === 1) {
         setBannerMsg("Updated default weekly capacity rules in PostgreSQL.");
         setIsRulesModalOpen(false);
+        broadcastLiveSync("capacity");
         if (typeof window !== "undefined") {
           window.dispatchEvent(new CustomEvent("admin-refresh"));
         }
@@ -293,6 +296,7 @@ export default function AdminCapacityManagementView() {
             ? "Emergency Store Pause ACTIVE — Web Checkout will block all new orders."
             : "Emergency Store Pause lifted — Web Checkout is accepting orders."
         );
+        broadcastLiveSync("capacity");
         if (typeof window !== "undefined") {
           window.dispatchEvent(new CustomEvent("admin-refresh"));
         }

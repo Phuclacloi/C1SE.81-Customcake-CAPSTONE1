@@ -5,7 +5,7 @@ import calendar
 from datetime import datetime, date, timezone, timedelta
 from typing import Optional, List, Dict, Any
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
 from app.core.config import settings
 from app.core.database import get_db
@@ -768,8 +768,18 @@ def delete_staff_member(user_id: str):
     return ApiResponse.success(data={"deleted_id": str(target["user_id"])}, message=f"Removed {target['full_name']}.")
 
 
+def _parse_active_flag(val: Any) -> bool:
+    if isinstance(val, bool):
+        return val
+    if val is None:
+        return True
+    return str(val).strip().lower() not in ("false", "0", "no", "inactive", "off")
+
+
 @protected_router.get("/pricing", response_model=ApiResponse)
-def get_admin_pricing_matrix():
+def get_admin_pricing_matrix(response: Response):
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
     matrix = PricingCalculationService.load_live_pricing_matrix()
     return ApiResponse.success(data=matrix, message="Dynamic pricing matrix loaded from PostgreSQL")
 
@@ -786,7 +796,7 @@ def update_admin_pricing_matrix(req: PricingMatrixUpdateRequest):
         item["diameterCm"] = diam
         item["basePrice"] = b_price
         item["label"] = str(s.get("label") or f"{diam}cm")
-        item["active"] = bool(s.get("active", True))
+        item["active"] = _parse_active_flag(s.get("active", True))
         clean_sizes.append(item)
 
     clean_tiers: List[Dict[str, Any]] = []
@@ -803,7 +813,7 @@ def update_admin_pricing_matrix(req: PricingMatrixUpdateRequest):
         item["tiers"] = t_num
         item["surchargePrice"] = s_price
         item["label"] = str(t.get("label") or (f"{t_num} Tier" if t_num == 1 else f"{t_num} Tiers"))
-        item["active"] = bool(t.get("active", True))
+        item["active"] = _parse_active_flag(t.get("active", True))
         clean_tiers.append(item)
 
     clean_sponges: List[Dict[str, Any]] = []
@@ -815,7 +825,7 @@ def update_admin_pricing_matrix(req: PricingMatrixUpdateRequest):
         item["id"] = str(sp.get("id") or f"sp-{uuid.uuid4().hex[:6]}")
         item["name"] = sp_name
         item["surchargePrice"] = max(0.0, float(sp.get("surchargePrice") or 0))
-        item["active"] = bool(sp.get("active", True))
+        item["active"] = _parse_active_flag(sp.get("active", True))
         clean_sponges.append(item)
 
     clean_frostings: List[Dict[str, Any]] = []
@@ -831,7 +841,7 @@ def update_admin_pricing_matrix(req: PricingMatrixUpdateRequest):
         item["name"] = fr_name
         item["surchargePrice"] = max(0.0, float(fr.get("surchargePrice") or 0))
         item["hex"] = raw_hex
-        item["active"] = bool(fr.get("active", True))
+        item["active"] = _parse_active_flag(fr.get("active", True))
         clean_frostings.append(item)
 
     preserved_accessories = (

@@ -11,6 +11,7 @@ import { useAuthStore, MOCK_MEMBER_USER, SavedAddress } from "@/stores/authStore
 import { PlaceSuggestion } from "@/app/api/places/route";
 import DatePickerCalendar, { formatDateEnglish, toISODateString } from "./DatePickerCalendar";
 import { useClientTranslation } from "@/i18n/useClientTranslation";
+import { subscribeLiveSync } from "@/lib/liveSync";
 import TimePicker, {
   parseTimeSlotTo24h,
   getVnNowClock,
@@ -734,6 +735,8 @@ export default function CheckoutView() {
     }, 0);
   }, [items]);
 
+  const lastCapacityJsonRef = useRef<string>("");
+
   useEffect(() => {
     if (!deliveryDateIso) return;
     let active = true;
@@ -746,19 +749,21 @@ export default function CheckoutView() {
         );
         const json = await res.json();
         if (active && res.ok && json.status === 1 && json.data) {
-          setCapacityGate(json.data);
+          const serialized = JSON.stringify(json.data);
+          if (serialized !== lastCapacityJsonRef.current) {
+            lastCapacityJsonRef.current = serialized;
+            setCapacityGate(json.data);
+          }
         }
       } catch {
         // Keep last known gate status if offline
       }
     };
     fetchCapacityGate();
-    const timer = setInterval(fetchCapacityGate, 15000);
-    window.addEventListener("focus", fetchCapacityGate);
+    const unsubscribe = subscribeLiveSync(["capacity", "pricing"], fetchCapacityGate, 3000);
     return () => {
       active = false;
-      clearInterval(timer);
-      window.removeEventListener("focus", fetchCapacityGate);
+      unsubscribe();
     };
   }, [deliveryDateIso]);
 

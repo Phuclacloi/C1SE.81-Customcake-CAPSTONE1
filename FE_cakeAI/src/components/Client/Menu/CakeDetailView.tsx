@@ -11,6 +11,7 @@ import { useCartStore } from "@/stores/cartStore";
 import CakeRecommendation from "./CakeRecommendation";
 import { useCakeRecommendation } from "@/hooks/useCakeRecommendation";
 import { useClientTranslation } from "@/i18n/useClientTranslation";
+import { subscribeLiveSync } from "@/lib/liveSync";
 
 export interface CakeDetailViewProps {
   readonly cakeId: string;
@@ -123,6 +124,8 @@ export default function CakeDetailView({
 
   const [liveCake, setLiveCake] = useState<Partial<MenuCakeItem> | null>(null);
   const [dynamicSizeOptions, setDynamicSizeOptions] = useState<SizeOption[]>(DEFAULT_SIZE_OPTIONS);
+  const lastPricingJsonRef = useRef<string>("");
+  const lastCatalogJsonRef = useRef<string>("");
 
   useEffect(() => {
     const apiBase =
@@ -137,11 +140,16 @@ export default function CakeDetailView({
         const json = await res.json();
         const rawSizes = json.data?.sizes || json.data?.matrix?.sizes;
         if (json.status === 1 && Array.isArray(rawSizes)) {
+          const serialized = JSON.stringify(rawSizes);
+          if (serialized === lastPricingJsonRef.current) return;
+          lastPricingJsonRef.current = serialized;
+
           const activeSizes = rawSizes
             .filter(
               (s: any) =>
                 s &&
                 s.active !== false &&
+                s.active !== "false" &&
                 Number(s.diameterCm) > 0 &&
                 Number.isFinite(Number(s.basePrice))
             )
@@ -167,6 +175,8 @@ export default function CakeDetailView({
                 };
               })
             );
+          } else {
+            setDynamicSizeOptions([]);
           }
         }
       } catch (err) {
@@ -174,15 +184,15 @@ export default function CakeDetailView({
       }
     };
 
-    fetchPricingConfig();
-    window.addEventListener("pricing-updated", fetchPricingConfig);
-    window.addEventListener("focus", fetchPricingConfig);
-
     const fetchLive = async () => {
       try {
         const res = await fetch(`${apiBase}/client/catalog/cakes`, { cache: "no-store" });
         const json = await res.json();
         if (json.status === 1 && Array.isArray(json.data) && json.data.length > 0) {
+          const serialized = JSON.stringify(json.data);
+          if (serialized === lastCatalogJsonRef.current) return;
+          lastCatalogJsonRef.current = serialized;
+
           const liveCakes: MenuCakeItem[] = json.data
             .filter(
               (c: any) =>
@@ -281,11 +291,16 @@ export default function CakeDetailView({
         console.warn("Failed to fetch live cake details:", err);
       }
     };
-    fetchLive();
-    return () => {
-      window.removeEventListener("pricing-updated", fetchPricingConfig);
-      window.removeEventListener("focus", fetchPricingConfig);
-    };
+    void fetchPricingConfig();
+    void fetchLive();
+    return subscribeLiveSync(
+      ["pricing", "catalog"],
+      (topic) => {
+        if (!topic || topic === "pricing") void fetchPricingConfig();
+        if (!topic || topic === "catalog") void fetchLive();
+      },
+      3000
+    );
   }, [cakeId]);
 
   const cake = currentCake;
@@ -337,6 +352,15 @@ export default function CakeDetailView({
   };
   const [selectedSizeCm, setSelectedSizeCm] = useState<number>(16);
   const [lettering, setLettering] = useState("");
+
+  useEffect(() => {
+    if (
+      dynamicSizeOptions.length > 0 &&
+      !dynamicSizeOptions.some((s) => s.cm === selectedSizeCm)
+    ) {
+      setSelectedSizeCm(dynamicSizeOptions[0].cm);
+    }
+  }, [dynamicSizeOptions, selectedSizeCm]);
   const [quantity, setQuantity] = useState(1);
   const [isAddedSuccess, setIsAddedSuccess] = useState(false);
 

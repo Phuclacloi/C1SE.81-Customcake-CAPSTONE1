@@ -107,6 +107,15 @@ class PricingCalculationService:
             pass
         return matrix
 
+    @staticmethod
+    def _is_item_active(item: Dict[str, Any]) -> bool:
+        val = item.get("active", True)
+        if isinstance(val, bool):
+            return val
+        if val is None:
+            return True
+        return str(val).strip().lower() not in ("false", "0", "no", "inactive", "off")
+
     @classmethod
     def _get_live_lookups(cls) -> Dict[str, Any]:
         matrix = cls.load_live_pricing_matrix()
@@ -117,7 +126,7 @@ class PricingCalculationService:
         if isinstance(raw_sizes, list) and len(raw_sizes) > 0:
             base_prices: Dict[int, Decimal] = {}
             for s in raw_sizes:
-                if s.get("diameterCm") is not None and s.get("basePrice") is not None and s.get("active", True):
+                if s.get("diameterCm") is not None and s.get("basePrice") is not None and cls._is_item_active(s):
                     base_prices[int(round(float(s["diameterCm"])))] = Decimal(str(s["basePrice"]))
             if not base_prices:
                 base_prices = dict(cls.BASE_SPONGE_PRICES)
@@ -128,7 +137,7 @@ class PricingCalculationService:
         if isinstance(raw_tiers, list) and len(raw_tiers) > 0:
             tier_surcharges: Dict[int, Decimal] = {}
             for t in raw_tiers:
-                if t.get("tiers") is not None and t.get("surchargePrice") is not None and t.get("active", True):
+                if t.get("tiers") is not None and t.get("surchargePrice") is not None and cls._is_item_active(t):
                     t_num = int(t["tiers"])
                     if 1 <= t_num <= 3:
                         tier_surcharges[t_num] = Decimal(str(t["surchargePrice"]))
@@ -146,7 +155,7 @@ class PricingCalculationService:
                 if sp.get("name") and sp.get("surchargePrice") is not None:
                     name_str = str(sp["name"]).strip()
                     clean_name = name_str.lower()
-                    if sp.get("active", True):
+                    if cls._is_item_active(sp):
                         flavor_surcharges[name_str] = Decimal(str(sp["surchargePrice"]))
                     else:
                         inactive_sponges.add(clean_name)
@@ -160,7 +169,7 @@ class PricingCalculationService:
                 if fr.get("name") and fr.get("surchargePrice") is not None:
                     name_str = str(fr["name"]).strip()
                     clean_name = name_str.lower()
-                    if fr.get("active", True):
+                    if cls._is_item_active(fr):
                         frosting_surcharges[name_str] = Decimal(str(fr["surchargePrice"]))
                     else:
                         inactive_frostings.add(clean_name)
@@ -562,11 +571,15 @@ class PricingCalculationService:
     def get_catalog_pricing_matrix(cls) -> Dict[str, Any]:
         lookups = cls._get_live_lookups()
         matrix = cls.load_live_pricing_matrix()
+        sizes_out = [{**s, "active": cls._is_item_active(s)} for s in (matrix.get("sizes") or [])]
+        tiers_out = [{**t, "active": cls._is_item_active(t)} for t in (matrix.get("tiers") or [])]
+        sponges_out = [{**sp, "active": cls._is_item_active(sp)} for sp in (matrix.get("sponges") or [])]
+        frostings_out = [{**fr, "active": cls._is_item_active(fr)} for fr in (matrix.get("frostings") or [])]
         return {
-            "sizes": matrix.get("sizes", []),
-            "tiers": matrix.get("tiers", []),
-            "sponges": matrix.get("sponges", []),
-            "frostings": matrix.get("frostings", []),
+            "sizes": sizes_out,
+            "tiers": tiers_out,
+            "sponges": sponges_out,
+            "frostings": frostings_out,
             "base_sponge_prices": {str(k): float(v) for k, v in lookups["base_prices"].items()},
             "tier_multipliers": {str(k): float(v) for k, v in cls.TIER_MULTIPLIERS.items()},
             "tier_surcharges": {str(k): float(v) for k, v in lookups["tier_surcharges"].items()},

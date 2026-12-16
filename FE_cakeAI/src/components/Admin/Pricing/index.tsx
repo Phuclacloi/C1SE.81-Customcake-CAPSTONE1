@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { getStaffAuthHeaders } from "@/stores/staffAuthStore";
+import { broadcastLiveSync } from "@/lib/liveSync";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
 
@@ -264,10 +265,10 @@ export default function AdminPricingManagementView() {
         }
         setHasUnsavedChanges(false);
         setBannerMsg(
-          "Pricing matrix updated in PostgreSQL. Formulas & swatches synchronized with Menu, Studio & Checkout."
+          "Pricing matrix updated in PostgreSQL. Formulas & swatches synchronized live with Menu, Studio & Checkout."
         );
+        broadcastLiveSync("pricing");
         if (typeof window !== "undefined") {
-          window.dispatchEvent(new CustomEvent("pricing-updated"));
           window.dispatchEvent(new CustomEvent("admin-refresh"));
         }
       } else {
@@ -298,8 +299,9 @@ export default function AdminPricingManagementView() {
       setErrorMsg("Guard: At least 1 active Size must remain in the matrix.");
       return;
     }
-    markDirty();
-    setSizes((prev) => prev.map((s) => (s.id === id ? { ...s, active: !s.active } : s)));
+    const nextSizes = sizes.map((s) => (s.id === id ? { ...s, active: !s.active } : s));
+    setSizes(nextSizes);
+    void persistMatrix({ sizes: nextSizes });
   };
 
   const handleDeleteSize = (id: string) => {
@@ -310,9 +312,9 @@ export default function AdminPricingManagementView() {
       setErrorMsg("Guard: Cannot delete the last active Size. Keep at least 1 active size.");
       return;
     }
-    markDirty();
-    setSizes((prev) => prev.filter((s) => s.id !== id));
-    setBannerMsg(`Removed size "${target.label}". Click Save & Sync Pricing Matrix to persist.`);
+    const nextSizes = sizes.filter((s) => s.id !== id);
+    setSizes(nextSizes);
+    void persistMatrix({ sizes: nextSizes });
   };
 
   const handleAddSize = (e: React.FormEvent) => {
@@ -334,12 +336,12 @@ export default function AdminPricingManagementView() {
       basePrice: Math.max(0, Number(newSizePrice) || 0),
       active: true,
     };
-    markDirty();
-    setSizes((prev) => [...prev, newSz].sort((a, b) => a.diameterCm - b.diameterCm));
+    const nextSizes = [...sizes, newSz].sort((a, b) => a.diameterCm - b.diameterCm);
+    setSizes(nextSizes);
     setNewSizeLabel("");
     setNewSizeCm(cm + 2);
     setNewSizePrice(newSz.basePrice + 20000);
-    setBannerMsg(`Added size "${newSz.label}" (${cm}cm). Click Save & Sync Pricing Matrix to persist.`);
+    void persistMatrix({ sizes: nextSizes });
   };
 
   // --- Tiers CRUD ---
@@ -361,8 +363,9 @@ export default function AdminPricingManagementView() {
       setErrorMsg("Guard: At least 1 active Tier option must remain in the matrix.");
       return;
     }
-    markDirty();
-    setTiers((prev) => prev.map((t) => (t.id === id ? { ...t, active: !t.active } : t)));
+    const nextTiers = tiers.map((t) => (t.id === id ? { ...t, active: !t.active } : t));
+    setTiers(nextTiers);
+    void persistMatrix({ tiers: nextTiers });
   };
 
   const handleDeleteTier = (id: string) => {
@@ -373,9 +376,9 @@ export default function AdminPricingManagementView() {
       setErrorMsg("Guard: Cannot delete the last active Tier. Keep at least 1 active tier.");
       return;
     }
-    markDirty();
-    setTiers((prev) => prev.filter((t) => t.id !== id));
-    setBannerMsg(`Removed tier "${target.label}". Click Save & Sync Pricing Matrix to persist.`);
+    const nextTiers = tiers.filter((t) => t.id !== id);
+    setTiers(nextTiers);
+    void persistMatrix({ tiers: nextTiers });
   };
 
   const handleAddTier = (e: React.FormEvent) => {
@@ -393,11 +396,11 @@ export default function AdminPricingManagementView() {
       surchargePrice: Math.max(0, Number(newTierPrice) || 0),
       active: true,
     };
-    markDirty();
-    setTiers((prev) => [...prev, newTr].sort((a, b) => a.tiers - b.tiers));
+    const nextTiers = [...tiers, newTr].sort((a, b) => a.tiers - b.tiers);
+    setTiers(nextTiers);
     setNewTierLabel("");
     setNewTierCount(tierNum + 1);
-    setBannerMsg(`Added tier "${newTr.label}". Click Save & Sync Pricing Matrix to persist.`);
+    void persistMatrix({ tiers: nextTiers });
   };
 
   // --- Sponges CRUD ---
@@ -419,8 +422,9 @@ export default function AdminPricingManagementView() {
       setErrorMsg("Guard: At least 1 active Sponge Flavor must remain in the matrix.");
       return;
     }
-    markDirty();
-    setSponges((prev) => prev.map((sp) => (sp.id === id ? { ...sp, active: !sp.active } : sp)));
+    const nextSponges = sponges.map((sp) => (sp.id === id ? { ...sp, active: !sp.active } : sp));
+    setSponges(nextSponges);
+    void persistMatrix({ sponges: nextSponges });
   };
 
   const handleDeleteSponge = (id: string) => {
@@ -431,9 +435,9 @@ export default function AdminPricingManagementView() {
       setErrorMsg("Guard: Cannot delete the last active Sponge Flavor. Keep at least 1 active flavor.");
       return;
     }
-    markDirty();
-    setSponges((prev) => prev.filter((sp) => sp.id !== id));
-    setBannerMsg(`Removed sponge flavor "${target.name}". Click Save & Sync Pricing Matrix to persist.`);
+    const nextSponges = sponges.filter((sp) => sp.id !== id);
+    setSponges(nextSponges);
+    void persistMatrix({ sponges: nextSponges });
   };
 
   const handleAddSponge = (e: React.FormEvent) => {
@@ -445,11 +449,11 @@ export default function AdminPricingManagementView() {
       surchargePrice: Math.max(0, Number(newSpongePrice) || 0),
       active: true,
     };
-    markDirty();
-    setSponges((prev) => [...prev, newSp]);
+    const nextSponges = [...sponges, newSp];
+    setSponges(nextSponges);
     setNewSpongeName("");
     setNewSpongePrice(10000);
-    setBannerMsg(`Added sponge flavor "${newSp.name}". Click Save & Sync Pricing Matrix to persist.`);
+    void persistMatrix({ sponges: nextSponges });
   };
 
   // --- Frostings CRUD ---
@@ -471,8 +475,11 @@ export default function AdminPricingManagementView() {
       setErrorMsg("Guard: At least 1 active Frosting finish must remain in the matrix.");
       return;
     }
-    markDirty();
-    setFrostings((prev) => prev.map((fr) => (fr.id === id ? { ...fr, active: !fr.active } : fr)));
+    const nextFrostings = frostings.map((fr) =>
+      fr.id === id ? { ...fr, active: !fr.active } : fr
+    );
+    setFrostings(nextFrostings);
+    void persistMatrix({ frostings: nextFrostings });
   };
 
   const handleDeleteFrosting = (id: string) => {
@@ -483,9 +490,9 @@ export default function AdminPricingManagementView() {
       setErrorMsg("Guard: Cannot delete the last active Frosting. Keep at least 1 active frosting.");
       return;
     }
-    markDirty();
-    setFrostings((prev) => prev.filter((fr) => fr.id !== id));
-    setBannerMsg(`Removed frosting "${target.name}". Click Save & Sync Pricing Matrix to persist.`);
+    const nextFrostings = frostings.filter((fr) => fr.id !== id);
+    setFrostings(nextFrostings);
+    void persistMatrix({ frostings: nextFrostings });
   };
 
   const handleAddFrosting = (e: React.FormEvent) => {
@@ -498,11 +505,11 @@ export default function AdminPricingManagementView() {
       hex: resolveFrostingHex({ hex: newFrostingHex, name: newFrostingName }),
       active: true,
     };
-    markDirty();
-    setFrostings((prev) => [...prev, newFr]);
+    const nextFrostings = [...frostings, newFr];
+    setFrostings(nextFrostings);
     setNewFrostingName("");
     setNewFrostingPrice(5000);
-    setBannerMsg(`Added frosting finish "${newFr.name}" (${newFr.hex}). Click Save & Sync Pricing Matrix to persist.`);
+    void persistMatrix({ frostings: nextFrostings });
   };
 
   // Dynamic Live Simulation based on active items

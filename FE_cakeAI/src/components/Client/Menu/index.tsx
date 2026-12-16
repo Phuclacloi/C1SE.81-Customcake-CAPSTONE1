@@ -23,6 +23,7 @@ import {
   mapDbCategoryToMainCategory,
 } from "./menuData";
 import { useClientTranslation } from "@/i18n/useClientTranslation";
+import { subscribeLiveSync } from "@/lib/liveSync";
 
 interface LiveCategoryRow {
   category_id: string;
@@ -90,6 +91,8 @@ export default function MenuView() {
   const resultsBarRef = useRef<HTMLElement>(null);
   const syncedCategoryParamRef = useRef<string | null>(null);
   const userSelectedManuallyRef = useRef<boolean>(false);
+  const lastCakesJsonRef = useRef<string>("");
+  const lastCatsJsonRef = useRef<string>("");
 
   const {
     selectedCakeId,
@@ -131,7 +134,11 @@ export default function MenuView() {
                   ? cat.cake_count
                   : undefined,
             }));
-          setLiveCategoryRows(fetchedCats);
+          const catsSerialized = JSON.stringify(fetchedCats);
+          if (catsSerialized !== lastCatsJsonRef.current) {
+            lastCatsJsonRef.current = catsSerialized;
+            setLiveCategoryRows(fetchedCats);
+          }
         }
       } catch (err) {
         console.warn("Failed to parse live categories from API:", err);
@@ -142,6 +149,10 @@ export default function MenuView() {
       try {
         const json = await cakesRes.value.json();
         if (json.status === 1 && Array.isArray(json.data) && json.data.length > 0) {
+          const cakesSerialized = JSON.stringify(json.data);
+          if (cakesSerialized === lastCakesJsonRef.current) return;
+          lastCakesJsonRef.current = cakesSerialized;
+
           const liveCakes: MenuCakeItem[] = json.data
             .filter(
               (c: any) =>
@@ -246,15 +257,15 @@ export default function MenuView() {
   }, []);
 
   useEffect(() => {
-    fetchLiveCatalog();
+    void fetchLiveCatalog();
     const handleRefresh = () => {
-      fetchLiveCatalog();
+      void fetchLiveCatalog();
     };
-    window.addEventListener("focus", handleRefresh);
     window.addEventListener("admin-refresh", handleRefresh);
+    const unsubLive = subscribeLiveSync(["pricing", "catalog"], handleRefresh, 3000);
     return () => {
-      window.removeEventListener("focus", handleRefresh);
       window.removeEventListener("admin-refresh", handleRefresh);
+      unsubLive();
     };
   }, [fetchLiveCatalog]);
 

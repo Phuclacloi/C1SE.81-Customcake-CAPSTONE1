@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { getStaffAuthHeaders } from "@/stores/staffAuthStore";
+import { subscribeLiveSync } from "@/lib/liveSync";
 import {
   MENU_CAKES,
   mapDbCategoryToMainCategory,
@@ -152,8 +153,13 @@ export const CounterCashierCheckout: React.FC = () => {
   const [configQty, setConfigQty] = useState<number>(1);
   const [dynamicSizeTiers, setDynamicSizeTiers] = useState(SIZE_TIERS);
 
-  const loadCatalog = useCallback(async () => {
-    setLoadingCatalog(true);
+  const lastSizesJsonRef = useRef<string>("");
+  const lastCakesJsonRef = useRef<string>("");
+
+  const loadCatalog = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoadingCatalog(true);
+    }
     try {
       const cakesRes = await fetch(`${apiBase}/sales/catalog/cakes`, {
         cache: "no-store",
@@ -170,18 +176,24 @@ export const CounterCashierCheckout: React.FC = () => {
             .sort((a: any, b: any) => Number(a.diameterCm) - Number(b.diameterCm));
           if (activeSizes.length > 0) {
             const minBase = Math.min(...activeSizes.map((s: any) => Number(s.basePrice || 0)));
-            setDynamicSizeTiers(
-              activeSizes.map((s: any) => {
-                const cm = Number(s.diameterCm);
-                const extra = Math.max(0, Number(s.basePrice || 0) - minBase);
-                return {
-                  cm,
-                  label: s.label ? `${s.label} (${cm}cm)` : `Size ${cm}cm`,
-                  extraPrice: extra,
-                  badge: extra > 0 ? `+${extra.toLocaleString("vi-VN")} VND` : "Base Tier",
-                };
-              })
-            );
+            const nextTiers = activeSizes.map((s: any) => {
+              const cm = Number(s.diameterCm);
+              const extra = Math.max(0, Number(s.basePrice || 0) - minBase);
+              return {
+                cm,
+                label: s.label ? `${s.label} (${cm}cm)` : `Size ${cm}cm`,
+                extraPrice: extra,
+                badge: extra > 0 ? `+${extra.toLocaleString("vi-VN")} VND` : "Base Tier",
+              };
+            });
+            const serialized = JSON.stringify(nextTiers);
+            if (serialized !== lastSizesJsonRef.current) {
+              lastSizesJsonRef.current = serialized;
+              setDynamicSizeTiers(nextTiers);
+              setConfigSizeCm((prev) =>
+                nextTiers.some((t: any) => t.cm === prev) ? prev : nextTiers[0].cm
+              );
+            }
           }
         }
       } catch {}
@@ -240,19 +252,26 @@ export const CounterCashierCheckout: React.FC = () => {
               })
           : [];
 
-      setProducts(mappedCakes);
+      const serializedCakes = JSON.stringify(mappedCakes);
+      if (serializedCakes !== lastCakesJsonRef.current) {
+        lastCakesJsonRef.current = serializedCakes;
+        setProducts(mappedCakes);
+      }
     } catch (err) {
       console.error("Counter POS catalog load failed:", err);
     } finally {
-      setLoadingCatalog(false);
+      if (!silent) {
+        setLoadingCatalog(false);
+      }
     }
   }, [apiBase]);
 
   useEffect(() => {
-    loadCatalog();
-    const handlePricingUpdated = () => loadCatalog();
-    window.addEventListener("pricing-updated", handlePricingUpdated);
-    return () => window.removeEventListener("pricing-updated", handlePricingUpdated);
+    void loadCatalog(false);
+    const unsub = subscribeLiveSync(["pricing", "catalog"], () => loadCatalog(true), 3000);
+    return () => {
+      unsub();
+    };
   }, [loadCatalog]);
 
   const counts = useMemo(() => {
@@ -718,7 +737,7 @@ export const CounterCashierCheckout: React.FC = () => {
         <div className="flex items-center gap-2.5 self-start sm:self-center flex-shrink-0">
           <button
             type="button"
-            onClick={loadCatalog}
+            onClick={() => void loadCatalog(false)}
             className="h-9 px-3 rounded-full bg-[#FFF8F4] text-[#4C0816] border border-[#7A3E2D]/25 hover:bg-[#F3EDE9] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             title="Refresh live catalog and stock"
           >

@@ -19,7 +19,7 @@ from decimal import Decimal
 from datetime import datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any
 from pydantic import BaseModel, Field
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status, Body
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status, Body
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.core.config import settings
@@ -838,8 +838,10 @@ def set_default_client_address(address_id: str, current_user: dict = Depends(get
 
 
 @router.get("/catalog/categories", response_model=ApiResponse)
-def get_categories():
+def get_categories(response: Response):
     """Retrieve artisanal cake categories with live available cake counts."""
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute("""
@@ -860,8 +862,10 @@ def get_categories():
 
 
 @router.get("/catalog/cakes", response_model=ApiResponse)
-def get_cakes():
+def get_cakes(response: Response):
     """Retrieve catalog ready-made cakes."""
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute("""
@@ -1815,8 +1819,10 @@ async def cancel_studio_job(job_id: str):
 
 @router.get("/pricing/matrix", response_model=ApiResponse)
 @router.get("/pricing-config", response_model=ApiResponse)
-def get_client_pricing_config():
+def get_client_pricing_config(response: Response):
     """Retrieve authoritative live 5-part pricing matrix configuration directly from PostgreSQL."""
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
     return ApiResponse.success(
         data=PricingCalculationService.get_catalog_pricing_matrix(),
         message="Live pricing configuration retrieved",
@@ -1879,7 +1885,9 @@ def calculate_dynamic_pricing_get(
 
 
 @router.get("/capacity", response_model=ApiResponse)
-def get_client_capacity(target_date: Optional[str] = Query(None)):
+def get_client_capacity(response: Response, target_date: Optional[str] = Query(None)):
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+    response.headers["Pragma"] = "no-cache"
     from datetime import date as dt_date
     parsed_date = None
     if target_date:

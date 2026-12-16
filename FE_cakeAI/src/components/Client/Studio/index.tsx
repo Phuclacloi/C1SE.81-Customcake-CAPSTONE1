@@ -14,6 +14,7 @@ import { useClientTranslation } from "@/i18n/useClientTranslation";
 import CakeRecommendation from "@/components/Client/Menu/CakeRecommendation";
 import type { MenuCakeItem } from "@/components/Client/Menu/types";
 import { useStudioImageRecommendation } from "@/hooks/useCakeRecommendation";
+import { subscribeLiveSync } from "@/lib/liveSync";
 import type { SketchGeneratePayload } from "./sketch/SketchCanvas";
 
 const SketchCanvas = dynamic(() => import("./sketch/SketchCanvas"), {
@@ -1452,12 +1453,13 @@ export default function StudioView() {
   const redoStackRef = useRef<ImageData[]>([]);
 
   const [livePricingMatrix, setLivePricingMatrix] = useState<{
-    sizes?: Array<{ id?: string; label?: string; diameterCm: number; basePrice: number; servings?: string; active?: boolean }>;
-    tiers?: Array<{ id?: string; label?: string; tiers: number; surchargePrice: number; active?: boolean }>;
-    sponges?: Array<{ id?: string; name: string; surchargePrice: number; active?: boolean }>;
-    frostings?: Array<{ id?: string; name: string; surchargePrice: number; hex?: string; active?: boolean }>;
+    sizes?: Array<{ id?: string; label?: string; diameterCm: number; basePrice: number; servings?: string; active?: boolean | string }>;
+    tiers?: Array<{ id?: string; label?: string; tiers: number; surchargePrice: number; active?: boolean | string }>;
+    sponges?: Array<{ id?: string; name: string; surchargePrice: number; active?: boolean | string }>;
+    frostings?: Array<{ id?: string; name: string; surchargePrice: number; hex?: string; active?: boolean | string }>;
     accessories?: Array<{ id: string; name: string; category?: string; unitPrice?: number; price?: number; stockQty?: number; image_url?: string }>;
   } | null>(null);
+  const lastMatrixJsonRef = useRef<string>("");
 
   useEffect(() => {
     const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
@@ -1469,18 +1471,21 @@ export default function StudioView() {
         }
         const json = await res.json();
         if (json.status === 1 && json.data) {
-          setLivePricingMatrix(json.data);
+          const serialized = JSON.stringify(json.data);
+          if (serialized !== lastMatrixJsonRef.current) {
+            lastMatrixJsonRef.current = serialized;
+            setLivePricingMatrix(json.data);
+          }
         }
       } catch {}
     };
-    loadMatrix();
-    window.addEventListener("pricing-updated", loadMatrix);
-    window.addEventListener("focus", loadMatrix);
-    return () => {
-      window.removeEventListener("pricing-updated", loadMatrix);
-      window.removeEventListener("focus", loadMatrix);
-    };
+    void loadMatrix();
+    return subscribeLiveSync(["pricing", "catalog"], () => {
+      void loadMatrix();
+    }, 3000);
   }, []);
+
+  const isRowActive = (flag: unknown): boolean => flag !== false && flag !== "false";
 
   const activeSizes: SizeOption[] = useMemo(() => {
     const raw = livePricingMatrix?.sizes;
@@ -1489,7 +1494,7 @@ export default function StudioView() {
         .filter(
           (s) =>
             s &&
-            s.active !== false &&
+            isRowActive(s.active) &&
             Number(s.diameterCm) > 0 &&
             Number.isFinite(Number(s.basePrice))
         )
@@ -1506,7 +1511,7 @@ export default function StudioView() {
             paxLabel: servings.replace("servings", "people"),
           };
         });
-      if (filtered.length > 0) return filtered;
+      return filtered;
     }
     return SIZE_OPTIONS;
   }, [livePricingMatrix]);
@@ -1518,7 +1523,7 @@ export default function StudioView() {
         .filter(
           (t) =>
             t &&
-            t.active !== false &&
+            isRowActive(t.active) &&
             Number(t.tiers) >= 1 &&
             Number.isFinite(Number(t.surchargePrice))
         )
@@ -1532,7 +1537,7 @@ export default function StudioView() {
             surchargePrice: Number(t.surchargePrice),
           };
         });
-      if (filtered.length > 0) return filtered;
+      return filtered;
     }
     return DEFAULT_TIER_OPTIONS;
   }, [livePricingMatrix]);
@@ -1541,13 +1546,13 @@ export default function StudioView() {
     const raw = livePricingMatrix?.sponges;
     if (Array.isArray(raw)) {
       const filtered = raw
-        .filter((sp) => sp && sp.active !== false && String(sp.name || "").trim().length > 0)
+        .filter((sp) => sp && isRowActive(sp.active) && String(sp.name || "").trim().length > 0)
         .map((sp, idx) => ({
           id: String(sp.id || `sponge-${idx}-${sp.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`),
           name: String(sp.name).trim(),
           surcharge: Number(sp.surchargePrice ?? 0),
         }));
-      if (filtered.length > 0) return filtered;
+      return filtered;
     }
     return SPONGE_FLAVORS;
   }, [livePricingMatrix]);
@@ -1556,7 +1561,7 @@ export default function StudioView() {
     const raw = livePricingMatrix?.frostings;
     if (Array.isArray(raw)) {
       const filtered = raw
-        .filter((fr) => fr && fr.active !== false && String(fr.name || "").trim().length > 0)
+        .filter((fr) => fr && isRowActive(fr.active) && String(fr.name || "").trim().length > 0)
         .map((fr, idx) => {
           const name = String(fr.name).trim();
           const hex = normalizeHexColor(fr.hex, name);
@@ -1571,7 +1576,7 @@ export default function StudioView() {
             surcharge: Number(fr.surchargePrice ?? 0),
           };
         });
-      if (filtered.length > 0) return filtered;
+      return filtered;
     }
     return PASTEL_PALETTE;
   }, [livePricingMatrix]);
@@ -1580,12 +1585,30 @@ export default function StudioView() {
   useEffect(() => {
     if (!livePricingMatrix) return;
 
-    if (activeSizes.length > 0 && !activeSizes.some((s) => s.cm === selectedSizeCm)) {
-      setSelectedSizeCm(activeSizes[0].cm);
+    if (activeSizes.length > 0) {
+      if (!activeSizes.some((s) => s.cm === selectedSizeCm)) {
+        setSelectedSizeCm(activeSizes[0].cm);
+      }
+      if (!activeSizes.some((s) => s.cm === sketchBottomSize)) {
+        const preferredSketchSize =
+          sketchTiers === 2
+            ? activeSizes.find((s) => s.cm >= 20)?.cm ?? activeSizes[0].cm
+            : activeSizes[0].cm;
+        setSketchBottomSize(preferredSketchSize);
+      }
     }
 
-    if (activeTiers.length > 0 && !activeTiers.some((t) => t.tiers === selectedTiers)) {
-      setSelectedTiers(activeTiers[0].tiers);
+    if (activeTiers.length > 0) {
+      if (!activeTiers.some((t) => t.tiers === selectedTiers)) {
+        setSelectedTiers(activeTiers[0].tiers);
+      }
+      const sketchAllowedTiers = activeTiers.filter((t) => t.tiers === 1 || t.tiers === 2);
+      if (
+        sketchAllowedTiers.length > 0 &&
+        !sketchAllowedTiers.some((t) => t.tiers === sketchTiers)
+      ) {
+        setSketchTiers(sketchAllowedTiers[0].tiers as 1 | 2);
+      }
     }
 
     if (activeSponges.length > 0) {
