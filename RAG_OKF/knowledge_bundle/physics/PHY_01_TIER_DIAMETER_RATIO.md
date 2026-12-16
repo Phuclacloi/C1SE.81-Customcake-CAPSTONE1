@@ -23,11 +23,11 @@ $$\Delta D_i = D_{i} - D_{i+1} \ge 4.0\text{ cm}, \quad \forall i \in \{1, \dots
 **Inverted Pyramid Proscription**:
 If $D_{i+1} \ge D_i$, the configuration violates gravitational equilibrium and is **STRICTLY REJECTED** (Collapse Probability $> 95\%$).
 
-### 2. Base Tier Dimension Minimums
-* **Single Tier ($T = 1$)**: $D_{base} \in [12.0, 32.0]\text{ cm}$. Standard sizes: 16cm, 20cm, 24cm, 28cm.
-* **Two Tiers ($T = 2$)**: Minimum $D_1 = 18.0\text{ cm}$, Maximum $D_2 = D_1 - 4.0\text{ cm}$. Recommended: 22cm - 16cm.
-* **Three Tiers ($T = 3$)**: Minimum $D_1 = 24.0\text{ cm}$. Recommended: 26cm - 20cm - 14cm.
-* **Four Tiers ($T = 4$)**: Minimum $D_1 = 30.0\text{ cm}$. Requires central internal acrylic stabilization rod.
+### 2. Supported Atelier Tier Scope & Base Dimension Minimums
+CustomCakeAI Studio strictly supports **1-tier and 2-tier cakes ($T \in \{1, 2\}$)** for structural stability and safe metro motorbike courier delivery:
+* **Single Tier ($T = 1$)**: $D_{base} \in [12.0, 32.0]\text{ cm}$. Canonical sizes: `16cm`, `20cm`, `24cm`, `28cm`.
+* **Two Tiers ($T = 2$)**: Minimum $D_1 = 18.0\text{ cm}$ (canonical bases: `20cm`, `24cm`, `28cm`), Maximum $D_2 = D_1 - 4.0\text{ cm}$ with mandatory internal dowel support.
+* **Three or More Tiers ($T \ge 3$)**: **STRICTLY BLOCKED AT OKF GATE 1** (exceeds online atelier structural and delivery transport boundary).
 
 ### 3. Slenderness & Aspect Ratio Constraint
 Let $H_{total}$ be the total height of all tiers combined.

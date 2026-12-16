@@ -12,23 +12,28 @@ status: active
 
 # FIVE-PART LEDGER ACCOUNTING FORMULA
 
-### 1. Mathematical Grand Total Formula
-The final price of any custom celebration cake is calculated transparently across 5 orthogonal components:
+### 1. Mathematical Grand Total Formula (VAT-Inclusive — Decree 123/2020/ND-CP)
+The final price of any custom celebration cake is calculated transparently across 5 additive components (all cake prices include 10% VAT):
 
-$$\text{Grand Total} = \left(\text{Base Size Cost} \times \text{Tier Multiplier} + \text{Flavor Premium} + \text{Accessories}\right) \times (1 - \text{Discount}) + \text{Shipping Fee}$$
+$$\text{Cake Revenue} = \text{Base Size Price} + \text{Tier Surcharge} + \text{Sponge Flavor Surcharge} + \text{Frosting Surcharge}$$
+$$\text{Grand Total} = \max\left(0, \text{Cake Revenue} - \text{Voucher Discount}\right) + \text{Delivery Fee}$$
 
-### 2. Standardized Multipliers & Tariffs
-1. **Base Size Cost**: $250,000\text{ VND} \times \frac{\max(D, 12.0)}{12.0}$.
-2. **Tier Multipliers**:
-   - 1 Tier: $1.0\times$
-   - 2 Tiers: $1.8\times$
-   - 3 Tiers: $2.6\times$
-   - 4 Tiers: $3.5\times$
-3. **Flavor Premium**:
-   - `Vanille de Madagascar`: $+0\text{ VND}$ (Base)
-   - `Earl Grey & Bergamot`: $+30,000\text{ VND}$
-   - `Valrhona Chocolate 70%`: $+35,000\text{ VND}$
-   - `Red Velvet & Cream Cheese`: $+40,000\text{ VND}$
-   - `Matcha Uji & White Peach`: $+45,000\text{ VND}$
-4. **Vouchers**: Percentage discount applied strictly to cake revenue (before shipping).
-5. **Shipping**: Free within 3 km or if Self-Pickup; $+5,000\text{ VND/km}$ afterwards.
+Included 10% VAT is displayed as an informative tax breakdown: $\text{VAT}_{included} = \text{round}\left(\text{Taxable Base} - \frac{\text{Taxable Base}}{1.1}\right)$.
+
+### 2. Canonical Live Pricing Matrix (Managed in Admin Pricing Console)
+1. **Base Size Price (Diameter)**:
+   - `16cm`: `100,000 VND` | `20cm`: `120,000 VND` | `24cm`: `140,000 VND` | `28cm`: `160,000 VND`
+2. **Structural Tiers Surcharge (Strictly 1–2 Tiers Supported)**:
+   - `1 Tier`: `+0 VND`
+   - `2 Tiers`: `+20,000 VND`
+   - `3+ Tiers`: Strictly blocked at OKF Gate 1 and Admin Pricing API
+3. **Sponge Flavor Surcharge**:
+   - `Vanille de Madagascar`: `+0 VND`
+   - `Valrhona Chocolate 70%`, `Red Velvet & Cream Cheese`, `Kyoto Uji Matcha Organic`, `Earl Grey Lavender Infusion`: `+10,000 VND`
+4. **Artisanal Frosting Surcharge**:
+   - Standard (`Butter Cream`, `Pure White`): `+0 VND`
+   - Pastel / Specialty tones: `+5,000 VND` to `+10,000 VND`
+5. **Delivery Fee (3-Tier OSM/OSRM Routing from 439 Phan Chau Trinh, Da Nang)**:
+   - $\le 2.0\text{ km}$ or Self-Pickup or Order $\ge 500,000\text{ VND}$: **Free (`0 VND`)**
+   - $> 2.0\text{ km}$ to $10.0\text{ km}$: tiered metro courier tariff
+   - $> 10.0\text{ km}$: Self-Pickup required (courier delivery disabled to protect cake structure)

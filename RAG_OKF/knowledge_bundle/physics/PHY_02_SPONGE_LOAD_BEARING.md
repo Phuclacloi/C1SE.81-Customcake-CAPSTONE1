@@ -16,12 +16,12 @@ status: active
 1. **Class A — High Density / Heavy Load**:
    - Flavors: `Valrhona Chocolate 70%`, `Red Velvet & Cream Cheese`, `Butter Pound Cake`.
    - Compressive strength: $\ge 4.5\text{ kg/cm}^2$.
-   - Capable of supporting up to 3 upper tiers with standard boba straw / bamboo dowel array.
+   - Ideal for 2-tier stacked cakes with standard food-grade boba straw / bamboo dowel array.
 2. **Class B — Medium Density / Standard Load**:
-   - Flavors: `Vanille de Madagascar`, `Earl Grey & Bergamot`.
+   - Flavors: `Vanille de Madagascar`, `Earl Grey Lavender Infusion`.
    - Compressive strength: $2.5 - 4.5\text{ kg/cm}^2$.
-   - Suitable for 1 or 2 tiers; requires internal cake boards for tier 2.
+   - Suitable for 1 or 2 tiers; requires internal cake boards and dowels for tier 2.
 3. **Class C — Low Density / Light Crumb (Fragile)**:
-   - Flavors: `Matcha Uji Chiffon`, `Japanese Cotton Sponge`, `Mousse`.
+   - Flavors: `Kyoto Uji Matcha Organic`, `Japanese Cotton Sponge`, `Mousse`.
    - Compressive strength: $< 2.0\text{ kg/cm}^2$.
-   - **STRICT INVARIANT**: Class C sponges are strictly PROHIBITED as the bottom base tier of multi-tier cakes ($T \ge 3$). They will compress, crack the exterior buttercream, and induce catastrophic tilt.
+   - **STRICT INVARIANT**: Class C sponges trigger a structural load warning on 2-tier cakes (requiring reinforced internal dowels and Sales/Kitchen review) and any structure with $T \ge 3$ tiers is strictly blocked at OKF Gate 1.
