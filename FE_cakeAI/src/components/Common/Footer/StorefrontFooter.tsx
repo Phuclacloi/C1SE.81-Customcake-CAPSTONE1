@@ -6,7 +6,7 @@ import Icon from "@/components/Common/Icon";
 import { useClientTranslation } from "@/i18n/useClientTranslation";
 
 export default function StorefrontFooter() {
-  const { t } = useClientTranslation();
+  const { locale, t } = useClientTranslation();
 
   return (
     <footer className="w-full bg-[#F3EDE9] border-t-2 border-[#7A3E2D] pt-16 pb-8 px-6 md:px-12 mt-16">
@@ -148,8 +148,32 @@ export default function StorefrontFooter() {
           </div>
         </div>
 
-        {/* Centered Atelier Copyright */}
-        <div className="pt-8 text-center">
+        {/* Legal & Policy Links + Copyright */}
+        <div className="pt-8 flex flex-col items-center gap-3 text-center">
+          <nav
+            aria-label={locale === "vi" ? "Liên kết chính sách" : "Legal & Policy Links"}
+            className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs font-medium text-[#544243]"
+          >
+            <Link href="/policies#privacy" className="hover:text-[#4C0816] hover:underline transition-colors">
+              {locale === "vi" ? "Chính sách bảo mật" : "Privacy Policy"}
+            </Link>
+            <span className="text-[#7A3E2D]/35">•</span>
+            <Link href="/policies#terms" className="hover:text-[#4C0816] hover:underline transition-colors">
+              {locale === "vi" ? "Điều khoản dịch vụ" : "Terms of Service"}
+            </Link>
+            <span className="text-[#7A3E2D]/35">•</span>
+            <Link href="/policies#refund" className="hover:text-[#4C0816] hover:underline transition-colors">
+              {locale === "vi" ? "Hoàn tiền & Hủy đơn" : "Refund & Cancellation"}
+            </Link>
+            <span className="text-[#7A3E2D]/35">•</span>
+            <Link href="/policies#delivery" className="hover:text-[#4C0816] hover:underline transition-colors">
+              {locale === "vi" ? "Giao hàng & Nhận tại tiệm" : "Delivery & Pickup"}
+            </Link>
+            <span className="text-[#7A3E2D]/35">•</span>
+            <Link href="/policies#ai-transparency" className="hover:text-[#4C0816] hover:underline transition-colors">
+              {locale === "vi" ? "Minh bạch AI" : "AI Transparency"}
+            </Link>
+          </nav>
           <p className="text-xs text-[#71594D]">
             {t.footer.copyright}
           </p>
