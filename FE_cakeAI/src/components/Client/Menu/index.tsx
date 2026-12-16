@@ -500,7 +500,7 @@ export default function MenuView() {
             <div className="lg:col-span-6 relative">
               <Icon
                 name="search"
-                className="absolute left-4 top-3.5 text-[#71594D] pointer-events-none text-[20px]"
+                className="absolute left-4 top-1/2 -translate-y-1/2 text-[#71594D] pointer-events-none text-[20px]"
               />
               <input
                 type="text"

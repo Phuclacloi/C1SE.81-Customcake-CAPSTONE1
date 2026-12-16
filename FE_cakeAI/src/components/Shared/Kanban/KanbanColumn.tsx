@@ -110,7 +110,7 @@ export default function KanbanColumn({
 
         {/* Quick Search Input */}
         <div className="relative w-full">
-          <Search className="w-3.5 h-3.5 absolute left-2 top-2 text-[#71594D]/60" aria-hidden="true" />
+          <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#71594D]/60 pointer-events-none" aria-hidden="true" />
           <input
             type="text"
             value={filterValue}

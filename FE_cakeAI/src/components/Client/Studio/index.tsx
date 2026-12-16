@@ -6457,7 +6457,7 @@ export default function StudioView() {
                 <div className="p-3.5 rounded-2xl bg-[#f9f2ee] border border-[#dac1c1]/40 flex flex-col gap-1.5">
                   <div className="flex items-center gap-2">
                     <div className="relative flex-1">
-                      <Icon name="confirmation_number" className="text-[18px] text-[#71594D] absolute left-2.5 top-2" />
+                      <Icon name="confirmation_number" className="text-[18px] text-[#71594D] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         className="w-full pl-8 pr-2 py-1.5 rounded-xl bg-white text-xs font-bold text-[#4C0816] uppercase tracking-wider focus:outline-none border border-[#dac1c1]/40"
                         readOnly

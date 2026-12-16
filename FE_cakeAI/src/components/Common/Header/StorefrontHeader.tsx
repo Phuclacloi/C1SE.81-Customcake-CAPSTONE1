@@ -400,7 +400,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                                 {t.header.trackOrderCodeLabel}
                               </label>
                               <div className="relative">
-                                <span className="absolute left-3 top-2.5 text-[#71594D]">
+                                <span className="absolute left-3 top-1/2 -translate-y-1/2 flex items-center justify-center pointer-events-none text-[#71594D]">
                                   <Icon name="receipt" className="text-[16px]" />
                                 </span>
                                 <input
@@ -419,7 +419,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                                 {t.header.trackPhoneLabel}
                               </label>
                               <div className="relative">
-                                <span className="absolute left-3 top-2.5 text-[#71594D]">
+                                <span className="absolute left-3 top-1/2 -translate-y-1/2 flex items-center justify-center pointer-events-none text-[#71594D]">
                                   <Icon name="call" className="text-[16px]" />
                                 </span>
                                 <input

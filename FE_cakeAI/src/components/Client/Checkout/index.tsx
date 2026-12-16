@@ -2969,7 +2969,7 @@ export default function CheckoutView() {
                   {t.profile.emailLabel} <span className="text-[#BA1A1A]">*</span>
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3.5 top-3 text-[#71594D]">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 flex items-center justify-center pointer-events-none text-[#71594D]">
                     <Icon name="mail" className="text-[18px]" />
                   </span>
                   <input
