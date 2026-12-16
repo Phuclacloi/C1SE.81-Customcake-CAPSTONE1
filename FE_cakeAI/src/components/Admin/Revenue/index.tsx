@@ -91,8 +91,8 @@ export default function AdminRevenueView() {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  const fetchRevenue = useCallback(async () => {
-    setLoading(true);
+  const fetchRevenue = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res: any = await apiClient.get("/admin/revenue");
       const payload = res?.data || res;
@@ -100,16 +100,19 @@ export default function AdminRevenueView() {
         setData(payload);
       }
     } catch (err: any) {
-      showToast(err?.message || "Failed to load revenue analytics.");
+      if (!silent) showToast(err?.message || "Failed to load revenue analytics.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    fetchRevenue();
-    const timer = setInterval(fetchRevenue, 15000);
-    const onRefresh = () => fetchRevenue();
+    void fetchRevenue(false);
+    const timer = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      void fetchRevenue(true);
+    }, 15000);
+    const onRefresh = () => void fetchRevenue(true);
     window.addEventListener("focus", onRefresh);
     window.addEventListener("admin-refresh", onRefresh);
     return () => {
@@ -257,11 +260,11 @@ export default function AdminRevenueView() {
           <div className="flex items-center gap-2.5 self-start sm:self-center shrink-0">
             <button
               type="button"
-              onClick={fetchRevenue}
+              onClick={() => void fetchRevenue(false)}
               className="h-9 px-3.5 rounded-xl bg-white border border-[#7A3E2D]/30 hover:bg-[#FFF8F4] text-[#4C0816] text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer"
             >
               <span className="material-symbols-outlined text-[16px]">refresh</span>
-              <span>Sync DB</span>
+              <span>Refresh</span>
             </button>
 
             <button
@@ -498,7 +501,7 @@ export default function AdminRevenueView() {
                     selectedChannel === "BESPOKE_STUDIO" ? "bg-white text-[#4C0816] shadow-2xs" : "text-[#71594D]"
                   }`}
                 >
-                  Bespoke Studio
+                  Custom Studio
                 </button>
                 <button
                   type="button"
@@ -507,7 +510,7 @@ export default function AdminRevenueView() {
                     selectedChannel === "WEB_CATALOG" ? "bg-white text-[#B45309] shadow-2xs" : "text-[#71594D]"
                   }`}
                 >
-                  Catalog
+                  Cake Menu
                 </button>
                 <button
                   type="button"
@@ -516,7 +519,7 @@ export default function AdminRevenueView() {
                     selectedChannel === "COUNTER_POS" ? "bg-white text-[#2D6A4F] shadow-2xs" : "text-[#71594D]"
                   }`}
                 >
-                  Counter
+                  Counter Checkout
                 </button>
               </div>
             </div>

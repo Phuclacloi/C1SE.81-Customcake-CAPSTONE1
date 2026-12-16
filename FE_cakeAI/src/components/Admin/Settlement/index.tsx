@@ -47,27 +47,32 @@ export default function AdminSettlementView() {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  const fetchSettlement = useCallback(async () => {
-    setLoading(true);
+  const fetchSettlement = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res: any = await apiClient.get("/admin/settlement");
       const payload = res?.data || res;
       if (payload && Array.isArray(payload.records)) {
         setData(payload);
-        setOpeningFloatInput(Number(payload.opening_float || 2000000));
-        setCountedCashInput(Number(payload.actual_counted_cash ?? payload.expected_drawer_cash ?? 2000000));
+        if (!silent) {
+          setOpeningFloatInput(Number(payload.opening_float || 2000000));
+          setCountedCashInput(Number(payload.actual_counted_cash ?? payload.expected_drawer_cash ?? 2000000));
+        }
       }
     } catch (err: any) {
-      showToast(err?.message || "Failed to load settlement ledger.");
+      if (!silent) showToast(err?.message || "Failed to load settlement ledger.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    fetchSettlement();
-    const timer = setInterval(fetchSettlement, 15000);
-    const onRefresh = () => fetchSettlement();
+    void fetchSettlement(false);
+    const timer = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      void fetchSettlement(true);
+    }, 15000);
+    const onRefresh = () => void fetchSettlement(true);
     window.addEventListener("focus", onRefresh);
     window.addEventListener("admin-refresh", onRefresh);
     return () => {
@@ -229,11 +234,11 @@ export default function AdminSettlementView() {
           <div className="flex items-center gap-2.5 self-start sm:self-center shrink-0">
             <button
               type="button"
-              onClick={fetchSettlement}
+              onClick={() => void fetchSettlement(false)}
               className="h-9 px-3.5 rounded-xl bg-white border border-[#7A3E2D]/30 hover:bg-[#FFF8F4] text-[#4C0816] text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer"
             >
               <span className="material-symbols-outlined text-[16px]">refresh</span>
-              <span>Sync Ledger</span>
+              <span>Refresh</span>
             </button>
 
             <button
