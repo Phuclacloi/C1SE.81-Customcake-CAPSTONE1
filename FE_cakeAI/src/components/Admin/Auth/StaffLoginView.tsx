@@ -139,27 +139,9 @@ export default function StaffLoginView() {
                 Workstation Sign In
               </h1>
             </div>
-            <p className="text-xs text-[#71594D] max-w-xs mx-auto">
-              Sign in with your authorized staff credentials to enter your role workstation.
-            </p>
           </div>
 
           {/* Status Alerts */}
-          {requiredRole && isAuthenticated && currentStaff?.role && currentStaff.role !== requiredRole && (
-            <div className="p-3.5 rounded-2xl bg-[#FFFBEB] border border-[#F59E0B]/40 text-xs text-[#92400E] flex items-start gap-2.5 leading-relaxed">
-              <Icon name="swap_horiz" className="text-[18px] text-[#D97706] shrink-0 mt-0.5" />
-              <div>
-                <span className="font-bold block text-[#78350F]">
-                  Switch Workstation Account Required
-                </span>
-                <span>
-                  You are currently signed in as <strong>{currentStaff.fullName}</strong> ({currentStaff.roleCode}). Sign in with a{" "}
-                  <strong>{roleLabels[requiredRole] || requiredRole}</strong> account below to access{" "}
-                  <code className="font-mono font-bold">{nextPath || "/"}</code>.
-                </span>
-              </div>
-            </div>
-          )}
 
           {errorMsg && (
             <div className="p-3.5 rounded-2xl bg-[#BA1A1A]/10 border border-[#BA1A1A]/30 text-xs text-[#BA1A1A] font-semibold flex items-center gap-2.5">
@@ -243,44 +225,51 @@ export default function StaffLoginView() {
           </form>
 
           {/* Active Session Status & Clear Option */}
-          <div className="pt-4 border-t border-[#7A3E2D]/15 flex items-center justify-between text-xs text-[#71594D]">
+          <div className="pt-4 border-t border-[#7A3E2D]/15">
             {isAuthenticated && currentStaff?.fullName ? (
-              <>
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                  <span className="truncate">
-                    Logged In: <strong className="text-[#280006]">{currentStaff.fullName}</strong> ({currentStaff.roleCode})
-                  </span>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                  <div className="min-w-0 leading-tight">
+                    <p className="text-xs font-bold text-[#280006] truncate">
+                      {currentStaff.fullName}
+                    </p>
+                    <p className="text-[11px] text-[#71594D] truncate mt-0.5">
+                      {currentStaff.roleCode}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => logoutStaff()}
-                    className="text-[11px] text-[#BA1A1A] hover:underline font-medium ml-1 cursor-pointer"
+                    className="h-7 px-2.5 rounded-full border border-[#BA1A1A]/30 bg-[#FFF8F4] text-[11px] font-semibold text-[#BA1A1A] hover:bg-[#BA1A1A]/10 transition-colors whitespace-nowrap cursor-pointer"
                     title="Sign out of this session"
                   >
-                    (Sign Out)
+                    Sign Out
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target =
+                        currentStaff.role === "ADMIN"
+                          ? "/admin/dashboard"
+                          : currentStaff.role === "SALES_STAFF"
+                          ? "/sales/dashboard"
+                          : currentStaff.role === "KITCHEN_STAFF"
+                          ? "/kitchen/board"
+                          : "/decorator/board";
+                      window.location.assign(target);
+                    }}
+                    className="h-7 px-3 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-[11px] font-bold transition-colors whitespace-nowrap inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>Enter</span>
+                    <Icon name="north_east" className="text-[12px]" />
                   </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target =
-                      currentStaff.role === "ADMIN"
-                        ? "/admin/dashboard"
-                        : currentStaff.role === "SALES_STAFF"
-                        ? "/sales/dashboard"
-                        : currentStaff.role === "KITCHEN_STAFF"
-                        ? "/kitchen/board"
-                        : "/decorator/board";
-                    window.location.assign(target);
-                  }}
-                  className="text-xs text-[#4C0816] font-bold hover:underline shrink-0 ml-2 inline-flex items-center gap-0.5 cursor-pointer"
-                >
-                  <span>Enter</span>
-                  <Icon name="north_east" className="text-[12px]" />
-                </button>
-              </>
+              </div>
             ) : (
-              <div className="flex items-center gap-1.5 text-xs text-[#71594D] mx-auto">
+              <div className="flex items-center justify-center gap-1.5 text-xs text-[#71594D]">
                 <span className="w-2 h-2 rounded-full bg-slate-300 shrink-0" />
                 <span>Ready for Staff Authentication</span>
               </div>
