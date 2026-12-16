@@ -215,81 +215,45 @@ export default function OptionPanel({
         </div>
       </form>
 
-      {/* 2. Option Stats + Top Rejection Reasons */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-          <div className="bg-white rounded-xl border border-[#7A3E2D]/35 p-4 shadow-sm flex flex-col justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#71594D]">
-              Sessions
-            </span>
-            <div className="mt-2 font-headline text-2xl font-bold text-[#4C0816] tabular-nums">
-              {optionStats?.sessions ?? 0}
-            </div>
-            <span className="text-[11px] text-[#71594D] mt-1">
-              {optionStats?.today_sessions ?? 0} created today
-            </span>
+      {/* 2. Option Stats */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <div className="bg-white rounded-xl border border-[#7A3E2D]/35 p-4 shadow-sm flex flex-col justify-between">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[#71594D]">
+            Sessions
+          </span>
+          <div className="mt-2 font-headline text-2xl font-bold text-[#4C0816] tabular-nums">
+            {optionStats?.sessions ?? 0}
           </div>
-
-          <div className="bg-white rounded-xl border border-[#7A3E2D]/35 p-4 shadow-sm flex flex-col justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#71594D]">
-              Blocked / Rejected
-            </span>
-            <div className="mt-2 font-headline text-2xl font-bold text-[#7A3E2D] tabular-nums">
-              {optionStats?.rejections ?? 0}
-            </div>
-            <span className="text-[11px] text-[#71594D] mt-1">
-              {(optionStats?.rejection_rate ?? 0).toFixed(1)}% rate •{" "}
-              {optionStats?.errors ?? 0} errors
-            </span>
-          </div>
-
-          <div className="bg-white rounded-xl border border-[#7A3E2D]/35 p-4 shadow-sm flex flex-col justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#71594D]">
-              Orders &amp; Paid
-            </span>
-            <div className="mt-2 font-headline text-2xl font-bold text-[#2D6A4F] tabular-nums">
-              {optionStats?.orders_created ?? 0}
-            </div>
-            <span className="text-[11px] text-[#71594D] mt-1">
-              {optionStats?.orders_paid ?? 0} paid •{" "}
-              {(optionStats?.conversion_rate ?? 0).toFixed(1)}% conv.
-            </span>
-          </div>
+          <span className="text-[11px] text-[#71594D] mt-1">
+            {optionStats?.today_sessions ?? 0} created today
+          </span>
         </div>
 
-        <section className="lg:col-span-5 bg-white rounded-xl border border-[#7A3E2D]/35 p-4 shadow-sm space-y-2.5">
-          <div className="flex items-center justify-between border-b border-[#7A3E2D]/15 pb-2">
-            <h3 className="font-headline text-sm font-bold text-[#4C0816]">
-              Top Rejection Reasons
-            </h3>
-            <span className="material-symbols-outlined text-[18px] text-[#7A3E2D]">
-              gpp_maybe
-            </span>
+        <div className="bg-white rounded-xl border border-[#7A3E2D]/35 p-4 shadow-sm flex flex-col justify-between">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[#71594D]">
+            Blocked / Rejected
+          </span>
+          <div className="mt-2 font-headline text-2xl font-bold text-[#7A3E2D] tabular-nums">
+            {optionStats?.rejections ?? 0}
           </div>
+          <span className="text-[11px] text-[#71594D] mt-1">
+            {(optionStats?.rejection_rate ?? 0).toFixed(1)}% rate •{" "}
+            {optionStats?.errors ?? 0} errors
+          </span>
+        </div>
 
-          {!optionStats?.top_rejections ||
-          optionStats.top_rejections.length === 0 ? (
-            <p className="text-xs text-[#71594D] italic py-2">
-              No rejections recorded in this window.
-            </p>
-          ) : (
-            <ul className="space-y-1.5 text-xs">
-              {optionStats.top_rejections.map((rej, idx) => (
-                <li
-                  key={`${rej.reason}-${idx}`}
-                  className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#FFF8F4] border border-[#7A3E2D]/15"
-                >
-                  <span className="text-[#1D1B19] font-medium truncate">
-                    {rej.reason}
-                  </span>
-                  <span className="font-mono font-bold text-[#4C0816] shrink-0">
-                    {rej.count}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        <div className="bg-white rounded-xl border border-[#7A3E2D]/35 p-4 shadow-sm flex flex-col justify-between">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[#71594D]">
+            Orders &amp; Paid
+          </span>
+          <div className="mt-2 font-headline text-2xl font-bold text-[#2D6A4F] tabular-nums">
+            {optionStats?.orders_created ?? 0}
+          </div>
+          <span className="text-[11px] text-[#71594D] mt-1">
+            {optionStats?.orders_paid ?? 0} paid •{" "}
+            {(optionStats?.conversion_rate ?? 0).toFixed(1)}% conv.
+          </span>
+        </div>
       </div>
 
       {/* 5. Recent Sessions Table */}
