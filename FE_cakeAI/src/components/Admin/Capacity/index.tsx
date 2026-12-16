@@ -5,6 +5,24 @@ import { getStaffAuthHeaders } from "@/stores/staffAuthStore";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
 
+function getVnTodayKey(fallback?: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(new Date());
+    const y = parts.find((p) => p.type === "year")?.value;
+    const m = parts.find((p) => p.type === "month")?.value;
+    const d = parts.find((p) => p.type === "day")?.value;
+    if (y && m && d) return `${y}-${m}-${d}`;
+  } catch {
+    // Fallback below
+  }
+  return fallback || new Date().toISOString().slice(0, 10);
+}
+
 interface CapacityDay {
   dateKey: string;
   day: number;
@@ -167,7 +185,12 @@ export default function AdminCapacityManagementView() {
     return () => clearInterval(interval);
   }, []);
 
+  const todayKey = getVnTodayKey(data?.today_capacity?.target_date);
+
   const handleSelectDay = (day: CapacityDay) => {
+    if (day.isPast || (todayKey && day.dateKey < todayKey)) {
+      return;
+    }
     setSelectedDay(day);
     setInspectorMax(day.maxCapacity);
     setInspectorClosed(day.isClosed);
@@ -178,6 +201,11 @@ export default function AdminCapacityManagementView() {
   const handleSaveDayOverride = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedDay) return;
+    if (selectedDay.isPast || (todayKey && selectedDay.dateKey < todayKey)) {
+      setBannerMsg("Cannot modify baking capacity for past dates.");
+      setIsDayModalOpen(false);
+      return;
+    }
     setSaving(true);
     setBannerMsg(null);
     try {
@@ -475,6 +503,7 @@ export default function AdminCapacityManagementView() {
           ))}
 
           {(data?.days || []).map((d) => {
+            const isPastDate = Boolean(d.isPast || (todayKey && d.dateKey < todayKey));
             const isDayPaused = isPaused || d.status === "PAUSED";
             const isFull = isDayPaused || d.status === "CLOSED" || d.status === "FULL" || d.isClosed || d.bookedOrders >= d.maxCapacity;
             const isBusy =
@@ -482,7 +511,9 @@ export default function AdminCapacityManagementView() {
               (d.status === "WARNING" || d.status === "BUSY" || (d.maxCapacity > 0 && d.bookedOrders / d.maxCapacity >= 0.8));
 
             let cardStyle = "bg-[#FFF8F4] border-[#7A3E2D]/20 text-[#280006]";
-            if (isFull) {
+            if (isPastDate) {
+              cardStyle = "opacity-55 bg-[#F5F1EE] border-stone-200 text-stone-500 cursor-not-allowed";
+            } else if (isFull) {
               cardStyle = "bg-[#FFDAD6]/70 border-[#BA1A1A]/40 text-[#410002]";
             } else if (isBusy) {
               cardStyle = "bg-[#FEF3C7]/80 border-[#B45309]/40 text-[#92400E]";
@@ -492,17 +523,22 @@ export default function AdminCapacityManagementView() {
               <button
                 key={d.dateKey}
                 type="button"
+                disabled={isPastDate}
+                title={isPastDate ? "Past dates are locked (read-only)" : `Configure capacity for ${d.dateKey}`}
                 onClick={() => handleSelectDay(d)}
-                className={`h-24 p-2.5 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer ${cardStyle} hover:border-[#4C0816] hover:shadow-xs`}
+                className={`h-24 p-2.5 rounded-xl border text-left flex flex-col justify-between transition-all ${cardStyle} ${
+                  isPastDate ? "" : "cursor-pointer hover:border-[#4C0816] hover:shadow-xs"
+                }`}
               >
                 <div className="flex items-center justify-between w-full">
                   <span className="font-mono text-sm font-bold">{d.day}</span>
-                  {d.isToday && (
+                  {d.isToday ? (
                     <span className="px-2 py-0.5 rounded-full bg-[#4C0816] text-[#FFDEA4] text-[9px] font-bold uppercase">
                       Today
                     </span>
-                  )}
-                  {isDayPaused ? (
+                  ) : isPastDate ? (
+                    <span className="material-symbols-outlined text-[13px] text-stone-400">lock</span>
+                  ) : isDayPaused ? (
                     <span className="px-1.5 py-0.5 rounded bg-[#BA1A1A] text-white text-[8px] font-bold">
                       PAUSED
                     </span>
@@ -516,12 +552,16 @@ export default function AdminCapacityManagementView() {
                 <div className="space-y-1">
                   <div className="flex items-center justify-between text-[11px] font-mono">
                     <span className="font-bold">{d.bookedOrders}/{d.maxCapacity}</span>
-                    <span className="opacity-75">{d.remainingSlots} left</span>
+                    <span className="opacity-75">
+                      {isPastDate ? "Past" : `${d.remainingSlots} left`}
+                    </span>
                   </div>
                   <div className="w-full h-1.5 rounded-full bg-stone-200/80 overflow-hidden">
                     <div
                       className={`h-full transition-all ${
-                        isFull
+                        isPastDate
+                          ? "bg-stone-400"
+                          : isFull
                           ? "bg-[#BA1A1A]"
                           : isBusy
                           ? "bg-amber-600"

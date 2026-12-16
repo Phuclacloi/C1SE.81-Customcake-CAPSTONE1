@@ -1456,6 +1456,13 @@ def get_admin_capacity_calendar(
 @protected_router.put("/capacity/override", response_model=ApiResponse)
 def update_admin_capacity_day(req: CapacityDayUpdateRequest):
     d_key = (req.date_key or req.dateKey or req.date or req.target_date or datetime.now(VN_TZ).date().isoformat())[:10]
+    try:
+        target_date = date.fromisoformat(d_key)
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"Invalid date format '{d_key}'. Expected YYYY-MM-DD.")
+    today_vn = datetime.now(VN_TZ).date()
+    if target_date < today_vn:
+        raise HTTPException(status_code=400, detail="Cannot modify baking capacity for past dates.")
     m_cap = int(req.max_capacity if req.max_capacity is not None else (req.maxCapacity if req.maxCapacity is not None else 15))
     closed_flag = bool(req.is_closed if req.is_closed is not None else (req.isClosed if req.isClosed is not None else False))
     with get_db() as conn:
