@@ -767,7 +767,7 @@ export default function AdminPricingManagementView() {
           </div>
         )}
 
-        {/* Tab 2: Tiers */}
+        {/* Tab 2: Tiers (Fixed 1-2 Tiers Structural Policy) */}
         {activeTab === "tiers" && (
           <div className="space-y-4">
             <div className="w-full overflow-x-auto rounded-lg border border-[#7A3E2D]/15">
@@ -778,127 +778,66 @@ export default function AdminPricingManagementView() {
                     <th className="py-2.5 px-3.5">Tier Count</th>
                     <th className="py-2.5 px-3.5">Stacking Surcharge (VND)</th>
                     <th className="py-2.5 px-3.5 text-center">Status</th>
-                    <th className="py-2.5 px-3.5 text-right">Remove</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#7A3E2D]/10">
-                  {tiers.map((tr) => (
-                    <tr key={tr.id} className="hover:bg-[#FFF8F4]">
-                      <td className="py-2.5 px-3.5">
-                        <input
-                          type="text"
-                          value={tr.label}
-                          onChange={(e) => handleTierFieldChange(tr.id, "label", e.target.value)}
-                          className="w-48 px-2.5 py-1.5 rounded-lg border border-[#7A3E2D]/25 font-bold text-xs text-[#280006] bg-white focus:outline-none focus:border-[#4C0816]"
-                        />
-                      </td>
-                      <td className="py-2.5 px-3.5">
-                        <div className="inline-flex items-center gap-1.5">
+                  {tiers
+                    .filter((tr) => tr.tiers >= 1 && tr.tiers <= 2)
+                    .map((tr) => (
+                      <tr key={tr.id} className="hover:bg-[#FFF8F4]">
+                        <td className="py-2.5 px-3.5">
+                          <input
+                            type="text"
+                            value={tr.label}
+                            onChange={(e) => handleTierFieldChange(tr.id, "label", e.target.value)}
+                            className="w-56 px-2.5 py-1.5 rounded-lg border border-[#7A3E2D]/25 font-bold text-xs text-[#280006] bg-white focus:outline-none focus:border-[#4C0816]"
+                          />
+                        </td>
+                        <td className="py-2.5 px-3.5">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F9F2EE] border border-[#7A3E2D]/20 font-mono font-bold text-xs text-[#4C0816]">
+                            {tr.tiers} {tr.tiers === 1 ? "Tier" : "Tiers"}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3.5">
                           <input
                             type="number"
-                            min="1"
-                            max="5"
-                            value={tr.tiers}
+                            step="10000"
+                            min="0"
+                            value={tr.surchargePrice}
                             onChange={(e) =>
-                              handleTierFieldChange(tr.id, "tiers", Number(e.target.value))
+                              handleTierFieldChange(tr.id, "surchargePrice", Number(e.target.value))
                             }
-                            className="w-20 px-2.5 py-1.5 rounded-lg border border-[#7A3E2D]/25 font-mono font-bold text-xs text-[#280006] bg-white focus:outline-none focus:border-[#4C0816]"
+                            className="w-36 px-3 py-1.5 rounded-lg border border-[#7A3E2D]/30 font-mono font-bold text-sm text-[#4C0816] bg-white focus:outline-none focus:border-[#4C0816]"
                           />
-                          <span className="font-mono text-xs text-[#71594D]">Tier(s)</span>
-                        </div>
-                      </td>
-                      <td className="py-2.5 px-3.5">
-                        <input
-                          type="number"
-                          step="10000"
-                          min="0"
-                          value={tr.surchargePrice}
-                          onChange={(e) =>
-                            handleTierFieldChange(tr.id, "surchargePrice", Number(e.target.value))
-                          }
-                          className="w-36 px-3 py-1.5 rounded-lg border border-[#7A3E2D]/30 font-mono font-bold text-sm text-[#4C0816] bg-white focus:outline-none focus:border-[#4C0816]"
-                        />
-                      </td>
-                      <td className="py-2.5 px-3.5 text-center">
-                        <button
-                          type="button"
-                          onClick={() => handleTierToggle(tr.id)}
-                          className={`px-3 py-1 rounded-full text-[10px] font-bold cursor-pointer ${
-                            tr.active
-                              ? "bg-[#D8F3DC] text-[#2D6A4F]"
-                              : "bg-stone-200 text-stone-600"
-                          }`}
-                        >
-                          {tr.active ? "ACTIVE" : "INACTIVE"}
-                        </button>
-                      </td>
-                      <td className="py-2.5 px-3.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteTier(tr.id)}
-                          className="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-[11px] font-bold cursor-pointer"
-                          title="Delete Tier"
-                        >
-                          Delete
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td className="py-2.5 px-3.5 text-center">
+                          <button
+                            type="button"
+                            onClick={() => handleTierToggle(tr.id)}
+                            className={`px-3 py-1 rounded-full text-[10px] font-bold cursor-pointer ${
+                              tr.active
+                                ? "bg-[#D8F3DC] text-[#2D6A4F]"
+                                : "bg-stone-200 text-stone-600"
+                            }`}
+                          >
+                            {tr.active ? "ACTIVE" : "INACTIVE"}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
                 </tbody>
               </table>
             </div>
 
-            <form
-              onSubmit={handleAddTier}
-              className="p-3.5 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/20 flex flex-wrap items-end gap-3"
-            >
-              <div className="flex-1 min-w-[180px]">
-                <label className="block text-[10px] font-bold uppercase text-[#71594D] mb-1">
-                  New Tier Label
-                </label>
-                <input
-                  type="text"
-                  value={newTierLabel}
-                  onChange={(e) => setNewTierLabel(e.target.value)}
-                  placeholder="e.g. 3 Tiers Royal"
-                  className="w-full px-3 py-1.5 text-xs bg-white border border-[#7A3E2D]/30 rounded-lg"
-                  required
-                />
+            <div className="p-3.5 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/20 flex items-start gap-2.5 text-xs text-[#71594D]">
+              <span className="material-symbols-outlined text-[18px] text-[#4C0816] shrink-0 mt-0.5">
+                shield
+              </span>
+              <div>
+                <span className="font-bold text-[#4C0816]">Atelier Structural Scope (Strictly 1–2 Tiers): </span>
+                CustomCakeAI Studio and OKF Physics Gate enforce a maximum of 2 tiers to guarantee structural stability and safe metro courier delivery. Requests for 3+ tiers are automatically blocked at Gate 1.
               </div>
-              <div className="w-32">
-                <label className="block text-[10px] font-bold uppercase text-[#71594D] mb-1">
-                  Tier Count
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  max="5"
-                  value={newTierCount}
-                  onChange={(e) => setNewTierCount(Number(e.target.value))}
-                  className="w-full px-3 py-1.5 text-xs font-mono bg-white border border-[#7A3E2D]/30 rounded-lg"
-                  required
-                />
-              </div>
-              <div className="w-40">
-                <label className="block text-[10px] font-bold uppercase text-[#71594D] mb-1">
-                  Surcharge (VND)
-                </label>
-                <input
-                  type="number"
-                  step="5000"
-                  min="0"
-                  value={newTierPrice}
-                  onChange={(e) => setNewTierPrice(Number(e.target.value))}
-                  className="w-full px-3 py-1.5 text-xs font-mono bg-white border border-[#7A3E2D]/30 rounded-lg"
-                />
-              </div>
-              <button
-                type="submit"
-                className="py-2 px-4 rounded-lg bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] text-xs font-bold cursor-pointer"
-              >
-                + Add Tier
-              </button>
-            </form>
+            </div>
           </div>
         )}
 

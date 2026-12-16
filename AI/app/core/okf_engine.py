@@ -193,14 +193,14 @@ class OKFPoliceChiefEngine:
 
     # Atelier Technical Capability, Physical Feasibility & Invariants (RAG_OKF Domain Boundaries)
     ATELIER_CAPABILITY_PATTERNS = [
-        # 1. Extreme tiers exceeding atelier production capability (Atelier max: 5 tiers)
+        # 1. Extreme tiers exceeding atelier production capability (Atelier max: strictly 1-2 tiers)
         (
             re.compile(
-                r"\b(?:[6-9]|\d{2,}|s[aá]u|b[aả]y|t[aá]m|ch[ií]n|m[uư][oờ]i|six|seven|eight|nine|ten)[-\s]*(?:t[aầ]ng|tiers?)\b",
+                r"\b(?:[3-9]|\d{2,}|ba|b[oố]n|n[aă]m|s[aá]u|b[aả]y|t[aá]m|ch[ií]n|m[uư][oờ]i|three|four|five|six|seven|eight|nine|ten)[-\s]*(?:t[aầ]ng|tiers?)\b",
                 re.I,
             ),
-            "VƯỢT QUÁ NĂNG LỰC TẦNG BÁNH",
-            "Xưởng bánh CustomCakeAI chỉ tiếp nhận thiết kế và sản xuất tối đa 5 tầng để đảm bảo an toàn kết cấu chịu lực."
+            "VƯỢT QUÁ GIỚI HẠN SỐ TẦNG BÁNH (CHỈ HỖ TRỢ 1–2 TẦNG)",
+            "Xưởng bánh CustomCakeAI chỉ hỗ trợ thiết kế và sản xuất bánh từ 1 đến 2 tầng để đảm bảo an toàn kết cấu chịu lực và giao hàng nội thành."
         ),
         # 2. Extreme physical dimensions & weights (meters, tons, giant, house-sized)
         (
@@ -581,7 +581,7 @@ class OKFPoliceChiefEngine:
         diameter_cm: float,
         sponge_flavor: str,
         frosting_color: Optional[str] = None,
-        max_tiers: int = 3,
+        max_tiers: int = 2,
     ) -> Dict[str, Any]:
         """
         Gate 2: Evaluates physical structural feasibility according to OKF physics invariants (RQ3).
@@ -591,7 +591,7 @@ class OKFPoliceChiefEngine:
         status = "FEASIBLE"
         score = 100.0
 
-        max_supported = max(1, min(3, int(max_tiers or 3)))
+        max_supported = max(1, min(2, int(max_tiers or 2)))
         if tiers < 1 or tiers > max_supported:
             warnings.append(
                 f"Requested {tiers}-tier structure exceeds the atelier's maximum supported limit of {max_supported} tier(s)."

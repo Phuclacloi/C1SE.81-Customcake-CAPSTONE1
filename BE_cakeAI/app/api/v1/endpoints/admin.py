@@ -802,10 +802,10 @@ def update_admin_pricing_matrix(req: PricingMatrixUpdateRequest):
     clean_tiers: List[Dict[str, Any]] = []
     for idx, t in enumerate(req.tiers):
         t_num = int(t.get("tiers") or (idx + 1))
-        if t_num < 1 or t_num > 3:
+        if t_num < 1 or t_num > 2:
             raise HTTPException(
                 status_code=400,
-                detail=f"Unsupported tier count '{t_num}'. Atelier supports 1 to 3 tiers maximum.",
+                detail=f"Unsupported tier count '{t_num}'. Atelier strictly supports 1 to 2 tiers maximum for structural and delivery safety.",
             )
         s_price = max(0.0, float(t.get("surchargePrice") or 0))
         item = dict(t)

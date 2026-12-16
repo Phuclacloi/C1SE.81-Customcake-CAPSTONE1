@@ -659,7 +659,7 @@ def _extract_tiers_and_diameter(
     scan_ascii: str, occasion: str, max_tiers: int = 2
 ) -> Tuple[int, str, int, str, List[str]]:
     notes: List[str] = []
-    capped_max = max(1, min(3, int(max_tiers or 2)))
+    capped_max = max(1, min(2, int(max_tiers or 2)))
 
     tiers: Optional[int] = None
     tiers_source = "default"
