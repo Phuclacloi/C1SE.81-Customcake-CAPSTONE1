@@ -3887,10 +3887,6 @@ export default function StudioView() {
               <span>/</span>
               <span className="text-[#4C0816] font-bold">{t.studio.step2Label}</span>
             </nav>
-            <div className="hidden sm:flex items-center gap-1.5 text-[#2D6A4F]">
-              <Icon name="verified" className="text-[16px]" />
-              <span>{locale === "vi" ? "Tiệm bánh Đà Nẵng" : "Da Nang Central Kitchen #09"}</span>
-            </div>
           </div>
 
           
@@ -3940,106 +3936,69 @@ export default function StudioView() {
               <h1 className="font-headline font-extrabold text-2xl sm:text-3xl text-[#4C0816] tracking-tight">
                 {locale === "vi" ? "Xác nhận thông tin chiếc bánh" : "Confirm Your Cake Design Details"}
               </h1>
-              <p className="text-xs sm:text-sm text-[#71594D] max-w-lg leading-relaxed">
-                {locale === "vi"
-                  ? "Hãy kiểm tra lại các lựa chọn trước khi tiệm tạo các mẫu bánh phác thảo 2D dành riêng cho bạn."
-                  : "Review your custom selections before we craft clean 2D concept sketches tailored for your Da Nang celebration."}
-              </p>
             </div>
 
             
             <div className="w-full rounded-2xl bg-[#F9F2EE] p-2 flex flex-col gap-2">
               
-              <div className="p-4 bg-gradient-to-r from-[#FFF8F4] to-[#fddccc]/40 rounded-xl border border-[#C9A45C]/40 shadow-xs space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#C9A45C] animate-pulse" />
-                    <span className="text-xs font-bold text-[#4C0816] uppercase tracking-wider flex items-center gap-1.5">
-                      <Icon name="psychology" className="text-[16px] text-[#4C0816]" />
-                      {creationMode === "FORM_SPECS"
-                        ? locale === "vi"
-                          ? "Từ Cách 1: Chọn theo mẫu form"
-                          : "Derived from Option 1: Form Specs"
-                        : locale === "vi"
-                        ? "Từ Cách 2: Giọng nói & Mô tả"
-                        : "Derived from Option 2: Natural Voice & Prompt"}
-                    </span>
-                  </div>
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#4C0816] text-[#FFDEA4] text-[10px] font-bold">
+              <div className="p-4 bg-gradient-to-r from-[#FFF8F4] to-[#fddccc]/40 rounded-xl border border-[#C9A45C]/40 shadow-xs space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-[#C9A45C] shrink-0" />
+                  <span className="text-xs font-bold text-[#4C0816] uppercase tracking-wider whitespace-nowrap">
                     {creationMode === "FORM_SPECS"
                       ? locale === "vi"
-                        ? "Đã chọn"
-                        : "Verified"
+                        ? "Cách 1: Chọn theo mẫu form"
+                        : "Option 1: Form Specifications"
                       : locale === "vi"
-                      ? "Gợi ý phù hợp"
-                      : "Smart Recommendation"}
+                      ? "Cách 2: Giọng nói & Mô tả"
+                      : "Option 2: Natural Voice & Prompt"}
                   </span>
                 </div>
 
                 {creationMode === "PROMPT_VOICE" && (
                   <>
-                    <p className="text-xs sm:text-sm font-semibold text-[#280006] italic bg-white/90 p-3 rounded-xl border border-[#7A3E2D]/15">
-                      &ldquo;{promptText || (locale === "vi" ? "Chưa nhập mô tả" : "No prompt entered")}&rdquo;
-                    </p>
-                    {detectedThemeDisplay && (
-                      <div className="inline-flex flex-wrap items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#7A3E2D]/20 text-xs text-[#4C0816]">
-                        <span className="font-semibold text-[#71594D]">{t.studio.detectedThemePrefix}</span>
-                        <span className="font-bold text-[#4C0816]">{detectedThemeDisplay}</span>
-                      </div>
-                    )}
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-white/90 px-3.5 py-2.5 rounded-xl border border-[#7A3E2D]/15">
+                      <p className="text-xs sm:text-sm font-semibold text-[#280006] italic">
+                        &ldquo;{promptText || (locale === "vi" ? "Chưa nhập mô tả" : "No prompt entered")}&rdquo;
+                      </p>
+                      {detectedThemeDisplay && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/20 text-[11px] font-bold text-[#4C0816] shrink-0">
+                          {t.studio.detectedThemePrefix} {detectedThemeDisplay}
+                        </span>
+                      )}
+                    </div>
                     {extractErrorBanner ? (
                       <div className="bg-[#FFF8F4] px-3.5 py-2.5 rounded-xl border border-[#7A3E2D]/25 text-xs text-[#71594D]">
                         {t.studio.extractErrorNotice}
                       </div>
                     ) : (
-                      <div className="bg-[#D8F3DC]/70 p-3 rounded-xl border border-[#2D6A4F]/20 text-xs text-[#2D6A4F] flex items-start gap-2">
-                        <Icon name="tips_and_updates" className="text-[18px] shrink-0 mt-0.5" />
-                        <div className="leading-relaxed">
-                          <strong>
-                            {locale === "vi"
-                              ? "Gợi ý thông số từ mô tả của bạn:"
-                              : "Extracted Details & Suggestions:"}
-                          </strong>
-                          <ul className="list-disc list-inside mt-1 space-y-0.5 text-[11px] text-[#2D6A4F]">
-                            <li>
-                              {locale === "vi" ? "Dịp kỷ niệm:" : "Celebration Occasion:"}{" "}
-                              <strong>{locale === "vi" ? OCCASION_VI[effectiveOccasion] ?? effectiveOccasion : effectiveOccasion}</strong>{" "}
-                              <em>({specExplanations.occasion || (locale === "vi" ? "Phù hợp theo dịp lễ" : "Theme matched to celebration")})</em>
-                            </li>
-                            <li>
-                              {locale === "vi" ? "Chữ viết trên bánh:" : "Board Inscription:"}{" "}
-                              {letteringText ? (
-                                <strong>&ldquo;{letteringText}&rdquo;</strong>
-                              ) : (
-                                <em>
-                                  {locale === "vi"
-                                    ? "Không có (Tuỳ chọn — có thể để trống hoặc nhập bên dưới)"
-                                    : "None (Optional — leave empty or customize below)"}
-                                </em>
-                              )}{" "}
-                              {specExplanations.lettering && <em>({specExplanations.lettering})</em>}
-                            </li>
-                            <li>
-                              {locale === "vi" ? "Màu kem phủ:" : "Frosting Tone:"}{" "}
-                              <strong>{locale === "vi" ? COLOR_VI[selectedColor.name] ?? selectedColor.name : selectedColor.name}</strong>{" "}
-                              <em>({specExplanations.frosting || (locale === "vi" ? "Màu sắc hài hòa tự nhiên" : "Matched to theme & natural palette")})</em>
-                            </li>
-                            <li>
-                              {locale === "vi" ? "Hương vị cốt bánh:" : "Sponge Flavor:"}{" "}
-                              <strong>{locale === "vi" ? SPONGE_VI[selectedSponge.id]?.name ?? selectedSponge.name : selectedSponge.name}</strong>{" "}
-                              <em>({specExplanations.sponge || (locale === "vi" ? "Cốt bánh bông lan mềm xốp" : "Standard airy chiffon base")})</em>
-                            </li>
-                            <li>
-                              {locale === "vi" ? "Kiểu dáng:" : "Architecture:"}{" "}
-                              <strong>
-                                {locale === "vi"
-                                  ? `${selectedTiers === 1 ? "1 tầng" : "2 tầng"} (${selectedSizeCm}cm)`
-                                  : `${selectedTiers === 1 ? "1 Tier" : "2 Tiers"} (${selectedSizeCm}cm)`}
-                              </strong>{" "}
-                              <em>({specExplanations.architecture || (locale === "vi" ? "Kích thước tiêu chuẩn" : "Standard celebration sizing")})</em>
-                            </li>
-                          </ul>
-                        </div>
+                      <div className="bg-white/80 px-3.5 py-2.5 rounded-xl border border-[#7A3E2D]/15 flex flex-wrap items-center gap-1.5 text-[11px] text-[#4C0816]">
+                        <span className="font-bold text-[#71594D] mr-1">
+                          {locale === "vi" ? "Tóm tắt:" : "Summary:"}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-[#FFF8F4] border border-[#7A3E2D]/15 font-semibold">
+                          {locale === "vi"
+                            ? `${selectedTiers === 1 ? "1 tầng" : "2 tầng"} · ${selectedSizeCm}cm`
+                            : `${selectedTiers === 1 ? "1 Tier" : "2 Tiers"} · ${selectedSizeCm}cm`}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-[#FFF8F4] border border-[#7A3E2D]/15 font-semibold">
+                          {locale === "vi" ? SPONGE_VI[selectedSponge.id]?.name ?? selectedSponge.name : selectedSponge.name}
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FFF8F4] border border-[#7A3E2D]/15 font-semibold">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full border border-[#7A3E2D]/30 shrink-0"
+                            style={{ backgroundColor: selectedColor.hex }}
+                          />
+                          {locale === "vi" ? COLOR_VI[selectedColor.name] ?? selectedColor.name : selectedColor.name}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-[#FFF8F4] border border-[#7A3E2D]/15 font-semibold">
+                          {locale === "vi" ? OCCASION_VI[effectiveOccasion] ?? effectiveOccasion : effectiveOccasion}
+                        </span>
+                        {letteringText.trim() && (
+                          <span className="px-2 py-0.5 rounded-md bg-[#FFF8F4] border border-[#7A3E2D]/15 font-semibold">
+                            &ldquo;{letteringText.trim()}&rdquo;
+                          </span>
+                        )}
                       </div>
                     )}
                   </>
@@ -4398,25 +4357,6 @@ export default function StudioView() {
               </p>
             </div>
 
-            {hasPromptDivergence && (
-              <div className="rounded-xl border border-[#7A3E2D]/20 bg-[#FFF8F4] px-4 py-2.5 text-xs text-[#544243] flex flex-wrap items-center justify-between gap-2">
-                <span>
-                  {t.studio.youMentionedPrefix}{" "}
-                  <strong className="font-semibold text-[#4C0816]">{mentionedParts.join(" · ")}</strong>.{" "}
-                  {t.studio.willUseConfirmedPrefix}{" "}
-                  <strong className="font-semibold text-[#280006]">{confirmedParts.join(" · ")}</strong>.
-                </span>
-                <button
-                  type="button"
-                  onClick={handleRestorePromptSpecs}
-                  className="text-xs font-bold text-[#4C0816] underline underline-offset-2 hover:text-[#280006] transition-colors cursor-pointer shrink-0"
-                >
-                  {t.studio.useDescriptionInsteadBtn}
-                </button>
-              </div>
-            )}
-
-            
             <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
               <button
                 type="button"
