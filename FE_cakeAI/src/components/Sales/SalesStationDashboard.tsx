@@ -374,9 +374,9 @@ export const SalesStationDashboard: React.FC = () => {
             </div>
             <div className="flex items-center gap-2 flex-wrap lg:flex-nowrap">
               <div className="relative w-full sm:w-56">
-                <span className="material-symbols-outlined text-[#71594D] absolute left-2.5 top-1/2 -translate-y-1/2 text-[16px] pointer-events-none">search</span>
+                <span className="material-symbols-outlined text-[#71594D] absolute left-3 top-1/2 -translate-y-1/2 text-[16px] pointer-events-none">search</span>
                 <input
-                  className="w-full h-8 pl-8 pr-2.5 rounded-lg bg-[#FFF8F4] border border-[#71594D]/30 text-xs text-[#1D1B19] placeholder:text-[#71594D]/60 focus:outline-none focus:ring-1 focus:ring-[#4C0816] transition-all"
+                  className="w-full h-8 pl-9 pr-3 rounded-lg bg-[#FFF8F4] border border-[#71594D]/30 text-xs text-[#1D1B19] placeholder:text-[#71594D]/60 focus:outline-none focus:ring-1 focus:ring-[#4C0816] transition-all"
                   placeholder="Search code, phone..."
                   type="text"
                   value={searchQuery}
@@ -394,17 +394,17 @@ export const SalesStationDashboard: React.FC = () => {
             </div>
           </div>
 
-          {/* Rigid Table */}
+          {/* Clean Responsive Table */}
           <div className="w-full overflow-x-auto">
-            <table className="table-fixed w-full min-w-[950px] border-collapse text-left">
+            <table className="w-full border-collapse text-left">
               <thead>
-                <tr className="bg-[#F3EDE9] text-[#7A3E2D] font-bold text-[11px] uppercase tracking-wider h-9 border-b border-[#7A3E2D]/40">
-                  <th className="w-[14%] px-3.5 py-2 font-bold">ORDER REF</th>
-                  <th className="w-[20%] px-3.5 py-2 font-bold">CUSTOMER</th>
-                  <th className="w-[12%] px-3.5 py-2 font-bold">2D PREVIEW</th>
-                  <th className="w-[20%] px-3.5 py-2 font-bold">DELIVERY SCHEDULE</th>
-                  <th className="w-[18%] px-3.5 py-2 font-bold">PAYMENT STATUS</th>
-                  <th className="w-[16%] px-3.5 py-2 font-bold text-right">STAFF ACTION</th>
+                <tr className="bg-[#F3EDE9] text-[#7A3E2D] font-bold text-[11px] uppercase tracking-wider h-10 border-b border-[#7A3E2D]/40">
+                  <th className="px-4 py-2.5 font-bold whitespace-nowrap">ORDER REF</th>
+                  <th className="px-4 py-2.5 font-bold whitespace-nowrap">CUSTOMER</th>
+                  <th className="px-3 py-2.5 font-bold text-center whitespace-nowrap">2D PREVIEW</th>
+                  <th className="px-4 py-2.5 font-bold whitespace-nowrap">DELIVERY SCHEDULE</th>
+                  <th className="px-4 py-2.5 font-bold whitespace-nowrap">PAYMENT STATUS</th>
+                  <th className="px-4 py-2.5 font-bold text-right whitespace-nowrap">STAFF ACTION</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#7A3E2D]/15 font-body text-xs text-[#1D1B19]">
@@ -447,32 +447,32 @@ export const SalesStationDashboard: React.FC = () => {
                         className="h-13 hover:bg-[#FFF8F4]/60 transition-colors border-b border-[#7A3E2D]/15"
                       >
                         {/* ORDER REF */}
-                        <td className="px-3.5 py-2 align-middle">
+                        <td className="px-4 py-3 align-middle whitespace-nowrap">
                           <div className="flex flex-col leading-tight">
                             <span className="font-mono font-bold text-[#4C0816] text-xs">
                               #{order.order_code}
                             </span>
-                            <span className="text-[10px] text-[#71594D]">
+                            <span className="text-[10px] text-[#71594D] mt-0.5">
                               {timeAgo(order.created_at)} • Web Studio
                             </span>
                           </div>
                         </td>
 
                         {/* CUSTOMER */}
-                        <td className="px-3.5 py-2 align-middle">
-                          <div className="flex flex-col leading-tight max-w-[180px]">
+                        <td className="px-4 py-3 align-middle">
+                          <div className="flex flex-col leading-tight max-w-[170px]">
                             <span className="font-bold text-[#1D1B19] text-xs truncate">
                               {order.customer_name || "Valued Patron"}
                             </span>
-                            <span className="text-[11px] text-[#71594D] font-mono">
+                            <span className="text-[11px] text-[#71594D] font-mono mt-0.5">
                               {order.customer_phone || "—"}
                             </span>
                           </div>
                         </td>
 
                         {/* 2D PREVIEW */}
-                        <td className="px-3.5 py-2 align-middle">
-                          <div className="relative w-9 h-9 rounded-md overflow-hidden border border-[#7A3E2D]/30 bg-[#F3EDE9] flex-shrink-0 group cursor-pointer shadow-xs">
+                        <td className="px-3 py-3 align-middle">
+                          <div className="relative w-10 h-10 mx-auto rounded-lg overflow-hidden border border-[#7A3E2D]/30 bg-[#F3EDE9] flex-shrink-0 group cursor-pointer shadow-xs">
                             <img
                               alt={order.ai_prompt || "Artisanal Cake Preview"}
                               className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
@@ -489,52 +489,52 @@ export const SalesStationDashboard: React.FC = () => {
                         </td>
 
                         {/* DELIVERY SCHEDULE */}
-                        <td className="px-3.5 py-2 align-middle">
+                        <td className="px-4 py-3 align-middle whitespace-nowrap">
                           <div className="flex flex-col leading-tight">
                             <div className="flex items-center gap-1 font-bold text-[#1D1B19] text-xs">
                               <span className="material-symbols-outlined text-[14px] text-[#71594D]">schedule</span>
                               <span>{sched.title}</span>
                             </div>
-                            <span className="text-[10px] text-[#71594D] font-medium">{sched.subtitle}</span>
+                            <span className="text-[10px] text-[#71594D] font-medium mt-0.5">{sched.subtitle}</span>
                           </div>
                         </td>
 
                         {/* PAYMENT STATUS */}
-                        <td className="px-3.5 py-2 align-middle">
+                        <td className="px-4 py-3 align-middle whitespace-nowrap">
                           {isCod && !isPaid ? (
-                            <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[10px] font-bold border border-[#F59E0B]/30 whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] text-[11px] font-bold border border-[#F59E0B]/30 whitespace-nowrap">
                               <span className="material-symbols-outlined text-[13px]">payments</span>
-                              <span>Cash on Delivery ({formatVND(order.grand_total)})</span>
+                              <span>COD ({formatVND(order.grand_total)})</span>
                             </div>
                           ) : !isPaid ? (
-                            <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[10px] font-bold border border-[#F59E0B]/30 whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] text-[11px] font-bold border border-[#F59E0B]/30 whitespace-nowrap">
                               <span className="material-symbols-outlined text-[13px]">schedule</span>
                               <span>Awaiting VietQR ({formatVND(order.grand_total)})</span>
                             </div>
                           ) : (
-                            <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-[10px] font-bold border border-[#B7E4C7] whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-[11px] font-bold border border-[#B7E4C7] whitespace-nowrap">
                               <span className="material-symbols-outlined text-[13px]">check_circle</span>
-                              <span>{isCod ? "Cash Settled" : "Paid (VietQR)"} ({formatVND(order.grand_total)})</span>
+                              <span>{isCod ? "Cash Settled" : "Paid VietQR"} ({formatVND(order.grand_total)})</span>
                             </div>
                           )}
                         </td>
 
                         {/* STAFF ACTION */}
-                        <td className="px-3.5 py-2 align-middle text-right">
-                          <div className="inline-flex items-center justify-end gap-1.5">
+                        <td className="px-4 py-3 align-middle text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-2">
                             <button
                               type="button"
                               disabled={isActioning}
                               onClick={() => handleQuickApprove(order.order_id)}
-                              className="h-7.5 px-2.5 rounded-full bg-[#2D6A4F] text-white text-xs font-bold shadow-xs hover:bg-[#1B4332] disabled:opacity-50 transition-all inline-flex items-center gap-1 cursor-pointer"
+                              className="h-8 px-3 rounded-full bg-[#2D6A4F] text-white text-xs font-bold shadow-xs hover:bg-[#1B4332] disabled:opacity-50 transition-all inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                               title="Quick Approve & Send to Kitchen"
                             >
-                              <span className="material-symbols-outlined text-[13px]">check</span>
+                              <span className="material-symbols-outlined text-[14px]">check</span>
                               <span>Approve</span>
                             </button>
                             <Link
                               href={`/sales/feasibility/${order.order_id}`}
-                              className="h-7.5 px-3 rounded-full bg-[#4C0816] text-white text-xs font-bold shadow-xs hover:bg-[#280006] transition-all inline-flex items-center gap-1"
+                              className="h-8 px-3.5 rounded-full bg-[#4C0816] text-white text-xs font-bold shadow-xs hover:bg-[#280006] transition-all inline-flex items-center gap-1 whitespace-nowrap"
                             >
                               <span>Review</span>
                               <span className="material-symbols-outlined text-[14px]">arrow_forward</span>

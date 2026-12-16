@@ -446,25 +446,16 @@ export const CustomOrderApprovalQueue: React.FC = () => {
         {/* Actionable Order Data Table - Stretched Full Width & Evenly Spaced */}
         <div className="w-full rounded-2xl bg-white border border-[#7A3E2D]/20 shadow-xs overflow-hidden">
           <div className="w-full overflow-x-auto min-w-0">
-            <table className="table-fixed w-full border-collapse text-left">
-              <colgroup>
-                <col style={{ width: "13%" }} />
-                <col style={{ width: "10%" }} />
-                <col style={{ width: "14%" }} />
-                <col style={{ width: "8%" }} />
-                <col style={{ width: "29%" }} />
-                <col style={{ width: "12%" }} />
-                <col style={{ width: "14%" }} />
-              </colgroup>
+            <table className="w-full border-collapse text-left">
               <thead>
                 <tr className="bg-[#F3EDE9] text-[#7A3E2D] font-bold text-[11px] uppercase tracking-wider h-11 border-b border-[#7A3E2D]/30">
-                  <th className="px-3.5 py-3 align-middle text-left font-bold">ORDER CODE</th>
-                  <th className="px-3 py-3 align-middle text-left font-bold">PLACED TIME</th>
-                  <th className="px-3.5 py-3 align-middle text-left font-bold">CUSTOMER</th>
-                  <th className="px-2 py-3 align-middle text-center font-bold">SKETCH / ITEM</th>
+                  <th className="px-3.5 py-3 align-middle text-left font-bold whitespace-nowrap">ORDER CODE</th>
+                  <th className="px-3 py-3 align-middle text-left font-bold whitespace-nowrap">PLACED TIME</th>
+                  <th className="px-3.5 py-3 align-middle text-left font-bold whitespace-nowrap">CUSTOMER</th>
+                  <th className="px-2 py-3 align-middle text-center font-bold whitespace-nowrap">SKETCH / ITEM</th>
                   <th className="px-3.5 py-3 align-middle text-left font-bold">CAKE SPECIFICATIONS</th>
-                  <th className="px-3 py-3 align-middle text-left font-bold">PAYMENT</th>
-                  <th className="px-3.5 py-3 align-middle text-right font-bold pr-4">DECISION</th>
+                  <th className="px-3.5 py-3 align-middle text-left font-bold whitespace-nowrap">PAYMENT</th>
+                  <th className="px-4 py-3 align-middle text-right font-bold whitespace-nowrap">DECISION</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#7A3E2D]/15 font-body text-xs text-[#1D1B19]">

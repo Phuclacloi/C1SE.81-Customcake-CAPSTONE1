@@ -460,17 +460,17 @@ export const OrderHandoffRemittance: React.FC = () => {
         </div>
       </div>
 
-      {/* Rigid Table Architecture */}
+      {/* Clean Responsive Table Architecture */}
       <div className="w-full overflow-x-auto min-w-0 rounded-2xl border border-[#7A3E2D]/20 bg-white shadow-xs mb-4">
-        <table className="table-fixed w-full min-w-[980px] border-collapse text-left">
+        <table className="w-full border-collapse text-left">
           <thead>
             <tr className="bg-[#F3EDE9] text-[#7A3E2D] font-bold text-xs uppercase tracking-wider h-12 border-b border-[#7A3E2D]/40">
-              <th className="px-5 py-3.5 align-middle" style={{ width: "16%" }}>ORDER REF</th>
-              <th className="px-5 py-3.5 align-middle" style={{ width: "16%" }}>HANDOFF SCHEDULE</th>
-              <th className="px-5 py-3.5 align-middle" style={{ width: "16%" }}>RECIPIENT</th>
-              <th className="px-5 py-3.5 align-middle" style={{ width: "17%" }}>FULFILLMENT TYPE</th>
-              <th className="px-5 py-3.5 align-middle" style={{ width: "21%" }}>PAYMENT / COD</th>
-              <th className="px-5 py-3.5 align-middle text-right pr-6" style={{ width: "14%" }}>ACTIONS</th>
+              <th className="px-4 py-3.5 align-middle whitespace-nowrap">ORDER REF</th>
+              <th className="px-4 py-3.5 align-middle whitespace-nowrap">HANDOFF SCHEDULE</th>
+              <th className="px-4 py-3.5 align-middle whitespace-nowrap">RECIPIENT</th>
+              <th className="px-4 py-3.5 align-middle whitespace-nowrap">FULFILLMENT TYPE</th>
+              <th className="px-4 py-3.5 align-middle whitespace-nowrap">PAYMENT / COD</th>
+              <th className="px-4 py-3.5 align-middle text-right pr-5 whitespace-nowrap">ACTIONS</th>
             </tr>
           </thead>
           <tbody>
