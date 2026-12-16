@@ -409,7 +409,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                                   value={quickTrackCode}
                                   onChange={(e) => setQuickTrackCode(e.target.value.toUpperCase())}
                                   placeholder={t.header.trackOrderCodePlaceholder}
-                                  className="w-full h-9 pl-9 pr-3 rounded-lg border border-[#7A3E2D]/30 text-xs font-bold text-[#4C0816] placeholder-[#71594D]/50 focus:outline-none focus:border-[#4C0816] uppercase"
+                                  className="w-full h-9 pl-10 pr-3 rounded-lg border border-[#7A3E2D]/30 text-xs font-bold text-[#4C0816] placeholder-[#71594D]/50 focus:outline-none focus:border-[#4C0816] uppercase"
                                 />
                               </div>
                             </div>
@@ -428,7 +428,7 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                                   value={quickTrackPhone}
                                   onChange={(e) => setQuickTrackPhone(e.target.value)}
                                   placeholder={t.header.trackPhonePlaceholder}
-                                  className="w-full h-9 pl-9 pr-3 rounded-lg border border-[#7A3E2D]/30 text-xs text-[#1D1B19] placeholder-[#71594D]/50 focus:outline-none focus:border-[#4C0816]"
+                                  className="w-full h-9 pl-10 pr-3 rounded-lg border border-[#7A3E2D]/30 text-xs text-[#1D1B19] placeholder-[#71594D]/50 focus:outline-none focus:border-[#4C0816]"
                                 />
                               </div>
                             </div>

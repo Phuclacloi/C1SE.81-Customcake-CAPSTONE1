@@ -350,7 +350,7 @@ export default function AdminAuditView() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Order, staff, details..."
-                  className="w-full bg-[#FFF8F4] border border-[#7A3E2D]/30 rounded-xl pl-8 pr-3 py-1.5 text-xs font-medium text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
+                  className="w-full bg-[#FFF8F4] border border-[#7A3E2D]/30 rounded-xl pl-9 pr-3 py-1.5 text-xs font-medium text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
                 />
                 <span className="material-symbols-outlined text-[15px] text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none">
                   search

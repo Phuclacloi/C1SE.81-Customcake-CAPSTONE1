@@ -117,7 +117,7 @@ export default function KanbanColumn({
             onChange={(e) => onFilterChange(e.target.value)}
             placeholder={filterPlaceholder}
             aria-label={filterPlaceholder}
-            className="w-full pl-7 pr-6 py-1 text-[11px] rounded-lg bg-white border border-[#7A3E2D]/20 focus:outline-none focus:ring-1 focus:ring-[#4C0816] text-[#1D1B19] placeholder:text-[#71594D]/60"
+            className="w-full pl-8 pr-6 py-1 text-[11px] rounded-lg bg-white border border-[#7A3E2D]/20 focus:outline-none focus:ring-1 focus:ring-[#4C0816] text-[#1D1B19] placeholder:text-[#71594D]/60"
           />
           {filterValue && (
             <button

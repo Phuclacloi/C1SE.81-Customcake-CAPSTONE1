@@ -1095,7 +1095,7 @@ export default function TrackOrderView() {
                   value={historySearchQuery}
                   onChange={(e) => setHistorySearchQuery(e.target.value)}
                   placeholder={locale === "vi" ? "Tìm theo mã đơn hoặc tên bánh..." : "Filter by code or cake name..."}
-                  className="w-full h-10 pl-10 pr-4 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/20 text-xs font-medium text-[#1D1B19] placeholder-[#71594D]/70 focus:outline-none focus:border-[#4C0816]"
+                  className="w-full h-10 pl-11 pr-4 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/20 text-xs font-medium text-[#1D1B19] placeholder-[#71594D]/70 focus:outline-none focus:border-[#4C0816]"
                 />
               </div>
             </div>

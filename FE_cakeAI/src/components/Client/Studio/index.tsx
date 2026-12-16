@@ -6139,7 +6139,7 @@ export default function StudioView() {
                   <div className="relative flex items-center">
                     <Icon name="mail" className="text-[18px] text-[#71594D] absolute left-3 pointer-events-none" />
                     <input
-                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#FFF8F4] text-xs sm:text-sm text-[#1d1b19] border-[1.5px] border-[#7A3E2D]/40 focus:outline-none focus:border-[#4C0816]"
+                      className="w-full pl-11 pr-3.5 py-2.5 rounded-xl bg-[#FFF8F4] text-xs sm:text-sm text-[#1d1b19] border-[1.5px] border-[#7A3E2D]/40 focus:outline-none focus:border-[#4C0816]"
                       placeholder="your.name@domain.com"
                       type="email"
                       value={recipientEmail}
@@ -6170,7 +6170,7 @@ export default function StudioView() {
                       <div className="relative flex items-center">
                         <Icon name="pin_drop" className="text-[20px] text-[#71594D] absolute left-3 pointer-events-none" />
                         <input
-                          className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#FFF8F4] text-xs sm:text-sm text-[#1d1b19] border-[1.5px] border-[#7A3E2D]/40 focus:outline-none focus:border-[#4C0816]"
+                          className="w-full pl-11 pr-3.5 py-2.5 rounded-xl bg-[#FFF8F4] text-xs sm:text-sm text-[#1d1b19] border-[1.5px] border-[#7A3E2D]/40 focus:outline-none focus:border-[#4C0816]"
                           placeholder={locale === "vi" ? "Số nhà và tên đường cụ thể" : "Specific house number and street name"}
                           type="text"
                           value={deliveryStreet}
@@ -6277,7 +6277,7 @@ export default function StudioView() {
                     <div className="relative flex items-center">
                       <Icon name="calendar_today" className="text-[18px] text-[#71594D] absolute left-3 pointer-events-none" />
                       <input
-                        className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#FFF8F4] text-xs sm:text-sm text-[#1d1b19] border border-[#dac1c1]/60 focus:outline-none"
+                        className="w-full pl-11 pr-3.5 py-2.5 rounded-xl bg-[#FFF8F4] text-xs sm:text-sm text-[#1d1b19] border border-[#dac1c1]/60 focus:outline-none"
                         type="text"
                         value={deliveryDate}
                         onChange={(e) => setDeliveryDate(e.target.value)}
@@ -6459,7 +6459,7 @@ export default function StudioView() {
                     <div className="relative flex-1">
                       <Icon name="confirmation_number" className="text-[18px] text-[#71594D] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
-                        className="w-full pl-8 pr-2 py-1.5 rounded-xl bg-white text-xs font-bold text-[#4C0816] uppercase tracking-wider focus:outline-none border border-[#dac1c1]/40"
+                        className="w-full pl-9 pr-2 py-1.5 rounded-xl bg-white text-xs font-bold text-[#4C0816] uppercase tracking-wider focus:outline-none border border-[#dac1c1]/40"
                         readOnly
                         type="text"
                         value={voucherCode}

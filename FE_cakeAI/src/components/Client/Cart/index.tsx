@@ -586,7 +586,7 @@ export default function CartView() {
                             ? "Tìm địa chỉ ở Đà Nẵng (vd: Duy Tân, 123 Trần Phú, Bạch Đằng...)"
                             : "Search address in Da Nang (e.g. Duy Tan, 123 Tran Phu, Bach Dang...)"
                         }
-                        className="w-full h-11 pl-10 pr-24 rounded-xl border border-[#7A3E2D]/25 text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816] focus:ring-1 focus:ring-[#C9A45C]"
+                        className="w-full h-11 pl-11 pr-24 rounded-xl border border-[#7A3E2D]/25 text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816] focus:ring-1 focus:ring-[#C9A45C]"
                       />
                       {isLoadingPlaces && (
                         <div className="absolute right-3 flex items-center gap-1 text-[11px] text-[#71594D]">

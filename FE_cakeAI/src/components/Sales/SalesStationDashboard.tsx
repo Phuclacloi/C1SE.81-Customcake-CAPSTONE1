@@ -376,7 +376,7 @@ export const SalesStationDashboard: React.FC = () => {
               <div className="relative w-full sm:w-56">
                 <span className="material-symbols-outlined text-[#71594D] absolute left-3 top-1/2 -translate-y-1/2 text-[16px] pointer-events-none">search</span>
                 <input
-                  className="w-full h-8 pl-9 pr-3 rounded-lg bg-[#FFF8F4] border border-[#71594D]/30 text-xs text-[#1D1B19] placeholder:text-[#71594D]/60 focus:outline-none focus:ring-1 focus:ring-[#4C0816] transition-all"
+                  className="w-full h-8 pl-10 pr-3 rounded-lg bg-[#FFF8F4] border border-[#71594D]/30 text-xs text-[#1D1B19] placeholder:text-[#71594D]/60 focus:outline-none focus:ring-1 focus:ring-[#4C0816] transition-all"
                   placeholder="Search code, phone..."
                   type="text"
                   value={searchQuery}

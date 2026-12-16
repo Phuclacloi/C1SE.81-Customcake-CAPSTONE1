@@ -387,7 +387,7 @@ export default function AdminAiStudioView() {
                           setConfig({ ...config, proxy_url: e.target.value })
                         }
                         placeholder="http://127.0.0.1:20128/v1"
-                        className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#7A3E2D]/35 bg-[#FFF8F4] font-mono font-bold text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
+                        className="w-full h-10 pl-10 pr-3 rounded-xl border border-[#7A3E2D]/35 bg-[#FFF8F4] font-mono font-bold text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
                       />
                       <span className="material-symbols-outlined text-[16px] text-[#71594D] absolute left-3 top-1/2 -translate-y-1/2">
                         dns
@@ -414,7 +414,7 @@ export default function AdminAiStudioView() {
                           setConfig({ ...config, api_key: e.target.value })
                         }
                         placeholder="sk-9router-..."
-                        className="w-full h-10 pl-9 pr-20 rounded-xl border border-[#7A3E2D]/35 bg-[#FFF8F4] font-mono font-bold text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
+                        className="w-full h-10 pl-10 pr-20 rounded-xl border border-[#7A3E2D]/35 bg-[#FFF8F4] font-mono font-bold text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
                       />
                       <span className="material-symbols-outlined text-[16px] text-[#71594D] absolute left-3">
                         vpn_key

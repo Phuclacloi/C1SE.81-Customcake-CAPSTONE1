@@ -164,7 +164,7 @@ export default function StaffLoginView() {
                 Staff ID, Email or Username
               </label>
               <div className="relative">
-                <div className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-[#71594D]">
+                <div className="absolute left-3.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-[#71594D]">
                   <Icon name="badge" className="text-[18px]" />
                 </div>
                 <input
@@ -174,7 +174,7 @@ export default function StaffLoginView() {
                   onChange={(e) => setIdentifier(e.target.value)}
                   placeholder="Enter staff username or email"
                   autoComplete="username"
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/50 text-sm font-medium text-[#280006] placeholder-[#71594D]/50 outline-none transition-all"
+                  className="w-full pl-11 pr-4 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/50 text-sm font-medium text-[#280006] placeholder-[#71594D]/50 outline-none transition-all"
                 />
               </div>
             </div>
@@ -184,7 +184,7 @@ export default function StaffLoginView() {
                 Workstation Password
               </label>
               <div className="relative">
-                <div className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-[#71594D]">
+                <div className="absolute left-3.5 top-1/2 -translate-y-1/2 flex items-center pointer-events-none text-[#71594D]">
                   <Icon name="key" className="text-[18px]" />
                 </div>
                 <input
@@ -194,7 +194,7 @@ export default function StaffLoginView() {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
                   autoComplete="current-password"
-                  className="w-full pl-10 pr-12 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/50 text-sm font-medium text-[#280006] placeholder-[#71594D]/50 outline-none transition-all"
+                  className="w-full pl-11 pr-14 py-2.5 rounded-xl border border-[#7A3E2D]/30 focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] bg-[#FFF8F4]/50 text-sm font-medium text-[#280006] placeholder-[#71594D]/50 outline-none transition-all"
                 />
                 <button
                   type="button"

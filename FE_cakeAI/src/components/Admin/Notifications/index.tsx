@@ -190,7 +190,7 @@ export default function AdminNotificationsView() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search notifications..."
-              className="w-full pl-8 pr-3 py-1.5 text-xs bg-[#FFF8F4] border border-[#7A3E2D]/30 rounded-lg focus:outline-none focus:border-[#4C0816]"
+              className="w-full pl-9 pr-3 py-1.5 text-xs bg-[#FFF8F4] border border-[#7A3E2D]/30 rounded-lg focus:outline-none focus:border-[#4C0816]"
             />
             <span className="material-symbols-outlined text-[16px] text-[#71594D] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none">
               search

@@ -839,7 +839,7 @@ export const CounterCashierCheckout: React.FC = () => {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search cake or category..."
-                  className="w-full pl-8 pr-3 py-1.5 bg-[#FFF8F4] border border-[#7A3E2D]/25 rounded-lg text-xs text-[#1D1B19] placeholder:text-[#71594D]/60 focus:outline-none focus:border-[#4C0816]"
+                  className="w-full pl-9 pr-3 py-1.5 bg-[#FFF8F4] border border-[#7A3E2D]/25 rounded-lg text-xs text-[#1D1B19] placeholder:text-[#71594D]/60 focus:outline-none focus:border-[#4C0816]"
                 />
               </div>
             </div>

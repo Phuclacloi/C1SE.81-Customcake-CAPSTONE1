@@ -474,7 +474,7 @@ export default function AdminRevenueView() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search customer, code, phone..."
-                  className="pl-8 pr-3 py-1.5 text-xs bg-white border border-[#7A3E2D]/30 rounded-xl text-[#1D1B19] placeholder:text-gray-400 focus:outline-none focus:border-[#4C0816] w-48 sm:w-56"
+                  className="pl-9 pr-3 py-1.5 text-xs bg-white border border-[#7A3E2D]/30 rounded-xl text-[#1D1B19] placeholder:text-gray-400 focus:outline-none focus:border-[#4C0816] w-48 sm:w-56"
                 />
                 <span className="material-symbols-outlined text-[15px] text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2">
                   search

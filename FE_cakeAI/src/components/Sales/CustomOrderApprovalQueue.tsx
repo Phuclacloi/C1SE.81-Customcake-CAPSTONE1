@@ -361,7 +361,7 @@ export const CustomOrderApprovalQueue: React.FC = () => {
                 search
               </span>
               <input
-                className="h-8.5 w-full pl-8 pr-3 rounded-lg bg-[#FFF8F4] text-[#1D1B19] placeholder:text-[#71594D]/60 text-xs shadow-xs outline-none border border-[#7A3E2D]/25 focus:border-[#4C0816]"
+                className="h-8.5 w-full pl-9 pr-3 rounded-lg bg-[#FFF8F4] text-[#1D1B19] placeholder:text-[#71594D]/60 text-xs shadow-xs outline-none border border-[#7A3E2D]/25 focus:border-[#4C0816]"
                 placeholder="Search order code, customer name, phone..."
                 type="text"
                 value={searchTerm}

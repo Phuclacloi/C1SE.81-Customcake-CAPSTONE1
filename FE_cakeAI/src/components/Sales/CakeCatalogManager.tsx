@@ -572,7 +572,7 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
             <input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 rounded-lg bg-[#FFF8F4] text-xs text-[#280006] placeholder:text-[#71594D]/60 focus:outline-none focus:border-[#4C0816] border border-[#7A3E2D]/25"
+              className="w-full pl-10 pr-3 py-1.5 rounded-lg bg-[#FFF8F4] text-xs text-[#280006] placeholder:text-[#71594D]/60 focus:outline-none focus:border-[#4C0816] border border-[#7A3E2D]/25"
               placeholder="Search cake model, flavor or SKU..."
               type="text"
             />

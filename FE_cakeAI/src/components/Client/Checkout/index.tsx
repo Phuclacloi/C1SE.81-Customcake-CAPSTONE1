@@ -2977,7 +2977,7 @@ export default function CheckoutView() {
                     value={customerEmail}
                     onChange={(e) => setCustomerEmail(e.target.value)}
                     placeholder="your.name@domain.com"
-                    className="w-full h-11 pl-10 pr-3.5 rounded-xl bg-white border border-[#7A3E2D]/30 text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816] focus:ring-1 focus:ring-[#C9A45C]"
+                    className="w-full h-11 pl-11 pr-3.5 rounded-xl bg-white border border-[#7A3E2D]/30 text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816] focus:ring-1 focus:ring-[#C9A45C]"
                   />
                 </div>
                 <span className="text-[11px] text-[#71594D] block">

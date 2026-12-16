@@ -134,7 +134,7 @@ export const CustomerCRMList: React.FC = () => {
           <input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-4 py-1.5 rounded-lg border border-[#7A3E2D]/25 bg-[#FFF8F4] text-[#1D1B19] placeholder:text-[#71594D]/60 text-xs focus:outline-none focus:border-[#4C0816] transition-all"
+            className="w-full pl-10 pr-4 py-1.5 rounded-lg border border-[#7A3E2D]/25 bg-[#FFF8F4] text-[#1D1B19] placeholder:text-[#71594D]/60 text-xs focus:outline-none focus:border-[#4C0816] transition-all"
             placeholder="Search customer name, email or phone number..."
             type="text"
           />
@@ -149,7 +149,7 @@ export const CustomerCRMList: React.FC = () => {
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as any)}
-              className="h-8.5 pl-9 pr-8 rounded-lg bg-[#FFF8F4] text-[#4C0816] border border-[#7A3E2D]/25 text-xs font-bold focus:outline-none focus:border-[#4C0816] cursor-pointer appearance-none"
+              className="h-8.5 pl-10 pr-8 rounded-lg bg-[#FFF8F4] text-[#4C0816] border border-[#7A3E2D]/25 text-xs font-bold focus:outline-none focus:border-[#4C0816] cursor-pointer appearance-none"
               title="Sort customer directory"
             >
               <option value="recent">Sort: Recent Orders</option>
