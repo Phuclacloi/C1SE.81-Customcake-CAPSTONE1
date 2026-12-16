@@ -2832,72 +2832,72 @@ def _build_tracking_payload(cur, order):
         timeline = [
             {
                 "step": 1,
-                "title": "1. Order Placed & Payment Settled",
-                "subtitle": "VietQR bank transfer verified via SePay webhook. Showcase order ticket recorded in atelier ledger." if is_paid else "Showcase order placed. Awaiting VietQR bank transfer settlement.",
-                "actor": "System Automation",
+                "title": "1. Order Confirmed",
+                "subtitle": "Payment received and your order is confirmed." if is_paid else "Order received. Waiting for payment confirmation.",
+                "actor": "Bakery System",
                 "time": created_str,
                 "done": is_step1_done,
                 "current": order_status in ["SUBMITTED", "PENDING_PAYMENT"],
-                "detail_badge": "VietQR Settled" if is_paid else "Pending Payment"
+                "detail_badge": "Paid" if is_paid else "Pending Payment"
             },
             {
                 "step": 2,
-                "title": "2. Showcase Chilled Packaging",
-                "subtitle": "Showcase items retrieved from daily display and packaged in luxury atelier boxes." if is_step2_done else ("Sales Staff (NV-BH) verifying showcase stock and presentation packaging." if is_paid else "Showcase stock allocated. Pending order settlement."),
-                "actor": "Sales Staff (NV-BH)",
-                "time": "Packaged" if is_step2_done else ("In Queue" if is_paid else "Pending"),
+                "title": "2. Packed & Ready",
+                "subtitle": "Your cake is packed in a gift box and ready for handover." if is_step2_done else ("Our team is preparing and packing your cake." if is_paid else "Reserved in showcase. Waiting for confirmation."),
+                "actor": "Bakery Staff",
+                "time": "Packed" if is_step2_done else ("Preparing" if is_paid else "Pending"),
                 "done": is_step2_done,
                 "current": order_status == "PAID_PENDING_APPROVAL",
-                "detail_badge": "Showcase Packaging Ready" if is_step2_done else "Display Stock Reserved"
+                "detail_badge": "Packed" if is_step2_done else "Reserved"
             },
             {
                 "step": 3,
-                "title": "3. Out for Delivery / Counter Pickup",
-                "subtitle": "Handed over safely to patron at destination." if is_step3_done else ("Courier in transit with presentation carrier..." if order_status == "OUT_FOR_DELIVERY" else ("Ready for pickup at atelier counter." if fulfillment_type == "PICKUP" else "Packaged in presentation box and staged for courier handover.")),
-                "actor": "Atelier Logistics",
-                "time": "Delivered" if is_step3_done else ("In Transit" if order_status == "OUT_FOR_DELIVERY" else ("Ready for Pickup" if order_status in ["READY_FOR_HANDOFF", "READY_FOR_PICKUP"] else f"Due: {due_str}")),
+                "title": "3. Delivery / Store Pickup",
+                "subtitle": "Order delivered and completed." if is_step3_done else ("Your cake is on the way!" if order_status == "OUT_FOR_DELIVERY" else ("Ready for pickup at 439 Phan Chau Trinh." if fulfillment_type == "PICKUP" else "Packed and ready for delivery.")),
+                "actor": "Delivery Team",
+                "time": "Delivered" if is_step3_done else ("On the Way" if order_status == "OUT_FOR_DELIVERY" else ("Ready" if order_status in ["READY_FOR_HANDOFF", "READY_FOR_PICKUP"] else f"Due: {due_str}")),
                 "done": is_step3_done,
                 "current": order_status in ["READY_FOR_HANDOFF", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY"],
-                "detail_badge": "Final Fulfillment"
+                "detail_badge": "Completed" if is_step3_done else "Handover"
             }
         ]
     else:
         # BESPOKE_PREORDER or MIXED_CONSOLIDATED
         step = 1
-        status_text = "Waiting for VietQR Payment"
+        status_text = "Waiting for Payment"
         status_badge = "bg-[#FFF8F4] text-[#E65100] border-[#E65100]/30"
 
         if order_status == "PAID_PENDING_APPROVAL":
             step = 2
-            status_text = "Paid via VietQR • Pending Sales Staff (NV-BH) Review"
+            status_text = "Paid • Waiting for Bakery Review"
             status_badge = "bg-[#E8F5E9] text-[#2E7D32] border-[#2E7D32]/30"
         elif order_status == "APPROVED_FOR_PRODUCTION":
             step = 3
-            status_text = "Bakery Approved • Queued for Hearth Oven Baking"
+            status_text = "Approved • Queued for Baking"
             status_badge = "bg-[#E3F2FD] text-[#1565C0] border-[#1565C0]/30"
         elif order_status == "BAKING":
             step = 3
-            status_text = "Baking in Hearth Deck Oven"
+            status_text = "Baking in Progress"
             status_badge = "bg-[#FFF3E0] text-[#E65100] border-[#E65100]/30"
         elif order_status == "DECORATING":
             step = 4
-            status_text = "Artisan Frosting & Decoration in Progress"
+            status_text = "Decorating Your Cake"
             status_badge = "bg-[#F3E5F5] text-[#7B1FA2] border-[#7B1FA2]/30"
         elif order_status == "COMPLETED_QA":
             step = 4
-            status_text = "QA Photographic Inspection Completed & Verified"
+            status_text = "Decorated & Photos Ready"
             status_badge = "bg-[#E8F5E9] text-[#2E7D32] border-[#2E7D32]/30"
         elif order_status in ["READY_FOR_HANDOFF", "READY_FOR_PICKUP"]:
             step = 5
-            status_text = "Ready for Atelier Counter Pickup" if fulfillment_type == "PICKUP" else "Packaged & Awaiting Courier Dispatch"
+            status_text = "Ready for Store Pickup" if fulfillment_type == "PICKUP" else "Packed & Ready for Delivery"
             status_badge = "bg-[#E0F2F1] text-[#00695C] border-[#00695C]/30"
         elif order_status == "OUT_FOR_DELIVERY":
             step = 5
-            status_text = "Out for Courier Delivery to Doorstep"
+            status_text = "Out for Delivery"
             status_badge = "bg-[#E8EAF6] text-[#283593] border-[#283593]/30"
         elif order_status in ["DELIVERED", "COMPLETED"]:
             step = 5
-            status_text = "Delivered & Safely Handed Over to Patron"
+            status_text = "Delivered & Completed"
             status_badge = "bg-[#D8F3DC] text-[#2D6A4F] border-[#2D6A4F]/30"
         elif order_status == "CANCELLED":
             step = 1
@@ -2907,53 +2907,53 @@ def _build_tracking_payload(cur, order):
         timeline = [
             {
                 "step": 1,
-                "title": "1. Order Placed & Payment Settled",
-                "subtitle": "VietQR bank transfer verified via SePay webhook. Master order ticket recorded in atelier ledger." if is_paid else "Order ticket created. Awaiting VietQR bank transfer settlement.",
-                "actor": "System Automation",
+                "title": "1. Order Confirmed",
+                "subtitle": "Payment received and your order is confirmed." if is_paid else "Order received. Waiting for payment confirmation.",
+                "actor": "Bakery System",
                 "time": created_str,
                 "done": is_paid,
                 "current": order_status in ["SUBMITTED", "PENDING_PAYMENT"],
-                "detail_badge": "VietQR Settled" if is_paid else "Pending Payment"
+                "detail_badge": "Paid" if is_paid else "Pending Payment"
             },
             {
                 "step": 2,
-                "title": "2. Bakery Capacity & Sales Approved",
-                "subtitle": "Reviewed and approved by Sales Staff (NV-BH) for structural feasibility and ingredients balance." if is_approved else "Sales Staff (NV-BH) reviewing structural specifications and oven capacity.",
-                "actor": "Sales Staff (NV-BH)",
-                "time": "Approved" if is_approved else ("In Queue" if is_paid else "Pending"),
+                "title": "2. Order Approved",
+                "subtitle": "Our bakery team reviewed and approved your cake details." if is_approved else "Our team is reviewing your cake details and schedule.",
+                "actor": "Sales Staff",
+                "time": "Approved" if is_approved else ("In Review" if is_paid else "Pending"),
                 "done": is_approved,
                 "current": order_status == "PAID_PENDING_APPROVAL",
-                "detail_badge": "Approved by NV-BH" if is_approved else "Awaiting Review"
+                "detail_badge": "Approved" if is_approved else "Pending Review"
             },
             {
                 "step": 3,
-                "title": "3. Kitchen Hearth Oven Baking",
-                "subtitle": "Artisanal sponge layers baked in deck hearth oven and cooled naturally at calibrated temperature." if is_baked else ("Currently baking in deck hearth oven..." if order_status == "BAKING" else "Scheduled for hearth deck oven dispatch."),
-                "actor": "Kitchen Baker (NV-BEP)",
-                "time": "Completed" if is_baked else ("Baking Now" if order_status == "BAKING" else "Upcoming"),
+                "title": "3. Baking",
+                "subtitle": "Fresh sponge layers baked and cooled." if is_baked else ("Your cake is currently baking in the oven." if order_status == "BAKING" else "Scheduled for baking."),
+                "actor": "Kitchen Team",
+                "time": "Done" if is_baked else ("Baking Now" if order_status == "BAKING" else "Upcoming"),
                 "done": is_baked,
                 "current": order_status in ["APPROVED_FOR_PRODUCTION", "BAKING"],
-                "detail_badge": "Hearth Deck Oven No. 2"
+                "detail_badge": "Baked" if is_baked else "Kitchen"
             },
             {
                 "step": 4,
-                "title": "4. Decorating & QA Inspection",
-                "subtitle": "Handcrafted frosting, bespoke piped inscriptions, and dual photographic QA inspection verified." if is_qa_done else ("Artisan decorating and piping inscription in progress..." if order_status == "DECORATING" else "Artisan decoration and QA photo inspection scheduled."),
-                "actor": "Decorator (NV-DECOR)",
-                "time": "QA Verified" if is_qa_done else ("In Progress" if order_status == "DECORATING" else "Upcoming"),
+                "title": "4. Decorating & Photos",
+                "subtitle": "Cake decorated and final photos uploaded for you." if is_qa_done else ("Our decorator is finishing your cake." if order_status == "DECORATING" else "Scheduled for decorating."),
+                "actor": "Decorator",
+                "time": "Photos Ready" if is_qa_done else ("In Progress" if order_status == "DECORATING" else "Upcoming"),
                 "done": is_qa_done,
                 "current": order_status == "DECORATING",
-                "detail_badge": "Dual QA Photo Logged" if is_qa_done else "Artisan Finishing"
+                "detail_badge": "Photos Ready" if is_qa_done else "Decorating"
             },
             {
                 "step": 5,
-                "title": "5. Handover / Courier Delivery",
-                "subtitle": "Handed over safely to patron at destination." if is_delivered else ("Courier in transit to destination..." if order_status == "OUT_FOR_DELIVERY" else ("Ready for pickup at atelier counter." if fulfillment_type == "PICKUP" else "Packaged in presentation case and staged for courier handover.")),
-                "actor": "Atelier Logistics",
-                "time": "Delivered" if is_delivered else ("In Transit" if order_status == "OUT_FOR_DELIVERY" else ("Ready for Pickup" if order_status in ["READY_FOR_HANDOFF", "READY_FOR_PICKUP"] else f"Due: {due_str}")),
+                "title": "5. Delivery / Store Pickup",
+                "subtitle": "Order delivered and completed." if is_delivered else ("Your cake is on the way!" if order_status == "OUT_FOR_DELIVERY" else ("Ready for pickup at 439 Phan Chau Trinh." if fulfillment_type == "PICKUP" else "Packed and ready for delivery.")),
+                "actor": "Delivery Team",
+                "time": "Delivered" if is_delivered else ("On the Way" if order_status == "OUT_FOR_DELIVERY" else ("Ready" if order_status in ["READY_FOR_HANDOFF", "READY_FOR_PICKUP"] else f"Due: {due_str}")),
                 "done": is_delivered,
                 "current": order_status in ["COMPLETED_QA", "READY_FOR_HANDOFF", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY"],
-                "detail_badge": "Final Fulfillment"
+                "detail_badge": "Completed" if is_delivered else "Handover"
             }
         ]
 
