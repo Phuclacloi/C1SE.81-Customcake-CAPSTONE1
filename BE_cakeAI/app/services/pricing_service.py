@@ -109,59 +109,68 @@ class PricingCalculationService:
 
     @classmethod
     def _get_live_lookups(cls) -> Dict[str, Any]:
-        base_prices = dict(cls.BASE_SPONGE_PRICES)
-        tier_surcharges = dict(cls.TIER_SURCHARGES)
-        flavor_surcharges = dict(cls.FLAVOR_SURCHARGE)
-        frosting_surcharges = dict(cls.FROSTING_SURCHARGE)
+        matrix = cls.load_live_pricing_matrix()
         inactive_sponges = set()
         inactive_frostings = set()
-        matrix = cls.load_live_pricing_matrix()
-        for s in matrix.get("sizes", []):
-            if s.get("diameterCm") is not None and s.get("basePrice") is not None:
-                if s.get("active", True):
-                    base_prices[int(s["diameterCm"])] = Decimal(str(s["basePrice"]))
-                elif len(base_prices) > 1:
-                    base_prices.pop(int(s["diameterCm"]), None)
-        for t in matrix.get("tiers", []):
-            if t.get("tiers") is not None and t.get("surchargePrice") is not None:
-                if t.get("active", True):
-                    tier_surcharges[int(t["tiers"])] = Decimal(str(t["surchargePrice"]))
-                else:
-                    tier_surcharges[int(t["tiers"])] = Decimal("0")
-        for sp in matrix.get("sponges", []):
-            if sp.get("name") and sp.get("surchargePrice") is not None:
-                name_str = str(sp["name"])
-                clean_name = name_str.lower().strip()
-                if sp.get("active", True):
-                    flavor_surcharges[name_str] = Decimal(str(sp["surchargePrice"]))
-                else:
-                    inactive_sponges.add(clean_name)
-                    flavor_surcharges.pop(name_str, None)
-                    # Also pop any key that contains or is contained in clean_name
-                    keys_to_pop = [
-                        k for k in flavor_surcharges
-                        if k.lower().strip() in clean_name or clean_name in k.lower().strip()
-                    ]
-                    for k in keys_to_pop:
-                        flavor_surcharges.pop(k, None)
-        for fr in matrix.get("frostings", []):
-            if fr.get("name") and fr.get("surchargePrice") is not None:
-                name_str = str(fr["name"])
-                clean_name = name_str.lower().strip()
-                if fr.get("active", True):
-                    frosting_surcharges[name_str] = Decimal(str(fr["surchargePrice"]))
-                else:
-                    inactive_frostings.add(clean_name)
-                    frosting_surcharges.pop(name_str, None)
-                    keys_to_pop = [
-                        k for k in frosting_surcharges
-                        if k.lower().strip() in clean_name or clean_name in k.lower().strip()
-                    ]
-                    for k in keys_to_pop:
-                        frosting_surcharges.pop(k, None)
+
+        raw_sizes = matrix.get("sizes")
+        if isinstance(raw_sizes, list) and len(raw_sizes) > 0:
+            base_prices: Dict[int, Decimal] = {}
+            for s in raw_sizes:
+                if s.get("diameterCm") is not None and s.get("basePrice") is not None and s.get("active", True):
+                    base_prices[int(round(float(s["diameterCm"])))] = Decimal(str(s["basePrice"]))
+            if not base_prices:
+                base_prices = dict(cls.BASE_SPONGE_PRICES)
+        else:
+            base_prices = dict(cls.BASE_SPONGE_PRICES)
+
+        raw_tiers = matrix.get("tiers")
+        if isinstance(raw_tiers, list) and len(raw_tiers) > 0:
+            tier_surcharges: Dict[int, Decimal] = {}
+            for t in raw_tiers:
+                if t.get("tiers") is not None and t.get("surchargePrice") is not None and t.get("active", True):
+                    t_num = int(t["tiers"])
+                    if 1 <= t_num <= 3:
+                        tier_surcharges[t_num] = Decimal(str(t["surchargePrice"]))
+            if not tier_surcharges:
+                tier_surcharges = {1: Decimal("0")}
+        else:
+            tier_surcharges = dict(cls.TIER_SURCHARGES)
+
+        max_active_tiers = min(3, max(tier_surcharges.keys())) if tier_surcharges else 1
+
+        raw_sponges = matrix.get("sponges")
+        if isinstance(raw_sponges, list) and len(raw_sponges) > 0:
+            flavor_surcharges: Dict[str, Decimal] = {}
+            for sp in raw_sponges:
+                if sp.get("name") and sp.get("surchargePrice") is not None:
+                    name_str = str(sp["name"]).strip()
+                    clean_name = name_str.lower()
+                    if sp.get("active", True):
+                        flavor_surcharges[name_str] = Decimal(str(sp["surchargePrice"]))
+                    else:
+                        inactive_sponges.add(clean_name)
+        else:
+            flavor_surcharges = dict(cls.FLAVOR_SURCHARGE)
+
+        raw_frostings = matrix.get("frostings")
+        if isinstance(raw_frostings, list) and len(raw_frostings) > 0:
+            frosting_surcharges: Dict[str, Decimal] = {}
+            for fr in raw_frostings:
+                if fr.get("name") and fr.get("surchargePrice") is not None:
+                    name_str = str(fr["name"]).strip()
+                    clean_name = name_str.lower()
+                    if fr.get("active", True):
+                        frosting_surcharges[name_str] = Decimal(str(fr["surchargePrice"]))
+                    else:
+                        inactive_frostings.add(clean_name)
+        else:
+            frosting_surcharges = dict(cls.FROSTING_SURCHARGE)
+
         return {
             "base_prices": base_prices,
             "tier_surcharges": tier_surcharges,
+            "max_active_tiers": max_active_tiers,
             "flavor_surcharges": flavor_surcharges,
             "frosting_surcharges": frosting_surcharges,
             "inactive_sponges": list(inactive_sponges),
@@ -182,6 +191,7 @@ class PricingCalculationService:
         lookups = cls._get_live_lookups()
         base_prices = lookups["base_prices"]
         tier_surcharges = lookups["tier_surcharges"]
+        max_active_tiers = int(lookups.get("max_active_tiers") or 3)
         flavor_surcharges = lookups["flavor_surcharges"]
         frosting_surcharges = lookups["frosting_surcharges"]
         inactive_sponges = lookups.get("inactive_sponges", [])
@@ -192,46 +202,66 @@ class PricingCalculationService:
         size_base = base_prices[closest_size]
 
         if base_catalog_price is not None and base_catalog_price > Decimal("0"):
-            standard_16 = base_prices.get(16, Decimal("100000"))
-            size_delta = max(Decimal("0"), size_base - standard_16)
+            min_base_size_price = base_prices[min(base_prices.keys())]
+            size_delta = max(Decimal("0"), size_base - min_base_size_price)
             part1_base_size = base_catalog_price + size_delta
         else:
             part1_base_size = size_base
 
-        clamped_tiers = max(1, min(3, tiers))
-        part2_tier_surcharge = tier_surcharges.get(clamped_tiers, Decimal("0"))
+        clamped_tiers = max(1, min(max_active_tiers, int(tiers or 1)))
+        if clamped_tiers in tier_surcharges:
+            part2_tier_surcharge = tier_surcharges[clamped_tiers]
+        elif tier_surcharges:
+            closest_tier = min(tier_surcharges.keys(), key=lambda k: abs(k - clamped_tiers))
+            part2_tier_surcharge = tier_surcharges[closest_tier]
+        else:
+            part2_tier_surcharge = Decimal("0")
         tier_multiplier = cls.TIER_MULTIPLIERS.get(clamped_tiers, Decimal("1.00"))
 
         part3_sponge_surcharge = Decimal("0")
         clean_sponge = (sponge_flavor or "").lower().strip()
         is_sponge_inactive = any(
-            in_sp in clean_sponge or clean_sponge in in_sp
+            in_sp == clean_sponge or in_sp in clean_sponge or clean_sponge in in_sp
             for in_sp in inactive_sponges
         )
-        if not is_sponge_inactive:
-            for key, val in flavor_surcharges.items():
-                k_lower = key.lower().strip()
-                if k_lower in clean_sponge or clean_sponge in k_lower:
-                    part3_sponge_surcharge = val
-                    break
+        if not is_sponge_inactive and clean_sponge:
+            exact_hit = next(
+                (val for key, val in flavor_surcharges.items() if key.lower().strip() == clean_sponge),
+                None,
+            )
+            if exact_hit is not None:
+                part3_sponge_surcharge = exact_hit
+            else:
+                for key, val in flavor_surcharges.items():
+                    k_lower = key.lower().strip()
+                    if k_lower in clean_sponge or clean_sponge in k_lower:
+                        part3_sponge_surcharge = val
+                        break
 
         part4_frosting_surcharge = Decimal("0")
         if frosting_color and frosting_color.strip():
             clean_frosting = frosting_color.lower().strip()
             is_frosting_inactive = any(
-                in_fr in clean_frosting or clean_frosting in in_fr
+                in_fr == clean_frosting or in_fr in clean_frosting or clean_frosting in in_fr
                 for in_fr in inactive_frostings
             )
             if not is_frosting_inactive:
-                found = False
-                for key, val in frosting_surcharges.items():
-                    k_lower = key.lower().strip()
-                    if k_lower in clean_frosting or clean_frosting in k_lower:
-                        part4_frosting_surcharge = val
-                        found = True
-                        break
-                if not found and clean_frosting not in ("butter cream", "pure white", "standard"):
-                    part4_frosting_surcharge = Decimal("5000")
+                exact_hit = next(
+                    (val for key, val in frosting_surcharges.items() if key.lower().strip() == clean_frosting),
+                    None,
+                )
+                if exact_hit is not None:
+                    part4_frosting_surcharge = exact_hit
+                else:
+                    found = False
+                    for key, val in frosting_surcharges.items():
+                        k_lower = key.lower().strip()
+                        if k_lower in clean_frosting or clean_frosting in k_lower:
+                            part4_frosting_surcharge = val
+                            found = True
+                            break
+                    if not found and clean_frosting not in ("butter cream", "pure white", "standard"):
+                        part4_frosting_surcharge = Decimal("5000")
 
         lettering_fee = Decimal("0")
         unit_price = (
@@ -540,6 +570,8 @@ class PricingCalculationService:
             "base_sponge_prices": {str(k): float(v) for k, v in lookups["base_prices"].items()},
             "tier_multipliers": {str(k): float(v) for k, v in cls.TIER_MULTIPLIERS.items()},
             "tier_surcharges": {str(k): float(v) for k, v in lookups["tier_surcharges"].items()},
+            "max_active_tiers": lookups["max_active_tiers"],
+            "active_tier_numbers": sorted(lookups["tier_surcharges"].keys()),
             "flavor_surcharges": {k: float(v) for k, v in lookups["flavor_surcharges"].items()},
             "frosting_surcharges": {k: float(v) for k, v in lookups["frosting_surcharges"].items()},
             "accessories": lookups["accessories"],

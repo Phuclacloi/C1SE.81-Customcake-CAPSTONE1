@@ -16,16 +16,27 @@ export interface QuickOrderModalProps {
 }
 
 interface SizeConfig {
+  id: string;
   label: string;
   pax: string;
   cm: number;
   extraPrice: number;
 }
 
-const SIZE_CONFIGS: SizeConfig[] = [
-  { label: "Standard 16cm", pax: "4–6 servings", cm: 16, extraPrice: 0 },
-  { label: "Medium 20cm", pax: "8–10 servings", cm: 20, extraPrice: 20000 },
-  { label: "Grand 24cm", pax: "12–15 servings", cm: 24, extraPrice: 40000 },
+function deriveQuickPax(cm: number, servings?: string): string {
+  if (servings) return servings;
+  if (cm === 16) return "4–6 servings";
+  if (cm === 20) return "8–10 servings";
+  if (cm === 24) return "12–15 servings";
+  if (cm === 28) return "16–20 servings";
+  return `${Math.max(2, Math.round(cm * 0.4))}–${Math.max(4, Math.round(cm * 0.6))} servings`;
+}
+
+const DEFAULT_SIZE_CONFIGS: SizeConfig[] = [
+  { id: "size-16", label: "Standard 16cm", pax: "4–6 servings", cm: 16, extraPrice: 0 },
+  { id: "size-20", label: "Medium 20cm", pax: "8–10 servings", cm: 20, extraPrice: 20000 },
+  { id: "size-24", label: "Grand 24cm", pax: "12–15 servings", cm: 24, extraPrice: 40000 },
+  { id: "size-28", label: "Banquet 28cm", pax: "16–20 servings", cm: 28, extraPrice: 60000 },
 ];
 
 export default function QuickOrderModal({
@@ -38,45 +49,69 @@ export default function QuickOrderModal({
   const startExpressCheckout = useCartStore((s) => s.startExpressCheckout);
   const { locale, t, formatCategoryLabel } = useClientTranslation();
 
-  const [selectedSizeIndex, setSelectedSizeIndex] = useState(0);
+  const [selectedSizeCm, setSelectedSizeCm] = useState<number>(16);
   const [quantity, setQuantity] = useState(1);
   const [lettering, setLettering] = useState("");
   const [isSuccess, setIsSuccess] = useState(false);
   const [modalImgSrc, setModalImgSrc] = useState(cake?.img || "/images/cakes/vanilla_bean_fresh_cream.jpg");
-  const [dynamicSizes, setDynamicSizes] = useState<SizeConfig[]>(SIZE_CONFIGS);
+  const [dynamicSizes, setDynamicSizes] = useState<SizeConfig[]>(DEFAULT_SIZE_CONFIGS);
 
   useEffect(() => {
     const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000/api/v1";
     const fetchMatrix = async () => {
       try {
-        const res = await fetch(`${apiBase}/client/pricing-config`, { cache: "no-store" });
+        let res = await fetch(`${apiBase}/client/pricing-config`, { cache: "no-store" });
+        if (!res.ok) {
+          res = await fetch(`${apiBase}/pricing`, { cache: "no-store" });
+        }
         const json = await res.json();
-        if (json.status === 1 && json.data?.sizes) {
-          const sizes = json.data.sizes;
-          const base16 = sizes.find((s: any) => Number(s.diameterCm) === 16)?.basePrice || 100000;
-          setDynamicSizes(
-            SIZE_CONFIGS.map((cfg) => {
-              const matched = sizes.find((s: any) => Number(s.diameterCm) === cfg.cm);
-              const extra =
-                matched?.basePrice !== undefined
-                  ? Math.max(0, Number(matched.basePrice) - Number(base16))
-                  : cfg.extraPrice;
-              return { ...cfg, extraPrice: extra };
-            })
-          );
+        const rawSizes = json.data?.sizes || json.data?.matrix?.sizes;
+        if (json.status === 1 && Array.isArray(rawSizes)) {
+          const activeSizes = rawSizes
+            .filter(
+              (s: any) =>
+                s &&
+                s.active !== false &&
+                Number(s.diameterCm) > 0 &&
+                Number.isFinite(Number(s.basePrice))
+            )
+            .sort((a: any, b: any) => Number(a.diameterCm) - Number(b.diameterCm));
+
+          if (activeSizes.length > 0) {
+            const minBaseSizePrice = Math.min(
+              ...activeSizes.map((s: any) => Number(s.basePrice))
+            );
+            setDynamicSizes(
+              activeSizes.map((s: any) => {
+                const cm = Number(s.diameterCm);
+                const extra = Math.max(0, Number(s.basePrice) - minBaseSizePrice);
+                return {
+                  id: String(s.id || `size-${cm}`),
+                  label: s.label ? String(s.label) : `Size ${cm}cm`,
+                  pax: deriveQuickPax(cm, s.servings),
+                  cm,
+                  extraPrice: extra,
+                };
+              })
+            );
+          }
         }
       } catch {}
     };
 
     fetchMatrix();
     window.addEventListener("pricing-updated", fetchMatrix);
-    return () => window.removeEventListener("pricing-updated", fetchMatrix);
+    window.addEventListener("focus", fetchMatrix);
+    return () => {
+      window.removeEventListener("pricing-updated", fetchMatrix);
+      window.removeEventListener("focus", fetchMatrix);
+    };
   }, []);
 
   // Reset state when opening a new cake
   useEffect(() => {
     if (isOpen) {
-      setSelectedSizeIndex(0);
+      setSelectedSizeCm(dynamicSizes[0]?.cm || 16);
       setQuantity(1);
       setLettering("");
       setIsSuccess(false);
@@ -88,7 +123,7 @@ export default function QuickOrderModal({
     return () => {
       document.body.style.overflow = "";
     };
-  }, [isOpen, cake]);
+  }, [isOpen, cake, dynamicSizes]);
 
   // Handle escape key
   useEffect(() => {
@@ -107,16 +142,19 @@ export default function QuickOrderModal({
   const availableStock = isReadyToEat ? (cake.dailyStock ?? 0) : 10;
   const isSoldOut = isReadyToEat && availableStock <= 0;
 
-  const currentSize = dynamicSizes[selectedSizeIndex] || dynamicSizes[0] || SIZE_CONFIGS[0];
-  const unitPrice = cake.price + currentSize.extraPrice;
+  const currentSize =
+    dynamicSizes.find((s) => s.cm === selectedSizeCm) ||
+    dynamicSizes[0] ||
+    DEFAULT_SIZE_CONFIGS[0];
+  const unitPrice = isReadyToEat ? cake.price : cake.price + currentSize.extraPrice;
   const totalPrice = unitPrice * quantity;
 
   const buildConfiguredItem = () => {
-    const orderItemId = `${cake.id}-${currentSize.cm}-${Date.now()}`;
-    const displayName =
-      cake.mainCategory === "Snacks" || cake.mainCategory === "Snacks & Beverages"
-        ? cake.name
-        : `${cake.name} (${currentSize.label})`;
+    const itemSizeCm = isReadyToEat ? 16 : currentSize.cm;
+    const orderItemId = `${cake.id}-${isReadyToEat ? "rte" : itemSizeCm}-${Date.now()}`;
+    const displayName = isReadyToEat
+      ? cake.name
+      : `${cake.name} (${currentSize.cm}cm)`;
 
     const pairedAccessories =
       cake.accessories && cake.accessories.length > 0
@@ -133,11 +171,11 @@ export default function QuickOrderModal({
       quantity,
       fulfillmentType: cake.fulfillmentType,
       customization: {
-        size: currentSize.cm,
+        size: itemSizeCm,
         tiers: cake.mainCategory === "Wedding Cakes" ? 2 : 1,
         spongeFlavor: cake.flavor || "Artisanal Sponge & Chiffon",
         frostingColor: "",
-        letteringText: lettering.trim(),
+        letteringText: isReadyToEat ? "" : lettering.trim(),
         letteringColor: "#4C0816",
         toppers: [],
         accessories: pairedAccessories,
@@ -243,22 +281,21 @@ export default function QuickOrderModal({
               )}
             </div>
 
-            {/* Size selector (only if not Snacks) */}
-            {cake.mainCategory !== "Snacks" && cake.mainCategory !== "Snacks & Beverages" && (
+            {/* Size selector (PRE_ORDER only; READY_TO_EAT is fixed showcase portion) */}
+            {!isReadyToEat && (
               <div className="space-y-2">
                 <span className="text-xs font-bold text-[#71594D] uppercase tracking-wider block">
-                  {locale === "vi"
-                    ? "Chọn đường kính bánh & số người ăn:"
-                    : "Select Cake Diameter & Servings:"}
+                  Select Cake Diameter & Servings:
                 </span>
-                <div className="grid grid-cols-3 gap-2">
-                  {dynamicSizes.map((sz, idx) => {
-                    const isSelected = selectedSizeIndex === idx;
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {dynamicSizes.map((sz) => {
+                    const isSelected = currentSize.cm === sz.cm;
+                    const optionPrice = cake.price + sz.extraPrice;
                     return (
                       <button
-                        key={sz.label}
+                        key={sz.id || sz.cm}
                         type="button"
-                        onClick={() => setSelectedSizeIndex(idx)}
+                        onClick={() => setSelectedSizeCm(sz.cm)}
                         className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                           isSelected
                             ? "bg-[#fddccc]/80 border-[#7A3E2D] shadow-sm"
@@ -269,13 +306,12 @@ export default function QuickOrderModal({
                           {sz.cm}cm
                         </span>
                         <span className="text-[10px] text-[#71594D] block mt-0.5">
-                          {locale === "vi" ? sz.pax.replace("servings", "người") : sz.pax}
+                          {sz.pax}
                         </span>
-                        {sz.extraPrice > 0 && (
-                          <span className="text-[10px] text-[#4C0816] font-semibold block mt-0.5">
-                            +{sz.extraPrice.toLocaleString("vi-VN")} ₫
-                          </span>
-                        )}
+                        <span className="text-[10px] text-[#4C0816] font-semibold block mt-0.5 tabular-nums">
+                          {optionPrice.toLocaleString("vi-VN")} ₫
+                          {sz.extraPrice > 0 ? ` (+${sz.extraPrice.toLocaleString("vi-VN")})` : ""}
+                        </span>
                       </button>
                     );
                   })}
@@ -283,8 +319,8 @@ export default function QuickOrderModal({
               </div>
             )}
 
-            {/* Lettering on Cake */}
-            {cake.mainCategory !== "Snacks" && cake.mainCategory !== "Snacks & Beverages" && (
+            {/* Lettering on Cake (PRE_ORDER only) */}
+            {!isReadyToEat && (
               <div className="space-y-1.5">
                 <label
                   htmlFor="lettering-input"

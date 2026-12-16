@@ -155,7 +155,7 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
     orderData?.pay_status ||
     (payMethod === "COD" ? "PENDING" : "PAID")
   ).toUpperCase();
-  const isPaid = payStatus === "PAID";
+  const isPaid = payStatus === "PAID" || payStatus === "SUCCESS" || payStatus === "SETTLED";
   const isCod = payMethod === "COD" || payMethod === "COD_SALES_CHECKOUT";
 
   const payMethodLabel = isCod
@@ -195,6 +195,10 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
       await res.json();
       if (storeFallbackOrder) {
         approveSalesOrder(storeFallbackOrder.id, "BH-01 (Sales Staff)");
+      }
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("sales-refresh"));
+        window.dispatchEvent(new CustomEvent("admin-refresh"));
       }
       setApproveModal(false);
       alert(`Order #${orderCode} Approved successfully! ${isReadyToEat ? "Ready for Packaging & Handover." : "Dispatched to Kitchen Task Board."}`);
@@ -239,25 +243,33 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
     const targetId = orderData?.order_id || orderId;
     const reasonToSend = cancellationReason || "Atelier capacity constraint. Full refund issued.";
     try {
-      await fetch(`${apiBase}/sales/orders/${targetId}/reject`, {
+      const res = await fetch(`${apiBase}/sales/orders/${targetId}/reject`, {
         method: "POST",
         headers: getStaffAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ reason: reasonToSend }),
       });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(json?.detail || json?.message || "Failed to reject order.");
+        return;
+      }
       if (storeFallbackOrder) {
         rejectSalesOrder(storeFallbackOrder.id, reasonToSend);
       }
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("sales-refresh"));
+        window.dispatchEvent(new CustomEvent("admin-refresh"));
+      }
       setRejectModal(false);
-      alert(`Order #${orderCode} Rejected. Instant 100% refund triggered.`);
+      alert(
+        isPaid && !isCod
+          ? `Order #${orderCode} Rejected. Paid VietQR order marked REFUNDED and deducted from Sales & Admin Net Revenue.`
+          : `Order #${orderCode} Rejected and cancelled.`
+      );
       router.push("/sales/approvals?tab=rejected");
     } catch (err) {
       console.error("Reject API call failed:", err);
-      if (storeFallbackOrder) {
-        rejectSalesOrder(storeFallbackOrder.id, reasonToSend);
-      }
-      setRejectModal(false);
-      alert(`Order #${orderCode} Rejected.`);
-      router.push("/sales/approvals?tab=rejected");
+      alert("Network error rejecting order. Please check backend connection.");
     } finally {
       setIsSubmitting(false);
     }
@@ -1009,12 +1021,30 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
               </button>
             </div>
             <div className="p-3 rounded-xl bg-red-50 text-xs text-red-950 flex flex-col gap-1">
-              <span className="font-bold text-red-900">Immediate VietQR / Cash Reversal</span>
+              <span className="font-bold text-red-900">
+                {isPaid && !isCod
+                  ? "Immediate VietQR Refund & Revenue Rollback"
+                  : isPaid
+                  ? "Immediate Cash Refund & Revenue Rollback"
+                  : "Unpaid Order Cancellation (0 VND Refund)"}
+              </span>
               <p>
-                Rejecting will immediately refund{" "}
-                <strong>{grandTotal.toLocaleString("vi-VN")} VND</strong> to
-                customer&apos;s source account (TxID #{txId}) and notify{" "}
-                <strong>{customerEmail}</strong>.
+                {isPaid ? (
+                  <>
+                    Rejecting this paid order will mark the payment{" "}
+                    <strong>{grandTotal.toLocaleString("vi-VN")} VND</strong> as{" "}
+                    <strong>REFUNDED</strong>
+                    {txId ? ` (TxID #${txId})` : ""}, deduct it from Sales &amp; Admin Net
+                    Revenue immediately, and notify{" "}
+                    <strong>{customerEmail || "the customer"}</strong>.
+                  </>
+                ) : (
+                  <>
+                    Rejecting this unpaid order will cancel production, release the
+                    workshop slot, and notify{" "}
+                    <strong>{customerEmail || "the customer"}</strong>.
+                  </>
+                )}
               </p>
             </div>
             <div className="flex flex-col gap-1.5">

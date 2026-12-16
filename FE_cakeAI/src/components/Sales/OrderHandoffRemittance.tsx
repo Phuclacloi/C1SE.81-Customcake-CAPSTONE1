@@ -19,6 +19,8 @@ interface OrderHandoffItem {
   isPrepaid: boolean;
   paymentState?: "PAID_VIETQR" | "PAID_CASH" | "COD_PENDING";
   paymentMethod?: string;
+  payStatus?: string;
+  isCodDue?: boolean;
   prepaidTxId: string;
   chefName: string;
   letteringText: string;
@@ -28,6 +30,68 @@ interface OrderHandoffItem {
   boxPic?: string;
   isDispatched?: boolean;
   orderStatus?: string;
+}
+
+function normalizeMediaUrl(raw?: string | null): string {
+  if (!raw || typeof raw !== "string") return "";
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.includes(":9000/") || trimmed.includes("customcakeai-media")) return "";
+  if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") {
+        return `${parsed.pathname}${parsed.search}`;
+      }
+    } catch {
+      // Keep original
+    }
+    return trimmed;
+  }
+  if (trimmed.startsWith("data:image/") || trimmed.startsWith("/")) return trimmed;
+  return `/${trimmed}`;
+}
+
+function normalizeRemittanceItem(raw: any): OrderHandoffItem {
+  const payMethod = String(raw.pay_method ?? raw.paymentMethod ?? "").toUpperCase();
+  const payStatus = String(raw.pay_status ?? raw.payment_status ?? "").toUpperCase();
+  const rawState = String(raw.paymentState ?? "").toUpperCase();
+  const isPaidStatus = payStatus === "SUCCESS" || payStatus === "PAID" || payStatus === "SETTLED";
+  const isVietQr = payMethod.includes("VIETQR") || rawState === "PAID_VIETQR";
+  const isExplicitCashPaid =
+    rawState === "PAID_CASH" ||
+    ((payMethod === "CASH" || payMethod === "COUNTER_CASH") && isPaidStatus);
+  const isExplicitNotCodDue = raw.is_cod_due === false || raw.isCodDue === false;
+
+  const isVietQrPaid =
+    rawState === "PAID_VIETQR" ||
+    (isVietQr && (isPaidStatus || Boolean(raw.isPrepaid) || isExplicitNotCodDue));
+
+  const paymentState: "PAID_VIETQR" | "PAID_CASH" | "COD_PENDING" = isVietQrPaid
+    ? "PAID_VIETQR"
+    : isExplicitCashPaid
+    ? "PAID_CASH"
+    : rawState === "COD_PENDING" || (!isPaidStatus && !Boolean(raw.isPrepaid))
+    ? "COD_PENDING"
+    : isVietQr
+    ? "PAID_VIETQR"
+    : "PAID_CASH";
+
+  const isPrepaid = paymentState !== "COD_PENDING";
+  const rawCod = Number(raw.cod_due ?? raw.codAmount ?? 0);
+  const codAmount = isPrepaid ? 0 : Math.max(0, rawCod);
+
+  return {
+    ...raw,
+    codAmount,
+    grandTotal: Number(raw.grandTotal ?? raw.grand_total ?? rawCod ?? 0),
+    isPrepaid,
+    paymentState,
+    paymentMethod: payMethod || (paymentState === "PAID_VIETQR" ? "VIETQR" : "COD"),
+    payStatus,
+    isCodDue: !isPrepaid && codAmount > 0,
+    cakePic: normalizeMediaUrl(raw.cake_pic ?? raw.cakePic),
+    boxPic: normalizeMediaUrl(raw.box_pic ?? raw.boxPic),
+  };
 }
 
 interface RemittanceMetrics {
@@ -115,12 +179,13 @@ export const OrderHandoffRemittance: React.FC = () => {
       const res = await fetch(url, { cache: "no-store", headers: getAuthHeaders() });
       const json = await res.json();
       if (res.ok && json.status === 1 && Array.isArray(json.data)) {
-        setQueue(json.data);
-        if (json.data.length > 0) {
+        const normalizedQueue = json.data.map(normalizeRemittanceItem);
+        setQueue(normalizedQueue);
+        if (normalizedQueue.length > 0) {
           setSelectedOrder((prev) => {
-            if (!prev) return json.data[0];
-            const refreshed = json.data.find((d: OrderHandoffItem) => d.id === prev.id);
-            return refreshed || json.data[0];
+            if (!prev) return normalizedQueue[0];
+            const refreshed = normalizedQueue.find((d: OrderHandoffItem) => d.id === prev.id);
+            return refreshed || normalizedQueue[0];
           });
         } else {
           setSelectedOrder(null);
@@ -185,6 +250,10 @@ export const OrderHandoffRemittance: React.FC = () => {
       updateOrderStatus(selectedOrder.id, nextStatus);
       setHandoffSuccessMsg(`Order #${selectedOrder.orderCode} successfully confirmed and handed over! Receipt email dispatched.`);
       setToastMsg(`✓ Order #${selectedOrder.orderCode} completed & settled.`);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("sales-refresh"));
+        window.dispatchEvent(new CustomEvent("admin-refresh"));
+      }
       await Promise.all([fetchOverview(), fetchQueue()]);
       setTimeout(() => setToastMsg(""), 6000);
     } catch (err) {
@@ -470,7 +539,7 @@ export const OrderHandoffRemittance: React.FC = () => {
                     </span>
                   </td>
                   <td className="px-5 py-3.5 align-middle">
-                    {item.paymentState === "COD_PENDING" ? (
+                    {item.paymentState === "COD_PENDING" && item.codAmount > 0 ? (
                       <span className="inline-flex items-center gap-1 bg-[#FEF3C7] text-[#B45309] font-bold px-3 py-1 rounded-full text-xs whitespace-nowrap border border-[#FDE68A]">
                         <span className="material-symbols-outlined text-[14px]">pending</span> Collect COD: {Math.round(item.codAmount).toLocaleString("vi-VN")} VND
                       </span>
@@ -480,7 +549,7 @@ export const OrderHandoffRemittance: React.FC = () => {
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 bg-[#D8F3DC] text-[#2D6A4F] font-bold px-3 py-1 rounded-full text-xs whitespace-nowrap">
-                        <span className="material-symbols-outlined text-[14px]">check_circle</span> Pre-paid VietQR ({Math.round(item.grandTotal || 0).toLocaleString("vi-VN")} VND)
+                        <span className="material-symbols-outlined text-[14px]">check_circle</span> Paid (VietQR) • {Math.round(item.grandTotal || 0).toLocaleString("vi-VN")} VND
                       </span>
                     )}
                   </td>
@@ -590,36 +659,40 @@ export const OrderHandoffRemittance: React.FC = () => {
                 {/* Photo Box 1 */}
                 <div className="bg-surface-container rounded-xl p-3 border border-[#7A3E2D]/30 flex flex-col">
                   <div className="relative w-full h-40 rounded-lg overflow-hidden bg-surface-dim mb-2.5 group">
-                    <img
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      alt="Turntable view finished cake"
-                      src={selectedOrder.cakePic || "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600"}
-                    />
-                    <div className="absolute top-2.5 left-2.5 px-2 py-1 rounded bg-[#4C0816]/90 text-surface text-[11px] font-bold tracking-wide backdrop-blur-sm">
-                      TURNTABLE VIEW
-                    </div>
+                    {selectedOrder.cakePic ? (
+                      <img
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        alt="Cake"
+                        src={selectedOrder.cakePic}
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-xs text-[#71594D] bg-[#F9F2EE]">
+                        No cake photo uploaded
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-on-surface">Finished Cake</span>
-                    <span className="text-secondary text-[11px] truncate max-w-[200px]">{selectedOrder.cakeType}</span>
+                    <span className="font-bold text-on-surface">Cake</span>
                   </div>
                 </div>
 
                 {/* Photo Box 2 */}
                 <div className="bg-surface-container rounded-xl p-3 border border-[#7A3E2D]/30 flex flex-col">
                   <div className="relative w-full h-40 rounded-lg overflow-hidden bg-surface-dim mb-2.5 group">
-                    <img
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      alt="Luxury Presentation Box"
-                      src={selectedOrder.boxPic || "https://images.unsplash.com/photo-1586788680434-30d324b2d46f?w=600"}
-                    />
-                    <div className="absolute top-2.5 left-2.5 px-2 py-1 rounded bg-[#4C0816]/90 text-surface text-[11px] font-bold tracking-wide backdrop-blur-sm">
-                      PACKAGED &amp; SEALED
-                    </div>
+                    {selectedOrder.boxPic ? (
+                      <img
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        alt="Box"
+                        src={selectedOrder.boxPic}
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-xs text-[#71594D] bg-[#F9F2EE]">
+                        No box photo uploaded
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-on-surface">Presentation Packaging</span>
-                    <span className="text-secondary text-[11px] truncate max-w-[200px]">{selectedOrder.packagingType || "Standard Boutique Box"}</span>
+                    <span className="font-bold text-on-surface">Box</span>
                   </div>
                 </div>
               </div>
@@ -635,7 +708,7 @@ export const OrderHandoffRemittance: React.FC = () => {
                   <div className="flex items-center gap-2 mt-1">
                     {selectedOrder.paymentState === "PAID_VIETQR" ? (
                       <span className="inline-flex items-center gap-1 bg-[#D8F3DC] text-[#2D6A4F] px-2.5 py-0.5 rounded-full text-xs font-bold border border-[#B7E4C7]">
-                        <span className="material-symbols-outlined text-[14px]">account_balance</span> Pre-paid via VietQR Webhook
+                        <span className="material-symbols-outlined text-[14px]">account_balance</span> Paid (VietQR)
                       </span>
                     ) : selectedOrder.paymentState === "PAID_CASH" ? (
                       <span className="inline-flex items-center gap-1 bg-[#D8F3DC] text-[#2D6A4F] px-2.5 py-0.5 rounded-full text-xs font-bold border border-[#B7E4C7]">
@@ -654,7 +727,7 @@ export const OrderHandoffRemittance: React.FC = () => {
                 <div className="mt-3 pt-3 border-t border-[#7A3E2D]/20 flex items-center justify-between">
                   <span className="text-xs text-secondary font-semibold">COD Collection Due:</span>
                   <span className="font-price-numeric text-primary-container text-base font-bold">
-                    {Math.round(selectedOrder.codAmount).toLocaleString("vi-VN")} VND
+                    {selectedOrder.paymentState === "COD_PENDING" ? Math.round(selectedOrder.codAmount).toLocaleString("vi-VN") : "0"} VND
                   </span>
                 </div>
               </div>
@@ -715,9 +788,9 @@ export const OrderHandoffRemittance: React.FC = () => {
                     <span>
                       {submitting
                         ? "Processing..."
-                        : selectedOrder.codAmount > 0
+                        : selectedOrder.paymentState === "COD_PENDING" && selectedOrder.codAmount > 0
                         ? `Collect ${Math.round(selectedOrder.codAmount).toLocaleString("vi-VN")} đ & Complete Order`
-                        : "Confirm Handed Over & Complete Order"}
+                        : "Confirm Handoff & Complete Order"}
                     </span>
                     <span className="material-symbols-outlined text-[18px]">done_all</span>
                   </button>

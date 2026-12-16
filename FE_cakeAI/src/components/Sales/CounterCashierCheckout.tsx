@@ -164,23 +164,25 @@ export const CounterCashierCheckout: React.FC = () => {
       try {
         const pricingRes = await fetch(`${apiBase}/client/pricing-config`, { cache: "no-store" });
         const pricingJson = await pricingRes.json();
-        if (pricingJson.status === 1 && pricingJson.data?.sizes) {
-          const sizes = pricingJson.data.sizes;
-          const base16 = sizes.find((s: any) => Number(s.diameterCm) === 16)?.basePrice || 100000;
-          setDynamicSizeTiers(
-            SIZE_TIERS.map((t) => {
-              const matched = sizes.find((s: any) => Number(s.diameterCm) === t.cm);
-              const extra =
-                matched?.basePrice !== undefined
-                  ? Math.max(0, Number(matched.basePrice) - Number(base16))
-                  : t.extraPrice;
-              return {
-                ...t,
-                extraPrice: extra,
-                badge: extra > 0 ? `+${extra.toLocaleString("vi-VN")} VND` : "Base Tier",
-              };
-            })
-          );
+        if (pricingJson.status === 1 && Array.isArray(pricingJson.data?.sizes)) {
+          const activeSizes = pricingJson.data.sizes
+            .filter((s: any) => s && s.active !== false && Number(s.diameterCm) > 0)
+            .sort((a: any, b: any) => Number(a.diameterCm) - Number(b.diameterCm));
+          if (activeSizes.length > 0) {
+            const minBase = Math.min(...activeSizes.map((s: any) => Number(s.basePrice || 0)));
+            setDynamicSizeTiers(
+              activeSizes.map((s: any) => {
+                const cm = Number(s.diameterCm);
+                const extra = Math.max(0, Number(s.basePrice || 0) - minBase);
+                return {
+                  cm,
+                  label: s.label ? `${s.label} (${cm}cm)` : `Size ${cm}cm`,
+                  extraPrice: extra,
+                  badge: extra > 0 ? `+${extra.toLocaleString("vi-VN")} VND` : "Base Tier",
+                };
+              })
+            );
+          }
         }
       } catch {}
 
@@ -336,9 +338,11 @@ export const CounterCashierCheckout: React.FC = () => {
     if (errorMsg) setErrorMsg(null);
   };
 
+  const baseSizeCm = dynamicSizeTiers[0]?.cm || 16;
+
   const addItemToCart = (
     product: CounterProduct,
-    sizeCm = 16,
+    sizeCm = baseSizeCm,
     lettering = "",
     qtyToAdd = 1
   ) => {
@@ -347,10 +351,13 @@ export const CounterCashierCheckout: React.FC = () => {
 
     clearPendingQr();
 
-    const tierObj = dynamicSizeTiers.find((t) => t.cm === sizeCm) || dynamicSizeTiers[0];
-    const unitPrice = product.basePrice + tierObj.extraPrice;
+    const effectiveSizeCm = isLimitedStock ? baseSizeCm : sizeCm;
+    const tierObj = dynamicSizeTiers.find((t) => t.cm === effectiveSizeCm) || dynamicSizeTiers[0];
+    const unitPrice = isLimitedStock
+      ? product.basePrice
+      : product.basePrice + (tierObj?.extraPrice || 0);
     const cleanLettering = lettering.trim();
-    const lineKey = `${product.key}|sz:${sizeCm}|note:${cleanLettering.toLowerCase()}`;
+    const lineKey = `${product.key}|sz:${effectiveSizeCm}|note:${cleanLettering.toLowerCase()}`;
 
     setCart((prev) => {
       const existing = prev.find((i) => i.lineKey === lineKey);
@@ -374,10 +381,13 @@ export const CounterCashierCheckout: React.FC = () => {
           lineKey,
           itemType: "CAKE",
           cakeId: product.cakeId,
-          name: sizeCm !== 16 ? `${product.name} (${sizeCm}cm)` : product.name,
+          name:
+            !isLimitedStock && effectiveSizeCm !== baseSizeCm
+              ? `${product.name} (${effectiveSizeCm}cm)`
+              : product.name,
           unitPrice,
           qty: qtyToAdd,
-          selectedSizeCm: sizeCm,
+          selectedSizeCm: effectiveSizeCm,
           letteringText: cleanLettering,
           fulfillmentType: product.fulfillmentType,
           image: product.image,
@@ -413,7 +423,7 @@ export const CounterCashierCheckout: React.FC = () => {
 
   const openConfigModal = (product: CounterProduct) => {
     setConfigCake(product);
-    setConfigSizeCm(16);
+    setConfigSizeCm(baseSizeCm);
     setConfigLettering("");
     setConfigQty(1);
   };
@@ -1474,30 +1484,43 @@ export const CounterCashierCheckout: React.FC = () => {
             </div>
 
             <div className="space-y-2">
-              <label className="text-xs font-bold text-[#280006] block">1. Select Cake Size</label>
-              <div className="flex flex-col gap-1.5">
-                {dynamicSizeTiers.map((tier) => {
-                  const active = configSizeCm === tier.cm;
-                  const tierPrice = configCake.basePrice + tier.extraPrice;
-                  return (
-                    <button
-                      key={tier.cm}
-                      type="button"
-                      onClick={() => setConfigSizeCm(tier.cm)}
-                      className={`px-3 py-2 rounded-xl border text-left flex items-center justify-between text-xs cursor-pointer ${
-                        active
-                          ? "bg-[#fddccc]/80 border-[#7A3E2D] font-bold text-[#4C0816]"
-                          : "bg-[#FFF8F4] border-[#7A3E2D]/20 text-[#1D1B19]"
-                      }`}
-                    >
-                      <span>{tier.label}</span>
-                      <span className="font-mono">
-                        {tierPrice.toLocaleString("vi-VN")} đ ({tier.badge})
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+              <label className="text-xs font-bold text-[#280006] block">
+                {configCake.fulfillmentType === "READY_TO_EAT"
+                  ? "1. Showcase Takeaway Portion"
+                  : "1. Select Cake Size"}
+              </label>
+              {configCake.fulfillmentType === "READY_TO_EAT" ? (
+                <div className="px-3 py-2.5 rounded-xl border border-[#7A3E2D]/30 bg-[#FFF8F4] flex items-center justify-between text-xs">
+                  <span className="font-semibold text-[#4C0816]">Fixed Showcase Instant Takeaway</span>
+                  <span className="font-mono font-bold text-[#4C0816]">
+                    {configCake.basePrice.toLocaleString("vi-VN")} đ
+                  </span>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-1.5 max-h-44 overflow-y-auto pr-0.5">
+                  {dynamicSizeTiers.map((tier) => {
+                    const active = configSizeCm === tier.cm;
+                    const tierPrice = configCake.basePrice + tier.extraPrice;
+                    return (
+                      <button
+                        key={tier.cm}
+                        type="button"
+                        onClick={() => setConfigSizeCm(tier.cm)}
+                        className={`px-3 py-2 rounded-xl border text-left flex items-center justify-between text-xs cursor-pointer ${
+                          active
+                            ? "bg-[#fddccc]/80 border-[#7A3E2D] font-bold text-[#4C0816]"
+                            : "bg-[#FFF8F4] border-[#7A3E2D]/20 text-[#1D1B19]"
+                        }`}
+                      >
+                        <span>{tier.label}</span>
+                        <span className="font-mono">
+                          {tierPrice.toLocaleString("vi-VN")} đ ({tier.badge})
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             <div className="space-y-1.5">

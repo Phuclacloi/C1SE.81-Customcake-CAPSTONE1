@@ -101,8 +101,12 @@ export default function AdminCapacityManagementView() {
             return target;
           });
         }
+      } else {
+        setBannerMsg("Could not load baking capacity calendar from PostgreSQL.");
       }
-    } catch {}
+    } catch {
+      setBannerMsg("Network error loading baking capacity calendar.");
+    }
     setLoading(false);
   }, [viewYearMonth]);
 
@@ -120,7 +124,8 @@ export default function AdminCapacityManagementView() {
   }, [fetchCapacity]);
 
   const handleShiftMonth = (delta: number) => {
-    const base = viewYearMonth || { year: 2026, month: 11 };
+    const now = new Date();
+    const base = viewYearMonth || { year: now.getFullYear(), month: now.getMonth() + 1 };
     let nextMonth = base.month + delta;
     let nextYear = base.year;
     if (nextMonth < 1) {
@@ -193,6 +198,9 @@ export default function AdminCapacityManagementView() {
           }.`
         );
         setIsDayModalOpen(false);
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("admin-refresh"));
+        }
         await fetchCapacity();
       } else {
         setBannerMsg(json?.detail || json?.message || "Failed to save date override.");
@@ -222,6 +230,9 @@ export default function AdminCapacityManagementView() {
       if (res.ok && json.status === 1) {
         setBannerMsg("Updated default weekly capacity rules in PostgreSQL.");
         setIsRulesModalOpen(false);
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("admin-refresh"));
+        }
         await fetchCapacity();
       } else {
         setBannerMsg(json?.detail || json?.message || "Failed to save default weekly capacity.");
@@ -251,9 +262,12 @@ export default function AdminCapacityManagementView() {
       if (res.ok) {
         setBannerMsg(
           nextPause
-            ? "Emergency Store Pause ACTIVE — Web Checkout will block new orders (HTTP 429)."
+            ? "Emergency Store Pause ACTIVE — Web Checkout will block all new orders."
             : "Emergency Store Pause lifted — Web Checkout is accepting orders."
         );
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("admin-refresh"));
+        }
         await fetchCapacity();
       } else {
         const json = await res.json().catch(() => ({}));
@@ -419,7 +433,7 @@ export default function AdminCapacityManagementView() {
               <span className="material-symbols-outlined text-[16px]">chevron_left</span>
             </button>
             <h2 className="font-headline text-base font-bold text-[#280006]">
-              Monthly Baking Capacity Calendar — {data?.month_label || "November 2026"}
+              Monthly Baking Capacity Calendar — {data?.month_label || "Current Month"}
             </h2>
             <button
               type="button"
@@ -645,7 +659,7 @@ export default function AdminCapacityManagementView() {
                     <span>
                       {selfTestResult.allowed
                         ? "✓ WEB CHECKOUT: OPEN"
-                        : "✕ WEB CHECKOUT: BLOCKED (HTTP 429)"}
+                        : "✕ WEB CHECKOUT: BLOCKED"}
                     </span>
                     <span className="font-mono text-xs">
                       {selfTestResult.booked}/{selfTestResult.maxCap}

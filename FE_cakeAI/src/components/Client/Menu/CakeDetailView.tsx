@@ -19,38 +19,74 @@ export interface CakeDetailViewProps {
 }
 
 interface SizeOption {
+  id: string;
   cm: number;
   label: string;
   pax: string;
   weight: string;
   extraPrice: number;
-  badge?: string;
+  badge: string;
 }
 
-const SIZE_OPTIONS: SizeOption[] = [
+function getSizeMeta(cm: number, rawLabel?: string, rawServings?: string): { pax: string; weight: string; label: string } {
+  const defaultMeta: Record<number, { pax: string; weight: string }> = {
+    16: { pax: "4–6 servings", weight: "Standard 3-layer • 1.1 kg" },
+    20: { pax: "8–10 servings", weight: "Large party tier • 1.6 kg" },
+    24: { pax: "12–15 servings", weight: "Celebration feast • 2.3 kg" },
+    28: { pax: "16–20 servings", weight: "Grand celebration • 3.0 kg" },
+  };
+  const meta = defaultMeta[cm] || {
+    pax: rawServings || `${Math.max(2, Math.round(cm * 0.4))}–${Math.max(4, Math.round(cm * 0.6))} servings`,
+    weight: "Artisanal 3-layer celebration cake",
+  };
+  const cleanRaw = (rawLabel || "").trim();
+  const baseLabel = cleanRaw
+    ? cleanRaw.includes(String(cm))
+      ? cleanRaw
+      : `${cleanRaw} (${cm}cm)`
+    : `Size ${cm}cm`;
+  const label = baseLabel.includes("serving") || baseLabel.includes("people") || baseLabel.includes("pax")
+    ? baseLabel
+    : `${baseLabel} (${meta.pax})`;
+  return { pax: meta.pax, weight: meta.weight, label };
+}
+
+const DEFAULT_SIZE_OPTIONS: SizeOption[] = [
   {
+    id: "size-16",
     cm: 16,
-    label: "Size 16cm (4–6 people)",
+    label: "Size 16cm (4–6 servings)",
     pax: "4–6 servings",
     weight: "Standard 3-layer • 1.1 kg",
     extraPrice: 0,
     badge: "Base Tier",
   },
   {
+    id: "size-20",
     cm: 20,
-    label: "Size 20cm (8–10 people)",
+    label: "Size 20cm (8–10 servings)",
     pax: "8–10 servings",
     weight: "Large party tier • 1.6 kg",
     extraPrice: 20000,
     badge: "+20,000 VND",
   },
   {
+    id: "size-24",
     cm: 24,
-    label: "Size 24cm (12–15 people)",
+    label: "Size 24cm (12–15 servings)",
     pax: "12–15 servings",
     weight: "Celebration feast • 2.3 kg",
     extraPrice: 40000,
     badge: "+40,000 VND",
+  },
+  {
+    id: "size-28",
+    cm: 28,
+    label: "Size 28cm (16–20 servings)",
+    pax: "16–20 servings",
+    weight: "Grand celebration • 3.0 kg",
+    extraPrice: 60000,
+    badge: "+60,000 VND",
   },
 ];
 
@@ -86,7 +122,7 @@ export default function CakeDetailView({
   } = useCakeRecommendation(allCakesList, undefined, currentCake.id);
 
   const [liveCake, setLiveCake] = useState<Partial<MenuCakeItem> | null>(null);
-  const [dynamicSizeOptions, setDynamicSizeOptions] = useState<SizeOption[]>(SIZE_OPTIONS);
+  const [dynamicSizeOptions, setDynamicSizeOptions] = useState<SizeOption[]>(DEFAULT_SIZE_OPTIONS);
 
   useEffect(() => {
     const apiBase =
@@ -94,25 +130,44 @@ export default function CakeDetailView({
 
     const fetchPricingConfig = async () => {
       try {
-        const res = await fetch(`${apiBase}/client/pricing-config`, { cache: "no-store" });
+        let res = await fetch(`${apiBase}/client/pricing-config`, { cache: "no-store" });
+        if (!res.ok) {
+          res = await fetch(`${apiBase}/pricing`, { cache: "no-store" });
+        }
         const json = await res.json();
-        if (json.status === 1 && json.data?.sizes) {
-          const sizes = json.data.sizes;
-          const base16 = sizes.find((s: any) => Number(s.diameterCm) === 16)?.basePrice || 100000;
-          setDynamicSizeOptions(
-            SIZE_OPTIONS.map((sz) => {
-              const matched = sizes.find((s: any) => Number(s.diameterCm) === sz.cm);
-              const extra =
-                matched?.basePrice !== undefined
-                  ? Math.max(0, Number(matched.basePrice) - Number(base16))
-                  : sz.extraPrice;
-              return {
-                ...sz,
-                extraPrice: extra,
-                badge: extra > 0 ? `+${extra.toLocaleString("vi-VN")} VND` : "Base Tier",
-              };
-            })
-          );
+        const rawSizes = json.data?.sizes || json.data?.matrix?.sizes;
+        if (json.status === 1 && Array.isArray(rawSizes)) {
+          const activeSizes = rawSizes
+            .filter(
+              (s: any) =>
+                s &&
+                s.active !== false &&
+                Number(s.diameterCm) > 0 &&
+                Number.isFinite(Number(s.basePrice))
+            )
+            .sort((a: any, b: any) => Number(a.diameterCm) - Number(b.diameterCm));
+
+          if (activeSizes.length > 0) {
+            const minBaseSizePrice = Math.min(
+              ...activeSizes.map((s: any) => Number(s.basePrice))
+            );
+            setDynamicSizeOptions(
+              activeSizes.map((s: any) => {
+                const cm = Number(s.diameterCm);
+                const extra = Math.max(0, Number(s.basePrice) - minBaseSizePrice);
+                const meta = getSizeMeta(cm, s.label, s.servings);
+                return {
+                  id: String(s.id || `size-${cm}`),
+                  cm,
+                  label: meta.label,
+                  pax: meta.pax,
+                  weight: meta.weight,
+                  extraPrice: extra,
+                  badge: extra > 0 ? `+${extra.toLocaleString("vi-VN")} VND` : "Base Tier",
+                };
+              })
+            );
+          }
         }
       } catch (err) {
         console.warn("Failed to fetch live pricing matrix for cake sizes:", err);
@@ -121,10 +176,11 @@ export default function CakeDetailView({
 
     fetchPricingConfig();
     window.addEventListener("pricing-updated", fetchPricingConfig);
+    window.addEventListener("focus", fetchPricingConfig);
 
     const fetchLive = async () => {
       try {
-        const res = await fetch(`${apiBase}/client/catalog/cakes`);
+        const res = await fetch(`${apiBase}/client/catalog/cakes`, { cache: "no-store" });
         const json = await res.json();
         if (json.status === 1 && Array.isArray(json.data) && json.data.length > 0) {
           const liveCakes: MenuCakeItem[] = json.data
@@ -228,6 +284,7 @@ export default function CakeDetailView({
     fetchLive();
     return () => {
       window.removeEventListener("pricing-updated", fetchPricingConfig);
+      window.removeEventListener("focus", fetchPricingConfig);
     };
   }, [cakeId]);
 
@@ -278,7 +335,7 @@ export default function CakeDetailView({
     }
     return galleryImages[idx]?.src || FALLBACK_CAKE;
   };
-  const [selectedSizeIndex, setSelectedSizeIndex] = useState(0);
+  const [selectedSizeCm, setSelectedSizeCm] = useState<number>(16);
   const [lettering, setLettering] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [isAddedSuccess, setIsAddedSuccess] = useState(false);
@@ -372,12 +429,16 @@ export default function CakeDetailView({
     };
   }, [isLightboxOpen]);
 
-  const selectedSize = dynamicSizeOptions[selectedSizeIndex] || dynamicSizeOptions[0] || SIZE_OPTIONS[0];
-  const unitPrice = cake.price + selectedSize.extraPrice;
+  const selectedSize =
+    dynamicSizeOptions.find((s) => s.cm === selectedSizeCm) ||
+    dynamicSizeOptions[0] ||
+    DEFAULT_SIZE_OPTIONS[0];
+  const unitPrice = isReadyToEat ? cake.price : cake.price + selectedSize.extraPrice;
   const totalPrice = unitPrice * quantity;
 
   const buildDetailOrderItem = () => {
-    const orderItemId = `${cake.id}-${selectedSize.cm}-${Date.now()}`;
+    const itemSizeCm = isReadyToEat ? 16 : selectedSize.cm;
+    const orderItemId = `${cake.id}-${isReadyToEat ? "rte" : itemSizeCm}-${Date.now()}`;
     const pairedAccessories =
       cake.accessories && cake.accessories.length > 0
         ? cake.accessories.map((a: any) => a.name)
@@ -390,17 +451,17 @@ export default function CakeDetailView({
       id: orderItemId,
       cakeId: cake.id,
       category: cake.mainCategory,
-      cakeName: `${cake.name} (${selectedSize.cm}cm)`,
+      cakeName: isReadyToEat ? cake.name : `${cake.name} (${selectedSize.cm}cm)`,
       cakeImage: cake.img,
       price: unitPrice,
       quantity,
       fulfillmentType: effectiveFulfillmentType,
       customization: {
-        size: selectedSize.cm,
+        size: itemSizeCm,
         tiers: cake.mainCategory === "Wedding Cakes" ? 2 : 1,
         spongeFlavor: cake.flavor || "Artisanal Sponge & Chiffon",
         frostingColor: "",
-        letteringText: lettering.trim(),
+        letteringText: isReadyToEat ? "" : lettering.trim(),
         letteringColor: "#4C0816",
         toppers: [],
         accessories: pairedAccessories,
@@ -705,135 +766,158 @@ export default function CakeDetailView({
                   </p>
                 </div>
 
-                {/* Section 1: Choose Size & Servings */}
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-bold text-[#280006]">
-                      {t.menu.selectCakeSize}
-                    </span>
-                    <span className="text-[11px] font-bold text-[#71594D] uppercase tracking-wider">
-                      {locale === "vi" ? "Kích thước chuẩn" : "Atelier Scale"}
-                    </span>
-                  </div>
+                {/* Section 1: Showcase Portion (READY_TO_EAT) or Dynamic Size Selection (PRE_ORDER) */}
+                {isReadyToEat ? (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-bold text-[#280006]">
+                        1. Showcase Portion & Availability
+                      </span>
+                      <span className="text-[11px] font-bold text-[#71594D] uppercase tracking-wider">
+                        Instant Takeaway
+                      </span>
+                    </div>
 
-                  <div className="flex flex-col gap-2.5">
-                    {dynamicSizeOptions.map((sz, idx) => {
-                      const isSelected = selectedSizeIndex === idx;
-                      const szPrice = cake.price + sz.extraPrice;
-                      return (
-                        <button
-                          key={sz.cm}
-                          type="button"
-                          onClick={() => setSelectedSizeIndex(idx)}
-                          className={`flex items-center justify-between p-4 rounded-2xl border text-left transition-all cursor-pointer ${
-                            isSelected
-                              ? "bg-[#fddccc]/80 border-[#7A3E2D] shadow-sm"
-                              : "bg-[#FFF8F4]/50 border-[#7A3E2D]/20 hover:border-[#4C0816]"
-                          }`}
-                        >
-                          <div className="flex items-center gap-3">
-                            <div
-                              className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
-                                isSelected ? "bg-[#4C0816]" : "bg-[#EDCDBE]"
-                              }`}
-                            >
-                              <Icon
-                                name="check"
-                                className={`text-[14px] ${
-                                  isSelected ? "text-white" : "text-transparent"
+                    <div className="flex items-center justify-between p-4 rounded-2xl border border-[#7A3E2D] bg-[#fddccc]/60 shadow-sm">
+                      <div className="flex items-center gap-3">
+                        <div className="w-5 h-5 rounded-full flex items-center justify-center shrink-0 bg-[#4C0816]">
+                          <Icon name="check" className="text-[14px] text-white" />
+                        </div>
+                        <div>
+                          <span className="font-bold text-sm text-[#280006] block">
+                            Showcase Instant Takeaway Portion
+                          </span>
+                          <span className="text-xs text-[#71594D] block mt-0.5">
+                            {cake.size && !cake.size.toLowerCase().includes("16cm")
+                              ? cake.size
+                              : "Ready-to-eat chilled showcase portion"}
+                            {" • "}
+                            <span className={effectiveDailyStock > 0 ? "text-emerald-800 font-semibold" : "text-rose-700 font-semibold"}>
+                              {effectiveDailyStock > 0
+                                ? `${effectiveDailyStock} available today`
+                                : "Sold out today"}
+                            </span>
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="text-right shrink-0 ml-3">
+                        <span className="font-bold text-sm text-[#4C0816] tabular-nums block">
+                          {cake.price.toLocaleString("vi-VN")} ₫
+                        </span>
+                        <span className="text-[10px] font-semibold text-[#71594D] uppercase block">
+                          Fixed Price
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-bold text-[#280006]">
+                        1. Select Cake Size
+                      </span>
+                      <span className="text-[11px] font-bold text-[#71594D] uppercase tracking-wider">
+                        Atelier Scale
+                      </span>
+                    </div>
+
+                    <div className="flex flex-col gap-2.5">
+                      {dynamicSizeOptions.map((sz) => {
+                        const isSelected = selectedSize.cm === sz.cm;
+                        const szPrice = cake.price + sz.extraPrice;
+                        return (
+                          <button
+                            key={sz.id || sz.cm}
+                            type="button"
+                            onClick={() => setSelectedSizeCm(sz.cm)}
+                            className={`flex items-center justify-between p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                              isSelected
+                                ? "bg-[#fddccc]/80 border-[#7A3E2D] shadow-sm"
+                                : "bg-[#FFF8F4]/50 border-[#7A3E2D]/20 hover:border-[#4C0816]"
+                            }`}
+                          >
+                            <div className="flex items-center gap-3">
+                              <div
+                                className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${
+                                  isSelected ? "bg-[#4C0816]" : "bg-[#EDCDBE]"
                                 }`}
-                              />
+                              >
+                                <Icon
+                                  name="check"
+                                  className={`text-[14px] ${
+                                    isSelected ? "text-white" : "text-transparent"
+                                  }`}
+                                />
+                              </div>
+                              <div>
+                                <span className="font-bold text-sm text-[#280006] block">
+                                  {sz.label}
+                                </span>
+                                <span className="text-xs text-[#71594D] block mt-0.5">
+                                  {sz.weight}
+                                </span>
+                              </div>
                             </div>
-                            <div>
-                              <span className="font-bold text-sm text-[#280006] block">
-                                {locale === "vi"
-                                  ? sz.label
-                                      .replace("Size ", "Cỡ ")
-                                      .replace("people", "người")
-                                  : sz.label}
+
+                            <div className="text-right shrink-0 ml-3">
+                              <span className="font-bold text-sm text-[#4C0816] tabular-nums block">
+                                {szPrice.toLocaleString("vi-VN")} ₫
                               </span>
-                              <span className="text-xs text-[#71594D] block mt-0.5">
-                                {locale === "vi"
-                                  ? sz.weight
-                                      .replace("Standard 3-layer", "3 lớp cốt tiêu chuẩn")
-                                      .replace("Large party tier", "Cỡ tiệc lớn")
-                                      .replace("Celebration feast", "Cỡ tiệc đại gia đình")
-                                  : sz.weight}
+                              <span className="text-[10px] font-semibold text-[#71594D] uppercase block">
+                                {sz.badge}
                               </span>
                             </div>
-                          </div>
+                          </button>
+                        );
+                      })}
+                    </div>
 
-                          <div className="text-right">
-                            <span className="font-bold text-sm text-[#4C0816] tabular-nums block">
-                              {szPrice.toLocaleString("vi-VN")} ₫
-                            </span>
-                            <span className="text-[10px] font-semibold text-[#71594D] uppercase block">
-                              {locale === "vi" && sz.badge === "Base Tier"
-                                ? "Tiêu chuẩn"
-                                : sz.badge}
-                            </span>
-                          </div>
-                        </button>
-                      );
-                    })}
+                    <p className="text-xs text-[#71594D] flex items-center gap-1.5 pt-1">
+                      <Icon name="info" className="text-[16px] text-[#C9A45C]" />
+                      <span>
+                        Recommended: Base {dynamicSizeOptions[0]?.cm || 16}cm is ideal for intimate family gatherings.
+                      </span>
+                    </p>
                   </div>
+                )}
 
-                  <p className="text-xs text-[#71594D] flex items-center gap-1.5 pt-1">
-                    <Icon name="info" className="text-[16px] text-[#C9A45C]" />
-                    <span>
-                      {locale === "vi"
-                        ? "Gợi ý: Cỡ 16cm rất vừa cho tiệc gia đình ấm cúng từ 4 đến 6 người."
-                        : "Recommended: Size 16cm is ideal for intimate family gatherings of 4 to 6 people."}
-                    </span>
-                  </p>
-                </div>
-
-                {/* Section 2: Complimentary Board Lettering */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label
-                      htmlFor="cake-lettering-input"
-                      className="text-sm font-bold text-[#280006]"
-                    >
-                      {locale === "vi"
-                        ? "2. Chữ viết trên bánh (Miễn phí)"
-                        : "2. Board Lettering (Free)"}
-                    </label>
-                    <span className="text-[11px] font-bold text-[#C9A45C] uppercase tracking-wide">
-                      {locale === "vi" ? "Tặng kèm" : "Included"}
-                    </span>
+                {/* Section 2: Complimentary Board Lettering (Pre-Order only) */}
+                {!isReadyToEat && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label
+                        htmlFor="cake-lettering-input"
+                        className="text-sm font-bold text-[#280006]"
+                      >
+                        2. Board Lettering (Free)
+                      </label>
+                      <span className="text-[11px] font-bold text-[#C9A45C] uppercase tracking-wide">
+                        Included
+                      </span>
+                    </div>
+                    <input
+                      id="cake-lettering-input"
+                      type="text"
+                      maxLength={35}
+                      value={lettering}
+                      onChange={(e) => setLettering(e.target.value)}
+                      placeholder="e.g., Happy Birthday Minh"
+                      className="w-full h-11 px-4 rounded-xl border border-[#7A3E2D]/25 text-xs text-[#1D1B19] placeholder:text-[#877273] focus:outline-none focus:border-[#4C0816] focus:ring-1 focus:ring-[#C9A45C]"
+                    />
+                    <div className="flex justify-between items-center text-[#71594D] text-[11px] px-1">
+                      <span>Piped with white chocolate cream</span>
+                      <span>{lettering.length}/35 characters</span>
+                    </div>
                   </div>
-                  <input
-                    id="cake-lettering-input"
-                    type="text"
-                    maxLength={35}
-                    value={lettering}
-                    onChange={(e) => setLettering(e.target.value)}
-                    placeholder={
-                      locale === "vi"
-                        ? "VD: Chúc Mừng Sinh Nhật Minh"
-                        : "e.g., Happy Birthday Minh"
-                    }
-                    className="w-full h-11 px-4 rounded-xl border border-[#7A3E2D]/25 text-xs text-[#1D1B19] placeholder:text-[#877273] focus:outline-none focus:border-[#4C0816] focus:ring-1 focus:ring-[#C9A45C]"
-                  />
-                  <div className="flex justify-between items-center text-[#71594D] text-[11px] px-1">
-                    <span>
-                      {locale === "vi"
-                        ? "Viết bằng kem sô-cô-la trắng"
-                        : "Piped with white chocolate cream"}
-                    </span>
-                    <span>
-                      {lettering.length}/35 {locale === "vi" ? "ký tự" : "characters"}
-                    </span>
-                  </div>
-                </div>
+                )}
 
-                {/* Section 3: Included Celebration Kit & Accessories */}
+                {/* Included Celebration Kit & Accessories */}
                 <div className="space-y-2 pt-1">
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-bold text-[#280006] block">
-                      {locale === "vi"
-                        ? "3. Bộ phụ kiện đi kèm"
+                      {isReadyToEat
+                        ? "2. Celebration Kit & Accessories"
                         : "3. Celebration Kit & Accessories"}
                     </span>
                     <span className="text-[10px] font-bold text-[#C9A45C] bg-[#FFF8F4] px-2 py-0.5 rounded border border-[#7A3E2D]/20">

@@ -32,6 +32,129 @@ def _restore_ready_to_eat_stock(cur, order_id_str: str) -> None:
     )
 
 
+def _ensure_payments_refund_constraint(cur) -> None:
+    """Idempotently allow 'REFUNDED' in payments.pay_status CHECK constraint."""
+    try:
+        cur.execute("SAVEPOINT sp_pay_status_chk;")
+        cur.execute(
+            """
+            SELECT pg_get_constraintdef(c.oid) AS def
+            FROM pg_constraint c
+            JOIN pg_class t ON c.conrelid = t.oid
+            WHERE t.relname = 'payments' AND c.conname = 'payments_pay_status_check'
+            LIMIT 1;
+            """
+        )
+        row = cur.fetchone()
+        cdef = str((row or {}).get("def") or "")
+        if "REFUNDED" not in cdef:
+            cur.execute("ALTER TABLE payments DROP CONSTRAINT IF EXISTS payments_pay_status_check;")
+            cur.execute(
+                """
+                ALTER TABLE payments ADD CONSTRAINT payments_pay_status_check CHECK (
+                    pay_status IN ('PENDING', 'UNPAID', 'SUCCESS', 'PAID', 'FAILED', 'REFUNDED')
+                );
+                """
+            )
+        cur.execute("RELEASE SAVEPOINT sp_pay_status_chk;")
+    except Exception:
+        cur.execute("ROLLBACK TO SAVEPOINT sp_pay_status_chk;")
+
+
+def _refund_order_payments(cur, order_id_str: str) -> float:
+    """Mark any settled payments for a rejected order as REFUNDED and void pending rows."""
+    _ensure_payments_refund_constraint(cur)
+    cur.execute(
+        """
+        SELECT COALESCE(SUM(amount), 0) AS paid_sum
+        FROM payments
+        WHERE order_id = %s::uuid AND pay_status IN ('SUCCESS', 'PAID');
+        """,
+        (str(order_id_str),),
+    )
+    row = cur.fetchone()
+    refunded_amt = float((row or {}).get("paid_sum") or 0.0)
+    if refunded_amt > 0:
+        cur.execute(
+            """
+            UPDATE payments
+            SET pay_status = 'REFUNDED'
+            WHERE order_id = %s::uuid AND pay_status IN ('SUCCESS', 'PAID');
+            """,
+            (str(order_id_str),),
+        )
+    cur.execute(
+        """
+        UPDATE payments
+        SET pay_status = 'FAILED'
+        WHERE order_id = %s::uuid AND pay_status IN ('PENDING', 'UNPAID');
+        """,
+        (str(order_id_str),),
+    )
+    return refunded_amt
+
+
+def _resolve_payment_summary(
+    order_status: Optional[str],
+    raw_pay_status: Optional[str],
+    raw_pay_method: Optional[str],
+    sepay_tx_id: Optional[str],
+    grand_total: float,
+) -> Dict[str, Any]:
+    """Normalize payment method, settlement state, and COD due amount across Sales views."""
+    st_upper = str(order_status or "").upper().strip()
+    p_stat = str(raw_pay_status or "").upper().strip()
+    p_meth = str(raw_pay_method or "").upper().strip()
+    tx_str = str(sepay_tx_id or "").strip()
+    has_sepay_tx = bool(tx_str) and not tx_str.upper().startswith("COD-")
+    is_vietqr = ("VIETQR" in p_meth) or ("SEPAY" in p_meth) or has_sepay_tx
+
+    if p_stat == "REFUNDED":
+        return {
+            "pay_method": "VIETQR" if is_vietqr else (p_meth or "COD"),
+            "raw_pay_method": raw_pay_method or ("VIETQR_SEPAY" if is_vietqr else "COD"),
+            "pay_status": "REFUNDED",
+            "payment_status": "REFUNDED",
+            "payment_state": "REFUNDED",
+            "is_settled": False,
+            "is_vietqr": is_vietqr,
+            "cod_due": 0.0,
+            "is_cod_due": False,
+        }
+
+    is_cancelled = st_upper in ("CANCELLED", "REJECTED")
+    is_settled = p_stat in ("SUCCESS", "PAID") or (
+        st_upper == "PAID_PENDING_APPROVAL" and p_meth not in ("COD", "CASH")
+    )
+    if is_settled:
+        norm_method = "VIETQR" if is_vietqr else ("CASH" if p_meth in ("CASH", "COD", "COD_SALES_CHECKOUT", "") else p_meth)
+        return {
+            "pay_method": norm_method,
+            "raw_pay_method": raw_pay_method or ("VIETQR_SEPAY" if is_vietqr else "CASH"),
+            "pay_status": p_stat if p_stat in ("SUCCESS", "PAID") else "SUCCESS",
+            "payment_status": "PAID",
+            "payment_state": "PAID_VIETQR" if is_vietqr else "PAID_CASH",
+            "is_settled": True,
+            "is_vietqr": is_vietqr,
+            "cod_due": 0.0,
+            "is_cod_due": False,
+        }
+
+    cod_due = 0.0 if is_cancelled else float(grand_total or 0.0)
+    norm_method = "VIETQR" if (is_vietqr and p_meth != "COD") else "COD"
+    return {
+        "pay_method": norm_method,
+        "raw_pay_method": raw_pay_method or "COD",
+        "pay_status": p_stat or "PENDING",
+        "payment_status": "CANCELLED" if is_cancelled else (p_stat or "PENDING"),
+        "payment_state": "COD_PENDING",
+        "is_settled": False,
+        "is_vietqr": is_vietqr,
+        "cod_due": cod_due,
+        "is_cod_due": cod_due > 0,
+    }
+
+
 class PricingCalculateRequest(BaseModel):
     diameter_cm: float = Field(20.0, ge=12.0, le=45.0)
     tiers: int = Field(1, ge=1, le=4)
@@ -132,9 +255,10 @@ def get_sales_dashboard_overview():
                         WHERE o.order_status IN ('READY_FOR_HANDOFF', 'READY_FOR_PICKUP', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY')
                     ), 0) as handoff_amount
                 FROM orders o
-                WHERE NOT EXISTS (
-                    SELECT 1 FROM payments ps WHERE ps.order_id = o.order_id AND ps.pay_status = 'SUCCESS'
-                )
+                WHERE o.order_status NOT IN ('CANCELLED', 'REJECTED')
+                  AND NOT EXISTS (
+                    SELECT 1 FROM payments ps WHERE ps.order_id = o.order_id AND ps.pay_status IN ('SUCCESS', 'PAID', 'REFUNDED')
+                  )
                 AND (
                     o.order_status IN ('APPROVED_FOR_PRODUCTION', 'BAKING', 'DECORATING', 'READY_FOR_HANDOFF', 'READY_FOR_PICKUP', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY')
                     OR (o.order_status = 'SUBMITTED' AND EXISTS (
@@ -152,15 +276,17 @@ def get_sales_dashboard_overview():
             cur.execute(
                 """
                 SELECT
-                    COALESCE(SUM(amount) FILTER (
-                        WHERE DATE(created_at AT TIME ZONE 'Asia/Bangkok') = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bangkok')::date
+                    COALESCE(SUM(p.amount) FILTER (
+                        WHERE DATE(p.created_at AT TIME ZONE 'Asia/Bangkok') = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bangkok')::date
                     ), 0) as today_total,
                     COUNT(*) FILTER (
-                        WHERE DATE(created_at AT TIME ZONE 'Asia/Bangkok') = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bangkok')::date
+                        WHERE DATE(p.created_at AT TIME ZONE 'Asia/Bangkok') = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bangkok')::date
                     ) as today_orders,
-                    COALESCE(SUM(amount), 0) as all_time_total
-                FROM payments
-                WHERE pay_status = 'SUCCESS';
+                    COALESCE(SUM(p.amount), 0) as all_time_total
+                FROM payments p
+                JOIN orders o ON p.order_id = o.order_id
+                WHERE p.pay_status IN ('SUCCESS', 'PAID')
+                  AND o.order_status NOT IN ('CANCELLED', 'REJECTED');
                 """
             )
             sales_row = cur.fetchone()
@@ -180,7 +306,7 @@ def get_sales_dashboard_overview():
                        COALESCE(oi.image_url, s.concept_img_url, c.image_url) as image_url,
                        COALESCE(oi.cake_name, s.prompt_text, c.cake_name, 'Personalized Artisanal Cake') as ai_prompt,
                        b.canvas_data,
-                       p.pay_method, p.pay_status
+                       p.pay_method, p.pay_status, p.sepay_tx_id
                 FROM orders o
                 LEFT JOIN users u ON o.user_id = u.user_id
                 LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
@@ -194,10 +320,10 @@ def get_sales_dashboard_overview():
                 ) oi ON true
                 LEFT JOIN cakes c ON oi.cake_id = c.cake_id
                 LEFT JOIN LATERAL (
-                    SELECT p1.pay_method, p1.pay_status
+                    SELECT p1.pay_method, p1.pay_status, p1.sepay_tx_id
                     FROM payments p1
                     WHERE p1.order_id = o.order_id
-                    ORDER BY p1.created_at DESC
+                    ORDER BY CASE WHEN p1.pay_status IN ('SUCCESS', 'PAID') THEN 0 ELSE 1 END, p1.created_at DESC
                     LIMIT 1
                 ) p ON true
                 WHERE (o.order_status = 'PAID_PENDING_APPROVAL' OR (o.order_status = 'SUBMITTED' AND (p.pay_method = 'COD' OR o.blueprint_id IS NOT NULL OR o.created_at >= '2026-11-12 00:00:00+07')))
@@ -209,9 +335,19 @@ def get_sales_dashboard_overview():
             for o in priority_orders:
                 o["order_id"] = str(o["order_id"])
                 o["grand_total"] = float(o["grand_total"])
-                o["pay_method"] = o.get("pay_method") or ("COD" if o.get("order_status") == "SUBMITTED" else "VIETQR_SEPAY")
-                o["pay_status"] = o.get("pay_status") or ("PENDING" if o.get("order_status") == "SUBMITTED" else "PAID")
-                o["is_cod"] = (o["pay_method"] == "COD" or (o.get("order_status") == "SUBMITTED" and not o.get("pay_status")))
+                ps = _resolve_payment_summary(
+                    o.get("order_status"),
+                    o.get("pay_status"),
+                    o.get("pay_method"),
+                    o.get("sepay_tx_id"),
+                    o["grand_total"],
+                )
+                o["pay_method"] = ps["pay_method"]
+                o["pay_status"] = ps["pay_status"]
+                o["payment_status"] = ps["payment_status"]
+                o["is_cod"] = ps["is_cod_due"]
+                o["cod_due"] = ps["cod_due"]
+                o["is_cod_due"] = ps["is_cod_due"]
 
     return ApiResponse.success(
         data={
@@ -257,7 +393,13 @@ def get_sales_orders(
                 JOIN users u ON o.user_id = u.user_id
                 LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
                 LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
-                LEFT JOIN payments p ON o.order_id = p.order_id
+                LEFT JOIN LATERAL (
+                    SELECT p1.pay_status, p1.pay_method, p1.sepay_tx_id
+                    FROM payments p1
+                    WHERE p1.order_id = o.order_id
+                    ORDER BY CASE WHEN p1.pay_status IN ('SUCCESS', 'PAID') THEN 0 ELSE 1 END, p1.created_at DESC
+                    LIMIT 1
+                ) p ON true
             """
             params = []
             if status:
@@ -284,6 +426,13 @@ def get_sales_orders(
                         c_data = json.loads(r["canvas_data"]) if isinstance(r["canvas_data"], str) else r["canvas_data"]
                     except Exception:
                         pass
+                ps = _resolve_payment_summary(
+                    r.get("order_status"),
+                    r.get("pay_status"),
+                    r.get("pay_method"),
+                    r.get("sepay_tx_id"),
+                    float(r["grand_total"] or 0),
+                )
                 
                 output.append({
                     "order_id": str(r["order_id"]),
@@ -291,7 +440,11 @@ def get_sales_orders(
                     "order_code": r["order_code"],
                     "status": r["order_status"],
                     "order_status": r["order_status"],
-                    "payment_status": "PAID" if r.get("pay_status") in ["SUCCESS", "PAID"] or r["order_status"] != "SUBMITTED" else "PENDING",
+                    "payment_status": ps["payment_status"],
+                    "pay_status": ps["pay_status"],
+                    "pay_method": ps["pay_method"],
+                    "cod_due": ps["cod_due"],
+                    "is_cod_due": ps["is_cod_due"],
                     "cake_design_id": str(r["blueprint_id"]) if r.get("blueprint_id") else None,
                     "blueprint_id": str(r["blueprint_id"]) if r.get("blueprint_id") else None,
                     "ai_prompt": r.get("ai_prompt") or c_data.get("prompt_text") or "",
@@ -336,7 +489,7 @@ def get_pending_approvals(user: dict = Depends(sales_guard)):
                        c.fulfillment_type as cake_fulfillment_type,
                        oi.quantity as item_quantity,
                        oi.selected_size_cm,
-                       p.pay_method, p.pay_status
+                       p.pay_method, p.pay_status, p.sepay_tx_id
                 FROM orders o
                 JOIN users u ON o.user_id = u.user_id
                 LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
@@ -350,10 +503,10 @@ def get_pending_approvals(user: dict = Depends(sales_guard)):
                 ) oi ON true
                 LEFT JOIN cakes c ON oi.cake_id = c.cake_id
                 LEFT JOIN LATERAL (
-                    SELECT p1.pay_method, p1.pay_status
+                    SELECT p1.pay_method, p1.pay_status, p1.sepay_tx_id
                     FROM payments p1
                     WHERE p1.order_id = o.order_id
-                    ORDER BY p1.created_at DESC
+                    ORDER BY CASE WHEN p1.pay_status IN ('SUCCESS', 'PAID') THEN 0 ELSE 1 END, p1.created_at DESC
                     LIMIT 1
                 ) p ON true
                 WHERE (o.order_status = 'PAID_PENDING_APPROVAL' OR (o.order_status = 'SUBMITTED' AND (p.pay_method = 'COD' OR o.blueprint_id IS NOT NULL OR o.created_at >= '2026-11-12 00:00:00+07')))
@@ -399,9 +552,19 @@ def get_pending_approvals(user: dict = Depends(sales_guard)):
                     r["cake_design_id"] = str(r["blueprint_id"])
                 r["grand_total"] = float(r["grand_total"])
                 r["cake_revenue"] = float(r["cake_revenue"])
-                r["pay_method"] = r.get("pay_method") or ("COD" if r.get("order_status") == "SUBMITTED" else "VIETQR_SEPAY")
-                r["pay_status"] = r.get("pay_status") or ("PENDING" if r.get("order_status") == "SUBMITTED" else "PAID")
-                r["is_cod"] = (r["pay_method"] == "COD" or (r.get("order_status") == "SUBMITTED" and not r.get("pay_status")))
+                ps = _resolve_payment_summary(
+                    r.get("order_status"),
+                    r.get("pay_status"),
+                    r.get("pay_method"),
+                    r.get("sepay_tx_id"),
+                    r["grand_total"],
+                )
+                r["pay_method"] = ps["pay_method"]
+                r["pay_status"] = ps["pay_status"]
+                r["payment_status"] = ps["payment_status"]
+                r["is_cod"] = ps["is_cod_due"]
+                r["cod_due"] = ps["cod_due"]
+                r["is_cod_due"] = ps["is_cod_due"]
                 if r.get("diameter_cm") is not None:
                     r["diameter_cm"] = float(r["diameter_cm"])
                 if r.get("delivery_address_snapshot") and " - " in r["delivery_address_snapshot"]:
@@ -501,10 +664,42 @@ def approve_or_reject_order(req: OrderApprovalRequest, user: dict = Depends(sale
                     WHERE order_id = %s;
                 """, (req.order_id,))
 
+                refunded_amt = _refund_order_payments(cur, req.order_id)
+
                 if previous_status != "CANCELLED":
                     _restore_ready_to_eat_stock(cur, req.order_id)
 
-                msg = f"Order declined. Reason: {req.rejection_reason}"
+                if order.get("user_id"):
+                    cur.execute(
+                        """
+                        INSERT INTO notifications (user_id, title, message, type, link_url)
+                        VALUES (%s, %s, %s, 'ORDER_STATUS', %s);
+                        """,
+                        (
+                            order["user_id"],
+                            f"Order #{order['order_code']} Cancelled & Refunded",
+                            f"Your order #{order['order_code']} was declined ({req.rejection_reason})."
+                            + (f" A full refund of {refunded_amt:,.0f} VND has been issued." if refunded_amt > 0 else ""),
+                            f"/track?code={order['order_code']}",
+                        ),
+                    )
+
+                msg = (
+                    f"Order declined and {refunded_amt:,.0f} VND refunded. Reason: {req.rejection_reason}"
+                    if refunded_amt > 0
+                    else f"Order declined. Reason: {req.rejection_reason}"
+                )
+
+    if not req.approved:
+        log_system_audit(
+            actor_name=user.get("full_name") or user.get("email") or "Sales Staff",
+            actor_role="SALES",
+            action_category="PAYMENT_REFUND" if refunded_amt > 0 else "ORDER_APPROVAL",
+            action_title="Order Rejected & Payment Refunded" if refunded_amt > 0 else "Order Rejected",
+            target_ref=f"Order #{order['order_code']}",
+            details=f"Order #{order['order_code']} rejected via approvals action. Reason: {req.rejection_reason}. Refunded: {refunded_amt:,.0f} VND.",
+            severity="WARNING",
+        )
 
     if req.approved:
         flow_t = order.get("order_flow_type") or "BESPOKE_PREORDER"
@@ -579,7 +774,7 @@ def get_order_detail(order_id: str, user: dict = Depends(sales_guard)):
                     SELECT pay_method, pay_status, sepay_tx_id
                     FROM payments
                     WHERE order_id = o.order_id
-                    ORDER BY created_at DESC
+                    ORDER BY CASE WHEN pay_status IN ('SUCCESS', 'PAID') THEN 0 ELSE 1 END, created_at DESC
                     LIMIT 1
                 ) p ON true
             """
@@ -603,6 +798,23 @@ def get_order_detail(order_id: str, user: dict = Depends(sales_guard)):
                 order["discount_amount"] = float(order["discount_amount"])
             if order.get("diameter_cm") is not None:
                 order["diameter_cm"] = float(order["diameter_cm"])
+
+            ps_detail = _resolve_payment_summary(
+                order.get("order_status"),
+                order.get("pay_status"),
+                order.get("pay_method"),
+                order.get("sepay_tx_id"),
+                order["grand_total"],
+            )
+            order["pay_method"] = ps_detail["pay_method"]
+            order["raw_pay_method"] = ps_detail["raw_pay_method"]
+            order["pay_status"] = ps_detail["pay_status"]
+            order["payment_status"] = ps_detail["payment_status"]
+            order["payment_state"] = ps_detail["payment_state"]
+            order["cod_due"] = ps_detail["cod_due"]
+            order["is_cod_due"] = ps_detail["is_cod_due"]
+            order["is_prepaid"] = ps_detail["is_settled"]
+            order["is_cod"] = ps_detail["is_cod_due"]
             
             # Fetch all individual order items
             cur.execute("""
@@ -955,6 +1167,8 @@ def reject_order_by_id(order_id: str, body: Optional[OrderRejectRequest] = None,
                 (actual_order_id,),
             )
 
+            refunded_amt = _refund_order_payments(cur, actual_order_id)
+
             if previous_status != "CANCELLED":
                 _restore_ready_to_eat_stock(cur, actual_order_id)
 
@@ -967,18 +1181,20 @@ def reject_order_by_id(order_id: str, body: Optional[OrderRejectRequest] = None,
                     (
                         order["user_id"],
                         f"Order #{order['order_code']} Cancelled & Refunded",
-                        f"Your order #{order['order_code']} was declined ({reason}). A 100% refund has been initiated.",
+                        f"Your order #{order['order_code']} was declined ({reason})."
+                        + (f" A 100% refund of {refunded_amt:,.0f} VND has been issued." if refunded_amt > 0 else " A 100% refund has been initiated."),
                         f"/track?code={order['order_code']}",
                     ),
                 )
 
+    actor_name = (user.get("full_name") or user.get("email") or "Sales Staff") if isinstance(user, dict) else "Sales Staff"
     log_system_audit(
-        actor_name="Ta Quoc Thong",
+        actor_name=actor_name,
         actor_role="SALES",
-        action_category="ORDER_APPROVAL",
-        action_title="Order Rejected & Refunded",
+        action_category="PAYMENT_REFUND" if refunded_amt > 0 else "ORDER_APPROVAL",
+        action_title="Order Rejected & Refunded" if refunded_amt > 0 else "Order Rejected",
         target_ref=f"Order #{order['order_code']}",
-        details=f"Order #{order['order_code']} rejected by Sales Staff. Reason: {reason}",
+        details=f"Order #{order['order_code']} rejected by Sales Staff ({actor_name}). Reason: {reason}. Refunded amount: {refunded_amt:,.0f} VND.",
         severity="WARNING",
     )
 
@@ -989,9 +1205,106 @@ def reject_order_by_id(order_id: str, body: Optional[OrderRejectRequest] = None,
     )
 
     return ApiResponse.success(
-        data={"order_id": actual_order_id, "order_code": order["order_code"], "order_status": "CANCELLED"},
-        message=f"Order #{order['order_code']} rejected and 100% refunded. Reason: {reason}",
+        data={
+            "order_id": actual_order_id,
+            "order_code": order["order_code"],
+            "order_status": "CANCELLED",
+            "payment_status": "REFUNDED" if refunded_amt > 0 else "CANCELLED",
+            "refunded_amount": refunded_amt,
+        },
+        message=f"Order #{order['order_code']} rejected" + (f" and {refunded_amt:,.0f} VND refunded." if refunded_amt > 0 else ".") + f" Reason: {reason}",
     )
+
+
+@router.get("/approvals/history", response_model=ApiResponse)
+def get_approvals_history(tab: Optional[str] = Query("all")):
+    """Retrieve approved, clarification-needed, and rejected/refunded orders for Sales Approval tabs."""
+    t_norm = (tab or "all").lower().strip()
+    with get_db() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT o.order_id, o.order_code, o.grand_total, o.cake_revenue, o.order_status,
+                       o.fulfillment_type, o.delivery_address_snapshot, o.due_time, o.created_at, o.updated_at,
+                       o.blueprint_id, o.order_flow_type,
+                       u.full_name as customer_name, u.phone as customer_phone,
+                       b.diameter_cm, b.tiers, b.sponge_flavor,
+                       COALESCE(b.frosting_color, oi.frosting_color) as frosting_color,
+                       COALESCE(oi.image_url, s.concept_img_url, c.image_url) as concept_img_url,
+                       COALESCE(oi.cake_name, s.prompt_text, c.cake_name, 'Artisanal Cake') as ai_prompt,
+                       p.pay_method, p.pay_status, p.sepay_tx_id
+                FROM orders o
+                LEFT JOIN users u ON o.user_id = u.user_id
+                LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
+                LEFT JOIN ai_design_sessions s ON b.session_id = s.session_id
+                LEFT JOIN LATERAL (
+                    SELECT oi1.cake_id, oi1.cake_name, oi1.image_url, oi1.frosting_color
+                    FROM order_items oi1
+                    WHERE oi1.order_id = o.order_id
+                    ORDER BY CASE WHEN oi1.item_fulfillment_type = 'PRE_ORDER' THEN 0 ELSE 1 END, oi1.order_item_id ASC
+                    LIMIT 1
+                ) oi ON true
+                LEFT JOIN cakes c ON oi.cake_id = c.cake_id
+                LEFT JOIN LATERAL (
+                    SELECT p1.pay_method, p1.pay_status, p1.sepay_tx_id
+                    FROM payments p1
+                    WHERE p1.order_id = o.order_id
+                    ORDER BY CASE WHEN p1.pay_status IN ('SUCCESS', 'PAID', 'REFUNDED') THEN 0 ELSE 1 END, p1.created_at DESC
+                    LIMIT 1
+                ) p ON true
+                WHERE o.order_status IN (
+                    'APPROVED_FOR_PRODUCTION', 'BAKING', 'DECORATING', 'COMPLETED_QA',
+                    'READY_FOR_HANDOFF', 'READY_FOR_PICKUP', 'READY_FOR_DELIVERY',
+                    'OUT_FOR_DELIVERY', 'DELIVERED', 'COMPLETED', 'CANCELLED', 'REJECTED',
+                    'PAID_PENDING_APPROVAL'
+                )
+                ORDER BY o.updated_at DESC, o.created_at DESC
+                LIMIT 100;
+                """
+            )
+            rows = cur.fetchall()
+
+    approved_list, clarification_list, rejected_list = [], [], []
+    for r in rows:
+        st = str(r.get("order_status") or "").upper()
+        addr = str(r.get("delivery_address_snapshot") or "")
+        is_clarif = "[CLARIFICATION_REQUIRED:" in addr
+        ps = _resolve_payment_summary(st, r.get("pay_status"), r.get("pay_method"), r.get("sepay_tx_id"), float(r["grand_total"] or 0))
+        entry = {
+            "order_id": str(r["order_id"]),
+            "order_code": r["order_code"],
+            "order_status": st,
+            "grand_total": float(r["grand_total"] or 0),
+            "customer_name": r.get("customer_name") or "Atelier Patron",
+            "customer_phone": r.get("customer_phone") or "",
+            "ai_prompt": r.get("ai_prompt") or "Artisanal Cake",
+            "concept_img_url": r.get("concept_img_url"),
+            "fulfillment_type": r.get("fulfillment_type"),
+            "due_time": r["due_time"].isoformat() if r.get("due_time") else None,
+            "created_at": r["created_at"].isoformat() if r.get("created_at") else None,
+            "updated_at": r["updated_at"].isoformat() if r.get("updated_at") else None,
+            "pay_method": ps["pay_method"],
+            "pay_status": ps["pay_status"],
+            "payment_status": ps["payment_status"],
+            "cod_due": ps["cod_due"],
+            "is_cod_due": ps["is_cod_due"],
+        }
+        if st in ("CANCELLED", "REJECTED"):
+            rejected_list.append(entry)
+        elif st == "PAID_PENDING_APPROVAL" and is_clarif:
+            clarification_list.append(entry)
+        elif st != "PAID_PENDING_APPROVAL":
+            approved_list.append(entry)
+
+    if t_norm == "approved":
+        data = approved_list
+    elif t_norm == "clarification":
+        data = clarification_list
+    elif t_norm == "rejected":
+        data = rejected_list
+    else:
+        data = {"approved": approved_list, "clarification": clarification_list, "rejected": rejected_list}
+    return ApiResponse.success(data=data, message="Sales approvals history loaded.")
 
 
 
@@ -1111,14 +1424,17 @@ def create_counter_ticket(req: CounterTicketCreateRequest):
                     requested_oven_cakes += qty
 
                 size_cm = float(item.selected_size_cm or 16.0)
-                calc = PricingCalculationService.calculate_item_unit_price(
-                    size_cm=size_cm,
-                    tiers=1,
-                    sponge_flavor="Vanille de Madagascar",
-                    frosting_color="",
-                    base_catalog_price=Decimal(str(cake_row["base_price"])),
-                )
-                unit_price = Decimal(str(calc["unit_price"]))
+                if c_type == "READY_TO_EAT":
+                    unit_price = Decimal(str(cake_row["base_price"]))
+                else:
+                    calc = PricingCalculationService.calculate_item_unit_price(
+                        size_cm=size_cm,
+                        tiers=1,
+                        sponge_flavor="Vanille de Madagascar",
+                        frosting_color="",
+                        base_catalog_price=Decimal(str(cake_row["base_price"])),
+                    )
+                    unit_price = Decimal(str(calc["unit_price"]))
                 computed_total += unit_price * qty
                 resolved_cake_rows.append(
                     {
@@ -1576,9 +1892,10 @@ def get_remittance_overview():
                            ))
                     ) as pipeline_cod_count
                 FROM orders o
-                WHERE NOT EXISTS (
-                    SELECT 1 FROM payments ps WHERE ps.order_id = o.order_id AND ps.pay_status = 'SUCCESS'
-                );
+                WHERE o.order_status NOT IN ('CANCELLED', 'REJECTED')
+                  AND NOT EXISTS (
+                    SELECT 1 FROM payments ps WHERE ps.order_id = o.order_id AND ps.pay_status IN ('SUCCESS', 'PAID', 'REFUNDED')
+                  );
                 """
             )
             cod_row = cur.fetchone()
@@ -1590,18 +1907,20 @@ def get_remittance_overview():
             cur.execute(
                 """
                 SELECT
-                    COALESCE(SUM(amount) FILTER (WHERE pay_method LIKE '%VIETQR%'), 0) as total_prepaid,
-                    COALESCE(SUM(amount) FILTER (WHERE pay_method IN ('CASH', 'COD', 'COD_SALES_CHECKOUT')), 0) as total_cash,
-                    COALESCE(SUM(amount) FILTER (
-                        WHERE pay_method LIKE '%VIETQR%'
-                          AND DATE(created_at AT TIME ZONE 'Asia/Bangkok') = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bangkok')::date
+                    COALESCE(SUM(p.amount) FILTER (WHERE UPPER(COALESCE(p.pay_method, '')) LIKE '%VIETQR%' OR UPPER(COALESCE(p.pay_method, '')) LIKE '%SEPAY%'), 0) as total_prepaid,
+                    COALESCE(SUM(p.amount) FILTER (WHERE UPPER(COALESCE(p.pay_method, '')) IN ('CASH', 'COD', 'COD_SALES_CHECKOUT')), 0) as total_cash,
+                    COALESCE(SUM(p.amount) FILTER (
+                        WHERE (UPPER(COALESCE(p.pay_method, '')) LIKE '%VIETQR%' OR UPPER(COALESCE(p.pay_method, '')) LIKE '%SEPAY%')
+                          AND DATE(p.created_at AT TIME ZONE 'Asia/Bangkok') = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bangkok')::date
                     ), 0) as today_prepaid,
-                    COALESCE(SUM(amount) FILTER (
-                        WHERE pay_method IN ('CASH', 'COD', 'COD_SALES_CHECKOUT')
-                          AND DATE(created_at AT TIME ZONE 'Asia/Bangkok') = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bangkok')::date
+                    COALESCE(SUM(p.amount) FILTER (
+                        WHERE UPPER(COALESCE(p.pay_method, '')) IN ('CASH', 'COD', 'COD_SALES_CHECKOUT')
+                          AND DATE(p.created_at AT TIME ZONE 'Asia/Bangkok') = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bangkok')::date
                     ), 0) as today_cash
-                FROM payments
-                WHERE pay_status = 'SUCCESS';
+                FROM payments p
+                JOIN orders o ON p.order_id = o.order_id
+                WHERE p.pay_status IN ('SUCCESS', 'PAID')
+                  AND o.order_status NOT IN ('CANCELLED', 'REJECTED');
                 """
             )
             pay_row = cur.fetchone()
@@ -1699,7 +2018,7 @@ def get_remittance_queue(
                     SELECT p1.pay_status, p1.sepay_tx_id, p1.pay_method, p1.amount
                     FROM payments p1
                     WHERE p1.order_id = o.order_id
-                    ORDER BY CASE WHEN p1.pay_status = 'SUCCESS' THEN 0 ELSE 1 END, p1.created_at DESC
+                    ORDER BY CASE WHEN p1.pay_status IN ('SUCCESS', 'PAID') THEN 0 ELSE 1 END, p1.created_at DESC
                     LIMIT 1
                 ) p ON true
                 LEFT JOIN LATERAL (
@@ -1728,15 +2047,17 @@ def get_remittance_queue(
     final_list = []
     for r in db_rows:
         oid_str = str(r["order_id"])
-        pay_status = str(r.get("pay_status") or "").upper()
-        pay_method = str(r.get("pay_method") or "").upper()
-        is_settled = pay_status == "SUCCESS"
-        if is_settled:
-            payment_state = "PAID_VIETQR" if "VIETQR" in pay_method else "PAID_CASH"
-        else:
-            payment_state = "COD_PENDING"
-
-        cod_val = 0.0 if is_settled else float(r["grand_total"] or 0)
+        grand_total_val = float(r["grand_total"] or 0)
+        ps = _resolve_payment_summary(
+            r.get("order_status"),
+            r.get("pay_status"),
+            r.get("pay_method"),
+            r.get("sepay_tx_id"),
+            grand_total_val,
+        )
+        is_settled = ps["is_settled"]
+        payment_state = ps["payment_state"]
+        cod_val = ps["cod_due"]
         delivery_type = "SELF_PICKUP" if "PICKUP" in str(r["fulfillment_type"]).upper() else "HOME_DELIVERY"
 
         c_data = {}
@@ -1785,10 +2106,15 @@ def get_remittance_queue(
                 "deliveryType": delivery_type,
                 "deliveryAddress": r["delivery_address_snapshot"] or "Atelier Counter: 439 Phan Chau Trinh",
                 "codAmount": cod_val,
-                "grandTotal": float(r["grand_total"] or 0),
+                "cod_due": cod_val,
+                "is_cod_due": ps["is_cod_due"],
+                "grandTotal": grand_total_val,
                 "isPrepaid": is_settled,
                 "paymentState": payment_state,
-                "paymentMethod": pay_method or "COD",
+                "paymentMethod": ps["pay_method"],
+                "pay_method": ps["pay_method"],
+                "pay_status": ps["pay_status"],
+                "payment_status": ps["payment_status"],
                 "prepaidTxId": r["sepay_tx_id"] or ("#VIETQR-SETTLED" if payment_state == "PAID_VIETQR" else ("#CASH-SETTLED" if payment_state == "PAID_CASH" else "Awaiting Cash Collection")),
                 "chefName": r.get("decor_staff_name") or "Atelier Kitchen & Decor",
                 "letteringText": lettering,
@@ -1869,7 +2195,7 @@ def confirm_order_handoff(req: HandoffConfirmRequest):
 
             # Check if the order is already settled before recording cash collection
             cur.execute(
-                "SELECT payment_id FROM payments WHERE order_id = %s AND pay_status = 'SUCCESS' LIMIT 1;",
+                "SELECT payment_id FROM payments WHERE order_id = %s AND pay_status IN ('SUCCESS', 'PAID') LIMIT 1;",
                 (order_id,),
             )
             already_paid = cur.fetchone()
@@ -2470,15 +2796,22 @@ def create_sales_catalog_cake(req: CreateCakeModelRequest, background_tasks: Bac
     with get_db() as conn:
         with conn.cursor() as cur:
             category_id = None
-            cat_label = req.category_name or "Birthday Cakes"
+            cat_label = req.category_name or req.categoryLabel or req.category or "Birthday Cakes"
             if req.category_id:
                 try:
                     category_id = uuid.UUID(req.category_id)
                 except Exception:
-                    pass
+                    cur.execute("SELECT category_id, category_name FROM cake_categories WHERE UPPER(REPLACE(category_name, ' ', '_')) = UPPER(%s) LIMIT 1;", (req.category_id,))
+                    found_id = cur.fetchone()
+                    if found_id:
+                        category_id = found_id["category_id"]
+                        cat_label = found_id["category_name"]
 
             if not category_id:
-                cur.execute("SELECT category_id, category_name FROM cake_categories WHERE category_name ILIKE %s LIMIT 1;", (f"%{cat_label}%",))
+                cur.execute(
+                    "SELECT category_id, category_name FROM cake_categories WHERE category_name ILIKE %s OR UPPER(REPLACE(category_name, ' ', '_')) = UPPER(%s) LIMIT 1;",
+                    (f"%{cat_label}%", cat_label),
+                )
                 found = cur.fetchone()
                 if found:
                     category_id = found["category_id"]
@@ -2839,13 +3172,15 @@ def get_sales_revenue_overview(time_range: Optional[str] = "TODAY"):
                     COALESCE(SUM(p.amount), 0) as total_amount,
                     COALESCE(MIN(p.amount), 0) as min_amount,
                     COALESCE(MAX(p.amount), 0) as max_amount,
-                    COALESCE(SUM(CASE WHEN p.pay_method LIKE '%VIETQR%' THEN p.amount ELSE 0 END), 0) as vietqr_sum,
+                    COALESCE(SUM(CASE WHEN UPPER(COALESCE(p.pay_method, '')) LIKE '%VIETQR%' OR UPPER(COALESCE(p.pay_method, '')) LIKE '%SEPAY%' THEN p.amount ELSE 0 END), 0) as vietqr_sum,
                     COALESCE(SUM(CASE WHEN p.pay_method IN ('CASH', 'COD', 'COD_SALES_CHECKOUT') THEN p.amount ELSE 0 END), 0) as cash_sum,
                     COUNT(*) FILTER (WHERE UPPER(COALESCE(o.fulfillment_type, '')) LIKE '%COUNTER%' OR o.order_code LIKE '%POS-%') as counter_orders,
                     COUNT(*) FILTER (WHERE UPPER(COALESCE(o.fulfillment_type, '')) NOT LIKE '%COUNTER%' AND o.order_code NOT LIKE '%POS-%') as online_orders
                 FROM payments p
                 JOIN orders o ON p.order_id = o.order_id
-                WHERE p.pay_status = 'SUCCESS' AND {time_clause};
+                WHERE p.pay_status IN ('SUCCESS', 'PAID')
+                  AND o.order_status NOT IN ('CANCELLED', 'REJECTED')
+                  AND {time_clause};
                 """
             )
             pay_stat = cur.fetchone()
@@ -2861,10 +3196,12 @@ def get_sales_revenue_overview(time_range: Optional[str] = "TODAY"):
             cur.execute(
                 f"""
                 SELECT
-                    COUNT(*) FILTER (WHERE p.pay_status = 'SUCCESS') as paid_cnt,
-                    COUNT(*) FILTER (WHERE p.pay_status != 'SUCCESS') as pending_cnt
+                    COUNT(*) FILTER (WHERE p.pay_status IN ('SUCCESS', 'PAID')) as paid_cnt,
+                    COUNT(*) FILTER (WHERE p.pay_status NOT IN ('SUCCESS', 'PAID', 'REFUNDED')) as pending_cnt
                 FROM payments p
-                WHERE {time_clause};
+                JOIN orders o ON p.order_id = o.order_id
+                WHERE o.order_status NOT IN ('CANCELLED', 'REJECTED')
+                  AND {time_clause};
                 """
             )
             rec = cur.fetchone()
@@ -2885,7 +3222,9 @@ def get_sales_revenue_overview(time_range: Optional[str] = "TODAY"):
                     COALESCE(SUM(p.amount), 0) as revenue
                 FROM payments p
                 JOIN orders o ON p.order_id = o.order_id
-                WHERE p.pay_status = 'SUCCESS' AND {time_clause}
+                WHERE p.pay_status IN ('SUCCESS', 'PAID')
+                  AND o.order_status NOT IN ('CANCELLED', 'REJECTED')
+                  AND {time_clause}
                 GROUP BY channel
                 ORDER BY revenue DESC;
                 """
@@ -2919,7 +3258,10 @@ def get_sales_revenue_overview(time_range: Optional[str] = "TODAY"):
                         COALESCE(SUM(p.amount), 0) as sales,
                         COUNT(*) as orders
                     FROM payments p
-                    WHERE p.pay_status = 'SUCCESS' AND {time_clause}
+                    JOIN orders o ON p.order_id = o.order_id
+                    WHERE p.pay_status IN ('SUCCESS', 'PAID')
+                      AND o.order_status NOT IN ('CANCELLED', 'REJECTED')
+                      AND {time_clause}
                     GROUP BY DATE_TRUNC('hour', p.created_at AT TIME ZONE 'Asia/Bangkok')
                     ORDER BY DATE_TRUNC('hour', p.created_at AT TIME ZONE 'Asia/Bangkok') ASC;
                     """
@@ -2933,7 +3275,10 @@ def get_sales_revenue_overview(time_range: Optional[str] = "TODAY"):
                         COALESCE(SUM(p.amount), 0) as sales,
                         COUNT(*) as orders
                     FROM payments p
-                    WHERE p.pay_status = 'SUCCESS' AND {time_clause}
+                    JOIN orders o ON p.order_id = o.order_id
+                    WHERE p.pay_status IN ('SUCCESS', 'PAID')
+                      AND o.order_status NOT IN ('CANCELLED', 'REJECTED')
+                      AND {time_clause}
                     GROUP BY DATE(p.created_at AT TIME ZONE 'Asia/Bangkok')
                     ORDER BY sort_date ASC;
                     """
@@ -2983,7 +3328,9 @@ def get_sales_revenue_overview(time_range: Optional[str] = "TODAY"):
                     ORDER BY oi1.order_item_id ASC
                     LIMIT 1
                 ) oi ON true
-                WHERE p.pay_status = 'SUCCESS' AND {time_clause}
+                WHERE p.pay_status IN ('SUCCESS', 'PAID')
+                  AND o.order_status NOT IN ('CANCELLED', 'REJECTED')
+                  AND {time_clause}
                 ORDER BY p.created_at DESC
                 LIMIT 50;
                 """
@@ -3017,7 +3364,7 @@ def get_sales_revenue_overview(time_range: Optional[str] = "TODAY"):
             "customerName": customer_name,
             "channel": ch_name,
             "specification": spec,
-            "paymentMethod": "VietQR SePay" if "VIETQR" in str(r["pay_method"]).upper() else "Cash (COD / Counter)",
+            "paymentMethod": "VietQR SePay" if ("VIETQR" in str(r["pay_method"]).upper() or "SEPAY" in str(r["pay_method"]).upper()) else "Cash (COD / Counter)",
             "amount": float(r["amount"] or 0),
             "status": "SETTLED",
         })

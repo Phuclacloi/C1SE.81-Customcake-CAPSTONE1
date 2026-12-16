@@ -50,25 +50,49 @@ const OCCASIONS: OccasionOption[] = [
 ];
 
 interface SizeOption {
+  id?: string;
   cm: number;
+  label?: string;
   servings: string;
   basePrice: number;
   paxLabel: string;
 }
 
+function deriveServingsForCm(cm: number): string {
+  if (cm <= 16) return "4–6 servings";
+  if (cm <= 20) return "8–10 servings";
+  if (cm <= 24) return "12–15 servings";
+  if (cm <= 28) return "16–20 servings";
+  return `${Math.max(4, Math.round(cm * 0.5))}–${Math.max(6, Math.round(cm * 0.7))} servings`;
+}
+
 const SIZE_OPTIONS: SizeOption[] = [
-  { cm: 16, servings: "4–6 servings", basePrice: 120000, paxLabel: "4–6 people" },
-  { cm: 20, servings: "8–10 servings", basePrice: 160000, paxLabel: "8–10 people (Standard)" },
-  { cm: 24, servings: "12–15 servings", basePrice: 200000, paxLabel: "12–15 people" },
-  { cm: 28, servings: "16–20 servings", basePrice: 250000, paxLabel: "16–20 people" },
+  { id: "size-16", cm: 16, label: "Size 16cm", servings: "4–6 servings", basePrice: 100000, paxLabel: "4–6 people" },
+  { id: "size-20", cm: 20, label: "Size 20cm", servings: "8–10 servings", basePrice: 120000, paxLabel: "8–10 people (Standard)" },
+  { id: "size-24", cm: 24, label: "Size 24cm", servings: "12–15 servings", basePrice: 140000, paxLabel: "12–15 people" },
+  { id: "size-28", cm: 28, label: "Size 28cm", servings: "16–20 servings", basePrice: 160000, paxLabel: "16–20 people" },
+];
+
+interface TierOption {
+  id: string;
+  tiers: number;
+  label: string;
+  surchargePrice: number;
+}
+
+const DEFAULT_TIER_OPTIONS: TierOption[] = [
+  { id: "tier-1", tiers: 1, label: "1 Tier Cake", surchargePrice: 0 },
+  { id: "tier-2", tiers: 2, label: "2 Tiers Cake", surchargePrice: 20000 },
 ];
 
 interface ColorSwatch {
+  id?: string;
   name: string;
   hex: string;
   dotColor: string;
   textColor?: string;
   border?: string;
+  surcharge?: number;
 }
 
 const PASTEL_PALETTE: ColorSwatch[] = [
@@ -86,6 +110,38 @@ const PASTEL_PALETTE: ColorSwatch[] = [
   { name: "Pure White", hex: "#FFFFFF", dotColor: "#FFFFFF", border: "#E0E0E0" },
   { name: "Soft Ganache", hex: "#8D6E63", dotColor: "#8D6E63", textColor: "#ffffff" },
 ];
+
+function normalizeHexColor(rawHex?: string | null, fallbackName?: string): string {
+  const raw = String(rawHex || "").trim();
+  if (/^#?[0-9a-fA-F]{6}$/.test(raw)) {
+    return raw.startsWith("#") ? raw.toUpperCase() : `#${raw.toUpperCase()}`;
+  }
+  if (/^#?[0-9a-fA-F]{3}$/.test(raw)) {
+    const clean = raw.replace("#", "");
+    const expanded = clean
+      .split("")
+      .map((ch) => ch + ch)
+      .join("")
+      .toUpperCase();
+    return `#${expanded}`;
+  }
+  const cleanName = String(fallbackName || "").toLowerCase().trim();
+  const known = PASTEL_PALETTE.find((c) => c.name.toLowerCase() === cleanName);
+  if (known) return known.hex;
+  if (cleanName.includes("burgundy")) return "#4C0816";
+  if (cleanName.includes("gold")) return "#C9A45C";
+  if (cleanName.includes("yellow") || cleanName.includes("lemon")) return "#FFF59D";
+  return "#F8BBD0";
+}
+
+function getHexLuminance(hex: string): number {
+  const clean = hex.replace("#", "");
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  if ([r, g, b].some(Number.isNaN)) return 0.85;
+  return 0.299 * r + 0.587 * g + 0.114 * b;
+}
 
 const DRAWING_PASTEL_PALETTE: ColorSwatch[] = [
   ...PASTEL_PALETTE,
@@ -107,52 +163,34 @@ const INSPIRATION_TAGS = [
 export interface SpongeFlavorOption {
   id: string;
   name: string;
-  subtext: string;
   surcharge: number;
-  densityClass: "Class A (High Load-Bearing)" | "Class B (Standard)" | "Class C (Light & Tender)";
-  icon: string;
 }
 
 export const SPONGE_FLAVORS: SpongeFlavorOption[] = [
   {
     id: "sp-choc",
     name: "Valrhona Chocolate 70%",
-    subtext: "Rich 70% pure Belgian dark chocolate, exceptional structural support for multi-tier cakes",
-    surcharge: 15000,
-    densityClass: "Class A (High Load-Bearing)",
-    icon: "cookie",
+    surcharge: 10000,
   },
   {
     id: "sp-vani",
     name: "Vanille de Madagascar",
-    subtext: "Traditional fragrant AOP vanilla chiffon, airy and delicate crumb",
     surcharge: 0,
-    densityClass: "Class B (Standard)",
-    icon: "cake",
   },
   {
     id: "sp-redvelvet",
     name: "Red Velvet & Cream Cheese",
-    subtext: "Aristocratic cocoa crumb paired with rich, balanced cream cheese frosting",
-    surcharge: 15000,
-    densityClass: "Class A (High Load-Bearing)",
-    icon: "favorite",
+    surcharge: 10000,
   },
   {
     id: "sp-matcha",
     name: "Kyoto Uji Matcha Organic",
-    subtext: "Ceremonial Uji green tea, crisp and refreshing with light sweet dairy cream",
-    surcharge: 15000,
-    densityClass: "Class C (Light & Tender)",
-    icon: "eco",
+    surcharge: 10000,
   },
   {
     id: "sp-earlgrey",
     name: "Earl Grey Lavender Infusion",
-    subtext: "Aromatic black tea infused with Bergamot citrus & soothing French lavender",
     surcharge: 10000,
-    densityClass: "Class B (Standard)",
-    icon: "local_florist",
   },
 ];
 
@@ -616,7 +654,7 @@ interface PromptSpecsSnapshot {
   occasion: string;
   frostingColorName: string;
   spongeId: string;
-  tiers: 1 | 2;
+  tiers: number;
   diameterCm: number;
   letteringText: string;
   explanations: {
@@ -642,49 +680,70 @@ function resolveOccasionName(raw?: string | null): string {
   return matched ? matched.name : "Birthday";
 }
 
-function resolveFrostingColor(raw?: string | null): ColorSwatch {
+function resolveFrostingColor(raw?: string | null, palette: ColorSwatch[] = PASTEL_PALETTE): ColorSwatch {
   const val = String(raw || "").trim().toLowerCase();
-  if (!val) return PASTEL_PALETTE[4];
-  const matched = PASTEL_PALETTE.find((c) => c.name.toLowerCase() === val);
-  return matched || PASTEL_PALETTE[4];
+  const fallback = palette.find((c) => c.name.toLowerCase() === "butter cream") || palette[0] || PASTEL_PALETTE[4];
+  if (!val) return fallback;
+  const matched = palette.find((c) => c.name.toLowerCase() === val);
+  return matched || fallback;
 }
 
-function resolveSpongeFlavor(raw?: string | null): SpongeFlavorOption {
+function resolveSpongeFlavor(raw?: string | null, sponges: SpongeFlavorOption[] = SPONGE_FLAVORS): SpongeFlavorOption {
   const val = String(raw || "").trim().toLowerCase();
-  if (!val) return SPONGE_FLAVORS[1];
-  const exact = SPONGE_FLAVORS.find(
+  const fallback =
+    sponges.find((s) => s.name.toLowerCase().includes("vanilla") || s.name.toLowerCase().includes("vanille")) ||
+    sponges[0] ||
+    SPONGE_FLAVORS[1];
+  if (!val) return fallback;
+  const exact = sponges.find(
     (sp) => sp.name.toLowerCase() === val || sp.id.toLowerCase() === val
   );
   if (exact) return exact;
+  const partial = sponges.find(
+    (sp) => sp.name.toLowerCase().includes(val) || val.includes(sp.name.toLowerCase())
+  );
+  if (partial) return partial;
   if (val.includes("chocolate") || val.includes("valrhona") || val.includes("cocoa") || val.includes("socola")) {
-    return SPONGE_FLAVORS[0];
+    return sponges.find((s) => s.name.toLowerCase().includes("choc")) || fallback;
   }
   if (val.includes("red velvet")) {
-    return SPONGE_FLAVORS[2];
+    return sponges.find((s) => s.name.toLowerCase().includes("red velvet")) || fallback;
   }
   if (val.includes("matcha") || val.includes("green tea") || val.includes("tra xanh")) {
-    return SPONGE_FLAVORS[3];
+    return sponges.find((s) => s.name.toLowerCase().includes("matcha")) || fallback;
   }
   if (val.includes("earl grey") || val.includes("lavender") || val.includes("ba tuoc")) {
-    return SPONGE_FLAVORS[4];
+    return sponges.find((s) => s.name.toLowerCase().includes("earl grey")) || fallback;
   }
-  if (val.includes("vanilla") || val.includes("vanille")) {
-    return SPONGE_FLAVORS[1];
-  }
-  return SPONGE_FLAVORS[1];
+  return fallback;
 }
 
-function resolveArchitecture(rawTiers?: unknown, rawDiameter?: unknown): { tiers: 1 | 2; diameterCm: number } {
-  const tiers: 1 | 2 = Number(rawTiers) >= 2 ? 2 : 1;
+function resolveArchitecture(
+  rawTiers?: unknown,
+  rawDiameter?: unknown,
+  availableSizes: SizeOption[] = SIZE_OPTIONS,
+  availableTiers: TierOption[] = DEFAULT_TIER_OPTIONS
+): { tiers: number; diameterCm: number } {
+  const parsedTier = Number(rawTiers);
+  const tierNums = availableTiers.map((t) => t.tiers);
+  const tiers =
+    Number.isFinite(parsedTier) && tierNums.includes(parsedTier)
+      ? parsedTier
+      : parsedTier >= 2 && tierNums.length > 0
+      ? tierNums[Math.min(tierNums.length - 1, 1)]
+      : tierNums[0] || 1;
   const parsed = Number(rawDiameter);
-  const validSizes = [16, 20, 24, 28];
+  const validSizes = availableSizes.length > 0 ? availableSizes.map((s) => s.cm) : [16, 20, 24, 28];
   let diameterCm = validSizes.includes(parsed)
     ? parsed
     : Number.isFinite(parsed) && parsed > 0
-    ? validSizes.reduce((prev, curr) => (Math.abs(curr - parsed) < Math.abs(prev - parsed) ? curr : prev), 20)
-    : 20;
-  if (tiers === 2 && diameterCm < 20) {
-    diameterCm = 20;
+    ? validSizes.reduce((prev, curr) => (Math.abs(curr - parsed) < Math.abs(prev - parsed) ? curr : prev), validSizes[0])
+    : validSizes.includes(20)
+    ? 20
+    : validSizes[0];
+  if (tiers >= 2 && diameterCm < 20) {
+    const larger = validSizes.find((cm) => cm >= 20);
+    if (larger) diameterCm = larger;
   }
   return { tiers, diameterCm };
 }
@@ -705,7 +764,7 @@ export default function StudioView() {
 
   const [stage, setStage] = useState<StudioStep>("QUICK_FORM_VOICE_TEXT");
 
-  const [selectedTiers, setSelectedTiers] = useState<1 | 2>(1);
+  const [selectedTiers, setSelectedTiers] = useState<number>(1);
   const [selectedSizeCm, setSelectedSizeCm] = useState(20);
   const [selectedSponge, setSelectedSponge] = useState<SpongeFlavorOption>(SPONGE_FLAVORS[1]); // Standard Vanille de Madagascar (0 VND surcharge)
   const [selectedColor, setSelectedColor] = useState<ColorSwatch>(PASTEL_PALETTE[4]); // Neutral Gourmet Butter Cream
@@ -1128,10 +1187,10 @@ export default function StudioView() {
         if (Array.isArray(saved.concepts) && saved.concepts.length > 0) setConcepts(saved.concepts);
         setChosenConcept(saved.chosenConcept);
         if (saved.savedBlueprintId) setSavedBlueprintId(saved.savedBlueprintId);
-        if (saved.selectedTiers === 1 || saved.selectedTiers === 2) setSelectedTiers(saved.selectedTiers);
+        if (typeof saved.selectedTiers === "number" && saved.selectedTiers >= 1) setSelectedTiers(saved.selectedTiers);
         if (typeof saved.selectedSizeCm === "number") setSelectedSizeCm(saved.selectedSizeCm);
-        if (saved.spongeId) setSelectedSponge(resolveSpongeFlavor(saved.spongeId));
-        if (saved.frostingColorName) setSelectedColor(resolveFrostingColor(saved.frostingColorName));
+        if (saved.spongeId) setSelectedSponge(resolveSpongeFlavor(saved.spongeId, activeSponges));
+        if (saved.frostingColorName) setSelectedColor(resolveFrostingColor(saved.frostingColorName, activeFrostings));
         if (typeof saved.letteringText === "string") setLetteringTextInput(saved.letteringText);
         if (typeof saved.promptText === "string") setPromptText(saved.promptText);
         if (typeof saved.selectedOccasion === "string") setSelectedOccasion(saved.selectedOccasion);
@@ -1336,11 +1395,13 @@ export default function StudioView() {
       setSelectedTiers(payload.tiers);
       setSelectedSizeCm(payload.bottomDiameterCm);
       setLetteringTextInput(payload.letteringText || "");
-      const matchedSwatch = PASTEL_PALETTE.find(
+      const matchedSwatch = activeFrostings.find(
         (c) => c.name.toLowerCase() === payload.frostingColor.toLowerCase()
       );
       if (matchedSwatch) setSelectedColor(matchedSwatch);
-      const matchedSponge = SPONGE_FLAVORS.find((s) => s.name === payload.spongeFlavor);
+      const matchedSponge = activeSponges.find(
+        (s) => s.name.toLowerCase() === payload.spongeFlavor.toLowerCase()
+      );
       if (matchedSponge) setSelectedSponge(matchedSponge);
       if (json.data?.blueprint_id) setSavedBlueprintId(json.data.blueprint_id);
 
@@ -1379,66 +1440,212 @@ export default function StudioView() {
   const redoStackRef = useRef<ImageData[]>([]);
 
   const [livePricingMatrix, setLivePricingMatrix] = useState<{
-    sizes?: Array<{ diameterCm: number; basePrice: number; servings?: string }>;
-    tiers?: Array<{ tiers: number; surchargePrice: number }>;
-    sponges?: Array<{ name: string; surchargePrice: number }>;
-    frostings?: Array<{ name: string; surchargePrice: number }>;
+    sizes?: Array<{ id?: string; label?: string; diameterCm: number; basePrice: number; servings?: string; active?: boolean }>;
+    tiers?: Array<{ id?: string; label?: string; tiers: number; surchargePrice: number; active?: boolean }>;
+    sponges?: Array<{ id?: string; name: string; surchargePrice: number; active?: boolean }>;
+    frostings?: Array<{ id?: string; name: string; surchargePrice: number; hex?: string; active?: boolean }>;
     accessories?: Array<{ id: string; name: string; category?: string; unitPrice?: number; price?: number; stockQty?: number; image_url?: string }>;
   } | null>(null);
 
   useEffect(() => {
     const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
-    const loadMatrix = () => {
-      fetch(`${apiBase}/client/pricing-config`, { cache: "no-store" })
-        .then((r) => r.json())
-        .then((res) => {
-          if (res.status === 1 && res.data) {
-            setLivePricingMatrix(res.data);
-          }
-        })
-        .catch(() => {});
+    const loadMatrix = async () => {
+      try {
+        let res = await fetch(`${apiBase}/client/pricing-config`, { cache: "no-store" });
+        if (!res.ok) {
+          res = await fetch(`${apiBase}/pricing`, { cache: "no-store" });
+        }
+        const json = await res.json();
+        if (json.status === 1 && json.data) {
+          setLivePricingMatrix(json.data);
+        }
+      } catch {}
     };
     loadMatrix();
     window.addEventListener("pricing-updated", loadMatrix);
-    return () => window.removeEventListener("pricing-updated", loadMatrix);
+    window.addEventListener("focus", loadMatrix);
+    return () => {
+      window.removeEventListener("pricing-updated", loadMatrix);
+      window.removeEventListener("focus", loadMatrix);
+    };
   }, []);
 
+  const activeSizes: SizeOption[] = useMemo(() => {
+    const raw = livePricingMatrix?.sizes;
+    if (Array.isArray(raw)) {
+      const filtered = raw
+        .filter(
+          (s) =>
+            s &&
+            s.active !== false &&
+            Number(s.diameterCm) > 0 &&
+            Number.isFinite(Number(s.basePrice))
+        )
+        .sort((a, b) => Number(a.diameterCm) - Number(b.diameterCm))
+        .map((s) => {
+          const cm = Number(s.diameterCm);
+          const servings = s.servings || deriveServingsForCm(cm);
+          return {
+            id: s.id || `size-${cm}`,
+            cm,
+            label: s.label || `Size ${cm}cm`,
+            servings,
+            basePrice: Number(s.basePrice),
+            paxLabel: servings.replace("servings", "people"),
+          };
+        });
+      if (filtered.length > 0) return filtered;
+    }
+    return SIZE_OPTIONS;
+  }, [livePricingMatrix]);
+
+  const activeTiers: TierOption[] = useMemo(() => {
+    const raw = livePricingMatrix?.tiers;
+    if (Array.isArray(raw)) {
+      const filtered = raw
+        .filter(
+          (t) =>
+            t &&
+            t.active !== false &&
+            Number(t.tiers) >= 1 &&
+            Number.isFinite(Number(t.surchargePrice))
+        )
+        .sort((a, b) => Number(a.tiers) - Number(b.tiers))
+        .map((t) => {
+          const count = Number(t.tiers);
+          return {
+            id: t.id || `tier-${count}`,
+            tiers: count,
+            label: t.label || (count === 1 ? "1 Tier Cake" : `${count} Tiers Cake`),
+            surchargePrice: Number(t.surchargePrice),
+          };
+        });
+      if (filtered.length > 0) return filtered;
+    }
+    return DEFAULT_TIER_OPTIONS;
+  }, [livePricingMatrix]);
+
+  const activeSponges: SpongeFlavorOption[] = useMemo(() => {
+    const raw = livePricingMatrix?.sponges;
+    if (Array.isArray(raw)) {
+      const filtered = raw
+        .filter((sp) => sp && sp.active !== false && String(sp.name || "").trim().length > 0)
+        .map((sp, idx) => ({
+          id: String(sp.id || `sponge-${idx}-${sp.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`),
+          name: String(sp.name).trim(),
+          surcharge: Number(sp.surchargePrice ?? 0),
+        }));
+      if (filtered.length > 0) return filtered;
+    }
+    return SPONGE_FLAVORS;
+  }, [livePricingMatrix]);
+
+  const activeFrostings: ColorSwatch[] = useMemo(() => {
+    const raw = livePricingMatrix?.frostings;
+    if (Array.isArray(raw)) {
+      const filtered = raw
+        .filter((fr) => fr && fr.active !== false && String(fr.name || "").trim().length > 0)
+        .map((fr, idx) => {
+          const name = String(fr.name).trim();
+          const hex = normalizeHexColor(fr.hex, name);
+          const lum = getHexLuminance(hex);
+          return {
+            id: String(fr.id || `frosting-${idx}`),
+            name,
+            hex,
+            dotColor: hex,
+            textColor: lum < 0.52 ? "#ffffff" : undefined,
+            border: lum > 0.88 ? "#D8C6B8" : undefined,
+            surcharge: Number(fr.surchargePrice ?? 0),
+          };
+        });
+      if (filtered.length > 0) return filtered;
+    }
+    return PASTEL_PALETTE;
+  }, [livePricingMatrix]);
+
+  // Keep selections valid & synced whenever Admin updates pricing matrix
+  useEffect(() => {
+    if (!livePricingMatrix) return;
+
+    if (activeSizes.length > 0 && !activeSizes.some((s) => s.cm === selectedSizeCm)) {
+      setSelectedSizeCm(activeSizes[0].cm);
+    }
+
+    if (activeTiers.length > 0 && !activeTiers.some((t) => t.tiers === selectedTiers)) {
+      setSelectedTiers(activeTiers[0].tiers);
+    }
+
+    if (activeSponges.length > 0) {
+      const matchedSponge =
+        activeSponges.find(
+          (sp) =>
+            sp.id === selectedSponge.id ||
+            sp.name.toLowerCase() === selectedSponge.name.toLowerCase()
+        ) || activeSponges[0];
+      if (
+        matchedSponge.id !== selectedSponge.id ||
+        matchedSponge.name !== selectedSponge.name ||
+        matchedSponge.surcharge !== selectedSponge.surcharge
+      ) {
+        setSelectedSponge(matchedSponge);
+      }
+    }
+
+    if (activeFrostings.length > 0) {
+      if (selectedColor.name !== "Custom Pastel") {
+        const matchedColor =
+          activeFrostings.find(
+            (fr) => fr.name.toLowerCase() === selectedColor.name.toLowerCase()
+          ) || activeFrostings[0];
+        if (
+          matchedColor.name !== selectedColor.name ||
+          matchedColor.hex.toLowerCase() !== selectedColor.hex.toLowerCase() ||
+          matchedColor.surcharge !== selectedColor.surcharge
+        ) {
+          setSelectedColor(matchedColor);
+        }
+      }
+      const matchedSketchColor =
+        activeFrostings.find(
+          (fr) => fr.name.toLowerCase() === sketchFrostingColor.name.toLowerCase()
+        ) || activeFrostings[0];
+      if (
+        matchedSketchColor.name !== sketchFrostingColor.name ||
+        matchedSketchColor.hex.toLowerCase() !== sketchFrostingColor.hex.toLowerCase()
+      ) {
+        setSketchFrostingColor(matchedSketchColor);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [livePricingMatrix, activeSizes, activeTiers, activeSponges, activeFrostings]);
+
   const currentSizeObj =
-    SIZE_OPTIONS.find((s) => s.cm === selectedSizeCm) || SIZE_OPTIONS[1];
-  const liveSizeMatch = livePricingMatrix?.sizes?.find(
-    (s) => Number(s.diameterCm) === Number(selectedSizeCm)
+    activeSizes.find((s) => s.cm === selectedSizeCm) || activeSizes[0] || SIZE_OPTIONS[1];
+  const selectedTierObj =
+    activeTiers.find((t) => Number(t.tiers) === Number(selectedTiers)) || activeTiers[0];
+  const liveSpongeMatch = activeSponges.find(
+    (sp) => sp.id === selectedSponge.id || sp.name.toLowerCase() === selectedSponge.name.toLowerCase()
   );
-  const liveTierMatch = livePricingMatrix?.tiers?.find(
-    (t) => Number(t.tiers) === Number(selectedTiers)
-  );
-  const liveSpongeMatch = livePricingMatrix?.sponges?.find(
-    (sp) => sp.name.toLowerCase() === selectedSponge.name.toLowerCase()
-  );
-  const liveFrostingMatch = livePricingMatrix?.frostings?.find(
+  const liveFrostingMatch = activeFrostings.find(
     (fr) => fr.name.toLowerCase() === selectedColor.name.toLowerCase()
   );
 
-  const effectiveSizeBasePrice = liveSizeMatch
-    ? Number(liveSizeMatch.basePrice)
-    : currentSizeObj.basePrice;
-  const tierExtraFee = liveTierMatch
-    ? Number(liveTierMatch.surchargePrice)
-    : selectedTiers === 2
-    ? 40000
-    : 0;
+  const effectiveSizeBasePrice = Number(currentSizeObj.basePrice);
+  const tierExtraFee = selectedTierObj ? Number(selectedTierObj.surchargePrice) : 0;
   const twoTierSurcharge = Number(
-    livePricingMatrix?.tiers?.find((t) => Number(t.tiers) === 2)?.surchargePrice ?? 40000
+    activeTiers.find((t) => Number(t.tiers) === 2)?.surchargePrice ?? 20000
   );
   const spongeSurcharge = liveSpongeMatch
-    ? Number(liveSpongeMatch.surchargePrice)
-    : selectedSponge.surcharge || 0;
+    ? Number(liveSpongeMatch.surcharge)
+    : Number(selectedSponge.surcharge || 0);
   const getFrostingPrice = (colorName: string): number => {
     const clean = (colorName || "").toLowerCase().trim();
-    const liveHit = livePricingMatrix?.frostings?.find(
+    const liveHit = activeFrostings.find(
       (fr) => fr.name.toLowerCase().trim() === clean
     );
-    if (liveHit && liveHit.surchargePrice !== undefined) {
-      return Number(liveHit.surchargePrice);
+    if (liveHit && liveHit.surcharge !== undefined) {
+      return Number(liveHit.surcharge);
     }
     if (clean === "butter cream" || clean === "pure white" || clean === "standard") return 0;
     if (clean === "soft ganache" || clean === "royal burgundy") return 10000;
@@ -1447,11 +1654,11 @@ export default function StudioView() {
   };
 
   const frostingPriceMap: Record<string, number> = Object.fromEntries(
-    PASTEL_PALETTE.map((c) => [c.name, getFrostingPrice(c.name)])
+    activeFrostings.map((c) => [c.name, c.surcharge !== undefined ? Number(c.surcharge) : getFrostingPrice(c.name)])
   );
 
-  const frostingSurcharge = liveFrostingMatch
-    ? Number(liveFrostingMatch.surchargePrice)
+  const frostingSurcharge = liveFrostingMatch && liveFrostingMatch.surcharge !== undefined
+    ? Number(liveFrostingMatch.surcharge)
     : getFrostingPrice(selectedColor.name);
   const baseCakeTotal =
     effectiveSizeBasePrice + tierExtraFee + spongeSurcharge + frostingSurcharge;
@@ -1773,10 +1980,12 @@ export default function StudioView() {
     setSelectedOccasion("Birthday");
     setIsCustomOccasionActive(false);
     setCustomOccasionNote("");
-    setSelectedTiers(1);
-    setSelectedSizeCm(20);
-    setSelectedSponge(SPONGE_FLAVORS[1]);
-    setSelectedColor(PASTEL_PALETTE[4]);
+    setSelectedTiers(activeTiers[0]?.tiers ?? 1);
+    setSelectedSizeCm(
+      activeSizes.find((s) => s.cm === 20)?.cm ?? activeSizes[0]?.cm ?? 20
+    );
+    setSelectedSponge(resolveSpongeFlavor("vanilla", activeSponges));
+    setSelectedColor(resolveFrostingColor("butter cream", activeFrostings));
     setLetteringTextInput("");
     setSpecExplanations({});
   };
@@ -1803,11 +2012,13 @@ export default function StudioView() {
         : undefined;
 
     const resolvedOccasion = resolveOccasionName(rawSpecs.occasion);
-    const resolvedColor = resolveFrostingColor(rawSpecs.frosting_color);
-    const resolvedSponge = resolveSpongeFlavor(rawSpecs.sponge_flavor);
+    const resolvedColor = resolveFrostingColor(rawSpecs.frosting_color, activeFrostings);
+    const resolvedSponge = resolveSpongeFlavor(rawSpecs.sponge_flavor, activeSponges);
     const { tiers: resolvedTiers, diameterCm: resolvedDiameter } = resolveArchitecture(
       rawSpecs.tiers,
-      rawSpecs.diameter_cm
+      rawSpecs.diameter_cm,
+      activeSizes,
+      activeTiers
     );
     const resolvedLettering =
       typeof rawSpecs.lettering_text === "string" ? rawSpecs.lettering_text.trim() : "";
@@ -1907,9 +2118,9 @@ export default function StudioView() {
     setCustomOccasionNote("");
     setSelectedTiers(promptSpecs.tiers);
     setSelectedSizeCm(promptSpecs.diameterCm);
-    const sp = SPONGE_FLAVORS.find((item) => item.id === promptSpecs.spongeId) || SPONGE_FLAVORS[1];
+    const sp = activeSponges.find((item) => item.id === promptSpecs.spongeId) || activeSponges[0];
     setSelectedSponge(sp);
-    const clr = PASTEL_PALETTE.find((item) => item.name === promptSpecs.frostingColorName) || PASTEL_PALETTE[4];
+    const clr = activeFrostings.find((item) => item.name === promptSpecs.frostingColorName) || activeFrostings[0];
     setSelectedColor(clr);
     setLetteringTextInput(promptSpecs.letteringText);
     setSpecExplanations(promptSpecs.explanations);
@@ -3019,11 +3230,7 @@ export default function StudioView() {
                   } else {
                     setCreationMode("PROMPT_VOICE");
                     if (!voiceLock.locked) {
-                      setSelectedTiers(1);
-                      setSelectedSizeCm(20);
-                      setSelectedSponge(SPONGE_FLAVORS[1]);
-                      setSelectedColor(PASTEL_PALETTE[4]);
-                      setLetteringTextInput("");
+                      resetToNeutralSpecs();
                     }
                     setIsOptionExpanded(true);
                   }
@@ -3185,33 +3392,43 @@ export default function StudioView() {
                 onShapeChange={setSketchShape}
                 tiers={sketchTiers}
                 onTiersChange={setSketchTiers}
+                tierOptions={activeTiers
+                  .filter((t) => t.tiers === 1 || t.tiers === 2)
+                  .map((t) => ({
+                    id: t.id,
+                    tiers: t.tiers as 1 | 2,
+                    label: t.label,
+                    surchargePrice: t.surchargePrice,
+                  }))}
+                sizeOptions={activeSizes.map((s) => ({
+                  cm: s.cm,
+                  label: s.label,
+                  basePrice: s.basePrice,
+                }))}
                 bottomDiameterCm={sketchBottomSize}
                 onBottomDiameterChange={setSketchBottomSize}
                 topDiameterCm={sketchTopSize}
                 onTopDiameterChange={setSketchTopSize}
                 frostingColor={sketchFrostingColor}
                 onFrostingColorChange={(sw) => {
-                  const found = PASTEL_PALETTE.find((c) => c.name === sw.name) || PASTEL_PALETTE[0];
-                  setSketchFrostingColor(found);
+                  const found =
+                    activeFrostings.find(
+                      (c) => c.name.toLowerCase() === sw.name.toLowerCase()
+                    ) || sw;
+                  setSketchFrostingColor(found as ColorSwatch);
                 }}
-                frostingPalette={PASTEL_PALETTE}
+                frostingPalette={activeFrostings}
                 frostingPriceMap={frostingPriceMap}
-                spongeFlavors={SPONGE_FLAVORS.map((sp) => {
-                  const liveSp = livePricingMatrix?.sponges?.find(
-                    (s) => s.name.toLowerCase() === sp.name.toLowerCase()
-                  );
-                  return {
-                    ...sp,
-                    surcharge:
-                      liveSp?.surchargePrice !== undefined
-                        ? Number(liveSp.surchargePrice)
-                        : sp.surcharge,
-                  };
-                })}
+                spongeFlavors={activeSponges}
                 selectedSponge={selectedSponge}
                 onSpongeChange={(sp) => {
-                  const found = SPONGE_FLAVORS.find((item) => item.id === sp.id);
-                  if (found) setSelectedSponge(found);
+                  const found =
+                    activeSponges.find(
+                      (item) =>
+                        item.id === sp.id ||
+                        item.name.toLowerCase() === sp.name.toLowerCase()
+                    ) || sp;
+                  setSelectedSponge(found);
                 }}
                 letteringText={sketchLettering}
                 onLetteringTextChange={setSketchLettering}
@@ -3236,127 +3453,104 @@ export default function StudioView() {
 
                 
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
-                      {locale === "vi" ? "Hương vị & Độ mềm cốt bánh" : "Sponge Flavor & Crumb Density"}
-                    </label>
-                    <span className="text-[10px] font-bold text-[#4C0816] bg-[#fddccc] px-2 py-0.5 rounded-full">
-                      {locale === "vi"
-                        ? SPONGE_VI[selectedSponge.id]?.densityClass ?? selectedSponge.densityClass
-                        : selectedSponge.densityClass}
-                    </span>
-                  </div>
+                  <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
+                    Sponge Flavor &amp; Crumb Density
+                  </label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {SPONGE_FLAVORS.map((sp) => {
-                      const isSelected = selectedSponge.id === sp.id;
-                      const spVi = SPONGE_VI[sp.id];
-                      const liveSp = livePricingMatrix?.sponges?.find((s) => s.name.toLowerCase() === sp.name.toLowerCase());
-                      const spSurcharge = liveSp?.surchargePrice !== undefined ? Number(liveSp.surchargePrice) : sp.surcharge;
+                    {activeSponges.map((sp) => {
+                      const isSelected =
+                        selectedSponge.id === sp.id ||
+                        selectedSponge.name.toLowerCase() === sp.name.toLowerCase();
+                      const spSurcharge = Number(sp.surcharge || 0);
                       return (
                         <button
                           key={sp.id}
                           type="button"
                           onClick={() => setSelectedSponge(sp)}
-                          className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
+                          className={`px-3.5 py-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
                             isSelected
                               ? "bg-[#4C0816] text-white border-[#4C0816] shadow-sm"
                               : "bg-[#FFF8F4] border-[#7A3E2D]/20 hover:border-[#4C0816] text-[#280006]"
                           }`}
                         >
-                          <div className="flex items-center justify-between w-full mb-1">
-                            <span className="font-headline font-bold text-xs sm:text-sm flex items-center gap-1.5 truncate">
-                              <Icon name={sp.icon} className={`text-[16px] ${isSelected ? "text-[#C9A45C]" : "text-[#71594D]"}`} />
-                              {locale === "vi" ? spVi?.name ?? sp.name : sp.name}
-                            </span>
-                            {spSurcharge > 0 && (
-                              <span className={`text-[10px] font-bold shrink-0 ml-1 ${isSelected ? "text-[#FFDEA4]" : "text-[#4C0816]"}`}>
-                                +{spSurcharge.toLocaleString("vi-VN")}₫
-                              </span>
-                            )}
-                          </div>
-                          <p className={`text-[11px] leading-tight line-clamp-2 ${isSelected ? "text-white/80" : "text-[#71594D]"}`}>
-                            {locale === "vi" ? spVi?.subtext ?? sp.subtext : sp.subtext}
-                          </p>
+                          <span className="font-headline font-bold text-xs sm:text-sm truncate">
+                            {sp.name}
+                          </span>
+                          <span
+                            className={`text-[10px] font-bold shrink-0 px-2 py-0.5 rounded-full tabular-nums ${
+                              isSelected
+                                ? "bg-white/15 text-[#FFDEA4]"
+                                : "bg-white text-[#4C0816] border border-[#7A3E2D]/15"
+                            }`}
+                          >
+                            {spSurcharge > 0
+                              ? `+${spSurcharge.toLocaleString("vi-VN")}₫`
+                              : "Standard"}
+                          </span>
                         </button>
                       );
                     })}
                   </div>
                 </div>
 
-                
+
                 <div className="space-y-2">
                   <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
-                    {locale === "vi" ? "Kiểu dáng & Số tầng bánh" : "Cake Structure & Tiers"}
+                    Cake Structure &amp; Tiers
                   </label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedTiers(1)}
-                      className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
-                        selectedTiers === 1
-                          ? "bg-[#fddccc]/80 border-2 border-[#4C0816] shadow-sm"
-                          : "bg-[#FFF8F4] border border-[#7A3E2D]/20 hover:border-[#4C0816]"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="font-headline font-bold text-sm text-[#4C0816] flex items-center gap-1.5">
-                          <Icon name="layers" className="text-[18px]" />
-                          {locale === "vi" ? "Bánh 1 tầng" : "1 Tier Cake"}
-                        </span>
-                        <span className="px-2 py-0.5 rounded-full bg-white text-[#4C0816] text-[10px] font-bold">
-                          {locale === "vi" ? "Tiêu chuẩn" : "Default"}
-                        </span>
-                      </div>
-                      <p className="text-xs text-[#71594D]">
-                        {locale === "vi"
-                          ? "Bánh kem 1 tầng gọn đẹp, ấm cúng cho tiệc sinh nhật gia đình."
-                          : "Standard celebration cake. Ideal for centerpieces and family birthdays."}
-                      </p>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setSelectedTiers(2)}
-                      className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
-                        selectedTiers === 2
-                          ? "bg-[#fddccc]/80 border-2 border-[#4C0816] shadow-sm"
-                          : "bg-[#FFF8F4] border border-[#7A3E2D]/20 hover:border-[#4C0816]"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="font-headline font-bold text-sm text-[#280006] flex items-center gap-1.5">
-                          <Icon name="dynamic_feed" className="text-[18px]" />
-                          {locale === "vi" ? "Bánh 2 tầng" : "2 Tiers Cake"}
-                        </span>
-                        <span className="font-bold text-xs text-[#4C0816]">+{twoTierSurcharge.toLocaleString("vi-VN")} VND</span>
-                      </div>
-                      <p className="text-xs text-[#71594D]">
-                        {locale === "vi"
-                          ? "Bánh 2 tầng sang trọng (tầng trên 16cm + tầng dưới 22cm)."
-                          : "Artisanal double-layer architecture (16cm top + 22cm base tier)."}
-                      </p>
-                    </button>
+                    {activeTiers.map((tierOpt) => {
+                      const isSelected = Number(selectedTiers) === Number(tierOpt.tiers);
+                      const tierFee = Number(tierOpt.surchargePrice || 0);
+                      return (
+                        <button
+                          key={tierOpt.id || tierOpt.tiers}
+                          type="button"
+                          onClick={() => setSelectedTiers(tierOpt.tiers)}
+                          className={`px-4 py-3.5 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                            isSelected
+                              ? "bg-[#fddccc]/80 border-2 border-[#4C0816] shadow-sm"
+                              : "bg-[#FFF8F4] border border-[#7A3E2D]/20 hover:border-[#4C0816]"
+                          }`}
+                        >
+                          <span className="font-headline font-bold text-sm text-[#4C0816] flex items-center gap-1.5 truncate">
+                            <Icon name="layers" className="text-[18px] shrink-0" />
+                            <span className="truncate">{tierOpt.label}</span>
+                          </span>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold shrink-0 tabular-nums ${
+                              isSelected
+                                ? "bg-white text-[#4C0816]"
+                                : "bg-white/80 text-[#4C0816] border border-[#7A3E2D]/15"
+                            }`}
+                          >
+                            {tierFee > 0
+                              ? `+${tierFee.toLocaleString("vi-VN")} VND`
+                              : "Standard"}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
-                
+
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
-                      {locale === "vi" ? "Kích thước bánh & Số người ăn" : "Cake Diameter & Serving Size"}
+                      Cake Diameter &amp; Serving Size
                     </label>
                     <span className="text-[10px] font-bold text-[#C9A45C] bg-[#FFF8F4] px-2 py-0.5 rounded border border-[#7A3E2D]/20">
-                      {locale === "vi" ? "Kích thước chuẩn" : "Standard Recipe Matrix"}
+                      Standard Recipe Matrix
                     </span>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                    {SIZE_OPTIONS.map((sz) => {
-                      const isSelected = selectedSizeCm === sz.cm;
-                      const liveSize = livePricingMatrix?.sizes?.find((s) => Number(s.diameterCm) === Number(sz.cm));
-                      const displayPrice = liveSize?.basePrice !== undefined ? Number(liveSize.basePrice) : sz.basePrice;
+                    {activeSizes.map((sz) => {
+                      const isSelected = Number(selectedSizeCm) === Number(sz.cm);
+                      const displayPrice = Number(sz.basePrice);
                       return (
                         <button
-                          key={sz.cm}
+                          key={sz.id || sz.cm}
                           type="button"
                           onClick={() => setSelectedSizeCm(sz.cm)}
                           className={`p-3 rounded-2xl border text-center transition-all cursor-pointer ${
@@ -3373,10 +3567,10 @@ export default function StudioView() {
                               isSelected ? "text-[#EDCDBE]" : "text-[#71594D]"
                             }`}
                           >
-                            {getServingsText(sz.servings, locale)}
+                            {sz.servings}
                           </span>
                           <span
-                            className={`text-xs font-bold block mt-1 ${
+                            className={`text-xs font-bold block mt-1 tabular-nums ${
                               isSelected ? "text-[#C9A45C]" : "text-[#4C0816]"
                             }`}
                           >
@@ -3388,11 +3582,11 @@ export default function StudioView() {
                   </div>
                 </div>
 
-                
+
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-bold text-[#280006] uppercase tracking-wider block">
-                      {locale === "vi" ? "Bảng màu kem pastel" : "Pastel Color Palette"}
+                      Pastel Color Palette
                     </label>
                     <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/20">
                       <span
@@ -3400,39 +3594,36 @@ export default function StudioView() {
                         style={{ backgroundColor: selectedColor.hex }}
                       />
                       <span className="text-[11px] font-bold text-[#4C0816]">
-                        {locale === "vi" ? COLOR_VI[selectedColor.name] ?? selectedColor.name : selectedColor.name}
+                        {selectedColor.name}
                       </span>
                       <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#4C0816]/8 text-[#4C0816] tabular-nums">
                         {frostingSurcharge > 0
                           ? `+${frostingSurcharge.toLocaleString("vi-VN")}₫`
-                          : locale === "vi"
-                          ? "Miễn phí"
                           : "Free"}
                       </span>
                     </div>
                   </div>
 
-                  
+
                   <div className="p-3 rounded-2xl bg-[#FFF8F4] border border-[#7A3E2D]/20 space-y-2.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      {PASTEL_PALETTE.map((swatch) => {
-                        const isSelected = selectedColor.hex.toLowerCase() === swatch.hex.toLowerCase();
-                        const swatchLabel = locale === "vi" ? COLOR_VI[swatch.name] ?? swatch.name : swatch.name;
+                      {activeFrostings.map((swatch) => {
+                        const isSelected =
+                          selectedColor.name.toLowerCase() === swatch.name.toLowerCase() &&
+                          selectedColor.hex.toLowerCase() === swatch.hex.toLowerCase();
                         const swPrice = getFrostingPrice(swatch.name);
                         const priceTag =
                           swPrice > 0
                             ? `+${swPrice.toLocaleString("vi-VN")} VND`
-                            : locale === "vi"
-                            ? "Miễn phí (+0 VND)"
                             : "Standard (+0 VND)";
                         return (
                           <button
-                            key={swatch.name}
+                            key={swatch.id || swatch.name}
                             type="button"
                             onClick={() => setSelectedColor(swatch)}
-                            title={`${swatchLabel} — ${priceTag}`}
+                            title={`${swatch.name} — ${priceTag}`}
                             className={`relative w-8 h-8 rounded-full transition-all flex items-center justify-center cursor-pointer ${
-                              swatch.border ? "border border-[#7A3E2D]/30" : "border border-black/5"
+                              swatch.border ? "border border-[#7A3E2D]/30" : "border border-black/10"
                             } ${
                               isSelected
                                 ? "ring-2 ring-[#4C0816] ring-offset-2 scale-110 shadow-sm z-10"
@@ -3453,7 +3644,7 @@ export default function StudioView() {
                       })}
 
                       <label
-                        title={locale === "vi" ? "Chọn màu tùy ý (+5.000 VND)" : "Custom shade picker (+5.000 VND)"}
+                        title="Custom shade picker (+5.000 VND)"
                         className="relative w-8 h-8 rounded-full border border-dashed border-[#7A3E2D]/40 bg-white hover:border-[#4C0816] hover:bg-[#F3EDE9] flex items-center justify-center cursor-pointer transition-all hover:scale-105"
                       >
                         <input
@@ -3472,9 +3663,19 @@ export default function StudioView() {
                       </label>
                     </div>
                     <p className="text-[11px] text-[#71594D] leading-snug">
-                      {locale === "vi"
-                        ? `Chuẩn (+0₫): Kem bơ, Trắng tinh · Màu pastel (+${getFrostingPrice("Blush Pink").toLocaleString("vi-VN")}₫) · Sô-cô-la Ganache (+${getFrostingPrice("Soft Ganache").toLocaleString("vi-VN")}₫)`
-                        : `Standard (+0₫): Butter Cream, Pure White · Pastel tones (+${getFrostingPrice("Blush Pink").toLocaleString("vi-VN")}₫) · Soft Ganache (+${getFrostingPrice("Soft Ganache").toLocaleString("vi-VN")}₫)`}
+                      {(() => {
+                        const freeList = activeFrostings.filter((f) => getFrostingPrice(f.name) === 0);
+                        const paidList = activeFrostings.filter((f) => getFrostingPrice(f.name) > 0);
+                        const freeLabel =
+                          freeList.length > 0
+                            ? `Standard (+0₫): ${freeList.map((f) => f.name).slice(0, 3).join(", ")}${freeList.length > 3 ? ` +${freeList.length - 3}` : ""}`
+                            : "Select a frosting tone";
+                        const paidLabel =
+                          paidList.length > 0
+                            ? ` · Specialty tones (+${Math.min(...paidList.map((f) => getFrostingPrice(f.name))).toLocaleString("vi-VN")}₫–+${Math.max(...paidList.map((f) => getFrostingPrice(f.name))).toLocaleString("vi-VN")}₫)`
+                            : "";
+                        return `${freeLabel}${paidLabel}`;
+                      })()}
                     </p>
                   </div>
                 </div>
@@ -3527,83 +3728,62 @@ export default function StudioView() {
 
                 <ul className="space-y-3 text-xs text-[#544243]">
                   <li className="flex justify-between pb-2 border-b border-[#7A3E2D]/10">
-                    <span className="text-[#71594D]">{locale === "vi" ? "Số tầng:" : "Tier Architecture:"}</span>
+                    <span className="text-[#71594D]">Tier Architecture:</span>
                     <strong className="text-[#280006]">
-                      {locale === "vi"
-                        ? selectedTiers === 1
-                          ? "1 tầng"
-                          : "2 tầng"
-                        : selectedTiers === 1
-                        ? "1 Tier"
-                        : "2 Tiers"}
+                      {selectedTierObj?.label ||
+                        `${selectedTiers} ${selectedTiers === 1 ? "Tier" : "Tiers"}`}
                     </strong>
                   </li>
                   <li className="flex justify-between pb-2 border-b border-[#7A3E2D]/10">
-                    <span className="text-[#71594D]">{locale === "vi" ? "Kích thước & khẩu phần:" : "Diameter & Servings:"}</span>
+                    <span className="text-[#71594D]">Diameter &amp; Servings:</span>
                     <strong className="text-[#280006]">
-                      {selectedSizeCm} cm ({getServingsText(currentSizeObj.servings, locale)})
+                      {selectedSizeCm} cm ({currentSizeObj.servings})
                     </strong>
                   </li>
                   <li className="flex justify-between pb-2 border-b border-[#7A3E2D]/10">
-                    <span className="text-[#71594D]">{locale === "vi" ? "Hương vị cốt bánh:" : "Sponge Flavor:"}</span>
-                    <strong className="text-[#280006]">
-                      {locale === "vi" ? SPONGE_VI[selectedSponge.id]?.name ?? selectedSponge.name : selectedSponge.name}
-                    </strong>
+                    <span className="text-[#71594D]">Sponge Flavor:</span>
+                    <strong className="text-[#280006]">{selectedSponge.name}</strong>
                   </li>
                   <li className="flex justify-between pb-2 border-b border-[#7A3E2D]/10">
-                    <span className="text-[#71594D]">{locale === "vi" ? "Màu kem phủ:" : "Frosting Tone:"}</span>
+                    <span className="text-[#71594D]">Frosting Tone:</span>
                     <div className="flex items-center gap-1.5">
                       <span className="w-3 h-3 rounded-full border border-black/10" style={{ backgroundColor: selectedColor.hex }} />
-                      <strong className="text-[#280006]">
-                        {locale === "vi" ? COLOR_VI[selectedColor.name] ?? selectedColor.name : selectedColor.name}
-                      </strong>
+                      <strong className="text-[#280006]">{selectedColor.name}</strong>
                     </div>
                   </li>
                   <li className="flex justify-between pb-2 border-b border-[#7A3E2D]/10">
-                    <span className="text-[#71594D]">{locale === "vi" ? "Chữ viết trên bánh:" : "Board Lettering:"}</span>
+                    <span className="text-[#71594D]">Board Lettering:</span>
                     <strong className="text-[#4C0816] italic">
-                      {letteringText.trim()
-                        ? `“${letteringText.trim()}”`
-                        : locale === "vi"
-                        ? "Không có"
-                        : "None"}
+                      {letteringText.trim() ? `“${letteringText.trim()}”` : "None"}
                     </strong>
                   </li>
                 </ul>
 
                 <div className="space-y-2 pt-2 border-t border-[#7A3E2D]/15">
                   <div className="flex justify-between text-xs text-[#544243]">
-                    <span>
-                      {locale === "vi" ? `Bánh nền (${selectedSizeCm}cm):` : `Base Tier (${selectedSizeCm}cm):`}
-                    </span>
-                    <span className="font-bold">{effectiveSizeBasePrice.toLocaleString("vi-VN")} VND</span>
+                    <span>Base Tier ({selectedSizeCm}cm):</span>
+                    <span className="font-bold tabular-nums">{effectiveSizeBasePrice.toLocaleString("vi-VN")} VND</span>
                   </div>
                   {tierExtraFee > 0 && (
                     <div className="flex justify-between text-xs text-[#544243]">
                       <span>
-                        {locale === "vi" ? "Phụ thu bánh 2 tầng (trụ đỡ):" : "2-Tier Dowel Reinforcement:"}
+                        {selectedTiers === 2
+                          ? "2-Tier Dowel Reinforcement:"
+                          : `${selectedTierObj?.label || `${selectedTiers}-Tier`} Surcharge:`}
                       </span>
-                      <span className="font-bold">+{tierExtraFee.toLocaleString("vi-VN")} VND</span>
+                      <span className="font-bold tabular-nums">+{tierExtraFee.toLocaleString("vi-VN")} VND</span>
                     </div>
                   )}
                   {spongeSurcharge > 0 && (
                     <div className="flex justify-between text-xs text-[#544243]">
-                      <span>
-                        {locale === "vi"
-                          ? `Phụ thu vị (${SPONGE_VI[selectedSponge.id]?.name ?? selectedSponge.name}):`
-                          : `Sponge Surcharge (${selectedSponge.name}):`}
-                      </span>
-                      <span className="font-bold">+{spongeSurcharge.toLocaleString("vi-VN")} VND</span>
+                      <span>Sponge Surcharge ({selectedSponge.name}):</span>
+                      <span className="font-bold tabular-nums">+{spongeSurcharge.toLocaleString("vi-VN")} VND</span>
                     </div>
                   )}
                   {frostingSurcharge > 0 && (
                     <div className="flex justify-between text-xs text-[#544243]">
-                      <span>
-                        {locale === "vi"
-                          ? `Phụ thu kem phủ (${selectedColor.name}):`
-                          : `Frosting Surcharge (${selectedColor.name}):`}
-                      </span>
-                      <span className="font-bold">+{frostingSurcharge.toLocaleString("vi-VN")} VND</span>
+                      <span>Frosting Surcharge ({selectedColor.name}):</span>
+                      <span className="font-bold tabular-nums">+{frostingSurcharge.toLocaleString("vi-VN")} VND</span>
                     </div>
                   )}
                   <div className="pt-3 border-t border-[#7A3E2D]/15 flex justify-between items-baseline">
@@ -3789,9 +3969,8 @@ export default function StudioView() {
       const formatColorLabel = (colorName: string) =>
         locale === "vi" ? COLOR_VI[colorName] ?? colorName : colorName;
       const formatSpongeLabel = (spongeId: string) => {
-        const sp = SPONGE_FLAVORS.find((s) => s.id === spongeId);
-        if (!sp) return spongeId;
-        return locale === "vi" ? SPONGE_VI[sp.id]?.name ?? sp.name : sp.name;
+        const sp = activeSponges.find((s) => s.id === spongeId);
+        return sp ? sp.name : spongeId;
       };
       const formatOccasionLabel = (occ: string) =>
         locale === "vi" ? OCCASION_VI[occ] ?? occ : occ;
@@ -3800,7 +3979,7 @@ export default function StudioView() {
 
       const explicitColor =
         typeof promptSpecs.explicitExtracted?.frosting_color === "string"
-          ? resolveFrostingColor(promptSpecs.explicitExtracted.frosting_color).name
+          ? resolveFrostingColor(promptSpecs.explicitExtracted.frosting_color, activeFrostings).name
           : promptSpecs.frostingColorName;
       if (selectedColor.name !== explicitColor || selectedColor.name !== promptSpecs.frostingColorName) {
         mentionedParts.push(formatColorLabel(explicitColor));
@@ -3809,13 +3988,16 @@ export default function StudioView() {
 
       const explicitTiers =
         promptSpecs.explicitExtracted?.tiers !== undefined
-          ? Number(promptSpecs.explicitExtracted.tiers) >= 2
-            ? 2
-            : 1
+          ? Math.max(1, Number(promptSpecs.explicitExtracted.tiers) || 1)
           : promptSpecs.tiers;
       const explicitDiameter =
         promptSpecs.explicitExtracted?.diameter_cm !== undefined
-          ? resolveArchitecture(explicitTiers, promptSpecs.explicitExtracted.diameter_cm).diameterCm
+          ? resolveArchitecture(
+              explicitTiers,
+              promptSpecs.explicitExtracted.diameter_cm,
+              activeSizes,
+              activeTiers
+            ).diameterCm
           : promptSpecs.diameterCm;
       if (
         selectedTiers !== explicitTiers ||
@@ -3829,7 +4011,7 @@ export default function StudioView() {
 
       const explicitSpongeId =
         typeof promptSpecs.explicitExtracted?.sponge_flavor === "string"
-          ? resolveSpongeFlavor(promptSpecs.explicitExtracted.sponge_flavor).id
+          ? resolveSpongeFlavor(promptSpecs.explicitExtracted.sponge_flavor, activeSponges).id
           : promptSpecs.spongeId;
       if (selectedSponge.id !== explicitSpongeId || selectedSponge.id !== promptSpecs.spongeId) {
         mentionedParts.push(formatSpongeLabel(explicitSpongeId));
@@ -3977,19 +4159,17 @@ export default function StudioView() {
                           {locale === "vi" ? "Tóm tắt:" : "Summary:"}
                         </span>
                         <span className="px-2 py-0.5 rounded-md bg-[#FFF8F4] border border-[#7A3E2D]/15 font-semibold">
-                          {locale === "vi"
-                            ? `${selectedTiers === 1 ? "1 tầng" : "2 tầng"} · ${selectedSizeCm}cm`
-                            : `${selectedTiers === 1 ? "1 Tier" : "2 Tiers"} · ${selectedSizeCm}cm`}
+                          {selectedTiers} {selectedTiers === 1 ? "Tier" : "Tiers"} · {selectedSizeCm}cm
                         </span>
                         <span className="px-2 py-0.5 rounded-md bg-[#FFF8F4] border border-[#7A3E2D]/15 font-semibold">
-                          {locale === "vi" ? SPONGE_VI[selectedSponge.id]?.name ?? selectedSponge.name : selectedSponge.name}
+                          {selectedSponge.name}
                         </span>
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FFF8F4] border border-[#7A3E2D]/15 font-semibold">
                           <span
                             className="w-2.5 h-2.5 rounded-full border border-[#7A3E2D]/30 shrink-0"
                             style={{ backgroundColor: selectedColor.hex }}
                           />
-                          {locale === "vi" ? COLOR_VI[selectedColor.name] ?? selectedColor.name : selectedColor.name}
+                          {selectedColor.name}
                         </span>
                         <span className="px-2 py-0.5 rounded-md bg-[#FFF8F4] border border-[#7A3E2D]/15 font-semibold">
                           {locale === "vi" ? OCCASION_VI[effectiveOccasion] ?? effectiveOccasion : effectiveOccasion}
@@ -4065,51 +4245,40 @@ export default function StudioView() {
                   value={`${selectedTiers}-${selectedSizeCm}`}
                   onChange={(e) => {
                     const [tiersStr, sizeStr] = e.target.value.split("-");
-                    const tiersVal = parseInt(tiersStr) as 1 | 2;
-                    const sizeVal = parseInt(sizeStr);
+                    const tiersVal = parseInt(tiersStr, 10);
+                    const sizeVal = parseInt(sizeStr, 10);
                     setSelectedTiers(tiersVal);
                     setSelectedSizeCm(sizeVal);
                     setSpecExplanations((prev) => ({
                       ...prev,
-                      architecture:
-                        locale === "vi"
-                          ? `Kích thước đã chọn: ${tiersVal} tầng (${sizeVal}cm)`
-                          : `Customized sizing: ${tiersVal} Tier (${sizeVal}cm) celebration architecture`,
+                      architecture: `Customized sizing: ${tiersVal} ${tiersVal === 1 ? "Tier" : "Tiers"} (${sizeVal}cm) celebration architecture`,
                     }));
                   }}
                   className="px-3 py-1.5 rounded-xl border border-[#7A3E2D]/20 bg-[#FFF8F4] text-xs font-bold text-[#280006] outline-none focus:border-[#4C0816] cursor-pointer"
                 >
-                  <option value="1-16">
-                    {locale === "vi" ? "1 tầng • 16cm (4–6 phần)" : "1 Tier • 16cm (4–6 servings)"}
-                  </option>
-                  <option value="1-20">
-                    {locale === "vi" ? "1 tầng • 20cm (8–10 phần)" : "1 Tier • 20cm (8–10 servings)"}
-                  </option>
-                  <option value="1-24">
-                    {locale === "vi" ? "1 tầng • 24cm (12–15 phần)" : "1 Tier • 24cm (12–15 servings)"}
-                  </option>
-                  <option value="1-28">
-                    {locale === "vi" ? "1 tầng • 28cm (16–20 phần)" : "1 Tier • 28cm (16–20 servings)"}
-                  </option>
-                  <option value="2-20">
-                    {locale === "vi"
-                      ? `2 tầng • 16+20cm (+${twoTierSurcharge.toLocaleString("vi-VN")} VND)`
-                      : `2 Tiers • 16+20cm (+${twoTierSurcharge.toLocaleString("vi-VN")} VND)`}
-                  </option>
-                  <option value="2-24">
-                    {locale === "vi"
-                      ? `2 tầng • 16+24cm (+${twoTierSurcharge.toLocaleString("vi-VN")} VND)`
-                      : `2 Tiers • 16+24cm (+${twoTierSurcharge.toLocaleString("vi-VN")} VND)`}
-                  </option>
-                  <option value="2-28">
-                    {locale === "vi"
-                      ? `2 tầng • 20+28cm (+${twoTierSurcharge.toLocaleString("vi-VN")} VND)`
-                      : `2 Tiers • 20+28cm (+${twoTierSurcharge.toLocaleString("vi-VN")} VND)`}
-                  </option>
+                  {activeTiers.flatMap((tierOpt) => {
+                    const sizesForTier =
+                      tierOpt.tiers >= 2 && activeSizes.some((s) => s.cm >= 20)
+                        ? activeSizes.filter((s) => s.cm >= 20)
+                        : activeSizes;
+                    return sizesForTier.map((sz) => {
+                      const fee = Number(tierOpt.surchargePrice || 0);
+                      const tierTitle = `${tierOpt.tiers} ${tierOpt.tiers === 1 ? "Tier" : "Tiers"}`;
+                      return (
+                        <option
+                          key={`${tierOpt.tiers}-${sz.cm}`}
+                          value={`${tierOpt.tiers}-${sz.cm}`}
+                        >
+                          {tierTitle} • {sz.cm}cm ({sz.servings})
+                          {fee > 0 ? ` (+${fee.toLocaleString("vi-VN")} VND)` : ""}
+                        </option>
+                      );
+                    });
+                  })}
                 </select>
               </div>
 
-              
+
               <div className="flex items-center justify-between p-3.5 bg-white rounded-xl shadow-xs">
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
@@ -4117,7 +4286,7 @@ export default function StudioView() {
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-xs font-semibold text-[#71594D]">
-                      {locale === "vi" ? "Hương vị cốt bánh" : "Sponge Flavor"}
+                      Sponge Flavor
                     </span>
                     {isSpongeFromPrompt && (
                       <span className="px-2 py-0.5 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/20 text-[10px] font-medium text-[#71594D]">
@@ -4129,30 +4298,24 @@ export default function StudioView() {
                 <select
                   value={selectedSponge.id}
                   onChange={(e) => {
-                    const sp = SPONGE_FLAVORS.find((s) => s.id === e.target.value);
+                    const sp = activeSponges.find((s) => s.id === e.target.value);
                     if (sp) {
                       setSelectedSponge(sp);
                       setSpecExplanations((prev) => ({
                         ...prev,
-                        sponge:
-                          locale === "vi"
-                            ? `Cốt bánh: ${SPONGE_VI[sp.id]?.name ?? sp.name}`
-                            : `Custom internal crumb: ${sp.name} — exterior celebratory theme fully preserved`,
+                        sponge: `Custom internal crumb: ${sp.name} — exterior celebratory theme fully preserved`,
                       }));
                     }
                   }}
                   className="px-3 py-1.5 rounded-xl border border-[#7A3E2D]/20 bg-[#FFF8F4] text-xs font-bold text-[#280006] outline-none focus:border-[#4C0816] cursor-pointer"
                 >
-                  {SPONGE_FLAVORS.map((sp) => {
-                    const liveSp = livePricingMatrix?.sponges?.find((s) => s.name.toLowerCase() === sp.name.toLowerCase());
-                    const surcharge = liveSp?.surchargePrice !== undefined ? Number(liveSp.surchargePrice) : sp.surcharge;
+                  {activeSponges.map((sp) => {
+                    const surcharge = Number(sp.surcharge || 0);
                     return (
                       <option key={sp.id} value={sp.id}>
-                        {locale === "vi" ? SPONGE_VI[sp.id]?.name ?? sp.name : sp.name}{" "}
+                        {sp.name}{" "}
                         {surcharge > 0
                           ? `(+${surcharge.toLocaleString("vi-VN")} VND)`
-                          : locale === "vi"
-                          ? "(Tiêu chuẩn +0 VND)"
                           : "(Standard +0 VND)"}
                       </option>
                     );
@@ -4160,7 +4323,7 @@ export default function StudioView() {
                 </select>
               </div>
 
-              
+
               <div className="p-3.5 bg-white rounded-xl shadow-xs space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-3">
@@ -4169,7 +4332,7 @@ export default function StudioView() {
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-xs font-semibold text-[#71594D]">
-                        {locale === "vi" ? "Màu kem phủ" : "Artisanal Frosting"}
+                        Artisanal Frosting
                       </span>
                       {isFrostingFromPrompt && (
                         <span className="px-2 py-0.5 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/20 text-[10px] font-medium text-[#71594D]">
@@ -4184,35 +4347,31 @@ export default function StudioView() {
                       style={{ backgroundColor: selectedColor.dotColor }}
                     />
                     <span className="text-xs font-bold text-[#280006]">
-                      {locale === "vi" ? COLOR_VI[selectedColor.name] ?? selectedColor.name : selectedColor.name}
+                      {selectedColor.name}
                     </span>
                     <span className="text-[11px] font-bold text-[#4C0816] tabular-nums">
                       {frostingSurcharge > 0
                         ? `(+${frostingSurcharge.toLocaleString("vi-VN")}₫)`
-                        : locale === "vi"
-                        ? "(Miễn phí)"
                         : "(+0₫)"}
                     </span>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-1.5">
-                  {PASTEL_PALETTE.map((c) => {
-                    const isActive = selectedColor.name === c.name;
+                  {activeFrostings.map((c) => {
+                    const isActive =
+                      selectedColor.name.toLowerCase() === c.name.toLowerCase() &&
+                      selectedColor.hex.toLowerCase() === c.hex.toLowerCase();
                     const price = getFrostingPrice(c.name);
-                    const label = locale === "vi" ? COLOR_VI[c.name] ?? c.name : c.name;
                     return (
                       <button
-                        key={c.name}
+                        key={c.id || c.name}
                         type="button"
                         onClick={() => {
                           setSelectedColor(c);
                           setSpecExplanations((prev) => ({
                             ...prev,
-                            frosting:
-                              locale === "vi"
-                                ? `Màu kem phủ: ${COLOR_VI[c.name] ?? c.name}`
-                                : `Custom exterior tone: ${c.name} buttercream base coat`,
+                            frosting: `Custom exterior tone: ${c.name} buttercream base coat`,
                           }));
                         }}
                         className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-left transition-all cursor-pointer ${
@@ -4236,13 +4395,11 @@ export default function StudioView() {
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block text-[11px] font-bold text-[#280006] truncate leading-tight">
-                            {label}
+                            {c.name}
                           </span>
                           <span className="block text-[10px] font-semibold text-[#71594D] tabular-nums leading-tight">
                             {price > 0
                               ? `+${price.toLocaleString("vi-VN")}₫`
-                              : locale === "vi"
-                              ? "Miễn phí"
                               : "Standard +0₫"}
                           </span>
                         </span>
@@ -4311,7 +4468,9 @@ export default function StudioView() {
               {tierExtraFee > 0 && (
                 <div className="flex justify-between text-xs text-[#544243]">
                   <span>
-                    {locale === "vi" ? "Nâng cấp bánh 2 tầng:" : "Structural Tiers Upgrade (2 Tiers):"}
+                    {selectedTiers === 2
+                      ? "Structural Tiers Upgrade (2 Tiers):"
+                      : `${selectedTierObj?.label || `${selectedTiers}-Tier`} Surcharge:`}
                   </span>
                   <span className="font-bold tabular-nums">
                     +{tierExtraFee.toLocaleString("vi-VN")} VND
@@ -4832,14 +4991,7 @@ export default function StudioView() {
               <span className="hidden sm:inline text-[#71594D]">•</span>
               <span className="flex items-center gap-1">
                 <Icon name="straighten" className="text-[16px] text-[#71594D]" />
-                {locale === "vi"
-                  ? selectedTiers === 1
-                    ? "1 tầng"
-                    : "2 tầng"
-                  : selectedTiers === 1
-                  ? "Single Tier"
-                  : "Double Tier"}{" "}
-                • {selectedSizeCm}cm
+                {selectedTiers} {selectedTiers === 1 ? "Tier" : "Tiers"} • {selectedSizeCm}cm
               </span>
               <span className="hidden sm:inline text-[#71594D]">•</span>
               <span className="flex items-center gap-1">
@@ -4901,15 +5053,8 @@ export default function StudioView() {
                       <li className="flex items-start gap-2.5">
                         <Icon name="cake" className="text-[20px] text-[#4C0816] shrink-0 mt-0.5" />
                         <span>
-                          <strong>{locale === "vi" ? "Số tầng & kích thước:" : "Tier Architecture:"}</strong>{" "}
-                          {locale === "vi"
-                            ? selectedTiers === 1
-                              ? "1 tầng"
-                              : "2 tầng"
-                            : selectedTiers === 1
-                            ? "1 Tier"
-                            : "2 Tiers"}{" "}
-                          ({selectedSizeCm}cm) • {getServingsText(currentSizeObj.servings, locale)}
+                          <strong>Tier Architecture:</strong>{" "}
+                          {selectedTiers} {selectedTiers === 1 ? "Tier" : "Tiers"} ({selectedSizeCm}cm) • {currentSizeObj.servings}
                         </span>
                       </li>
                       <li className="flex items-start gap-2.5">
@@ -5034,15 +5179,8 @@ export default function StudioView() {
                         <li className="flex items-start gap-2">
                           <Icon name="cake" className="text-[18px] text-[#71594D] shrink-0 mt-0.5" />
                           <span>
-                            <strong>{locale === "vi" ? "Kết cấu:" : "Structure:"}</strong>{" "}
-                            {locale === "vi"
-                              ? selectedTiers === 1
-                                ? "1 tầng"
-                                : "2 tầng"
-                              : selectedTiers === 1
-                              ? "1 Tier"
-                              : "2 Tiers"}{" "}
-                            • {selectedSizeCm}cm ({getServingsText(currentSizeObj.servings, locale)})
+                            <strong>Structure:</strong>{" "}
+                            {selectedTiers} {selectedTiers === 1 ? "Tier" : "Tiers"} • {selectedSizeCm}cm ({currentSizeObj.servings})
                           </span>
                         </li>
                         <li className="flex items-start gap-2">
@@ -5295,14 +5433,7 @@ export default function StudioView() {
                   </div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-xs px-3 py-1 rounded-full bg-[#fddccc] text-[#785f53] font-semibold whitespace-nowrap border border-[#7a3e2d]/20">
-                      {locale === "vi"
-                        ? selectedTiers === 1
-                          ? "1 tầng"
-                          : "2 tầng"
-                        : selectedTiers === 1
-                        ? "Single-Tier"
-                        : "Double-Tier"}{" "}
-                      • {selectedSizeCm}cm
+                      {selectedTiers} {selectedTiers === 1 ? "Tier" : "Tiers"} • {selectedSizeCm}cm
                     </span>
                   </div>
                 </div>
@@ -5322,14 +5453,7 @@ export default function StudioView() {
                     
                     <div className="absolute top-3 left-3 flex items-center gap-2 pointer-events-none">
                       <span className="px-3 py-1 rounded-full bg-[#4C0816]/90 backdrop-blur-md text-[#FFDEA4] text-xs font-bold shadow-md">
-                        {locale === "vi"
-                          ? selectedTiers === 1
-                            ? "1 tầng"
-                            : "2 tầng"
-                          : selectedTiers === 1
-                          ? "Single Tier"
-                          : "Double Tier"}{" "}
-                        • {selectedSizeCm}cm
+                        {selectedTiers} {selectedTiers === 1 ? "Tier" : "Tiers"} • {selectedSizeCm}cm
                       </span>
                     </div>
                     

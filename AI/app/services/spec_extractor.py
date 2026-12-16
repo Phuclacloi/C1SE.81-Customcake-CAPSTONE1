@@ -655,27 +655,64 @@ def _build_default_theme_en(occasion: str, frosting_color: str) -> str:
     return occasion_themes.get(occasion, f"Artisanal {frosting_color} celebration cake")
 
 
-def _extract_tiers_and_diameter(scan_ascii: str, occasion: str) -> Tuple[int, str, int, str, List[str]]:
+def _extract_tiers_and_diameter(
+    scan_ascii: str, occasion: str, max_tiers: int = 2
+) -> Tuple[int, str, int, str, List[str]]:
     notes: List[str] = []
+    capped_max = max(1, min(3, int(max_tiers or 2)))
 
     tiers: Optional[int] = None
     tiers_source = "default"
-    high_tier_m = re.search(r"\b([3-9]|\d{2,}|ba|bon|nam|sau)\s*(?:tang|tiers?)\b", scan_ascii, re.IGNORECASE)
-    two_tier_m = re.search(r"\b(?:2|hai|double)\s*(?:tang|tiers?)\b|\b2-tier\b", scan_ascii, re.IGNORECASE)
-    one_tier_m = re.search(r"\b(?:1|mot|single)\s*(?:tang|tier)\b|\b1-tier\b", scan_ascii, re.IGNORECASE)
+    high_tier_m = re.search(
+        r"\b([4-9]|\d{2,}|bon|nam|sau|bay|tam|chin|four|five|six|seven|eight|nine)[-\s]*(?:tang|tiers?)\b",
+        scan_ascii,
+        re.IGNORECASE,
+    )
+    three_tier_m = re.search(
+        r"\b(?:3|ba|three)[-\s]*(?:tang|tiers?)\b",
+        scan_ascii,
+        re.IGNORECASE,
+    )
+    two_tier_m = re.search(
+        r"\b(?:2|hai|double|two)[-\s]*(?:tang|tiers?)\b|\b2-tier\b",
+        scan_ascii,
+        re.IGNORECASE,
+    )
+    one_tier_m = re.search(
+        r"\b(?:1|mot|single|one)[-\s]*(?:tang|tier)\b|\b1-tier\b",
+        scan_ascii,
+        re.IGNORECASE,
+    )
 
     if high_tier_m:
-        tiers = 2
+        tiers = capped_max
         tiers_source = "prompt"
-        notes.append("Requested multi-tier structure clamped to maximum 2 tiers supported by online studio.")
+        notes.append(
+            f"Requested multi-tier structure clamped to maximum {capped_max} tiers supported by online studio."
+        )
+    elif three_tier_m:
+        tiers_source = "prompt"
+        if capped_max >= 3:
+            tiers = 3
+        else:
+            tiers = capped_max
+            notes.append(
+                f"Requested multi-tier structure clamped to maximum {capped_max} tiers supported by online studio."
+            )
     elif two_tier_m:
-        tiers = 2
         tiers_source = "prompt"
+        if capped_max >= 2:
+            tiers = 2
+        else:
+            tiers = capped_max
+            notes.append(
+                f"Requested multi-tier structure clamped to maximum {capped_max} tier supported by online studio."
+            )
     elif one_tier_m:
         tiers = 1
         tiers_source = "prompt"
     elif occasion == "Wedding Banquet":
-        tiers = 2
+        tiers = min(2, capped_max)
         tiers_source = "occasion"
     else:
         tiers = 1
@@ -719,14 +756,17 @@ def _extract_tiers_and_diameter(scan_ascii: str, occasion: str) -> Tuple[int, st
             diameter = 20
             diameter_source = "default"
 
-    if tiers >= 2 and diameter < 20:
+    if tiers >= 3 and diameter < 24:
+        diameter = 24
+        notes.append("Three-tier structure requires a minimum 24cm base diameter.")
+    elif tiers == 2 and diameter < 20:
         diameter = 20
         notes.append("Two-tier structure requires a minimum 20cm base diameter.")
 
     return tiers, tiers_source, diameter, diameter_source, notes
 
 
-def extract_specs(prompt_text: str) -> Dict[str, Any]:
+def extract_specs(prompt_text: str, max_tiers: int = 2) -> Dict[str, Any]:
     """
     Deterministic conflict-safe cake specification extractor.
     Priority: prompt > theme > occasion > default.
@@ -855,12 +895,13 @@ def extract_specs(prompt_text: str) -> Dict[str, Any]:
 
     # 7. Resolve tiers & diameter
     tiers, tiers_source, diameter_cm, diameter_source, notes = _extract_tiers_and_diameter(
-        scan_ascii, occasion
+        scan_ascii, occasion, max_tiers=max_tiers
     )
 
     if tiers >= 2:
         upper_cm = max(14, diameter_cm - 6)
-        arch_explanation = f"2 Tiers ({upper_cm}cm + {diameter_cm}cm, 16–20 servings)"
+        servings_txt = "24–30 servings" if tiers >= 3 else "16–20 servings"
+        arch_explanation = f"{tiers} Tiers ({upper_cm}cm + {diameter_cm}cm, {servings_txt})"
     else:
         servings_map = {16: "4–6 servings", 20: "8–10 servings", 24: "12–15 servings", 28: "16–20 servings"}
         arch_explanation = f"1 Tier ({diameter_cm}cm, {servings_map.get(diameter_cm, '8–10 servings')})"

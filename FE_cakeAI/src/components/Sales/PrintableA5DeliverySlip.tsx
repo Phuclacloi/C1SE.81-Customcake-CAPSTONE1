@@ -75,8 +75,8 @@ export const PrintableA5DeliverySlip: React.FC<DeliverySlipProps> = ({ orderId }
                     fulfillment_type: matched.deliveryType === "PICKUP" ? "PICKUP" : "DELIVERY",
                     due_time: matched.scheduleTime,
                     cake_name: matched.cakeType,
-                    grand_total: matched.totalOrderAmount ?? matched.codAmount ?? 0,
-                    cake_revenue: matched.totalOrderAmount ?? matched.codAmount ?? 0,
+                    grand_total: matched.grandTotal ?? matched.totalOrderAmount ?? matched.codAmount ?? 0,
+                    cake_revenue: matched.grandTotal ?? matched.totalOrderAmount ?? matched.codAmount ?? 0,
                     shipping_fee: 0,
                     discount_amount: 0,
                     payment_status: matched.isPrepaid ? "PAID" : "PENDING",
@@ -177,9 +177,12 @@ export const PrintableA5DeliverySlip: React.FC<DeliverySlipProps> = ({ orderId }
   const taxableBase = Math.max(0, cakeRevenue - discountAmount);
   const includedVat = Math.round(taxableBase - taxableBase / 1.1);
 
-  const paymentStatus = String(orderData.payment_status || "").toUpperCase();
+  const paymentStatus = String(
+    orderData.payment_status || orderData.pay_status || ""
+  ).toUpperCase();
   const isPrepaid =
     paymentStatus.includes("PAID") ||
+    paymentStatus.includes("SUCCESS") ||
     paymentStatus.includes("SETTLED") ||
     orderData.cod_amount === 0;
   const codAmount = isPrepaid ? 0 : Number(orderData.cod_amount ?? grandTotal);

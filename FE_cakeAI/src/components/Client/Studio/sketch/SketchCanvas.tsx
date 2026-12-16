@@ -43,6 +43,19 @@ export interface SpongeOption {
   surcharge: number;
 }
 
+export interface SketchTierOption {
+  id?: string;
+  tiers: 1 | 2;
+  label: string;
+  surchargePrice: number;
+}
+
+export interface SketchSizeOption {
+  cm: number;
+  label?: string;
+  basePrice?: number;
+}
+
 export interface SketchGeneratePayload {
   shape: CakeShape;
   tiers: 1 | 2;
@@ -60,6 +73,8 @@ export interface SketchCanvasProps {
   onShapeChange: (shape: CakeShape) => void;
   tiers: 1 | 2;
   onTiersChange: (tiers: 1 | 2) => void;
+  tierOptions?: SketchTierOption[];
+  sizeOptions?: SketchSizeOption[];
   bottomDiameterCm: number;
   onBottomDiameterChange: (cm: number) => void;
   topDiameterCm: number;
@@ -102,6 +117,8 @@ export default function SketchCanvas({
   onShapeChange,
   tiers,
   onTiersChange,
+  tierOptions,
+  sizeOptions,
   bottomDiameterCm,
   onBottomDiameterChange,
   topDiameterCm,
@@ -617,25 +634,25 @@ export default function SketchCanvas({
 
             {/* Tier Selector */}
             <div className="grid grid-cols-2 gap-2">
-              {([1, 2] as const).map((t) => (
+              {(tierOptions && tierOptions.length > 0
+                ? tierOptions
+                : ([
+                    { tiers: 1 as const, label: "Single Tier", surchargePrice: 0 },
+                    { tiers: 2 as const, label: "Two Tiers", surchargePrice: 20000 },
+                  ])
+              ).map((tOpt) => (
                 <button
-                  key={t}
+                  key={tOpt.id || tOpt.tiers}
                   type="button"
-                  data-testid={`tier-btn-${t}`}
-                  onClick={() => onTiersChange(t)}
+                  data-testid={`tier-btn-${tOpt.tiers}`}
+                  onClick={() => onTiersChange(tOpt.tiers)}
                   className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all ${
-                    tiers === t
+                    tiers === tOpt.tiers
                       ? "bg-[#4C0816] text-white border-[#4C0816] shadow-sm"
                       : "bg-[#FFFBF7] text-[#5C4444] border-[#E8D8C3] hover:border-[#4C0816]/40"
                   }`}
                 >
-                  {locale === "vi"
-                    ? t === 1
-                      ? "1 tầng"
-                      : "2 tầng"
-                    : t === 1
-                    ? "Single Tier"
-                    : "Two Tiers"}
+                  {tOpt.label}
                 </button>
               ))}
             </div>
@@ -693,24 +710,53 @@ export default function SketchCanvas({
               </div>
             </div>
 
-            {/* Diameter Inputs + Physics Delta Check */}
+            {/* Diameter Quick-Picks + Slider Inputs + Physics Delta Check */}
+            {sizeOptions && sizeOptions.length > 0 && (
+              <div>
+                <p className="text-[11px] font-semibold text-[#7A6363] mb-1.5">
+                  Atelier Sizes
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {sizeOptions.map((sz) => {
+                    const active = Number(bottomDiameterCm) === Number(sz.cm);
+                    return (
+                      <button
+                        key={sz.cm}
+                        type="button"
+                        onClick={() => onBottomDiameterChange(sz.cm)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                          active
+                            ? "bg-[#4C0816] text-white border-[#4C0816]"
+                            : "bg-[#FFFBF7] text-[#5C4444] border-[#E8D8C3] hover:border-[#4C0816]/40"
+                        }`}
+                      >
+                        {sz.cm}cm
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div className={`grid ${tiers === 2 ? "grid-cols-2" : "grid-cols-1"} gap-2.5 pt-1`}>
               <div>
                 <label className="block text-[11px] font-semibold text-[#7A6363] mb-1">
-                  {locale === "vi"
-                    ? tiers === 2
-                      ? "Đường kính tầng dưới (cm)"
-                      : "Đường kính bánh (cm)"
-                    : tiers === 2
-                    ? "Bottom Diameter (cm)"
-                    : "Diameter (cm)"}
+                  {tiers === 2 ? "Bottom Diameter (cm)" : "Diameter (cm)"}
                 </label>
                 <div className="flex items-center gap-1.5">
                   <input
                     type="range"
-                    min={16}
-                    max={32}
-                    step={2}
+                    min={
+                      sizeOptions && sizeOptions.length > 0
+                        ? Math.min(16, ...sizeOptions.map((s) => Number(s.cm)))
+                        : 16
+                    }
+                    max={
+                      sizeOptions && sizeOptions.length > 0
+                        ? Math.max(32, ...sizeOptions.map((s) => Number(s.cm)))
+                        : 32
+                    }
+                    step={1}
                     value={bottomDiameterCm}
                     onChange={(e) => onBottomDiameterChange(Number(e.target.value))}
                     className="w-full accent-[#4C0816]"
@@ -860,9 +906,23 @@ export default function SketchCanvas({
               })}
             </div>
             <p className="text-[10px] text-[#7A6363] leading-snug">
-              {locale === "vi"
-                ? `Miễn phí: Butter Cream, Pure White · Pastel (+${(frostingPriceMap?.["Blush Pink"] ?? 5000).toLocaleString("vi-VN")}₫) · Ganache (+${(frostingPriceMap?.["Soft Ganache"] ?? 10000).toLocaleString("vi-VN")}₫)`
-                : `Free: Butter Cream, Pure White · Pastel (+${(frostingPriceMap?.["Blush Pink"] ?? 5000).toLocaleString("vi-VN")}₫) · Ganache (+${(frostingPriceMap?.["Soft Ganache"] ?? 10000).toLocaleString("vi-VN")}₫)`}
+              {(() => {
+                const freeNames = frostingPalette
+                  .filter((f) => (frostingPriceMap?.[f.name] ?? 0) === 0)
+                  .map((f) => f.name);
+                const paidFrostings = frostingPalette.filter(
+                  (f) => (frostingPriceMap?.[f.name] ?? 0) > 0
+                );
+                const freeText =
+                  freeNames.length > 0
+                    ? `Included (+0₫): ${freeNames.slice(0, 3).join(", ")}${freeNames.length > 3 ? ` +${freeNames.length - 3}` : ""}`
+                    : "Select a frosting shade";
+                const paidText =
+                  paidFrostings.length > 0
+                    ? ` · Specialty shades (+${Math.min(...paidFrostings.map((f) => frostingPriceMap?.[f.name] ?? 0)).toLocaleString("vi-VN")}₫–+${Math.max(...paidFrostings.map((f) => frostingPriceMap?.[f.name] ?? 0)).toLocaleString("vi-VN")}₫)`
+                    : "";
+                return `${freeText}${paidText}`;
+              })()}
             </p>
           </div>
 

@@ -84,6 +84,7 @@ export default function AdminDashboardView() {
   const [activePeriod, setActivePeriod] = useState<"7D" | "30D">("7D");
   const [isMounted, setIsMounted] = useState(false);
   const [isTogglingPause, setIsTogglingPause] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const fetchDashboard = useCallback(async () => {
     try {
@@ -91,11 +92,16 @@ export default function AdminDashboardView() {
         cache: "no-store",
         headers: getStaffAuthHeaders(),
       });
-      const json = await res.json();
-      if (json.status === 1 && json.data) {
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.status === 1 && json.data) {
         setData(json.data);
+        setErrorMsg(null);
+      } else {
+        setErrorMsg(json?.detail || json?.message || "Failed to load executive dashboard metrics.");
       }
-    } catch {}
+    } catch {
+      setErrorMsg("Network error loading dashboard metrics.");
+    }
   }, []);
 
   useEffect(() => {
@@ -129,9 +135,17 @@ export default function AdminDashboardView() {
         }),
       });
       if (res.ok) {
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("admin-refresh"));
+        }
         await fetchDashboard();
+      } else {
+        const json = await res.json().catch(() => ({}));
+        setErrorMsg(json?.detail || json?.message || "Failed to update Emergency Store Pause.");
       }
-    } catch {}
+    } catch {
+      setErrorMsg("Network error toggling Emergency Store Pause.");
+    }
     setIsTogglingPause(false);
   };
 
@@ -154,6 +168,21 @@ export default function AdminDashboardView() {
 
   return (
     <div className="w-full flex flex-col gap-4 font-sans">
+      {errorMsg && (
+        <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-900 text-xs font-semibold flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-[16px] text-red-700">error</span>
+            <span>{errorMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setErrorMsg(null)}
+            className="text-red-700 hover:text-red-950 font-bold cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+      )}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
         <div className="lg:col-span-6 bg-white rounded-xl p-4 shadow-xs border border-[#7A3E2D]/20 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">

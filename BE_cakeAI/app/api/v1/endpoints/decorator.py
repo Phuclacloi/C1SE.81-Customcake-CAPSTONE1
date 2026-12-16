@@ -431,14 +431,18 @@ logger = logging.getLogger("decorator")
 def _resolve_qa_upload_dirs() -> tuple[Path, Path]:
     be_dir = Path(__file__).resolve().parents[4]
     code_dir = be_dir.parent
-    fe_upload_dir = code_dir / "FE_cakeAI" / "public" / "uploads" / "qa"
-    if not fe_upload_dir.parent.parent.exists():
-        fe_upload_dir = Path("C:/xampp/htdocs/CAPSTONE1/CODE/FE_cakeAI/public/uploads/qa")
-    fe_upload_dir.mkdir(parents=True, exist_ok=True)
+    env_uploads = os.getenv("UPLOADS_DIR", "").strip()
+    if env_uploads:
+        primary_upload_dir = Path(env_uploads) / "qa"
+    elif (code_dir / "FE_cakeAI" / "public").exists():
+        primary_upload_dir = code_dir / "FE_cakeAI" / "public" / "uploads" / "qa"
+    else:
+        primary_upload_dir = be_dir / "uploads" / "qa"
+    primary_upload_dir.mkdir(parents=True, exist_ok=True)
 
     be_upload_dir = be_dir / "storage" / "uploads" / "qa"
     be_upload_dir.mkdir(parents=True, exist_ok=True)
-    return fe_upload_dir, be_upload_dir
+    return primary_upload_dir, be_upload_dir
 
 
 def _resolve_qa_upload_dir() -> Path:

@@ -1,3 +1,4 @@
+import os
 import re
 from pathlib import Path
 
@@ -1123,6 +1124,11 @@ async def extract_studio_specs(req: ExtractSpecsRequest = Body(default_factory=E
         return gate_resp
 
     text_to_extract = (req.prompt_text or req.text or "").strip()
+    lookups = PricingCalculationService._get_live_lookups()
+    tier_keys = sorted(int(k) for k in (lookups.get("tier_surcharges") or {1: 0, 2: 20000}).keys())
+    max_active_tiers = int(lookups.get("max_active_tiers") or (max(tier_keys) if tier_keys else 2))
+    max_active_tiers = max(1, min(3, max_active_tiers))
+
     ai_url = f"{settings.AI_SERVICE_URL.rstrip('/')}/api/v1/ai/extract-specs"
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(6.0, connect=1.0)) as http_client:
@@ -1134,18 +1140,28 @@ async def extract_studio_specs(req: ExtractSpecsRequest = Body(default_factory=E
             if resp.status_code == 200:
                 data = resp.json()
                 if data.get("status") == 1 and "specs" in data:
-                    specs = data["specs"]
+                    specs = dict(data["specs"])
+                    hints = dict(data.get("prompt_hints") or {})
+                    raw_tiers = int(specs.get("tiers") or 1)
+                    if raw_tiers > max_active_tiers or raw_tiers < 1:
+                        clamped_t = max(1, min(max_active_tiers, raw_tiers))
+                        specs["tiers"] = clamped_t
+                        notes = list(hints.get("notes") or [])
+                        notes.append(
+                            f"Requested {raw_tiers}-tier structure clamped to maximum {max_active_tiers} tier(s) currently active in Atelier."
+                        )
+                        hints["notes"] = notes
                     payload = {
                         **specs,
                         "specs": specs,
                         "sources": data.get("sources") or {},
-                        "prompt_hints": data.get("prompt_hints") or {},
+                        "prompt_hints": hints,
                     }
                     return ApiResponse.success(data=payload, message="Specifications extracted successfully.")
     except Exception as e:
         logger.warning(f"[EXTRACT SPECS WARNING] {e}")
 
-    extracted = extract_specs_deterministic(text_to_extract)
+    extracted = extract_specs_deterministic(text_to_extract, max_tiers=max_active_tiers)
     specs = extracted["specs"]
     payload = {
         **specs,
@@ -1216,6 +1232,14 @@ async def generate_form_concept(
     gate_resp = check_studio_gate(mode_key)
     if gate_resp is not None:
         return gate_resp
+
+    lookups = PricingCalculationService._get_live_lookups()
+    active_tier_keys = sorted(int(k) for k in (lookups.get("tier_surcharges") or {1: 0, 2: 20000}).keys())
+    max_active_tiers = int(lookups.get("max_active_tiers") or (max(active_tier_keys) if active_tier_keys else 2))
+    if req.tiers < 1 or req.tiers > max_active_tiers or (active_tier_keys and req.tiers not in active_tier_keys):
+        return ApiResponse.error(
+            message=f"Requested {req.tiers}-tier structure is not supported. Active Atelier tiers: {', '.join(str(t) for t in active_tier_keys)} tier(s) (max {max_active_tiers})."
+        )
 
     user_id = user["sub"] if user else None
     ai_url = f"{settings.AI_SERVICE_URL.rstrip('/')}/api/v1/ai/generate-form-concept"
@@ -1387,6 +1411,21 @@ async def generate_sketch_concept(
     gate_resp = check_studio_gate("sketch")
     if gate_resp is not None:
         return gate_resp
+
+    lookups = PricingCalculationService._get_live_lookups()
+    active_tier_keys = sorted(int(k) for k in (lookups.get("tier_surcharges") or {1: 0, 2: 20000}).keys())
+    max_active_tiers = int(lookups.get("max_active_tiers") or (max(active_tier_keys) if active_tier_keys else 2))
+    if req.tiers < 1 or req.tiers > max_active_tiers or (active_tier_keys and req.tiers not in active_tier_keys):
+        return JSONResponse(
+            status_code=400,
+            content={
+                "status": 0,
+                "code": "UNSUPPORTED_TIER_COUNT",
+                "message": f"Requested {req.tiers}-tier structure is not supported. Active Atelier tiers: {', '.join(str(t) for t in active_tier_keys)} tier(s) (max {max_active_tiers}).",
+                "tips": [f"Please choose from active tiers: {', '.join(str(t) for t in active_tier_keys)}."],
+                "reasons": "Tier count outside active Pricing Matrix configuration.",
+            },
+        )
 
     user_id = user["sub"] if user else None
     ai_url = f"{settings.AI_SERVICE_URL.rstrip('/')}/api/v1/ai/generate-sketch-concept"
@@ -2058,18 +2097,24 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
         with get_db() as conn:
             with conn.cursor() as cur:
                 for it in req.items:
+                    raw_cake_id = str(it.cake_id or "").strip()
+                    is_explicit_bespoke = (
+                        raw_cake_id.upper().startswith("BESPOKE")
+                        or raw_cake_id.lower() in ("custom", "bespoke", "ai_custom")
+                    )
                     target_c = None
-                    if it.cake_id and _is_valid_uuid(it.cake_id):
-                        cur.execute("SELECT fulfillment_type, daily_stock, cake_name FROM cakes WHERE cake_id = %s;", (str(it.cake_id),))
-                        target_c = cur.fetchone()
-                    if not target_c and it.cake_name:
-                        cur.execute("SELECT fulfillment_type, daily_stock, cake_name FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_name}%",))
-                        target_c = cur.fetchone()
-                    if not target_c and it.cake_id:
-                        cur.execute("SELECT fulfillment_type, daily_stock, cake_name FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_id}%",))
-                        target_c = cur.fetchone()
+                    if not is_explicit_bespoke:
+                        if it.cake_id and _is_valid_uuid(it.cake_id):
+                            cur.execute("SELECT fulfillment_type, daily_stock, cake_name FROM cakes WHERE cake_id = %s;", (str(it.cake_id),))
+                            target_c = cur.fetchone()
+                        if not target_c and it.cake_name:
+                            cur.execute("SELECT fulfillment_type, daily_stock, cake_name FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_name}%",))
+                            target_c = cur.fetchone()
+                        if not target_c and it.cake_id:
+                            cur.execute("SELECT fulfillment_type, daily_stock, cake_name FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_id}%",))
+                            target_c = cur.fetchone()
 
-                    c_type = target_c.get("fulfillment_type") if target_c else "PRE_ORDER"
+                    c_type = "PRE_ORDER" if is_explicit_bespoke else (target_c.get("fulfillment_type") if target_c else "PRE_ORDER")
                     c_stock = int(target_c.get("daily_stock") or 0) if target_c else 0
                     c_name = target_c.get("cake_name") if target_c else (it.cake_name or "Showcase Cake")
                     item_qty = max(1, int(getattr(it, "quantity", 1) or 1))
@@ -2113,7 +2158,7 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
             details=f"Order attempt blocked for {cap_check['target_date']}: {block_msg}",
             severity="WARNING",
         )
-        raise HTTPException(status_code=429, detail=block_msg)
+        raise HTTPException(status_code=400, detail=block_msg)
 
     order_code = f"CAKE-{now_vn.strftime('%Y%m%d')}-{uuid.uuid4().hex[:4].upper()}"
     fulfillment_norm = "PICKUP" if "PICKUP" in req.fulfillment_type.upper() else "DELIVERY"
@@ -2124,6 +2169,17 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
 
     with get_db() as conn:
         with conn.cursor() as cur:
+            # Serialize concurrent capacity checks per target date to prevent race-condition oversubscription
+            cur.execute("SELECT pg_advisory_xact_lock(hashtext('cap:' || %s));", (target_date.isoformat(),))
+            locked_cap = PricingCalculationService.check_workshop_capacity(target_date)
+            locked_rem = int(locked_cap.get("remaining_slots", 0) or 0)
+            if locked_cap.get("emergency_pause") or locked_cap.get("is_closed") or (requires_oven and (not locked_cap["is_available"] or requested_oven_cakes > locked_rem)):
+                locked_msg = (
+                    locked_cap["message"]
+                    if (locked_cap.get("emergency_pause") or locked_cap.get("is_closed") or not locked_cap["is_available"])
+                    else f"Only {locked_rem}/{locked_cap['max_capacity']} baking slot(s) remaining for {locked_cap['target_date']} (requested {requested_oven_cakes} cakes). Please adjust quantity or select another date."
+                )
+                raise HTTPException(status_code=400, detail=locked_msg)
             if user_id:
                 cur.execute("SELECT email, phone FROM users WHERE user_id = %s;", (user_id,))
                 auth_user_row = cur.fetchone()
@@ -2229,19 +2285,23 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                         continue
 
                     if not target_cake:
-                        cur.execute("SELECT cake_id, base_price FROM cakes ORDER BY created_at ASC LIMIT 1;")
+                        cur.execute("SELECT cake_id, base_price, fulfillment_type FROM cakes ORDER BY created_at ASC LIMIT 1;")
                         target_cake = cur.fetchone()
 
                     base_cat_price = Decimal(str(target_cake["base_price"])) if target_cake else Decimal("150000")
-                    clean_frosting = (it.frosting_color or "").strip()
-                    item_calc = PricingCalculationService.calculate_item_unit_price(
-                        size_cm=float(it.selected_size_cm or 16.0),
-                        tiers=1,
-                        sponge_flavor="Vanille de Madagascar",
-                        frosting_color=clean_frosting,
-                        base_catalog_price=base_cat_price,
-                    )
-                    items_revenue += float(item_calc["unit_price"]) * it.quantity
+                    target_f_type = "PRE_ORDER" if is_custom_item else (target_cake.get("fulfillment_type") or "PRE_ORDER" if target_cake else "PRE_ORDER")
+                    if target_f_type == "READY_TO_EAT":
+                        items_revenue += float(base_cat_price) * it.quantity
+                    else:
+                        clean_frosting = (it.frosting_color or "").strip()
+                        item_calc = PricingCalculationService.calculate_item_unit_price(
+                            size_cm=float(it.selected_size_cm or 16.0),
+                            tiers=1,
+                            sponge_flavor="Vanille de Madagascar",
+                            frosting_color=clean_frosting,
+                            base_catalog_price=base_cat_price,
+                        )
+                        items_revenue += float(item_calc["unit_price"]) * it.quantity
 
             cake_revenue += items_revenue
             if cake_revenue <= 0.0:
@@ -2416,14 +2476,17 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
 
                     base_cat_price = Decimal(str(target_cake["base_price"])) if target_cake else Decimal("150000")
                     clean_frosting = (it.frosting_color or "").strip()
-                    item_calc = PricingCalculationService.calculate_item_unit_price(
-                        size_cm=float(it.selected_size_cm or 16.0),
-                        tiers=1,
-                        sponge_flavor="Vanille de Madagascar",
-                        frosting_color=clean_frosting,
-                        base_catalog_price=base_cat_price,
-                    )
-                    item_price = float(item_calc["unit_price"])
+                    if c_type == "READY_TO_EAT" and not is_custom_item:
+                        item_price = float(base_cat_price)
+                    else:
+                        item_calc = PricingCalculationService.calculate_item_unit_price(
+                            size_cm=float(it.selected_size_cm or 16.0),
+                            tiers=1,
+                            sponge_flavor="Vanille de Madagascar",
+                            frosting_color=clean_frosting,
+                            base_catalog_price=base_cat_price,
+                        )
+                        item_price = float(item_calc["unit_price"])
                     resolved_cake_id = target_cake["cake_id"] if target_cake else None
 
                     if resolved_cake_id:
@@ -2536,17 +2599,19 @@ def _sanitize_qa_pic_url(raw_url: Optional[str], fallback: str) -> str:
     if ":9000/" in clean or "customcakeai-media" in clean:
         return fallback
 
-    # Resolve project root dynamically to guarantee fe_pub and be_storage resolution
+    # Resolve project root and runtime upload directories cleanly (Docker + local)
     curr = Path(__file__).resolve()
+    be_dir = curr.parents[4]
     code_dir = None
     for p in curr.parents:
         if p.name == "CODE" or (p / "FE_cakeAI").is_dir():
             code_dir = p
             break
     if not code_dir:
-        code_dir = curr.parents[5] if len(curr.parents) > 5 else curr.parents[-1]
+        code_dir = be_dir.parent
     fe_pub = code_dir / "FE_cakeAI" / "public"
-    be_storage = code_dir / "BE_cakeAI" / "storage"
+    be_storage = be_dir / "storage"
+    env_uploads = os.getenv("UPLOADS_DIR", "").strip()
 
     # Extract pathname if full localhost URL
     path_part = clean
@@ -2557,7 +2622,7 @@ def _sanitize_qa_pic_url(raw_url: Optional[str], fallback: str) -> str:
             if parsed.hostname in ("localhost", "127.0.0.1"):
                 path_part = parsed.path
             else:
-                # External CDN / Cloud URL (Unsplash etc.)
+                # External CDN / Cloud URL (Unsplash, production domain, etc.)
                 return clean
         except Exception:
             return clean
@@ -2567,11 +2632,17 @@ def _sanitize_qa_pic_url(raw_url: Optional[str], fallback: str) -> str:
 
     rel_clean = path_part.lstrip("/")
     if rel_clean.startswith("uploads/"):
-        fe_file = fe_pub / rel_clean
-        be_file = be_storage / rel_clean
-        # If the file exists and is a valid image (>= 500 bytes), return relative path
-        if (fe_file.is_file() and fe_file.stat().st_size >= 500) or (be_file.is_file() and be_file.stat().st_size >= 500):
-            return f"/{rel_clean}"
+        sub_rel = rel_clean[len("uploads/"):]
+        candidates = [
+            (Path(env_uploads) / sub_rel) if env_uploads else None,
+            be_dir / "uploads" / sub_rel,
+            be_storage / rel_clean,
+            be_dir / "app" / "storage" / rel_clean,
+            fe_pub / rel_clean,
+        ]
+        for cand in candidates:
+            if cand and cand.is_file() and cand.stat().st_size >= 500:
+                return f"/{rel_clean}"
         # Missing or corrupt on disk -> return fallback
         return fallback
 
@@ -2605,17 +2676,17 @@ def _build_tracking_payload(cur, order):
     is_paid = order_status in [
         "PAID_PENDING_APPROVAL", "APPROVED_FOR_PRODUCTION",
         "BAKING", "DECORATING", "COMPLETED_QA",
-        "READY_FOR_HANDOFF", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "DELIVERED", "COMPLETED"
+        "READY_FOR_HANDOFF", "READY_FOR_PICKUP", "READY_FOR_DELIVERY", "OUT_FOR_DELIVERY", "DELIVERED", "COMPLETED"
     ]
     is_approved = order_status in [
         "APPROVED_FOR_PRODUCTION", "BAKING", "DECORATING",
-        "COMPLETED_QA", "READY_FOR_HANDOFF", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "DELIVERED", "COMPLETED"
+        "COMPLETED_QA", "READY_FOR_HANDOFF", "READY_FOR_PICKUP", "READY_FOR_DELIVERY", "OUT_FOR_DELIVERY", "DELIVERED", "COMPLETED"
     ]
     is_baked = order_status in [
-        "DECORATING", "COMPLETED_QA", "READY_FOR_HANDOFF", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "DELIVERED", "COMPLETED"
+        "DECORATING", "COMPLETED_QA", "READY_FOR_HANDOFF", "READY_FOR_PICKUP", "READY_FOR_DELIVERY", "OUT_FOR_DELIVERY", "DELIVERED", "COMPLETED"
     ]
     is_qa_done = order_status in [
-        "COMPLETED_QA", "READY_FOR_HANDOFF", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "DELIVERED", "COMPLETED"
+        "COMPLETED_QA", "READY_FOR_HANDOFF", "READY_FOR_PICKUP", "READY_FOR_DELIVERY", "OUT_FOR_DELIVERY", "DELIVERED", "COMPLETED"
     ]
     is_delivered = order_status in ["DELIVERED", "COMPLETED"]
 
@@ -2688,32 +2759,34 @@ def _build_tracking_payload(cur, order):
             color_palette_primary = bp.get("frosting_color") or color_palette_primary
 
     qa_photos = None
-    if is_qa_done:
-        cur.execute("""
-            SELECT qi.cake_pic, qi.box_pic, qi.inspected_at, u.full_name as inspector_name
-            FROM qa_inspections qi
-            JOIN production_tasks pt ON qi.production_task_id = pt.production_task_id
-            LEFT JOIN users u ON qi.inspected_by_id = u.user_id
-            WHERE pt.order_id = %s
-            ORDER BY qi.inspected_at DESC
-            LIMIT 1;
-        """, (order_id,))
-        qa_row = cur.fetchone()
-        if qa_row:
-            cake_url = _sanitize_qa_pic_url(
-                qa_row.get("cake_pic"),
-                fallback="/images/cakes/cake_001_15789855.jpg"
-            )
-            box_url = _sanitize_qa_pic_url(
-                qa_row.get("box_pic"),
-                fallback="/images/cakes/cake_luxury_gift_packaging_box.jpg"
-            )
-            qa_photos = {
-                "finished_cake_url": cake_url,
-                "packaged_box_url": box_url,
-                "inspector_name": qa_row.get("inspector_name") or "Atelier Quality Control",
-                "inspected_at": qa_row["inspected_at"].strftime("%A, %b %d • %I:%M %p") if qa_row.get("inspected_at") else "Recently Inspected"
-            }
+    cur.execute("""
+        SELECT qi.cake_pic, qi.box_pic, qi.inspected_at, u.full_name as inspector_name
+        FROM qa_inspections qi
+        JOIN production_tasks pt ON qi.production_task_id = pt.production_task_id
+        LEFT JOIN users u ON qi.inspected_by_id = u.user_id
+        WHERE pt.order_id = %s
+        ORDER BY qi.inspected_at DESC
+        LIMIT 1;
+    """, (order_id,))
+    qa_row = cur.fetchone()
+    if qa_row and (is_qa_done or qa_row.get("cake_pic") or qa_row.get("box_pic")):
+        is_qa_done = True
+        cake_url = _sanitize_qa_pic_url(
+            qa_row.get("cake_pic"),
+            fallback="/images/cakes/cake_001_15789855.jpg"
+        )
+        box_url = _sanitize_qa_pic_url(
+            qa_row.get("box_pic"),
+            fallback="/images/cakes/cake_luxury_gift_packaging_box.jpg"
+        )
+        qa_photos = {
+            "finished_cake_url": cake_url,
+            "packaged_box_url": box_url,
+            "cake_pic": cake_url,
+            "box_pic": box_url,
+            "inspector_name": qa_row.get("inspector_name") or "Atelier Quality Control",
+            "inspected_at": qa_row["inspected_at"].strftime("%A, %b %d • %I:%M %p") if qa_row.get("inspected_at") else "Recently Inspected"
+        }
 
     created_str = created_at.strftime("%b %d, %I:%M %p") if created_at else "Placed"
     due_str = due_time.strftime("%A, %b %d • %I:%M %p") if due_time else "To be scheduled"

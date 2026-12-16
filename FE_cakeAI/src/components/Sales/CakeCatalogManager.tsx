@@ -112,13 +112,17 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
   const [formPrepTime, setFormPrepTime] = useState<number>(30);
   const [formDescription, setFormDescription] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [activeSizeSteps, setActiveSizeSteps] = useState<
+    Array<{ diameterCm: number; label: string; extraPrice: number }>
+  >([]);
 
   const loadCatalog = useCallback(async () => {
     try {
       const authHeaders = getStaffAuthHeaders();
-      const [cakesRes, catsRes] = await Promise.all([
+      const [cakesRes, catsRes, pricingRes] = await Promise.all([
         fetch(`${apiBase}/sales/catalog/cakes`, { cache: "no-store", headers: authHeaders }),
         fetch(`${apiBase}/sales/catalog/categories`, { cache: "no-store", headers: authHeaders }),
+        fetch(`${apiBase}/client/pricing-config`, { cache: "no-store" }).catch(() => null),
       ]);
       const [cakesJson, catsJson] = await Promise.all([cakesRes.json(), catsRes.json()]);
       if (cakesJson.status === 1 && Array.isArray(cakesJson.data)) {
@@ -127,14 +131,37 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
       if (catsJson.status === 1 && Array.isArray(catsJson.data) && catsJson.data.length > 0) {
         setCategories(catsJson.data);
       }
-    } catch {}
+      if (pricingRes && pricingRes.ok) {
+        const pJson = await pricingRes.json().catch(() => null);
+        const rawSizes = Array.isArray(pJson?.data?.sizes) ? pJson.data.sizes : [];
+        const active = rawSizes
+          .filter((s: any) => s && s.active !== false && Number(s.diameterCm) > 0)
+          .sort((a: any, b: any) => Number(a.diameterCm) - Number(b.diameterCm));
+        if (active.length > 0) {
+          const minBase = Math.min(...active.map((s: any) => Number(s.basePrice || 0)));
+          setActiveSizeSteps(
+            active.map((s: any) => ({
+              diameterCm: Number(s.diameterCm),
+              label: String(s.label || `${s.diameterCm}cm`),
+              extraPrice: Math.max(0, Number(s.basePrice || 0) - minBase),
+            }))
+          );
+        }
+      }
+    } catch {
+      setStatusBanner("Could not sync catalog from backend.");
+    }
   }, [apiBase]);
 
   useEffect(() => {
     loadCatalog();
     const onRefresh = () => loadCatalog();
     window.addEventListener("admin-refresh", onRefresh);
-    return () => window.removeEventListener("admin-refresh", onRefresh);
+    window.addEventListener("pricing-updated", onRefresh);
+    return () => {
+      window.removeEventListener("admin-refresh", onRefresh);
+      window.removeEventListener("pricing-updated", onRefresh);
+    };
   }, [loadCatalog]);
 
   useEffect(() => {
@@ -463,9 +490,11 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
           </span>
           <div className="mt-1 flex items-baseline justify-between">
             <div className="text-base font-bold text-[#4C0816] font-mono">
-              {(catalog.length > 0 ? Math.min(...catalog.map((c) => c.basePrice)) : 120000).toLocaleString("vi-VN")} VND
+              {(catalog.length > 0 ? Math.min(...catalog.map((c) => c.basePrice)) : 0).toLocaleString("vi-VN")} VND
             </div>
-            <span className="text-[10px] text-[#71594D] font-semibold">16cm Base</span>
+            <span className="text-[10px] text-[#71594D] font-semibold">
+              {activeSizeSteps[0] ? `${activeSizeSteps[0].diameterCm}cm Base` : "Base Tier"}
+            </span>
           </div>
         </div>
 
@@ -801,13 +830,16 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
 
                 <div className="flex flex-col gap-1">
                   <label className="text-xs font-bold text-[#1D1B19]">
-                    Base Price (16cm) <span className="text-red-600">*</span>
+                    {formFulfillmentType === "READY_TO_EAT"
+                      ? "Showcase Unit Price (VND)"
+                      : `Base Price (${activeSizeSteps[0] ? `${activeSizeSteps[0].diameterCm}cm` : "Base Size"})`}{" "}
+                    <span className="text-red-600">*</span>
                   </label>
                   <input
                     type="number"
                     step="5000"
-                    min="50000"
-                    max="2000000"
+                    min="10000"
+                    max="5000000"
                     required
                     value={formBasePrice}
                     onChange={(e) => setFormBasePrice(Number(e.target.value))}
@@ -815,6 +847,20 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
                   />
                 </div>
               </div>
+
+              {formFulfillmentType === "PRE_ORDER" && activeSizeSteps.length > 0 && (
+                <div className="p-2.5 rounded-lg bg-[#F9F2EE] border border-[#7A3E2D]/15 text-[11px] text-[#4C0816] flex flex-wrap items-center gap-2">
+                  <span className="font-bold">Storefront Size Pricing:</span>
+                  {activeSizeSteps.map((s) => (
+                    <span
+                      key={s.diameterCm}
+                      className="px-2 py-0.5 rounded bg-white border border-[#7A3E2D]/20 font-mono text-[10px]"
+                    >
+                      {s.diameterCm}cm: {(Number(formBasePrice || 0) + s.extraPrice).toLocaleString("vi-VN")}đ
+                    </span>
+                  ))}
+                </div>
+              )}
 
               <div className="flex items-center gap-1.5">
                 <span className="text-[10px] text-[#71594D] font-semibold">Quick Presets:</span>

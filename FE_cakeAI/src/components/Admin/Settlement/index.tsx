@@ -78,12 +78,12 @@ export default function AdminSettlementView() {
   }, [fetchSettlement]);
 
   const records = data?.records || [];
-  const sepaySum = data?.sepay_verified_sum || 0;
-  const counterCashSum = data?.counter_cash_sum || 0;
-  const codCollectedSum = data?.cod_collected_sum || 0;
-  const codPendingSum = data?.cod_pending_sum || 0;
-  const openingFloat = data?.opening_float || 2000000;
-  const expectedDrawer = data?.expected_drawer_cash || openingFloat + counterCashSum + codCollectedSum;
+  const sepaySum = data?.sepay_verified_sum ?? 0;
+  const counterCashSum = data?.counter_cash_sum ?? 0;
+  const codCollectedSum = data?.cod_collected_sum ?? 0;
+  const codPendingSum = data?.cod_pending_sum ?? 0;
+  const openingFloat = data?.opening_float ?? 2000000;
+  const expectedDrawer = data?.expected_drawer_cash ?? openingFloat + counterCashSum + codCollectedSum;
   const actualCounted = data?.actual_counted_cash ?? expectedDrawer;
   const drawerVariance = actualCounted - expectedDrawer;
   const totalSettledInflow = sepaySum + counterCashSum + codCollectedSum;

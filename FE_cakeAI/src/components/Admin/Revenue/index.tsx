@@ -363,29 +363,35 @@ export default function AdminRevenueView() {
             </div>
 
             <div className="h-[220px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={weeklyData} margin={{ top: 8, right: 8, left: -10, bottom: 0 }}>
-                  <XAxis dataKey="week" tick={{ fontSize: 11, fill: "#71594D" }} stroke="#DAC1C1" />
-                  <YAxis
-                    tickFormatter={(val) => `${Number(val).toFixed(1)}M`}
-                    tick={{ fontSize: 11, fill: "#71594D" }}
-                    stroke="#DAC1C1"
-                  />
-                  <Tooltip
-                    formatter={(value: any) => [`${(Number(value) * 1000000).toLocaleString("vi-VN")} ₫`, "Revenue"]}
-                    contentStyle={{
-                      backgroundColor: "#FFF8F4",
-                      borderColor: "#7A3E2D",
-                      borderRadius: "10px",
-                      fontSize: "11px",
-                      fontWeight: "bold",
-                    }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: "11px", paddingTop: "4px" }} />
-                  <Bar dataKey="bespokeRevenue" name="Bespoke 2D Studio (M ₫)" stackId="a" fill="#4C0816" radius={[0, 0, 0, 0]} />
-                  <Bar dataKey="catalogRevenue" name="Signature Catalog (M ₫)" stackId="a" fill="#B45309" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
+              {weeklyData.length === 0 ? (
+                <div className="h-full flex items-center justify-center text-xs text-[#71594D] bg-[#FFF8F4]/50 rounded-xl border border-dashed border-[#7A3E2D]/20">
+                  No settled revenue recorded yet.
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={weeklyData} margin={{ top: 8, right: 8, left: -10, bottom: 0 }}>
+                    <XAxis dataKey="week" tick={{ fontSize: 11, fill: "#71594D" }} stroke="#DAC1C1" />
+                    <YAxis
+                      tickFormatter={(val) => `${Number(val).toFixed(1)}M`}
+                      tick={{ fontSize: 11, fill: "#71594D" }}
+                      stroke="#DAC1C1"
+                    />
+                    <Tooltip
+                      formatter={(value: any) => [`${(Number(value) * 1000000).toLocaleString("vi-VN")} ₫`, "Revenue"]}
+                      contentStyle={{
+                        backgroundColor: "#FFF8F4",
+                        borderColor: "#7A3E2D",
+                        borderRadius: "10px",
+                        fontSize: "11px",
+                        fontWeight: "bold",
+                      }}
+                    />
+                    <Legend wrapperStyle={{ fontSize: "11px", paddingTop: "4px" }} />
+                    <Bar dataKey="bespokeRevenue" name="Bespoke 2D Studio (M ₫)" stackId="a" fill="#4C0816" radius={[0, 0, 0, 0]} />
+                    <Bar dataKey="catalogRevenue" name="Signature Catalog (M ₫)" stackId="a" fill="#B45309" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
             </div>
           </section>
 
@@ -546,7 +552,9 @@ export default function AdminRevenueView() {
                 ) : filteredOrders.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="px-4 py-8 text-center text-[#71594D] italic">
-                      No settled customer orders match the current filter.
+                      {settledOrders.length === 0
+                        ? "No settled orders recorded yet (0 VND net revenue)."
+                        : "No settled customer orders match the current filter."}
                     </td>
                   </tr>
                 ) : (

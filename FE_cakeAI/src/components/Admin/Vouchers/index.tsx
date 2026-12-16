@@ -83,16 +83,20 @@ export default function AdminVouchersManagementView() {
         cache: "no-store",
         headers: getStaffAuthHeaders(),
       });
-      const json = await res.json();
-      if (json.status === 1 && Array.isArray(json.data)) {
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.status === 1 && Array.isArray(json.data)) {
         setVouchers(json.data);
-        if (!testCode && json.data.length > 0) {
-          setTestCode(json.data[0].code);
+        if (json.data.length > 0) {
+          setTestCode((prev) => prev || json.data[0].code);
         }
+      } else {
+        setErrorMsg(formatApiErrorMessage(json.detail || json.message, "Failed to load vouchers."));
       }
-    } catch {}
+    } catch {
+      setErrorMsg("Network error loading vouchers.");
+    }
     setLoading(false);
-  }, [testCode]);
+  }, []);
 
   useEffect(() => {
     fetchVouchers();
@@ -207,30 +211,42 @@ export default function AdminVouchersManagementView() {
 
   const handleToggleStatus = async (v: AdminVoucher) => {
     const nextStatus = v.status === "ACTIVE" ? "PAUSED" : "ACTIVE";
+    setErrorMsg(null);
     try {
       const res = await fetch(`${API_BASE}/admin/vouchers/${v.id}/status`, {
         method: "PATCH",
         headers: getStaffAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ status: nextStatus }),
       });
-      if (res.ok) {
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.status === 1) {
         setBannerMsg(`Voucher ${v.code} status changed to ${nextStatus}.`);
         await fetchVouchers();
+      } else {
+        setErrorMsg(formatApiErrorMessage(json.detail || json.message, `Failed to update status for ${v.code}.`));
       }
-    } catch {}
+    } catch {
+      setErrorMsg(`Network error updating status for ${v.code}.`);
+    }
   };
 
   const handleDeleteVoucher = async (v: AdminVoucher) => {
+    setErrorMsg(null);
     try {
       const res = await fetch(`${API_BASE}/admin/vouchers/${v.id}`, {
         method: "DELETE",
         headers: getStaffAuthHeaders(),
       });
-      if (res.ok) {
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.status === 1) {
         setBannerMsg(`Removed voucher ${v.code}.`);
         await fetchVouchers();
+      } else {
+        setErrorMsg(formatApiErrorMessage(json.detail || json.message, `Failed to remove voucher ${v.code}.`));
       }
-    } catch {}
+    } catch {
+      setErrorMsg(`Network error removing voucher ${v.code}.`);
+    }
   };
 
   const handleTestVoucherDiscount = async (e: React.FormEvent) => {

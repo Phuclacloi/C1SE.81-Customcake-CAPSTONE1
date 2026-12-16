@@ -195,7 +195,10 @@ class OKFPoliceChiefEngine:
     ATELIER_CAPABILITY_PATTERNS = [
         # 1. Extreme tiers exceeding atelier production capability (Atelier max: 5 tiers)
         (
-            re.compile(r"(?:[6-9]|\d{2,})\s*t[aầ]ng\b", re.I),
+            re.compile(
+                r"\b(?:[6-9]|\d{2,}|s[aá]u|b[aả]y|t[aá]m|ch[ií]n|m[uư][oờ]i|six|seven|eight|nine|ten)[-\s]*(?:t[aầ]ng|tiers?)\b",
+                re.I,
+            ),
             "VƯỢT QUÁ NĂNG LỰC TẦNG BÁNH",
             "Xưởng bánh CustomCakeAI chỉ tiếp nhận thiết kế và sản xuất tối đa 5 tầng để đảm bảo an toàn kết cấu chịu lực."
         ),
@@ -577,7 +580,8 @@ class OKFPoliceChiefEngine:
         tiers: int,
         diameter_cm: float,
         sponge_flavor: str,
-        frosting_color: Optional[str] = None
+        frosting_color: Optional[str] = None,
+        max_tiers: int = 3,
     ) -> Dict[str, Any]:
         """
         Gate 2: Evaluates physical structural feasibility according to OKF physics invariants (RQ3).
@@ -586,6 +590,23 @@ class OKFPoliceChiefEngine:
         is_feasible = True
         status = "FEASIBLE"
         score = 100.0
+
+        max_supported = max(1, min(3, int(max_tiers or 3)))
+        if tiers < 1 or tiers > max_supported:
+            warnings.append(
+                f"Requested {tiers}-tier structure exceeds the atelier's maximum supported limit of {max_supported} tier(s)."
+            )
+            return {
+                "is_feasible": False,
+                "status": "REJECTED",
+                "score": 0.0,
+                "tiers": tiers,
+                "diameter_cm": diameter_cm,
+                "base_diameter_cm": diameter_cm,
+                "sponge_flavor": sponge_flavor,
+                "dowel_support_required": tiers >= 2,
+                "warnings": warnings,
+            }
 
         # Rule 1: Single Tier Baseline
         if tiers == 1:

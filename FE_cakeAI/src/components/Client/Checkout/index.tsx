@@ -1392,6 +1392,39 @@ export default function CheckoutView() {
     setIsSubmittingOrder(true);
     try {
       const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+
+      // Live capacity pre-flight verification before order submission
+      try {
+        const capRes = await fetch(
+          `${apiBase}/client/capacity?target_date=${encodeURIComponent(deliveryDateIso)}`,
+          { cache: "no-store" }
+        );
+        const capJson = await capRes.json().catch(() => null);
+        if (capRes.ok && capJson?.status === 1 && capJson.data) {
+          const latestCap = capJson.data;
+          setCapacityGate(latestCap);
+          const exceedsLatest =
+            !isTest1dMode &&
+            !isReadyToEatOnlyCart &&
+            requestedOvenCakes > Number(latestCap.remaining_slots ?? 0);
+          const blockedNow =
+            latestCap.emergency_pause ||
+            latestCap.is_closed ||
+            (!isReadyToEatOnlyCart && (!latestCap.is_available || exceedsLatest));
+          if (blockedNow) {
+            const liveBlockMsg =
+              latestCap.emergency_pause || latestCap.is_closed || !latestCap.is_available
+                ? latestCap.message
+                : `Only ${latestCap.remaining_slots}/${latestCap.max_capacity} baking slot(s) remaining for ${latestCap.target_date} (cart needs ${requestedOvenCakes} oven cake(s)). Please adjust quantity or choose another date.`;
+            setOrderSubmitError(liveBlockMsg);
+            handleCopyToast(liveBlockMsg, locale === "vi" ? "Giới hạn đơn" : "Capacity Gate");
+            setIsSubmittingOrder(false);
+            return;
+          }
+        }
+      } catch {
+        // Proceed to backend enforcement if pre-flight fails
+      }
       const cookieToken =
         typeof document !== "undefined"
           ? document.cookie
@@ -1456,8 +1489,8 @@ export default function CheckoutView() {
         body: JSON.stringify(payload),
       });
 
-      const json = await res.json();
-      if (json.status === 1 && json.data) {
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.status === 1 && json.data) {
         const snapshotItems =
           items && items.length > 0
             ? items.map((cartItem) => ({
@@ -1538,12 +1571,24 @@ export default function CheckoutView() {
           }, 2000);
         }
       } else {
+        // Refresh capacity gate immediately in case slot cap or pause state just blocked this order
+        try {
+          const capRes = await fetch(
+            `${apiBase}/client/capacity?target_date=${encodeURIComponent(deliveryDateIso)}`,
+            { cache: "no-store" }
+          );
+          const capJson = await capRes.json().catch(() => null);
+          if (capRes.ok && capJson?.status === 1 && capJson.data) {
+            setCapacityGate(capJson.data);
+          }
+        } catch {}
+
         const errDetail =
-          typeof json.detail === "object" && json.detail?.message
+          typeof json?.detail === "object" && json.detail?.message
             ? json.detail.message
-            : typeof json.detail === "string"
+            : typeof json?.detail === "string"
             ? json.detail
-            : json.message;
+            : json?.message;
         throw new Error(errDetail || "Failed to create order on server.");
       }
     } catch (err: any) {

@@ -103,11 +103,15 @@ export default function AdminStaffManagementView() {
         cache: "no-store",
         headers: getStaffAuthHeaders(),
       });
-      const json = await res.json();
-      if (json.status === 1 && Array.isArray(json.data)) {
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.status === 1 && Array.isArray(json.data)) {
         setStaffList(json.data);
+      } else {
+        setErrorMsg(formatApiErrorMessage(json.detail || json.message, "Failed to load staff roster."));
       }
-    } catch {}
+    } catch {
+      setErrorMsg("Network error loading staff roster.");
+    }
     setLoading(false);
   }, []);
 

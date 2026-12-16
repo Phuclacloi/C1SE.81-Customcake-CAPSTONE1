@@ -100,6 +100,8 @@ class VoucherStatusPatchRequest(BaseModel):
 class CapacityDayUpdateRequest(BaseModel):
     date_key: Optional[str] = None
     dateKey: Optional[str] = None
+    date: Optional[str] = None
+    target_date: Optional[str] = None
     max_capacity: Optional[int] = None
     maxCapacity: Optional[int] = None
     is_closed: Optional[bool] = None
@@ -305,9 +307,11 @@ def get_admin_dashboard():
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT COUNT(*) as settled_count, COALESCE(SUM(amount), 0) as net_revenue
-                FROM payments
-                WHERE pay_status = 'SUCCESS';
+                SELECT COUNT(*) as settled_count, COALESCE(SUM(p.amount), 0) as net_revenue
+                FROM payments p
+                JOIN orders o ON p.order_id = o.order_id
+                WHERE p.pay_status IN ('SUCCESS', 'PAID')
+                  AND o.order_status NOT IN ('CANCELLED', 'REJECTED');
                 """
             )
             pay_row = cur.fetchone()
@@ -361,7 +365,9 @@ def get_admin_dashboard():
                        COALESCE(SUM(p.amount), 0) as rev,
                        COUNT(*) as orders_cnt
                 FROM payments p
-                WHERE p.pay_status = 'SUCCESS'
+                JOIN orders o ON p.order_id = o.order_id
+                WHERE p.pay_status IN ('SUCCESS', 'PAID')
+                  AND o.order_status NOT IN ('CANCELLED', 'REJECTED')
                 GROUP BY (p.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
                 ORDER BY d ASC;
                 """
@@ -770,12 +776,79 @@ def get_admin_pricing_matrix():
 
 @protected_router.put("/pricing", response_model=ApiResponse)
 def update_admin_pricing_matrix(req: PricingMatrixUpdateRequest):
-    payload = {
-        "sizes": req.sizes,
-        "tiers": req.tiers,
-        "sponges": req.sponges,
-        "frostings": req.frostings,
+    existing_matrix = PricingCalculationService.load_live_pricing_matrix()
+    clean_sizes: List[Dict[str, Any]] = []
+    for idx, s in enumerate(req.sizes):
+        diam = int(round(float(s.get("diameterCm") or 16)))
+        b_price = max(0.0, float(s.get("basePrice") or 0))
+        item = dict(s)
+        item["id"] = str(s.get("id") or f"sz-{diam}-{idx + 1}")
+        item["diameterCm"] = diam
+        item["basePrice"] = b_price
+        item["label"] = str(s.get("label") or f"{diam}cm")
+        item["active"] = bool(s.get("active", True))
+        clean_sizes.append(item)
+
+    clean_tiers: List[Dict[str, Any]] = []
+    for idx, t in enumerate(req.tiers):
+        t_num = int(t.get("tiers") or (idx + 1))
+        if t_num < 1 or t_num > 3:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unsupported tier count '{t_num}'. Atelier supports 1 to 3 tiers maximum.",
+            )
+        s_price = max(0.0, float(t.get("surchargePrice") or 0))
+        item = dict(t)
+        item["id"] = str(t.get("id") or f"tr-{t_num}")
+        item["tiers"] = t_num
+        item["surchargePrice"] = s_price
+        item["label"] = str(t.get("label") or (f"{t_num} Tier" if t_num == 1 else f"{t_num} Tiers"))
+        item["active"] = bool(t.get("active", True))
+        clean_tiers.append(item)
+
+    clean_sponges: List[Dict[str, Any]] = []
+    for idx, sp in enumerate(req.sponges):
+        sp_name = str(sp.get("name") or "").strip()
+        if not sp_name:
+            continue
+        item = dict(sp)
+        item["id"] = str(sp.get("id") or f"sp-{uuid.uuid4().hex[:6]}")
+        item["name"] = sp_name
+        item["surchargePrice"] = max(0.0, float(sp.get("surchargePrice") or 0))
+        item["active"] = bool(sp.get("active", True))
+        clean_sponges.append(item)
+
+    clean_frostings: List[Dict[str, Any]] = []
+    for idx, fr in enumerate(req.frostings):
+        fr_name = str(fr.get("name") or "").strip()
+        if not fr_name:
+            continue
+        raw_hex = str(fr.get("hex") or "#FFF8E7").strip()
+        if not raw_hex.startswith("#"):
+            raw_hex = f"#{raw_hex}"
+        item = dict(fr)
+        item["id"] = str(fr.get("id") or f"fr-{uuid.uuid4().hex[:6]}")
+        item["name"] = fr_name
+        item["surchargePrice"] = max(0.0, float(fr.get("surchargePrice") or 0))
+        item["hex"] = raw_hex
+        item["active"] = bool(fr.get("active", True))
+        clean_frostings.append(item)
+
+    preserved_accessories = (
+        req.accessories
+        if (req.accessories is not None and len(req.accessories) > 0)
+        else existing_matrix.get("accessories", [])
+    )
+
+    payload: Dict[str, Any] = {
+        "sizes": clean_sizes,
+        "tiers": clean_tiers,
+        "sponges": clean_sponges,
+        "frostings": clean_frostings,
     }
+    if preserved_accessories:
+        payload["accessories"] = preserved_accessories
+
     with get_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -788,7 +861,7 @@ def update_admin_pricing_matrix(req: PricingMatrixUpdateRequest):
                 (json.dumps(payload),),
             )
 
-    size_summary = ", ".join([f"{s.get('diameterCm')}cm={int(s.get('basePrice', 0)):,}" for s in req.sizes])
+    size_summary = ", ".join([f"{s.get('diameterCm')}cm={int(s.get('basePrice', 0)):,}" for s in clean_sizes])
     log_system_audit(
         actor_name="Nguyen Huu Phuc",
         actor_role="ADMIN",
@@ -1382,7 +1455,7 @@ def get_admin_capacity_calendar(
 @protected_router.put("/capacity/day", response_model=ApiResponse)
 @protected_router.put("/capacity/override", response_model=ApiResponse)
 def update_admin_capacity_day(req: CapacityDayUpdateRequest):
-    d_key = (req.date_key or req.dateKey or datetime.now(VN_TZ).date().isoformat())[:10]
+    d_key = (req.date_key or req.dateKey or req.date or req.target_date or datetime.now(VN_TZ).date().isoformat())[:10]
     m_cap = int(req.max_capacity if req.max_capacity is not None else (req.maxCapacity if req.maxCapacity is not None else 15))
     closed_flag = bool(req.is_closed if req.is_closed is not None else (req.isClosed if req.isClosed is not None else False))
     with get_db() as conn:
@@ -1556,7 +1629,7 @@ def get_admin_revenue_analytics():
                        v.code as voucher_code
                 FROM orders o
                 LEFT JOIN users u ON o.user_id = u.user_id
-                JOIN payments p ON p.order_id = o.order_id AND p.pay_status = 'SUCCESS'
+                JOIN payments p ON p.order_id = o.order_id AND p.pay_status IN ('SUCCESS', 'PAID')
                 LEFT JOIN design_blueprints b ON o.blueprint_id = b.blueprint_id
                 LEFT JOIN vouchers v ON o.voucher_id = v.voucher_id
                 WHERE o.order_status NOT IN ('CANCELLED', 'REJECTED')
@@ -1770,12 +1843,13 @@ def get_admin_settlement():
                        COALESCE(u.phone, '0905 123 456') as customer_phone,
                        EXISTS (
                            SELECT 1 FROM payments ps
-                           WHERE ps.order_id = o.order_id AND ps.pay_status = 'SUCCESS'
+                           WHERE ps.order_id = o.order_id AND ps.pay_status IN ('SUCCESS', 'PAID')
                        ) as order_already_settled
                 FROM payments p
                 JOIN orders o ON p.order_id = o.order_id
                 LEFT JOIN users u ON o.user_id = u.user_id
                 WHERE o.order_status NOT IN ('CANCELLED', 'REJECTED')
+                  AND p.pay_status != 'REFUNDED'
                 ORDER BY p.created_at DESC;
                 """
             )
@@ -1788,9 +1862,10 @@ def get_admin_settlement():
                        COALESCE(u.phone, '0905 123 456') as customer_phone
                 FROM orders o
                 LEFT JOIN users u ON o.user_id = u.user_id
-                WHERE NOT EXISTS (
-                    SELECT 1 FROM payments ps WHERE ps.order_id = o.order_id AND ps.pay_status = 'SUCCESS'
-                )
+                WHERE o.order_status NOT IN ('CANCELLED', 'REJECTED')
+                  AND NOT EXISTS (
+                    SELECT 1 FROM payments ps WHERE ps.order_id = o.order_id AND ps.pay_status IN ('SUCCESS', 'PAID', 'REFUNDED')
+                  )
                   AND (
                     o.order_status IN (
                         'APPROVED_FOR_PRODUCTION', 'BAKING', 'DECORATING',
@@ -1819,7 +1894,7 @@ def get_admin_settlement():
         amt = float(r["amount"] or r["grand_total"] or 0.0)
         pm_raw = str(r.get("pay_method") or "VIETQR_SEPAY").upper()
         tx_ref = r.get("sepay_tx_id") or f"SP-{str(r['payment_id'])[:6].upper()}"
-        is_success = str(r.get("pay_status") or "").upper() == "SUCCESS"
+        is_success = str(r.get("pay_status") or "").upper() in ("SUCCESS", "PAID")
         if not is_success and r.get("order_already_settled"):
             # Skip superseded retry attempts for an order that already has a verified SUCCESS payment
             continue

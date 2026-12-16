@@ -22,6 +22,8 @@ interface PendingOrder {
   pay_method?: string;
   pay_status?: string;
   is_cod?: boolean;
+  order_status?: string;
+  rejection_reason?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -94,31 +96,68 @@ export const CustomOrderApprovalQueue: React.FC = () => {
 
   // API state
   const [pendingOrders, setPendingOrders] = useState<PendingOrder[]>([]);
+  const [approvedOrders, setApprovedOrders] = useState<PendingOrder[]>([]);
+  const [clarificationOrders, setClarificationOrders] = useState<PendingOrder[]>([]);
+  const [rejectedOrders, setRejectedOrders] = useState<PendingOrder[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [actioningId, setActioningId] = useState<string | null>(null);
+  const [bannerMsg, setBannerMsg] = useState<string | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<PendingOrder | null>(null);
+  const [rejectReason, setRejectReason] = useState<string>(
+    "Atelier capacity or design constraint. Full refund initiated if prepaid."
+  );
 
   // ---------------------------------------------------------------------------
-  // Fetch pending orders
+  // Fetch pending & history orders
   // ---------------------------------------------------------------------------
 
   const fetchPendingOrders = useCallback(async () => {
     setLoading(true);
     setError(null);
+    const headers = {
+      Authorization: `Bearer ${getAuthToken()}`,
+      "Content-Type": "application/json",
+    };
     try {
-      const res = await fetch(`${API_BASE}/sales/approvals/pending`, {
-        headers: {
-          Authorization: `Bearer ${getAuthToken()}`,
-          "Content-Type": "application/json",
-        },
-      });
-      if (!res.ok) {
-        throw new Error(`Server returned ${res.status}`);
+      const [pendingRes, historyRes] = await Promise.all([
+        fetch(`${API_BASE}/sales/approvals/pending`, { headers, cache: "no-store" }),
+        fetch(`${API_BASE}/sales/approvals/history`, { headers, cache: "no-store" }).catch(() => null),
+      ]);
+      if (!pendingRes.ok) {
+        throw new Error(`Server returned ${pendingRes.status}`);
       }
-      const json = await res.json();
-      // API shape: { status: 1, data: [...] }
+      const json = await pendingRes.json();
       const data: PendingOrder[] = Array.isArray(json.data) ? json.data : [];
       setPendingOrders(data);
+
+      if (historyRes && historyRes.ok) {
+        const hJson = await historyRes.json().catch(() => ({}));
+        const hData = hJson?.data;
+        if (Array.isArray(hData)) {
+          setApprovedOrders(
+            hData.filter((o: PendingOrder) =>
+              ["APPROVED_FOR_PRODUCTION", "BAKING", "DECORATING", "COMPLETED_QA", "READY_FOR_HANDOFF", "READY_FOR_PICKUP", "OUT_FOR_DELIVERY", "DELIVERED", "COMPLETED"].includes(
+                String(o.order_status || "").toUpperCase()
+              )
+            )
+          );
+          setClarificationOrders(
+            hData.filter((o: PendingOrder) =>
+              String(o.order_status || "").toUpperCase().includes("CLARIFICATION")
+            )
+          );
+          setRejectedOrders(
+            hData.filter((o: PendingOrder) =>
+              ["CANCELLED", "REJECTED"].includes(String(o.order_status || "").toUpperCase())
+            )
+          );
+        } else if (hData && typeof hData === "object") {
+          setApprovedOrders(Array.isArray(hData.approved) ? hData.approved : []);
+          setClarificationOrders(Array.isArray(hData.clarification) ? hData.clarification : []);
+          setRejectedOrders(Array.isArray(hData.rejected) ? hData.rejected : []);
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load orders");
     } finally {
@@ -128,6 +167,9 @@ export const CustomOrderApprovalQueue: React.FC = () => {
 
   useEffect(() => {
     fetchPendingOrders();
+    const onRefresh = () => fetchPendingOrders();
+    window.addEventListener("sales-refresh", onRefresh);
+    return () => window.removeEventListener("sales-refresh", onRefresh);
   }, [fetchPendingOrders]);
 
   // ---------------------------------------------------------------------------
@@ -136,6 +178,8 @@ export const CustomOrderApprovalQueue: React.FC = () => {
 
   const handleApprove = async (orderId: string) => {
     setActioningId(orderId);
+    setError(null);
+    setBannerMsg(null);
     try {
       const res = await fetch(`${API_BASE}/sales/approvals/action`, {
         method: "POST",
@@ -145,8 +189,14 @@ export const CustomOrderApprovalQueue: React.FC = () => {
         },
         body: JSON.stringify({ order_id: orderId, approved: true, note: "Approved" }),
       });
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(`Approve failed: ${res.status}`);
+        throw new Error(json?.detail || json?.message || `Approve failed: ${res.status}`);
+      }
+      setBannerMsg(json?.message || "Order approved and dispatched to production.");
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("sales-refresh"));
+        window.dispatchEvent(new CustomEvent("admin-refresh"));
       }
       await fetchPendingOrders();
     } catch (err) {
@@ -156,10 +206,24 @@ export const CustomOrderApprovalQueue: React.FC = () => {
     }
   };
 
-  const handleReject = async (orderId: string) => {
-    const reason = window.prompt("Enter rejection reason:");
-    if (reason === null) return; // cancelled
+  const openRejectModal = (order: PendingOrder) => {
+    setRejectTarget(order);
+    setRejectReason("Atelier capacity or design constraint. Full refund initiated if prepaid.");
+  };
+
+  const handleConfirmReject = async () => {
+    if (!rejectTarget) return;
+    const orderId = rejectTarget.order_id;
+    const payMethod = String(rejectTarget.pay_method || "").toUpperCase();
+    const payStatus = String(rejectTarget.pay_status || "").toUpperCase();
+    const isPaidVietQr =
+      !rejectTarget.is_cod &&
+      payMethod !== "COD" &&
+      (payStatus === "PAID" || payStatus === "SUCCESS" || payStatus === "SETTLED");
+
     setActioningId(orderId);
+    setError(null);
+    setBannerMsg(null);
     try {
       const res = await fetch(`${API_BASE}/sales/approvals/action`, {
         method: "POST",
@@ -170,11 +234,22 @@ export const CustomOrderApprovalQueue: React.FC = () => {
         body: JSON.stringify({
           order_id: orderId,
           approved: false,
-          rejection_reason: reason || "No reason provided",
+          rejection_reason: rejectReason.trim() || "No reason provided",
         }),
       });
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(`Reject failed: ${res.status}`);
+        throw new Error(json?.detail || json?.message || `Reject failed: ${res.status}`);
+      }
+      setRejectTarget(null);
+      setBannerMsg(
+        isPaidVietQr
+          ? `Order #${rejectTarget.order_code} rejected. VietQR payment marked REFUNDED and deducted from Sales & Admin Net Revenue.`
+          : `Order #${rejectTarget.order_code} rejected and cancelled cleanly.`
+      );
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("sales-refresh"));
+        window.dispatchEvent(new CustomEvent("admin-refresh"));
       }
       await fetchPendingOrders();
     } catch (err) {
@@ -188,7 +263,16 @@ export const CustomOrderApprovalQueue: React.FC = () => {
   // Derived / filtered list
   // ---------------------------------------------------------------------------
 
-  const filteredOrders = pendingOrders.filter((o) => {
+  const tabOrders =
+    activeTab === "approved"
+      ? approvedOrders
+      : activeTab === "clarification"
+      ? clarificationOrders
+      : activeTab === "rejected"
+      ? rejectedOrders
+      : pendingOrders;
+
+  const filteredOrders = tabOrders.filter((o) => {
     if (!searchTerm.trim()) return true;
     const q = searchTerm.toLowerCase();
     return (
@@ -271,7 +355,7 @@ export const CustomOrderApprovalQueue: React.FC = () => {
               onClick={() => setActiveTab("approved")}
               type="button"
             >
-              <span>Approved Today</span>
+              <span>Approved ({approvedOrders.length})</span>
             </button>
             <button
               className={`h-8 px-4 rounded-full text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
@@ -283,7 +367,7 @@ export const CustomOrderApprovalQueue: React.FC = () => {
               type="button"
             >
               <span className="material-symbols-outlined text-[15px]">help_center</span>
-              <span>Clarification Needed</span>
+              <span>Clarification ({clarificationOrders.length})</span>
             </button>
             <button
               className={`h-8 px-4 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
@@ -294,10 +378,26 @@ export const CustomOrderApprovalQueue: React.FC = () => {
               onClick={() => setActiveTab("rejected")}
               type="button"
             >
-              <span>Rejected &amp; Refunded (0)</span>
+              <span>Rejected &amp; Refunded ({rejectedOrders.length})</span>
             </button>
           </div>
         </div>
+
+        {bannerMsg && (
+          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-[16px] text-emerald-700">check_circle</span>
+              <span>{bannerMsg}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setBannerMsg(null)}
+              className="text-emerald-700 hover:text-emerald-950 font-bold cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+        )}
 
         {/* Actionable Order Data Table - Stretched Full Width & Evenly Spaced */}
         <div className="w-full rounded-2xl bg-white border border-[#7A3E2D]/20 shadow-xs overflow-hidden">
@@ -357,7 +457,7 @@ export const CustomOrderApprovalQueue: React.FC = () => {
                 {!loading && !error && filteredOrders.length === 0 && (
                   <tr>
                     <td colSpan={7} className="px-4 py-10 text-center text-[#71594D] text-xs">
-                      No pending custom orders found.
+                      No orders found in this tab.
                     </td>
                   </tr>
                 )}
@@ -367,6 +467,18 @@ export const CustomOrderApprovalQueue: React.FC = () => {
                   !error &&
                   filteredOrders.map((order) => {
                     const isActioning = actioningId === order.order_id;
+                    const payMethodUpper = String(order.pay_method || "").toUpperCase();
+                    const payStatusUpper = String(order.pay_status || "").toUpperCase();
+                    const isOrderCancelled =
+                      ["CANCELLED", "REJECTED"].includes(String(order.order_status || "").toUpperCase()) ||
+                      payStatusUpper === "REFUNDED";
+                    const isCod = Boolean(
+                      order.is_cod || payMethodUpper === "COD" || payMethodUpper === "COD_SALES_CHECKOUT"
+                    );
+                    const isPaid =
+                      payStatusUpper === "PAID" ||
+                      payStatusUpper === "SUCCESS" ||
+                      payStatusUpper === "SETTLED";
                     const isShowcaseTreat =
                       (order as any).is_ready_to_eat === true ||
                       (order.custom_specs as any)?.Category === "Showcase Ready Pastry";
@@ -457,10 +569,30 @@ export const CustomOrderApprovalQueue: React.FC = () => {
                         {/* Payment */}
                         <td className="px-3 py-3 align-middle whitespace-nowrap">
                           <div className="flex flex-col gap-0.5 leading-tight">
-                            {order.is_cod || order.pay_method === "COD" || order.pay_status === "PENDING" ? (
+                            {isOrderCancelled && !isCod ? (
+                              <span className="bg-red-50 text-red-700 border border-red-200 text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 shadow-xs whitespace-nowrap w-fit">
+                                <span className="material-symbols-outlined text-[12px]">undo</span>
+                                Refunded (VietQR)
+                              </span>
+                            ) : isOrderCancelled ? (
+                              <span className="bg-stone-100 text-stone-700 border border-stone-200 text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 shadow-xs whitespace-nowrap w-fit">
+                                <span className="material-symbols-outlined text-[12px]">cancel</span>
+                                Cancelled (COD)
+                              </span>
+                            ) : isCod && !isPaid ? (
                               <span className="bg-[#FEF3C7] text-[#92400E] border border-[#F59E0B]/30 text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 shadow-xs whitespace-nowrap w-fit">
                                 <span className="material-symbols-outlined text-[12px]">payments</span>
                                 Cash on Delivery (COD)
+                              </span>
+                            ) : isCod && isPaid ? (
+                              <span className="bg-[#D8F3DC] text-[#2D6A4F] text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 shadow-xs whitespace-nowrap w-fit">
+                                <span className="material-symbols-outlined text-[12px]">payments</span>
+                                Cash Settled
+                              </span>
+                            ) : !isPaid ? (
+                              <span className="bg-[#FEF3C7] text-[#92400E] border border-[#F59E0B]/30 text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 shadow-xs whitespace-nowrap w-fit">
+                                <span className="material-symbols-outlined text-[12px]">schedule</span>
+                                Awaiting VietQR
                               </span>
                             ) : (
                               <span className="bg-[#D8F3DC] text-[#2D6A4F] text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 shadow-xs whitespace-nowrap w-fit">
@@ -483,24 +615,28 @@ export const CustomOrderApprovalQueue: React.FC = () => {
                             >
                               <span>Inspect</span>
                             </Link>
-                            <button
-                              type="button"
-                              disabled={isActioning}
-                              onClick={() => handleApprove(order.order_id)}
-                              className="h-7 w-7 rounded-full bg-emerald-600 text-white text-xs font-bold shadow-xs hover:bg-emerald-700 transition-all inline-flex items-center justify-center active:scale-95 cursor-pointer whitespace-nowrap disabled:opacity-50"
-                              title="Quick Approve"
-                            >
-                              <span className="material-symbols-outlined text-[14px]">check</span>
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isActioning}
-                              onClick={() => handleReject(order.order_id)}
-                              className="h-7 w-7 rounded-full bg-red-600 text-white text-xs font-bold shadow-xs hover:bg-red-700 transition-all inline-flex items-center justify-center active:scale-95 cursor-pointer whitespace-nowrap disabled:opacity-50"
-                              title="Reject"
-                            >
-                              <span className="material-symbols-outlined text-[14px]">close</span>
-                            </button>
+                            {activeTab === "pending" && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isActioning}
+                                  onClick={() => handleApprove(order.order_id)}
+                                  className="h-7 w-7 rounded-full bg-emerald-600 text-white text-xs font-bold shadow-xs hover:bg-emerald-700 transition-all inline-flex items-center justify-center active:scale-95 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                                  title="Quick Approve"
+                                >
+                                  <span className="material-symbols-outlined text-[14px]">check</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isActioning}
+                                  onClick={() => openRejectModal(order)}
+                                  className="h-7 w-7 rounded-full bg-red-600 text-white text-xs font-bold shadow-xs hover:bg-red-700 transition-all inline-flex items-center justify-center active:scale-95 cursor-pointer whitespace-nowrap disabled:opacity-50"
+                                  title="Reject"
+                                >
+                                  <span className="material-symbols-outlined text-[14px]">close</span>
+                                </button>
+                              </>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -518,7 +654,7 @@ export const CustomOrderApprovalQueue: React.FC = () => {
                 <strong className="text-[#4C0816] font-bold">
                   {filteredOrders.length}
                 </strong>{" "}
-                of <strong>{pendingOrders.length}</strong> pending custom orders
+                of <strong>{tabOrders.length}</strong> orders
               </span>
               <span className="hidden sm:inline-block w-1 h-1 rounded-full bg-[#7A3E2D]/40" />
               <span className="flex items-center gap-1 text-[11px] font-medium text-[#71594D]">
@@ -551,6 +687,87 @@ export const CustomOrderApprovalQueue: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {rejectTarget && (
+        <div className="fixed inset-0 z-50 bg-[#280006]/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border-[1.5px] border-[#B91C1C] p-6 max-w-lg w-full shadow-2xl flex flex-col gap-4">
+            <div className="flex items-center justify-between pb-3 border-b border-red-200">
+              <div className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-[#B91C1C] text-[22px]">warning</span>
+                <h3 className="font-display text-lg font-bold text-[#B91C1C]">
+                  Reject Order #{rejectTarget.order_code}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRejectTarget(null)}
+                className="text-[#71594D] hover:text-[#B91C1C] cursor-pointer"
+              >
+                <span className="material-symbols-outlined">close</span>
+              </button>
+            </div>
+
+            {(() => {
+              const pm = String(rejectTarget.pay_method || "").toUpperCase();
+              const ps = String(rejectTarget.pay_status || "").toUpperCase();
+              const isPaidQr =
+                !rejectTarget.is_cod &&
+                pm !== "COD" &&
+                (ps === "PAID" || ps === "SUCCESS" || ps === "SETTLED");
+              return (
+                <div
+                  className={`p-3 rounded-xl text-xs flex flex-col gap-1 border ${
+                    isPaidQr
+                      ? "bg-red-50 border-red-200 text-red-950"
+                      : "bg-amber-50 border-amber-200 text-amber-950"
+                  }`}
+                >
+                  <span className="font-bold">
+                    {isPaidQr
+                      ? "Paid VietQR Order — 100% Refund & Revenue Rollback"
+                      : "Unpaid Order Cancellation"}
+                  </span>
+                  <p>
+                    {isPaidQr
+                      ? `Rejecting this order marks the ${formatVND(rejectTarget.grand_total)} VietQR payment as REFUNDED, notifies the customer, and deducts it from Sales & Admin Net Revenue immediately.`
+                      : `Rejecting this order cancels production and releases the workshop slot (0 VND refund required).`}
+                  </p>
+                </div>
+              );
+            })()}
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-bold text-[#1D1B19]">Rejection Reason:</label>
+              <textarea
+                rows={2}
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                className="w-full p-3 bg-[#FFF8F4] border border-[#7A3E2D]/30 rounded-xl text-xs text-[#1D1B19] focus:outline-none focus:ring-2 focus:ring-red-600 resize-none"
+                placeholder="Enter rejection reason..."
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setRejectTarget(null)}
+                disabled={actioningId === rejectTarget.order_id}
+                className="px-4 py-2 rounded-lg text-xs font-bold text-[#71594D] hover:bg-[#F3EDE9] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmReject}
+                disabled={actioningId === rejectTarget.order_id}
+                className="px-4 py-2.5 rounded-full bg-[#B91C1C] hover:bg-red-800 text-white text-xs font-bold shadow cursor-pointer disabled:opacity-50"
+              >
+                {actioningId === rejectTarget.order_id ? "Processing..." : "Confirm Reject & Refund"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 };

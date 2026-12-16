@@ -167,6 +167,10 @@ export const SalesStationDashboard: React.FC = () => {
         }),
       });
       if (res.ok) {
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("sales-refresh"));
+          window.dispatchEvent(new CustomEvent("admin-refresh"));
+        }
         await fetchDashboardData();
       }
     } catch (err) {
@@ -427,7 +431,10 @@ export const SalesStationDashboard: React.FC = () => {
                 {!loading &&
                   filteredOrders.map((order) => {
                     const sched = formatSchedule(order.due_time, order.created_at);
-                    const isCod = order.is_cod || order.pay_method === "COD" || order.pay_status === "PENDING";
+                    const pmUpper = String(order.pay_method || "").toUpperCase();
+                    const psUpper = String(order.pay_status || "").toUpperCase();
+                    const isPaid = psUpper === "PAID" || psUpper === "SUCCESS" || psUpper === "SETTLED";
+                    const isCod = Boolean(order.is_cod || pmUpper === "COD" || pmUpper === "COD_SALES_CHECKOUT");
                     const isActioning = actioningId === order.order_id;
                     const previewImg =
                       order.concept_img_url ||
@@ -495,15 +502,20 @@ export const SalesStationDashboard: React.FC = () => {
 
                         {/* PAYMENT STATUS */}
                         <td className="px-3.5 py-2 align-middle">
-                          {isCod ? (
+                          {isCod && !isPaid ? (
                             <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[10px] font-bold border border-[#F59E0B]/30 whitespace-nowrap">
                               <span className="material-symbols-outlined text-[13px]">payments</span>
                               <span>Cash on Delivery ({formatVND(order.grand_total)})</span>
                             </div>
+                          ) : !isPaid ? (
+                            <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] text-[10px] font-bold border border-[#F59E0B]/30 whitespace-nowrap">
+                              <span className="material-symbols-outlined text-[13px]">schedule</span>
+                              <span>Awaiting VietQR ({formatVND(order.grand_total)})</span>
+                            </div>
                           ) : (
                             <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-[10px] font-bold border border-[#B7E4C7] whitespace-nowrap">
                               <span className="material-symbols-outlined text-[13px]">check_circle</span>
-                              <span>Paid ({formatVND(order.grand_total)})</span>
+                              <span>{isCod ? "Cash Settled" : "Paid (VietQR)"} ({formatVND(order.grand_total)})</span>
                             </div>
                           )}
                         </td>

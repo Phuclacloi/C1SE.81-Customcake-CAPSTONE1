@@ -46,6 +46,80 @@ export const FALLBACK_QA_BOX = "/images/cakes/cake_luxury_gift_packaging_box.jpg
 export const TIER3_FALLBACK_CAKE = "https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=800&auto=format&fit=crop&q=80";
 export const TIER3_FALLBACK_BOX = "https://images.unsplash.com/photo-1558301211-0d8c8ddee6ec?w=800&auto=format&fit=crop&q=80";
 
+export function resolveRealQaPhotoUrl(rawUrl?: string | null): string | null {
+  if (!rawUrl || typeof rawUrl !== "string") {
+    return null;
+  }
+
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  // Filter out dead MinIO or mock storage ports (e.g. :9000)
+  if (trimmed.includes(":9000/") || trimmed.includes("customcakeai-media")) {
+    return null;
+  }
+
+  if (trimmed.startsWith("data:image/")) {
+    return trimmed;
+  }
+
+  if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") {
+        return `${parsed.pathname}${parsed.search}`;
+      }
+    } catch {
+      // Keep original URL if URL parser fails
+    }
+    return trimmed;
+  }
+
+  if (trimmed.startsWith("/")) {
+    return trimmed;
+  }
+
+  return `/${trimmed}`;
+}
+
+export function RealQaPhotoImage({
+  src,
+  alt,
+  className = "w-full h-full object-cover",
+}: {
+  src?: string | null;
+  alt: string;
+  className?: string;
+}) {
+  const [hasError, setHasError] = useState(false);
+  const resolved = resolveRealQaPhotoUrl(src);
+
+  useEffect(() => {
+    setHasError(false);
+  }, [src]);
+
+  if (!resolved || hasError) {
+    return (
+      <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 bg-[#F9F2EE] text-[#71594D] p-4 text-center">
+        <Icon name="broken_image" className="text-[28px] text-[#7A3E2D]/50" />
+        <span className="text-[11px] font-semibold">QA photo could not be loaded</span>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={resolved}
+      alt={alt}
+      onError={() => setHasError(true)}
+      className={className}
+      loading="eager"
+    />
+  );
+}
+
 export function resolveMediaUrl(
   rawUrl?: string | null,
   fallbackType: "cake" | "box" | "generic" = "generic"
@@ -596,18 +670,39 @@ export default function TrackOrderView() {
             current: t.current,
             detailBadge: t.detail_badge || t.detailBadge,
           })),
-          qaPhotos: o.qa_photos ? {
-            finishedCakeUrl: resolveMediaUrl(
-              o.qa_photos.finished_cake_url || o.qa_photos.finishedCakeUrl,
-              "cake"
-            ),
-            packagedBoxUrl: resolveMediaUrl(
-              o.qa_photos.packaged_box_url || o.qa_photos.packagedBoxUrl,
-              "box"
-            ),
-            inspectorName: o.qa_photos.inspector_name || o.qa_photos.inspectorName || "Atelier Quality Control",
-            inspectedAt: o.qa_photos.inspected_at || o.qa_photos.inspectedAt || "Recently Inspected",
-          } : undefined,
+          qaPhotos: (() => {
+            const rawCake =
+              o.qa_photos?.cake_pic ||
+              o.qa_photos?.cakePic ||
+              o.qa_photos?.finished_cake_url ||
+              o.qa_photos?.finishedCakeUrl ||
+              o.cake_pic ||
+              null;
+            const rawBox =
+              o.qa_photos?.box_pic ||
+              o.qa_photos?.boxPic ||
+              o.qa_photos?.packaged_box_url ||
+              o.qa_photos?.packagedBoxUrl ||
+              o.box_pic ||
+              null;
+            const finishedCakeUrl = resolveRealQaPhotoUrl(rawCake);
+            const packagedBoxUrl = resolveRealQaPhotoUrl(rawBox);
+            if (!finishedCakeUrl && !packagedBoxUrl) {
+              return undefined;
+            }
+            return {
+              finishedCakeUrl: finishedCakeUrl || "",
+              packagedBoxUrl: packagedBoxUrl || "",
+              inspectorName:
+                o.qa_photos?.inspector_name ||
+                o.qa_photos?.inspectorName ||
+                "Atelier Quality Control",
+              inspectedAt:
+                o.qa_photos?.inspected_at ||
+                o.qa_photos?.inspectedAt ||
+                "Recently Inspected",
+            };
+          })(),
         });
         setErrorMessage("");
       } else {
@@ -1891,7 +1986,9 @@ export default function TrackOrderView() {
             </div>
 
             {/* QA Photographic Inspection Dual Gallery per Stitch GD-20 (Exempt for Ready-to-Eat) */}
-            {!isReadyToEat && activeOrder.qaPhotos && (
+            {!isReadyToEat &&
+              activeOrder.qaPhotos &&
+              (activeOrder.qaPhotos.finishedCakeUrl || activeOrder.qaPhotos.packagedBoxUrl) && (
               <div className="bg-white rounded-2xl p-6 sm:p-8 border border-[#7A3E2D]/20 shadow-sm space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#7A3E2D]/15">
                   <div>
@@ -1911,36 +2008,38 @@ export default function TrackOrderView() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-2">
                   {/* Photo 1: Finished Cake */}
-                  <div className="space-y-2 flex flex-col">
-                    <span className="text-xs font-bold text-[#280006] flex items-center gap-1.5">
-                      <Icon name="cake" className="text-[16px] text-[#7A3E2D]" />
-                      <span>Photo 1: Finished Cake Photo</span>
-                    </span>
-                    <div className="aspect-[4/3] w-full rounded-2xl overflow-hidden border border-[#7A3E2D]/20 shadow-inner group relative bg-[#F9F2EE] flex items-center justify-center">
-                      <ResilientQaImage
-                        src={activeOrder.qaPhotos.finishedCakeUrl}
-                        alt="Finished artisan cake"
-                        fallbackType="cake"
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 block"
-                      />
+                  {activeOrder.qaPhotos.finishedCakeUrl && (
+                    <div className="space-y-2 flex flex-col">
+                      <span className="text-xs font-bold text-[#280006] flex items-center gap-1.5">
+                        <Icon name="cake" className="text-[16px] text-[#7A3E2D]" />
+                        <span>Photo 1: Finished Cake Photo</span>
+                      </span>
+                      <div className="aspect-[4/3] w-full rounded-2xl overflow-hidden border border-[#7A3E2D]/20 shadow-inner group relative bg-[#F9F2EE] flex items-center justify-center">
+                        <RealQaPhotoImage
+                          src={activeOrder.qaPhotos.finishedCakeUrl}
+                          alt="Finished artisan cake"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 block"
+                        />
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   {/* Photo 2: Packaged Box */}
-                  <div className="space-y-2 flex flex-col">
-                    <span className="text-xs font-bold text-[#280006] flex items-center gap-1.5">
-                      <Icon name="inventory_2" className="text-[16px] text-[#7A3E2D]" />
-                      <span>Photo 2: Packaged in Ribbon Box</span>
-                    </span>
-                    <div className="aspect-[4/3] w-full rounded-2xl overflow-hidden border border-[#7A3E2D]/20 shadow-inner group relative bg-[#F9F2EE] flex items-center justify-center">
-                      <ResilientQaImage
-                        src={activeOrder.qaPhotos.packagedBoxUrl}
-                        alt="Packaged cake in ribbon presentation box"
-                        fallbackType="box"
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 block"
-                      />
+                  {activeOrder.qaPhotos.packagedBoxUrl && (
+                    <div className="space-y-2 flex flex-col">
+                      <span className="text-xs font-bold text-[#280006] flex items-center gap-1.5">
+                        <Icon name="inventory_2" className="text-[16px] text-[#7A3E2D]" />
+                        <span>Photo 2: Packaged in Ribbon Box</span>
+                      </span>
+                      <div className="aspect-[4/3] w-full rounded-2xl overflow-hidden border border-[#7A3E2D]/20 shadow-inner group relative bg-[#F9F2EE] flex items-center justify-center">
+                        <RealQaPhotoImage
+                          src={activeOrder.qaPhotos.packagedBoxUrl}
+                          alt="Packaged cake in ribbon presentation box"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 block"
+                        />
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </div>
 
                 <div className="pt-2 flex items-center justify-between text-[11px] text-[#71594D] flex-wrap gap-2">
