@@ -404,28 +404,36 @@ def _resolve_image_bytes(
         except Exception as exc:
             logger.warning("Failed to read image file %s for email CID %s: %s", fp, fallback_cid, exc)
 
-    # 3. Localhost / 127.0.0.1 HTTP fetch fallback (e.g. MinIO S3 at :9000, FastAPI at :8000)
+    # 3. Internal / public HTTP fetch (supports Docker service names, localhost, MinIO, frontend static, and HTTPS URLs)
+    fetch_candidates: List[str] = []
     if raw.startswith("http://") or raw.startswith("https://"):
-        parsed = urlparse(raw)
-        hostname = (parsed.hostname or "").lower()
-        if hostname in ("localhost", "127.0.0.1", "0.0.0.0", "::1"):
-            try:
-                req = urllib.request.Request(raw, headers={"User-Agent": "CustomCakeAI-Mailer/1.0"})
-                with urllib.request.urlopen(req, timeout=3.0) as resp:
-                    if resp.status == 200:
-                        content = resp.read()
-                        if content and len(content) >= 16:
-                            subtype = _sniff_image_subtype(content, fallback="jpeg")
-                            ext = "jpg" if subtype == "jpeg" else subtype
-                            clean_fn = Path(parsed.path).name or f"{fallback_cid}.{ext}"
-                            return {
-                                "cid": fallback_cid,
-                                "data": content,
-                                "filename": clean_fn,
-                                "subtype": subtype,
-                            }
-            except Exception as http_err:
-                logger.debug("Local HTTP fetch fallback failed for %s: %s", raw, http_err)
+        fetch_candidates.append(raw)
+    elif raw.startswith("/api/") or raw.startswith("/uploads/"):
+        fetch_candidates.append(f"http://127.0.0.1:8000{raw}")
+        fetch_candidates.append(f"https://customcakeai.store{raw}")
+    elif raw.startswith("/images/"):
+        fetch_candidates.append(f"http://frontend:3000{raw}")
+        fetch_candidates.append(f"https://customcakeai.store{raw}")
+
+    for candidate_url in fetch_candidates:
+        try:
+            parsed = urlparse(candidate_url)
+            req = urllib.request.Request(candidate_url, headers={"User-Agent": "CustomCakeAI-Mailer/1.0"})
+            with urllib.request.urlopen(req, timeout=3.0) as resp:
+                if resp.status == 200:
+                    content = resp.read()
+                    if content and len(content) >= 100:
+                        subtype = _sniff_image_subtype(content, fallback="jpeg")
+                        ext = "jpg" if subtype == "jpeg" else subtype
+                        clean_fn = Path(parsed.path).name or f"{fallback_cid}.{ext}"
+                        return {
+                            "cid": fallback_cid,
+                            "data": content,
+                            "filename": clean_fn,
+                            "subtype": subtype,
+                        }
+        except Exception as http_err:
+            logger.debug("HTTP image fetch failed for %s: %s", candidate_url, http_err)
 
     # 4. Curated Disk Fallback for QA evidence (guarantees inline images in Gmail)
     be_dir = Path(__file__).resolve().parents[2]
@@ -988,10 +996,22 @@ class MailService:
             pay_pill_bg = "#FDF1DF"
             pay_pill_fg = "#9A5A1A"
 
-        # Itemized confectionery rows
+        # Itemized confectionery rows (with crisp inline product thumbnails for Menu, Mixed & AI Studio cakes)
+        inline_images: List[Dict[str, Any]] = []
         item_rows: List[str] = []
+
+        def _embed_product_thumb(raw_img: Optional[str], idx_num: int) -> str:
+            if not raw_img:
+                return ""
+            cid_t = f"cake_item_{idx_num:02d}"
+            resolved = _resolve_image_bytes(str(raw_img), fallback_cid=cid_t)
+            if resolved:
+                inline_images.append(resolved)
+                return f"cid:{cid_t}"
+            return _resolve_public_media_url(str(raw_img)) or ""
+
         if items_list:
-            for item in items_list:
+            for item_idx, item in enumerate(items_list, start=1):
                 qty = int(item.get("quantity") or 1)
                 unit_p = float(item.get("price_at_purchase") or 0.0)
                 line_total = unit_p * qty
@@ -1005,17 +1025,38 @@ class MailService:
                     specs.append(f"Plaque: &ldquo;{_esc(item['lettering_text'])}&rdquo;")
                 spec_line = " &bull; ".join(specs) if specs else "Atelier Signature Recipe"
 
+                raw_item_img = item.get("image_url")
+                if (not raw_item_img or "placeholder" in str(raw_item_img).lower()) and blueprint_info and blueprint_info.get("concept_img_url"):
+                    raw_item_img = blueprint_info.get("concept_img_url")
+                thumb_src = _embed_product_thumb(raw_item_img, item_idx)
+                thumb_cell = (
+                    f"""
+                    <td width="64" style="padding-right: 12px; vertical-align: top;">
+                        <img src="{_esc(thumb_src)}" alt="{cake_name}" width="56" height="56" style="display: block; width: 56px; height: 56px; object-fit: cover; border-radius: 8px; border: 1px solid #E5D6C8; background-color: #FAF3EC;" />
+                    </td>
+                    """
+                    if thumb_src
+                    else ""
+                )
+
                 item_rows.append(
                     f"""
                     <tr>
                         <td style="padding: 10px 10px; border-bottom: 1px solid #EFE4D8;">
-                            <div style="font-size: 13px; font-weight: 700; color: #280006;">{cake_name}</div>
-                            <div style="font-size: 11px; color: #71594D; margin-top: 2px;">{spec_line}</div>
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                                <tr>
+                                    {thumb_cell}
+                                    <td style="vertical-align: middle;">
+                                        <div style="font-size: 13px; font-weight: 700; color: #280006; line-height: 1.35;">{cake_name}</div>
+                                        <div style="font-size: 11px; color: #71594D; margin-top: 3px; line-height: 1.35;">{spec_line}</div>
+                                    </td>
+                                </tr>
+                            </table>
                         </td>
-                        <td style="padding: 10px 8px; border-bottom: 1px solid #EFE4D8; text-align: center; font-family: 'Courier New', Courier, monospace; font-size: 13px; font-weight: 700; color: #4C0816;">
+                        <td style="padding: 10px 8px; border-bottom: 1px solid #EFE4D8; text-align: center; vertical-align: middle; font-family: 'Courier New', Courier, monospace; font-size: 13px; font-weight: 700; color: #4C0816;">
                             x{qty}
                         </td>
-                        <td style="padding: 10px 10px; border-bottom: 1px solid #EFE4D8; text-align: right; font-family: 'Courier New', Courier, monospace; font-size: 13px; font-weight: 700; color: #280006;">
+                        <td style="padding: 10px 10px; border-bottom: 1px solid #EFE4D8; text-align: right; vertical-align: middle; font-family: 'Courier New', Courier, monospace; font-size: 13px; font-weight: 700; color: #280006;">
                             {line_total:,.0f} VND
                         </td>
                     </tr>
@@ -1026,17 +1067,34 @@ class MailService:
             diam = float(blueprint_info.get("diameter_cm") or 20)
             flavor = _esc(blueprint_info.get("sponge_flavor") or "Signature Vanilla Sponge")
             frosting = _esc(blueprint_info.get("frosting_color") or "Champagne Cream")
+            bp_thumb_src = _embed_product_thumb(blueprint_info.get("concept_img_url"), 1)
+            bp_thumb_cell = (
+                f"""
+                <td width="64" style="padding-right: 12px; vertical-align: top;">
+                    <img src="{_esc(bp_thumb_src)}" alt="Custom Studio Cake" width="56" height="56" style="display: block; width: 56px; height: 56px; object-fit: cover; border-radius: 8px; border: 1px solid #E5D6C8; background-color: #FAF3EC;" />
+                </td>
+                """
+                if bp_thumb_src
+                else ""
+            )
             item_rows.append(
                 f"""
                 <tr>
                     <td style="padding: 10px 10px; border-bottom: 1px solid #EFE4D8;">
-                        <div style="font-size: 13px; font-weight: 700; color: #280006;">Bespoke {tiers}-Tier Patisserie Blueprint</div>
-                        <div style="font-size: 11px; color: #71594D; margin-top: 2px;">{diam:.0f} cm &bull; {flavor} &bull; {frosting}</div>
+                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                            <tr>
+                                {bp_thumb_cell}
+                                <td style="vertical-align: middle;">
+                                    <div style="font-size: 13px; font-weight: 700; color: #280006;">Custom Studio {tiers}-Tier Cake</div>
+                                    <div style="font-size: 11px; color: #71594D; margin-top: 3px;">{diam:.0f} cm &bull; {flavor} &bull; {frosting}</div>
+                                </td>
+                            </tr>
+                        </table>
                     </td>
-                    <td style="padding: 10px 8px; border-bottom: 1px solid #EFE4D8; text-align: center; font-family: 'Courier New', Courier, monospace; font-size: 13px; font-weight: 700; color: #4C0816;">
+                    <td style="padding: 10px 8px; border-bottom: 1px solid #EFE4D8; text-align: center; vertical-align: middle; font-family: 'Courier New', Courier, monospace; font-size: 13px; font-weight: 700; color: #4C0816;">
                         x1
                     </td>
-                    <td style="padding: 10px 10px; border-bottom: 1px solid #EFE4D8; text-align: right; font-family: 'Courier New', Courier, monospace; font-size: 13px; font-weight: 700; color: #280006;">
+                    <td style="padding: 10px 10px; border-bottom: 1px solid #EFE4D8; text-align: right; vertical-align: middle; font-family: 'Courier New', Courier, monospace; font-size: 13px; font-weight: 700; color: #280006;">
                         {cake_revenue:,.0f} VND
                     </td>
                 </tr>
@@ -1101,7 +1159,6 @@ class MailService:
             raw_photos.append(("Finished Cake QA", str(c_pic), "QA Evidence 01"))
             raw_photos.append(("Sealed Box QA", str(b_pic), "QA Evidence 02"))
 
-        inline_images: List[Dict[str, Any]] = []
         photo_tds: List[str] = []
 
         for idx, (label_txt, raw_target, alt_txt) in enumerate(raw_photos, start=1):
