@@ -386,8 +386,7 @@ export default function CheckoutView() {
   const [specialNotes, setSpecialNotes] = useState(
     "Please call 15 minutes before arrival. Ring doorbell twice."
   );
-  const [packagingIncluded, setPackagingIncluded] = useState(true);
-  const [emailReceiptIncluded, setEmailReceiptIncluded] = useState(true);
+  const emailReceiptIncluded = true;
 
   type CheckoutStage = "DETAILS_CONFIRMATION" | "VIETQR_PAYMENT" | "PAYMENT_SUCCESS";
   const [checkoutStage, setCheckoutStage] = useState<CheckoutStage>("DETAILS_CONFIRMATION");
@@ -3685,44 +3684,6 @@ export default function CheckoutView() {
                   className="w-full p-3 rounded-xl bg-white border border-[#7A3E2D]/30 text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
                 />
               </div>
-
-              
-              <div className="space-y-2 pt-2">
-                <label className="flex items-start gap-3 p-3 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/20 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={packagingIncluded}
-                    onChange={(e) => setPackagingIncluded(e.target.checked)}
-                    className="mt-0.5 w-4 h-4 rounded text-[#4C0816] accent-[#4C0816]"
-                  />
-                  <div className="text-xs text-[#1D1B19] leading-relaxed">
-                    <span className="font-bold text-[#4C0816]">
-                      {locale === "vi" ? "Hộp quà & phụ kiện kèm theo:" : "Complimentary Presentation Packaging:"}
-                    </span>{" "}
-                    {locale === "vi"
-                      ? "Bao gồm hộp bánh trong suốt thắt nơ lụa, nến, diêm và dao cắt bánh."
-                      : "Includes luxury transparent keepsake box with velvet silk ribbon, matches, and cake knife."}
-                  </div>
-                </label>
-                <label className="flex items-start gap-3 p-3 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/20 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={emailReceiptIncluded}
-                    onChange={(e) => setEmailReceiptIncluded(e.target.checked)}
-                    className="mt-0.5 w-4 h-4 rounded text-[#4C0816] accent-[#4C0816]"
-                  />
-                  <div className="text-xs text-[#1D1B19] leading-relaxed">
-                    <span className="font-bold text-[#4C0816]">
-                      {locale === "vi" ? "Gửi hóa đơn & cập nhật tiến độ qua Email:" : "Email Order Invoice & Baking QA Updates:"}
-                    </span>{" "}
-                    {locale === "vi"
-                      ? "Nhận thông báo khi bánh được duyệt, làm xong và hóa đơn điện tử qua email."
-                      : "Receive real-time baking stage updates and official tax receipt directly via email."}
-                  </div>
-                </label>
-              </div>
-
-              
             </div>
           </div>
 
