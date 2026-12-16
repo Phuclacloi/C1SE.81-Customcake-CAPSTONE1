@@ -313,7 +313,7 @@ export const CustomOrderApprovalQueue: React.FC = () => {
           {/* Search & Date Filter */}
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="relative w-full sm:w-72">
-              <span className="material-symbols-outlined absolute left-2.5 top-2 text-[#71594D] text-[16px]">
+              <span className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-[#71594D] text-[16px] pointer-events-none">
                 search
               </span>
               <input

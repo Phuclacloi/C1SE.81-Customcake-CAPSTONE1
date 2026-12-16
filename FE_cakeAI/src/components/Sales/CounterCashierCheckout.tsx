@@ -831,7 +831,7 @@ export const CounterCashierCheckout: React.FC = () => {
               </div>
 
               <div className="relative w-full sm:w-64 shrink-0">
-                <span className="material-symbols-outlined absolute left-2.5 top-2 text-[#71594D] text-[16px]">
+                <span className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-[#71594D] text-[16px] pointer-events-none">
                   search
                 </span>
                 <input

@@ -2340,14 +2340,14 @@ def get_customer_directory(search: Optional[str] = None, sort_by: Optional[str] 
                     u.phone,
                     u.auth_provider,
                     u.created_at,
-                    COUNT(o.order_id) as total_orders,
-                    COALESCE(SUM(o.grand_total), 0) as lifetime_spend,
-                    MAX(o.created_at) as last_order_date
+                    COUNT(o.order_id) FILTER (WHERE o.order_status NOT IN ('CANCELLED', 'REJECTED')) as total_orders,
+                    COALESCE(SUM(o.grand_total) FILTER (WHERE o.order_status NOT IN ('CANCELLED', 'REJECTED')), 0) as lifetime_spend,
+                    MAX(o.created_at) FILTER (WHERE o.order_status NOT IN ('CANCELLED', 'REJECTED')) as last_order_date
                 FROM users u
                 LEFT JOIN orders o ON u.user_id = o.user_id
                 WHERE u.role = 'CUSTOMER'
                 GROUP BY u.user_id, u.email, u.full_name, u.phone, u.auth_provider, u.created_at
-                ORDER BY total_orders DESC, u.created_at DESC;
+                ORDER BY last_order_date DESC NULLS LAST, total_orders DESC, u.created_at DESC;
             """)
             users_db = cur.fetchall()
 
@@ -2478,10 +2478,10 @@ def get_customer_directory(search: Optional[str] = None, sort_by: Optional[str] 
             {"label": "Primary Address", "address": "Da Nang Metro Area", "isPrimary": True}
         ])
 
-        tot_orders = int(u["total_orders"]) if int(u["total_orders"]) > 0 else (len(meta.get("past_orders", [])) or 1)
-        spend_num = float(u["lifetime_spend"]) if float(u["lifetime_spend"]) > 0 else (tot_orders * 160000)
-        spend_str = f"{int(spend_num):,} ₫".replace(",", ".")
-        last_dt = u["last_order_date"].strftime("%d/%m/%Y") if u["last_order_date"] else "02/10/2026"
+        tot_orders = int(u["total_orders"] or 0)
+        spend_num = float(u["lifetime_spend"] or 0.0)
+        spend_str = f"{int(round(spend_num)):,} ₫".replace(",", ".")
+        last_dt = u["last_order_date"].strftime("%d/%m/%Y") if u["last_order_date"] else "—"
 
         results.append({
             "id": f"CL-DA-{str(u['user_id'])[:4].upper()}",

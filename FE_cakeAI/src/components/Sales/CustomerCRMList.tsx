@@ -110,7 +110,7 @@ export const CustomerCRMList: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col w-full max-w-5xl mx-auto px-4 py-3 gap-3">
+    <div className="flex flex-col w-full max-w-6xl mx-auto px-4 py-3 gap-3">
       {/* Clean Header Bar - Minimal Proportions, Zero Clutter */}
       <div className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white px-4 py-2.5 rounded-xl shadow-xs border border-[#7A3E2D]/20">
         <h1 className="font-display text-xl sm:text-2xl font-bold text-[#4C0816]">
@@ -141,15 +141,15 @@ export const CustomerCRMList: React.FC = () => {
         </div>
 
         {/* Real Working Sort Dropdown */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <div className="relative flex items-center">
-            <span className="material-symbols-outlined absolute left-2.5 top-2 text-[#71594D] text-[16px] pointer-events-none">
+            <span className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-[#71594D] text-[16px] pointer-events-none">
               filter_list
             </span>
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as any)}
-              className="h-8 pl-8 pr-3 rounded-lg bg-[#FFF8F4] text-[#71594D] border border-[#7A3E2D]/25 text-xs font-bold focus:outline-none focus:border-[#4C0816] cursor-pointer appearance-none"
+              className="h-8.5 pl-9 pr-8 rounded-lg bg-[#FFF8F4] text-[#4C0816] border border-[#7A3E2D]/25 text-xs font-bold focus:outline-none focus:border-[#4C0816] cursor-pointer appearance-none"
               title="Sort customer directory"
             >
               <option value="recent">Sort: Recent Orders</option>
@@ -157,6 +157,9 @@ export const CustomerCRMList: React.FC = () => {
               <option value="spend">Sort: Highest Spend</option>
               <option value="name">Sort: Name (A-Z)</option>
             </select>
+            <span className="material-symbols-outlined absolute right-2 top-1/2 -translate-y-1/2 text-[#71594D] text-[16px] pointer-events-none">
+              expand_more
+            </span>
           </div>
         </div>
       </div>
@@ -164,23 +167,23 @@ export const CustomerCRMList: React.FC = () => {
       {/* Full-Width Customer Directory Table */}
       <div className="w-full rounded-xl border border-[#7A3E2D]/20 bg-white shadow-xs overflow-hidden">
         <div className="w-full overflow-x-auto min-w-0">
-          <table className="w-full min-w-[900px] table-fixed border-collapse text-left">
+          <table className="w-full min-w-[780px] table-fixed border-collapse text-left">
             <colgroup>
-              <col style={{ width: "27%" }} />
+              <col style={{ width: "28%" }} />
               <col style={{ width: "16%" }} />
               <col style={{ width: "16%" }} />
-              <col style={{ width: "13%" }} />
-              <col style={{ width: "15%" }} />
-              <col style={{ width: "13%" }} />
+              <col style={{ width: "12%" }} />
+              <col style={{ width: "14%" }} />
+              <col style={{ width: "14%" }} />
             </colgroup>
             <thead>
               <tr className="bg-[#F3EDE9] text-[#7A3E2D] font-bold text-[10px] uppercase tracking-wider h-9.5 border-b border-[#7A3E2D]/30">
                 <th className="px-3.5 py-2 align-middle">Customer Name</th>
-                <th className="px-3.5 py-2 align-middle">Auth Method</th>
-                <th className="px-3.5 py-2 align-middle">Phone Number</th>
-                <th className="px-3.5 py-2 align-middle">Total Orders</th>
-                <th className="px-3.5 py-2 align-middle">Lifetime Spend</th>
-                <th className="px-4 py-3 align-middle text-right pr-6">Actions</th>
+                <th className="px-3 py-2 align-middle">Auth Method</th>
+                <th className="px-3 py-2 align-middle">Phone Number</th>
+                <th className="px-3 py-2 align-middle">Total Orders</th>
+                <th className="px-3 py-2 align-middle">Lifetime Spend</th>
+                <th className="px-3.5 py-2 align-middle text-right pr-4">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#7A3E2D]/15 text-xs text-[#1D1B19]">

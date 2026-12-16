@@ -372,7 +372,7 @@ export const SalesStationDashboard: React.FC = () => {
             </div>
             <div className="flex items-center gap-2 flex-wrap lg:flex-nowrap">
               <div className="relative w-full sm:w-56">
-                <span className="material-symbols-outlined text-[#71594D] absolute left-2.5 top-2 text-[16px]">search</span>
+                <span className="material-symbols-outlined text-[#71594D] absolute left-2.5 top-1/2 -translate-y-1/2 text-[16px] pointer-events-none">search</span>
                 <input
                   className="w-full h-8 pl-8 pr-2.5 rounded-lg bg-[#FFF8F4] border border-[#71594D]/30 text-xs text-[#1D1B19] placeholder:text-[#71594D]/60 focus:outline-none focus:ring-1 focus:ring-[#4C0816] transition-all"
                   placeholder="Search code, phone..."

@@ -444,7 +444,7 @@ export const OrderHandoffRemittance: React.FC = () => {
           </button>
         </div>
         <div className="relative w-full lg:w-80 flex-shrink-0">
-          <span className="material-symbols-outlined absolute left-3 top-2.5 text-secondary text-[18px]">search</span>
+          <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-secondary text-[18px] pointer-events-none">search</span>
           <input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
