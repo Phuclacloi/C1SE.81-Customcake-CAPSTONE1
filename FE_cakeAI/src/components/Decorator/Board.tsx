@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import QaModal from "@/components/Decorator/QaModal";
 import { decoratorService } from "@/services/decoratorService";
+import { useStaffAuthStore } from "@/stores/staffAuthStore";
 import {
   ExternalLink,
   Layers,
@@ -280,6 +281,8 @@ const INITIAL_TASKS: CakeTask[] = [
 ];
 
 export default function DecorBoardView() {
+  const currentStaff = useStaffAuthStore((s) => s.currentStaff);
+  const decoratorDisplayName = currentStaff?.fullName || "Cake Decorator";
   const router = useRouter();
   const [tasks, setTasks] = useState<CakeTask[]>(INITIAL_TASKS);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -1403,7 +1406,7 @@ export default function DecorBoardView() {
               </div>
               <div className="flex justify-between">
                 <span className="text-[#71594D]">Decorator:</span>
-                <span className="font-bold text-[#4C0816]">Tran Thi Mai [NV-DECOR]</span>
+                <span className="font-bold text-[#4C0816]">{decoratorDisplayName} [NV-DECOR]</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[#71594D]">QA Verification:</span>

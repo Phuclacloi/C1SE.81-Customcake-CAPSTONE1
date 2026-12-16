@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useOrderStore } from "@/stores/orderStore";
+import { useStaffAuthStore } from "@/stores/staffAuthStore";
 
 interface OrderHandoffItem {
   id: string;
@@ -113,6 +114,9 @@ interface RemittanceMetrics {
 }
 
 export const OrderHandoffRemittance: React.FC = () => {
+  const currentStaff = useStaffAuthStore((s) => s.currentStaff);
+  const salesStationCode = currentStaff?.staffCode || "NV-BH-01";
+  const salesStaffName = currentStaff?.fullName || "Sales Staff";
   const { updateOrderStatus } = useOrderStore();
   const [activeFilter, setActiveFilter] = useState<"ALL" | "HOME" | "PICKUP" | "COMPLETED">("ALL");
   const [searchQuery, setSearchQuery] = useState("");
@@ -600,7 +604,7 @@ export const OrderHandoffRemittance: React.FC = () => {
                       <span className="material-symbols-outlined text-[13px]">task_alt</span> Ready for Handoff / Dispatch
                     </span>
                   )}
-                  <span className="font-mono text-xs text-secondary">STATION: SALES-01</span>
+                  <span className="font-mono text-xs text-secondary">STATION: {salesStationCode}</span>
                 </div>
                 <h2 className="font-headline-md text-primary-container font-bold tracking-tight text-xl sm:text-2xl">
                   {selectedOrder.orderStatus === "COMPLETED" || selectedOrder.orderStatus === "DELIVERED"
@@ -762,7 +766,7 @@ export const OrderHandoffRemittance: React.FC = () => {
               <div className="flex items-center gap-2 text-xs text-secondary">
                 <span className="material-symbols-outlined text-[16px] text-tertiary-fixed-dim">verified</span>
                 <span>
-                  Workstation: <strong className="text-on-surface">SALES-01</strong> • Prepared by {selectedOrder.chefName}
+                  Staff: <strong className="text-on-surface">{salesStaffName} ({salesStationCode})</strong> • Prepared by {selectedOrder.chefName}
                 </span>
               </div>
               <div className="flex items-center gap-3">

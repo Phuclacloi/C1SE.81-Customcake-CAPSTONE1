@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useOrderStore } from "@/stores/orderStore";
-import { getStaffAuthToken, getStaffAuthHeaders } from "@/stores/staffAuthStore";
+import { getStaffAuthToken, getStaffAuthHeaders, useStaffAuthStore } from "@/stores/staffAuthStore";
 import { getFrostingHex } from "@/utils/palette";
 
 export { getFrostingHex } from "@/utils/palette";
@@ -15,6 +15,9 @@ interface FeasibilityReviewProps {
 
 export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ orderId }) => {
   const router = useRouter();
+  const currentStaff = useStaffAuthStore((s) => s.currentStaff);
+  const staffDisplayName = currentStaff?.fullName || "Sales Staff";
+  const staffDisplayCode = currentStaff?.staffCode || "NV-BH-01";
   const { orders, approveSalesOrder, rejectSalesOrder } = useOrderStore();
   const [approveModal, setApproveModal] = useState(false);
   const [adjustModal, setAdjustModal] = useState(false);
@@ -878,9 +881,9 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
               </button>
               {/* Staff Signature Stamp */}
               <div className="pt-3 mt-1 border-t border-[#7A3E2D]/15 flex items-center justify-between text-xs text-[#544243]">
-                <span className="font-medium">Staff: Tu Hoang Phi Long [NV-BH]</span>
+                <span className="font-medium">Staff: {staffDisplayName} [NV-BH]</span>
                 <span className="font-mono text-[11px] bg-[#F3EDE9] px-2 py-0.5 rounded font-semibold text-[#1D1B19]">
-                  SALES-01
+                  {staffDisplayCode}
                 </span>
               </div>
             </section>

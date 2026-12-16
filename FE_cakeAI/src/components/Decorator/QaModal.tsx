@@ -2,6 +2,7 @@
 
 import React, { useState, useRef } from "react";
 import { decoratorService } from "@/services/decoratorService";
+import { useStaffAuthStore } from "@/stores/staffAuthStore";
 import {
   PhotoCamera,
   Close,
@@ -87,6 +88,9 @@ export default function QaModal({
   );
   const [retakeToast, setRetakeToast] = useState<string | null>(null);
 
+  const currentStaff = useStaffAuthStore((s) => s.currentStaff);
+  const decoratorName = currentStaff?.fullName || "Cake Decorator";
+  const decoratorCode = currentStaff?.staffCode || "NV-DECOR-01";
   const fileInputRef1 = useRef<HTMLInputElement>(null);
   const fileInputRef2 = useRef<HTMLInputElement>(null);
 
@@ -173,7 +177,7 @@ export default function QaModal({
             </span>
             <span className="inline-flex items-center gap-1.5 bg-[#FDDCCC] px-3 py-1 rounded-full text-[#28180E] font-bold border border-[#7A3E2D]/20">
               <span className="w-2 h-2 rounded-full bg-[#2D6A4F]"></span>
-              Tran Thi Mai [NV-DECOR] • ID #NV-DECOR-01
+              {decoratorName} [NV-DECOR] • ID #{decoratorCode}
             </span>
             <button
               type="button"
