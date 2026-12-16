@@ -236,17 +236,31 @@ class GeminiSynthesisService:
             frosting_color=frosting_color,
         )
 
-        servings_str = "16–20 servings" if tiers >= 2 else (
-            "4–6 servings" if diameter_cm <= 16 else (
-                "8–10 servings" if diameter_cm <= 20 else (
-                    "12–15 servings" if diameter_cm <= 24 else "16–20 servings"
+        servings_str = (
+            "24–30 servings"
+            if tiers >= 3
+            else (
+                "16–20 servings"
+                if tiers == 2
+                else (
+                    "4–6 servings"
+                    if diameter_cm <= 16
+                    else (
+                        "8–10 servings"
+                        if diameter_cm <= 20
+                        else ("12–15 servings" if diameter_cm <= 24 else "16–20 servings")
+                    )
                 )
             )
         )
         arch_str = (
-            f"2 Tiers (16cm top + {int(diameter_cm)}cm base)"
-            if tiers >= 2
-            else f"1 Tier ({int(diameter_cm)}cm)"
+            f"3 Tiers (16cm top + 20cm middle + {max(24, int(diameter_cm))}cm base)"
+            if tiers >= 3
+            else (
+                f"2 Tiers (16cm top + {int(diameter_cm)}cm base)"
+                if tiers == 2
+                else f"1 Tier ({int(diameter_cm)}cm)"
+            )
         )
         structure_str = f"{arch_str} • {servings_str} • {sponge_flavor}"
 
@@ -259,7 +273,7 @@ class GeminiSynthesisService:
         user_content = (
             f"Customer Confirmed Cake Specifications:\n"
             f"- Celebration Occasion: {occasion}\n"
-            f"- Tier Architecture: {arch_str}\n"
+            f"- Tier Architecture (STRICTLY ENFORCE EXACT TIER COUNT = {tiers}): {arch_str}\n"
             f"- Base Diameter: {int(diameter_cm)} cm\n"
             f"- Servings: {servings_str}\n"
             f"- Internal Sponge Crumb (Inside Cake When Sliced, invisible externally): {sponge_flavor}\n"
@@ -345,17 +359,31 @@ class GeminiSynthesisService:
         lettering_text: str = "",
     ) -> List[Dict[str, Any]]:
         """Open-ended grounded fallback injecting translated/enriched customer themes cleanly."""
-        servings_str = "16–20 servings" if tiers >= 2 else (
-            "4–6 servings" if diameter_cm <= 16 else (
-                "8–10 servings" if diameter_cm <= 20 else (
-                    "12–15 servings" if diameter_cm <= 24 else "16–20 servings"
+        servings_str = (
+            "24–30 servings"
+            if tiers >= 3
+            else (
+                "16–20 servings"
+                if tiers == 2
+                else (
+                    "4–6 servings"
+                    if diameter_cm <= 16
+                    else (
+                        "8–10 servings"
+                        if diameter_cm <= 20
+                        else ("12–15 servings" if diameter_cm <= 24 else "16–20 servings")
+                    )
                 )
             )
         )
         arch_str = (
-            f"2 Tiers (16cm top + {int(diameter_cm)}cm base)"
-            if tiers >= 2
-            else f"1 Tier ({int(diameter_cm)}cm)"
+            f"3 Tiers (16cm top + 20cm middle + {max(24, int(diameter_cm))}cm base)"
+            if tiers >= 3
+            else (
+                f"2 Tiers (16cm top + {int(diameter_cm)}cm base)"
+                if tiers == 2
+                else f"1 Tier ({int(diameter_cm)}cm)"
+            )
         )
         dim_str = f"{arch_str} • {servings_str} • {sponge_flavor}"
 

@@ -3967,12 +3967,41 @@ export default function StudioView() {
   }
 
   if (stage === "CONFIRM_SPECS") {
+    const maxActiveStudioTiers = Math.max(
+      ...activeTiers.map((tierOpt) => Number(tierOpt.tiers) || 1),
+      1
+    );
+    const requestedPromptTiers: number | null = (() => {
+      if (creationMode !== "PROMPT_VOICE" || !promptText) return null;
+      const asciiPrompt = promptText
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/đ/gi, "d")
+        .toLowerCase();
+      const numMatch = asciiPrompt.match(/\b(\d+)\s*[-\s]*(?:tang|tiers?)\b/);
+      if (numMatch) {
+        const parsed = parseInt(numMatch[1], 10);
+        if (Number.isFinite(parsed) && parsed >= 1) return parsed;
+      }
+      if (/\b(?:nam|five)[-\s]*(?:tang|tiers?)\b/.test(asciiPrompt)) return 5;
+      if (/\b(?:bon|four)[-\s]*(?:tang|tiers?)\b/.test(asciiPrompt)) return 4;
+      if (/\b(?:ba|three)[-\s]*(?:tang|tiers?)\b/.test(asciiPrompt)) return 3;
+      if (/\b(?:hai|two|double)[-\s]*(?:tang|tiers?)\b/.test(asciiPrompt)) return 2;
+      if (/\b(?:mot|one|single)[-\s]*(?:tang|tiers?)\b/.test(asciiPrompt)) return 1;
+      return null;
+    })();
+    const isTierClampedByAtelier =
+      creationMode === "PROMPT_VOICE" &&
+      requestedPromptTiers !== null &&
+      requestedPromptTiers > maxActiveStudioTiers;
+
     const isOccasionFromPrompt =
       creationMode === "PROMPT_VOICE" &&
       specSources.occasion === "prompt" &&
       effectiveOccasion === promptSpecs?.occasion;
     const isArchitectureFromPrompt =
       creationMode === "PROMPT_VOICE" &&
+      !isTierClampedByAtelier &&
       ((specSources.tiers === "prompt" && selectedTiers === promptSpecs?.tiers) ||
         (specSources.diameter_cm === "prompt" && selectedSizeCm === promptSpecs?.diameterCm));
     const isSpongeFromPrompt =
@@ -4251,56 +4280,74 @@ export default function StudioView() {
               </div>
 
               
-              <div className="flex items-center justify-between p-3.5 bg-white rounded-xl shadow-xs">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
-                    <Icon name="cake" className="text-[18px]" />
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-xs font-semibold text-[#71594D]">
-                      {locale === "vi" ? "Kích thước & Số tầng" : "Size & Architecture"}
-                    </span>
-                    {isArchitectureFromPrompt && (
-                      <span className="px-2 py-0.5 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/20 text-[10px] font-medium text-[#71594D]">
-                        {t.studio.fromYourDescriptionTag}
+              <div className="p-3.5 bg-white rounded-xl shadow-xs space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center shrink-0">
+                      <Icon name="cake" className="text-[18px]" />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-semibold text-[#71594D]">
+                        {locale === "vi" ? "Kích thước & Số tầng" : "Size & Architecture"}
                       </span>
-                    )}
+                      {isTierClampedByAtelier ? (
+                        <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] border border-[#F59E0B]/40 text-[10px] font-semibold text-[#92400E]">
+                          {locale === "vi"
+                            ? `Giới hạn xưởng (tối đa ${maxActiveStudioTiers} tầng)`
+                            : `Adjusted to Atelier Max (${maxActiveStudioTiers} ${maxActiveStudioTiers === 1 ? "Tier" : "Tiers"})`}
+                        </span>
+                      ) : isArchitectureFromPrompt ? (
+                        <span className="px-2 py-0.5 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/20 text-[10px] font-medium text-[#71594D]">
+                          {t.studio.fromYourDescriptionTag}
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
+                  <select
+                    value={`${selectedTiers}-${selectedSizeCm}`}
+                    onChange={(e) => {
+                      const [tiersStr, sizeStr] = e.target.value.split("-");
+                      const tiersVal = parseInt(tiersStr, 10);
+                      const sizeVal = parseInt(sizeStr, 10);
+                      setSelectedTiers(tiersVal);
+                      setSelectedSizeCm(sizeVal);
+                      setSpecExplanations((prev) => ({
+                        ...prev,
+                        architecture: `Customized sizing: ${tiersVal} ${tiersVal === 1 ? "Tier" : "Tiers"} (${sizeVal}cm) celebration architecture`,
+                      }));
+                    }}
+                    className="px-3 py-1.5 rounded-xl border border-[#7A3E2D]/20 bg-[#FFF8F4] text-xs font-bold text-[#280006] outline-none focus:border-[#4C0816] cursor-pointer"
+                  >
+                    {activeTiers.flatMap((tierOpt) => {
+                      const sizesForTier =
+                        tierOpt.tiers >= 2 && activeSizes.some((s) => s.cm >= 20)
+                          ? activeSizes.filter((s) => s.cm >= 20)
+                          : activeSizes;
+                      return sizesForTier.map((sz) => {
+                        const fee = Number(tierOpt.surchargePrice || 0);
+                        const tierTitle = `${tierOpt.tiers} ${tierOpt.tiers === 1 ? "Tier" : "Tiers"}`;
+                        return (
+                          <option
+                            key={`${tierOpt.tiers}-${sz.cm}`}
+                            value={`${tierOpt.tiers}-${sz.cm}`}
+                          >
+                            {tierTitle} • {sz.cm}cm ({sz.servings}) (+{fee.toLocaleString("vi-VN")} VND)
+                          </option>
+                        );
+                      });
+                    })}
+                  </select>
                 </div>
-                <select
-                  value={`${selectedTiers}-${selectedSizeCm}`}
-                  onChange={(e) => {
-                    const [tiersStr, sizeStr] = e.target.value.split("-");
-                    const tiersVal = parseInt(tiersStr, 10);
-                    const sizeVal = parseInt(sizeStr, 10);
-                    setSelectedTiers(tiersVal);
-                    setSelectedSizeCm(sizeVal);
-                    setSpecExplanations((prev) => ({
-                      ...prev,
-                      architecture: `Customized sizing: ${tiersVal} ${tiersVal === 1 ? "Tier" : "Tiers"} (${sizeVal}cm) celebration architecture`,
-                    }));
-                  }}
-                  className="px-3 py-1.5 rounded-xl border border-[#7A3E2D]/20 bg-[#FFF8F4] text-xs font-bold text-[#280006] outline-none focus:border-[#4C0816] cursor-pointer"
-                >
-                  {activeTiers.flatMap((tierOpt) => {
-                    const sizesForTier =
-                      tierOpt.tiers >= 2 && activeSizes.some((s) => s.cm >= 20)
-                        ? activeSizes.filter((s) => s.cm >= 20)
-                        : activeSizes;
-                    return sizesForTier.map((sz) => {
-                      const fee = Number(tierOpt.surchargePrice || 0);
-                      const tierTitle = `${tierOpt.tiers} ${tierOpt.tiers === 1 ? "Tier" : "Tiers"}`;
-                      return (
-                        <option
-                          key={`${tierOpt.tiers}-${sz.cm}`}
-                          value={`${tierOpt.tiers}-${sz.cm}`}
-                        >
-                          {tierTitle} • {sz.cm}cm ({sz.servings}) (+{fee.toLocaleString("vi-VN")} VND)
-                        </option>
-                      );
-                    });
-                  })}
-                </select>
+                {isTierClampedByAtelier && requestedPromptTiers !== null && (
+                  <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-[#FFFBEB] border border-[#F59E0B]/35 text-[11px] text-[#92400E] leading-relaxed">
+                    <Icon name="info" className="text-[15px] text-[#D97706] shrink-0 mt-0.5" />
+                    <span>
+                      {locale === "vi"
+                        ? `Bạn đã yêu cầu ${requestedPromptTiers} tầng, nhưng xưởng hiện mở tối đa ${maxActiveStudioTiers} tầng trực tuyến để đảm bảo an toàn kết cấu và giao hàng. Hệ thống đã tự động điều chỉnh về ${selectedTiers} tầng và AI sẽ tạo bản vẽ đúng ${selectedTiers} tầng.`
+                        : `You requested ${requestedPromptTiers} tiers, but our atelier currently accepts up to ${maxActiveStudioTiers} ${maxActiveStudioTiers === 1 ? "tier" : "tiers"} online for structural & delivery safety. Adjusted automatically to ${selectedTiers} ${selectedTiers === 1 ? "Tier" : "Tiers"} — AI will generate your concept strictly in ${selectedTiers} ${selectedTiers === 1 ? "tier" : "tiers"}.`}
+                    </span>
+                  </div>
+                )}
               </div>
 
 
