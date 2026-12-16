@@ -88,6 +88,7 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
   const [catalog, setCatalog] = useState<CatalogCake[]>([]);
   const [categories, setCategories] = useState<CakeCategoryItem[]>(INITIAL_CATEGORIES);
   const [activeCategory, setActiveCategory] = useState<string>("ALL");
+  const [activeTrack, setActiveTrack] = useState<"ALL" | "READY_TO_EAT" | "PRE_ORDER">("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
 
@@ -168,11 +169,26 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeCategory, searchQuery]);
+  }, [activeCategory, activeTrack, searchQuery]);
+
+  const isReadyToEatCake = (item: CatalogCake) =>
+    (item.fulfillmentType || item.fulfillment_type) === "READY_TO_EAT";
+
+  const readyToEatCount = useMemo(
+    () => catalog.filter(isReadyToEatCake).length,
+    [catalog]
+  );
+  const preOrderCount = catalog.length - readyToEatCount;
 
   const filteredCakes = useMemo(() => {
-    return catalog.filter((item) => {
+    const filtered = catalog.filter((item) => {
       if (activeCategory !== "ALL" && item.category !== activeCategory) {
+        return false;
+      }
+      if (activeTrack === "READY_TO_EAT" && !isReadyToEatCake(item)) {
+        return false;
+      }
+      if (activeTrack === "PRE_ORDER" && isReadyToEatCake(item)) {
         return false;
       }
       if (searchQuery.trim()) {
@@ -186,7 +202,15 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
       }
       return true;
     });
-  }, [catalog, activeCategory, searchQuery]);
+
+    // Keep Showcase (Instant) cakes grouped cleanly together first, then Bespoke Pre-order cakes
+    return [...filtered].sort((a, b) => {
+      const aRte = isReadyToEatCake(a) ? 0 : 1;
+      const bRte = isReadyToEatCake(b) ? 0 : 1;
+      if (aRte !== bRte) return aRte - bRte;
+      return a.name.localeCompare(b.name);
+    });
+  }, [catalog, activeCategory, activeTrack, searchQuery]);
 
   const totalPages = Math.max(1, Math.ceil(filteredCakes.length / pageSize));
   const paginatedCakes = useMemo(() => {
@@ -539,21 +563,62 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
         </div>
       </div>
 
-      <div className="bg-white rounded-xl p-2.5 shadow-xs flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5 border border-[#7A3E2D]/20">
-        <div className="relative w-full lg:w-64 shrink-0">
-          <span className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-[#71594D] text-[17px] pointer-events-none">
-            search
-          </span>
-          <input
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#FFF8F4] text-xs text-[#280006] placeholder:text-[#71594D]/60 focus:outline-none focus:border-[#4C0816] border border-[#7A3E2D]/25"
-            placeholder="Search cake model, flavor or SKU..."
-            type="text"
-          />
+      <div className="bg-white rounded-xl p-2.5 shadow-xs flex flex-col gap-2.5 border border-[#7A3E2D]/20">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5">
+          <div className="relative w-full lg:w-64 shrink-0">
+            <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#71594D] text-[17px] pointer-events-none">
+              search
+            </span>
+            <input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-3 py-1.5 rounded-lg bg-[#FFF8F4] text-xs text-[#280006] placeholder:text-[#71594D]/60 focus:outline-none focus:border-[#4C0816] border border-[#7A3E2D]/25"
+              placeholder="Search cake model, flavor or SKU..."
+              type="text"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#71594D] mr-1">
+              Fulfillment Track:
+            </span>
+            <button
+              type="button"
+              onClick={() => setActiveTrack("ALL")}
+              className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                activeTrack === "ALL"
+                  ? "bg-[#4C0816] text-white shadow-xs"
+                  : "bg-[#FFF8F4] text-[#71594D] border border-[#7A3E2D]/25 hover:bg-[#F3EDE9]"
+              }`}
+            >
+              All Tracks ({catalog.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTrack("READY_TO_EAT")}
+              className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                activeTrack === "READY_TO_EAT"
+                  ? "bg-amber-600 text-white shadow-xs"
+                  : "bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100"
+              }`}
+            >
+              Showcase (Instant) ({readyToEatCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTrack("PRE_ORDER")}
+              className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                activeTrack === "PRE_ORDER"
+                  ? "bg-purple-700 text-white shadow-xs"
+                  : "bg-purple-50 text-purple-800 border border-purple-200 hover:bg-purple-100"
+              }`}
+            >
+              Bespoke Pre-order ({preOrderCount})
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto py-0.5 pt-2 border-t border-[#7A3E2D]/15">
           <button
             onClick={() => setActiveCategory("ALL")}
             className={`inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
