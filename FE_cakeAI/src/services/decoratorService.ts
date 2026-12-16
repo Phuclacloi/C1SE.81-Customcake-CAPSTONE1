@@ -268,6 +268,7 @@ export const decoratorService = {
     try {
       const res = await fetch(`${getApiBaseUrl()}/decorator/board/tasks`, {
         method: "GET",
+        cache: "no-store",
         headers: getAuthHeaders(),
       });
       if (!res.ok) {

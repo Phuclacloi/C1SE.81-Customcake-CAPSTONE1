@@ -1,6 +1,5 @@
 import { create } from "zustand";
 import { CustomCakeOrder, OrderStatus, QAPhotoRecord } from "@/types/order";
-import { initialMockOrders } from "@/data/mockOrders";
 import { useNotificationStore } from "@/stores/notificationStore";
 
 interface OrderState {
@@ -16,7 +15,7 @@ interface OrderState {
 }
 
 export const useOrderStore = create<OrderState>((set) => ({
-  orders: initialMockOrders,
+  orders: [],
   selectedOrder: null,
 
   setSelectedOrder: (selectedOrder) => set({ selectedOrder }),

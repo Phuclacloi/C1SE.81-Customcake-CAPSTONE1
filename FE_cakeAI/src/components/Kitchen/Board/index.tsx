@@ -20,7 +20,6 @@ import {
   HelpCircle,
 } from "lucide-react";
 import { KitchenTask, KitchenTaskStatus } from "../types";
-import { initialKitchenTasks } from "../mockKitchenTasks";
 import { kitchenService } from "@/services/kitchenService";
 import {
   KanbanBoardShell,
@@ -41,7 +40,7 @@ import {
 } from "@/components/Shared/Kanban";
 
 export default function KitchenBoardView() {
-  const [tasks, setTasks] = useState<KitchenTask[]>(initialKitchenTasks);
+  const [tasks, setTasks] = useState<KitchenTask[]>([]);
   const [currentTimeStr, setCurrentTimeStr] = useState("12:00:00");
   const [ticker, setTicker] = useState(0); // 1-second ticker for oven countdown
 
@@ -86,10 +85,8 @@ export default function KitchenBoardView() {
     kitchenService
       .fetchTasks()
       .then((liveTasks) => {
-        if (liveTasks && liveTasks.length > 0) {
-          setTasks(liveTasks);
-          showToast("Database synchronized successfully.");
-        }
+        setTasks(Array.isArray(liveTasks) ? liveTasks : []);
+        showToast("Database synchronized successfully.");
       })
       .catch((err) => {
         console.warn("Failed to sync tasks:", err);
@@ -98,16 +95,24 @@ export default function KitchenBoardView() {
 
   useEffect(() => {
     let mounted = true;
-    kitchenService
-      .fetchTasks()
-      .then((liveTasks) => {
-        if (mounted && liveTasks && liveTasks.length > 0) {
-          setTasks(liveTasks);
-        }
-      })
-      .catch(console.warn);
+    const syncBoard = () => {
+      kitchenService
+        .fetchTasks()
+        .then((liveTasks) => {
+          if (mounted) {
+            setTasks(Array.isArray(liveTasks) ? liveTasks : []);
+          }
+        })
+        .catch(console.warn);
+    };
+    syncBoard();
+    const timer = setInterval(syncBoard, 10000);
+    const onFocus = () => syncBoard();
+    window.addEventListener("focus", onFocus);
     return () => {
       mounted = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
     };
   }, []);
 

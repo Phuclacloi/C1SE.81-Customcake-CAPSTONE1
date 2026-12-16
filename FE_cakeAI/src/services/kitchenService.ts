@@ -158,6 +158,7 @@ export const kitchenService = {
     try {
       const res = await fetch(`${getApiBaseUrl()}/kitchen/board/tasks`, {
         method: "GET",
+        cache: "no-store",
         headers: getAuthHeaders(),
       });
       if (!res.ok) {

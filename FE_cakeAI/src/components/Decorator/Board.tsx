@@ -284,7 +284,7 @@ export default function DecorBoardView() {
   const currentStaff = useStaffAuthStore((s) => s.currentStaff);
   const decoratorDisplayName = currentStaff?.fullName || "Cake Decorator";
   const router = useRouter();
-  const [tasks, setTasks] = useState<CakeTask[]>(INITIAL_TASKS);
+  const [tasks, setTasks] = useState<CakeTask[]>([]);
   const [isSyncing, setIsSyncing] = useState(false);
 
   // Search filters per column
@@ -325,13 +325,13 @@ export default function DecorBoardView() {
     setTimeout(() => setToastMessage(null), 3000);
   }, []);
 
-  // Fetch initial data
+  // Fetch initial data & live auto-sync
   useEffect(() => {
     let mounted = true;
     const fetchLiveTasks = async () => {
       try {
         const live = await decoratorService.fetchTasks();
-        if (mounted && live && live.length > 0) {
+        if (mounted && Array.isArray(live)) {
           setTasks(live);
         }
       } catch (err) {
@@ -339,8 +339,12 @@ export default function DecorBoardView() {
       }
     };
     fetchLiveTasks();
+    const timer = setInterval(fetchLiveTasks, 10000);
+    window.addEventListener("focus", fetchLiveTasks);
     return () => {
       mounted = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", fetchLiveTasks);
     };
   }, []);
 
@@ -349,9 +353,13 @@ export default function DecorBoardView() {
     setIsSyncing(true);
     try {
       const live = await decoratorService.fetchTasks();
-      if (live && live.length > 0) {
+      if (Array.isArray(live)) {
         setTasks(live);
-        showToast("✓ Database synchronized with atelier workshop!");
+        showToast(
+          live.length > 0
+            ? "✓ Database synchronized with atelier workshop!"
+            : "✓ Database synchronized — 0 active tasks."
+        );
       } else {
         showToast("Decor board is already up to date.");
       }
