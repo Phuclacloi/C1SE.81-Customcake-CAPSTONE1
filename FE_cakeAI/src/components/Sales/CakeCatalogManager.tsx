@@ -113,6 +113,7 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
   const [formPrepTime, setFormPrepTime] = useState<number>(30);
   const [formDescription, setFormDescription] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [stockDrafts, setStockDrafts] = useState<Record<string, string>>({});
   const [activeSizeSteps, setActiveSizeSteps] = useState<
     Array<{ diameterCm: number; label: string; extraPrice: number }>
   >([]);
@@ -223,9 +224,17 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
     setIsFormOpen(true);
   };
 
-  const handleQuickRestock = async (cake: CatalogCake, addQty: number) => {
-    const currentStock = cake.dailyStock ?? cake.daily_stock ?? 0;
-    const newStock = Math.max(0, currentStock + addQty);
+  const handleSetExactStock = async (
+    cake: CatalogCake,
+    targetQty: number,
+    reason = "Stock adjustment"
+  ) => {
+    const newStock = Math.max(0, Math.min(200, Math.round(Number(targetQty) || 0)));
+    setStockDrafts((prev) => {
+      const next = { ...prev };
+      delete next[cake.id];
+      return next;
+    });
     setCatalog((prev) =>
       prev.map((c) =>
         c.id === cake.id ? { ...c, dailyStock: newStock, daily_stock: newStock } : c
@@ -235,16 +244,25 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
       const res = await fetch(`${apiBase}/sales/catalog/cakes/${encodeURIComponent(cake.id)}/stock`, {
         method: "PATCH",
         headers: getStaffAuthHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ daily_stock: newStock, reason: `Quick restock +${addQty}` }),
+        body: JSON.stringify({ daily_stock: newStock, reason }),
       });
-      const json = await res.json();
-      if (json.status === 1) {
-        setStatusBanner(`Showcase stock for "${cake.name}" updated to ${newStock} units.`);
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.status === 1) {
+        setStatusBanner(`Showcase stock for "${cake.name}" updated to ${newStock} pcs.`);
         broadcastLiveSync("catalog");
+      } else {
+        setStatusBanner(json?.detail || json?.message || "Failed to update showcase stock.");
+        await loadCatalog();
       }
     } catch {
       await loadCatalog();
     }
+  };
+
+  const handleQuickRestock = async (cake: CatalogCake, addQty: number) => {
+    const currentStock = cake.dailyStock ?? cake.daily_stock ?? 0;
+    const label = addQty >= 0 ? `Quick restock +${addQty}` : `Quick adjust ${addQty}`;
+    await handleSetExactStock(cake, currentStock + addQty, label);
   };
 
   const handleTogglePublish = async (id: string) => {
@@ -579,12 +597,12 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
 
       <div className="w-full rounded-xl bg-white shadow-xs border border-[#7A3E2D]/20 overflow-hidden">
         <div className="w-full overflow-x-auto min-w-0">
-          <table className="table-fixed w-full min-w-[820px] border-collapse text-left">
+          <table className="table-fixed w-full min-w-[880px] border-collapse text-left">
             <colgroup>
               <col style={{ width: "6%" }} />
-              <col style={{ width: "26%" }} />
-              <col style={{ width: "18%" }} />
-              <col style={{ width: "20%" }} />
+              <col style={{ width: "24%" }} />
+              <col style={{ width: "17%" }} />
+              <col style={{ width: "23%" }} />
               <col style={{ width: "13%" }} />
               <col style={{ width: "17%" }} />
             </colgroup>
@@ -647,39 +665,129 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
                         )}
                       </div>
                     </td>
-                    <td className="px-3 py-1.5 align-middle whitespace-nowrap">
+                    <td className="px-3 py-2 align-middle whitespace-nowrap">
                       {isReadyToEat ? (
-                        <div className="flex items-center gap-1.5">
-                          <div className="flex flex-col">
-                            <span className={`text-xs font-bold font-mono ${currentStock > 0 ? "text-emerald-700" : "text-rose-600"}`}>
-                              📦 {currentStock} in stock
+                        <div className="flex flex-col gap-1.5">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                                currentStock >= 4
+                                  ? "bg-[#E9F5EE] text-[#2D6A4F] border-[#B7E4C7]"
+                                  : currentStock >= 1
+                                  ? "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]"
+                                  : "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]"
+                              }`}
+                            >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${
+                                  currentStock >= 4
+                                    ? "bg-[#2D6A4F]"
+                                    : currentStock >= 1
+                                    ? "bg-[#D97706]"
+                                    : "bg-[#DC2626]"
+                                }`}
+                              />
+                              <span>
+                                {currentStock >= 4
+                                  ? "In Stock"
+                                  : currentStock >= 1
+                                  ? "Low Stock"
+                                  : "Out of Stock"}
+                              </span>
                             </span>
-                            <span className="text-[9px] text-[#71594D]">0 oven slots used</span>
+                            <span className="text-[11px] font-semibold tabular-nums text-[#280006]">
+                              {currentStock} pcs
+                            </span>
+                            <span className="text-[9px] text-[#8C7367]">· 0 oven slots</span>
                           </div>
-                          <button
-                            onClick={() => handleQuickRestock(cake, 5)}
-                            className="px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-bold cursor-pointer transition-colors"
-                            title="Quick Restock +5 units to daily showcase"
-                            type="button"
-                          >
-                            +5
-                          </button>
-                          <button
-                            onClick={() => handleQuickRestock(cake, 10)}
-                            className="px-1.5 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 text-[10px] font-bold cursor-pointer transition-colors"
-                            title="Quick Restock +10 units to daily showcase"
-                            type="button"
-                          >
-                            +10
-                          </button>
+
+                          <div className="flex items-center gap-1.5">
+                            <div className="inline-flex items-center rounded-lg bg-[#FDFBF9] border border-[#E5D5CC] overflow-hidden shadow-2xs">
+                              <button
+                                type="button"
+                                disabled={currentStock <= 0}
+                                onClick={() => handleQuickRestock(cake, -1)}
+                                className="w-6 h-6 flex items-center justify-center text-[#4C0816] hover:bg-[#F3EDE9] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                                title="Decrease showcase stock by 1"
+                              >
+                                <span className="material-symbols-outlined text-[13px]">remove</span>
+                              </button>
+                              <input
+                                type="number"
+                                min={0}
+                                max={200}
+                                aria-label={`Showcase stock for ${cake.name}`}
+                                value={stockDrafts[cake.id] ?? String(currentStock)}
+                                onChange={(e) =>
+                                  setStockDrafts((prev) => ({
+                                    ...prev,
+                                    [cake.id]: e.target.value,
+                                  }))
+                                }
+                                onBlur={(e) => {
+                                  const raw = e.target.value.trim();
+                                  if (raw === "") {
+                                    setStockDrafts((prev) => {
+                                      const next = { ...prev };
+                                      delete next[cake.id];
+                                      return next;
+                                    });
+                                    return;
+                                  }
+                                  const parsed = parseInt(raw, 10);
+                                  if (!Number.isNaN(parsed) && parsed !== currentStock) {
+                                    void handleSetExactStock(cake, parsed, "Manual stock update");
+                                  } else {
+                                    setStockDrafts((prev) => {
+                                      const next = { ...prev };
+                                      delete next[cake.id];
+                                      return next;
+                                    });
+                                  }
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    (e.currentTarget as HTMLInputElement).blur();
+                                  }
+                                }}
+                                className="w-9 h-6 text-center text-[11px] font-semibold tabular-nums text-[#280006] bg-transparent border-x border-[#E5D5CC] focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleQuickRestock(cake, 1)}
+                                className="w-6 h-6 flex items-center justify-center text-[#4C0816] hover:bg-[#F3EDE9] cursor-pointer transition-colors"
+                                title="Increase showcase stock by 1"
+                              >
+                                <span className="material-symbols-outlined text-[13px]">add</span>
+                              </button>
+                            </div>
+
+                            <button
+                              onClick={() => handleQuickRestock(cake, 5)}
+                              className="h-6 px-2 rounded-md bg-[#F7EFEA] hover:bg-[#EDE0D8] border border-[#7A3E2D]/20 text-[#4C0816] text-[10px] font-semibold tabular-nums cursor-pointer transition-colors"
+                              title="Quick Restock +5 units to daily showcase"
+                              type="button"
+                            >
+                              +5
+                            </button>
+                            <button
+                              onClick={() => handleQuickRestock(cake, 10)}
+                              className="h-6 px-2 rounded-md bg-[#F7EFEA] hover:bg-[#EDE0D8] border border-[#7A3E2D]/20 text-[#4C0816] text-[10px] font-semibold tabular-nums cursor-pointer transition-colors"
+                              title="Quick Restock +10 units to daily showcase"
+                              type="button"
+                            >
+                              +10
+                            </button>
+                          </div>
                         </div>
                       ) : (
-                        <div className="flex flex-col">
-                          <span className="text-[11px] font-semibold text-[#4C0816] flex items-center gap-1">
-                            <span className="material-symbols-outlined text-[13px] text-[#C9A45C]">oven_gen</span>
-                            Workshop Slot
+                        <div className="flex flex-col gap-1 items-start">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#F7EFEA] text-[#4C0816] border border-[#7A3E2D]/20">
+                            <span className="material-symbols-outlined text-[12px] text-[#7A3E2D]">oven_gen</span>
+                            <span>Made to order</span>
                           </span>
-                          <span className="text-[9px] text-[#71594D]">Bakes fresh to order</span>
+                          <span className="text-[10px] text-[#8C7367] pl-0.5">1 oven slot / order</span>
                         </div>
                       )}
                     </td>
