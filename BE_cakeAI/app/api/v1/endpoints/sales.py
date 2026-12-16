@@ -3296,16 +3296,36 @@ def get_sales_revenue_overview(time_range: Optional[str] = "TODAY"):
                     """
                 )
             curve_rows = cur.fetchall()
-            hourly_data = [
-                {
-                    "hour": r["label"],
-                    "sales": float(r["sales"] or 0),
-                    "orders": int(r["orders"] or 0),
+            if tr == "TODAY":
+                by_hour = {
+                    str(r["label"]): {
+                        "sales": float(r["sales"] or 0),
+                        "orders": int(r["orders"] or 0),
+                    }
+                    for r in curve_rows
                 }
-                for r in curve_rows
-            ]
-            if hourly_data:
-                peak_bucket = max(hourly_data, key=lambda x: x["sales"])
+                base_hours = [f"{h:02d}:00" for h in range(8, 22)]
+                all_hours = sorted(set(base_hours) | set(by_hour.keys()))
+                hourly_data = [
+                    {
+                        "hour": h,
+                        "sales": by_hour.get(h, {}).get("sales", 0.0),
+                        "orders": by_hour.get(h, {}).get("orders", 0),
+                    }
+                    for h in all_hours
+                ]
+            else:
+                hourly_data = [
+                    {
+                        "hour": r["label"],
+                        "sales": float(r["sales"] or 0),
+                        "orders": int(r["orders"] or 0),
+                    }
+                    for r in curve_rows
+                ]
+            non_zero_buckets = [x for x in hourly_data if x["sales"] > 0]
+            if non_zero_buckets:
+                peak_bucket = max(non_zero_buckets, key=lambda x: x["sales"])
                 peak_label = f"Peak: {peak_bucket['hour']}"
             else:
                 peak_label = "No settlements in range"
