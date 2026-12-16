@@ -57,7 +57,48 @@ const isRealJwtToken = (token?: string | null): token is string => {
   ) {
     return false;
   }
-  return trimmed.split(".").length === 3;
+  const parts = trimmed.split(".");
+  if (parts.length !== 3) return false;
+  try {
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+    const payload = JSON.parse(atob(padded));
+    if (typeof payload?.exp === "number" && payload.exp * 1000 <= Date.now()) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export const verifyStaffSessionWithServer = async (role: string): Promise<boolean> => {
+  const token = getStaffAuthToken();
+  if (!token) return false;
+  const r = (role || "").toUpperCase();
+  const probePath =
+    r === "ADMIN"
+      ? "/admin/pricing"
+      : r === "SALES_STAFF" || r === "SALES"
+      ? "/sales/dashboard/overview"
+      : r === "KITCHEN_STAFF" || r === "KITCHEN"
+      ? "/kitchen/board/tasks"
+      : "/decorator/board/tasks";
+  try {
+    const res = await fetch(`${API_BASE}${probePath}`, {
+      method: "GET",
+      cache: "no-store",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.status === 401) {
+      useStaffAuthStore.getState().logoutStaff();
+      return false;
+    }
+    return true;
+  } catch {
+    // Transient network error: keep local session rather than force-logging out offline
+    return true;
+  }
 };
 
 export const getStaffAuthToken = (): string => {

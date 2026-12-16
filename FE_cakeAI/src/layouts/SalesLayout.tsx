@@ -7,6 +7,7 @@ import {
   useStaffAuthStore,
   getStaffAuthToken,
   getStaffHomeByRole,
+  verifyStaffSessionWithServer,
 } from "@/stores/staffAuthStore";
 
 export const SalesLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -16,6 +17,7 @@ export const SalesLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const [authorized, setAuthorized] = useState(false);
 
   useEffect(() => {
+    let active = true;
     const token = getStaffAuthToken();
     const role = (staff?.role || localStorage.getItem("staff_role") || "").toUpperCase();
     if (!token || !role) {
@@ -28,7 +30,18 @@ export const SalesLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       router.replace(getStaffHomeByRole(role));
       return;
     }
-    setAuthorized(true);
+    verifyStaffSessionWithServer("SALES_STAFF").then((valid) => {
+      if (!active) return;
+      if (!valid) {
+        setAuthorized(false);
+        router.replace("/staff/login");
+      } else {
+        setAuthorized(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, [router, staff]);
 
   const activeName =

@@ -35,6 +35,9 @@ function decodeJwtRole(token?: string | null): string {
     const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
     const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
     const json = JSON.parse(atob(padded));
+    if (typeof json?.exp === "number" && json.exp * 1000 <= Date.now()) {
+      return "";
+    }
     return normalizeStaffRole(json?.role);
   } catch {
     return "";
@@ -56,14 +59,15 @@ export function middleware(request: NextRequest) {
 
   if (isAdminRoute || isSalesRoute || isKitchenRoute || isDecoratorRoute) {
     const staffToken = request.cookies.get("staff_token")?.value || "";
-    const jwtRole = decodeJwtRole(staffToken);
-    const cookieRole = normalizeStaffRole(
-      request.cookies.get("staff_role")?.value || request.cookies.get("cakeai_role")?.value
-    );
-    const effectiveRole = jwtRole || (staffToken.split(".").length === 3 ? cookieRole : "");
+    const effectiveRole = decodeJwtRole(staffToken);
 
     if (!effectiveRole) {
-      return NextResponse.redirect(new URL("/staff/login", request.url));
+      const loginUrl = new URL("/staff/login", request.url);
+      const res = NextResponse.redirect(loginUrl);
+      res.cookies.delete("staff_token");
+      res.cookies.delete("staff_role");
+      res.cookies.delete("cakeai_role");
+      return res;
     }
 
     if (isAdminRoute && effectiveRole !== "ADMIN") {

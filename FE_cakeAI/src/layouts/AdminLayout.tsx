@@ -7,6 +7,7 @@ import {
   useStaffAuthStore,
   getStaffAuthToken,
   getStaffHomeByRole,
+  verifyStaffSessionWithServer,
 } from "@/stores/staffAuthStore";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -15,6 +16,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [authorized, setAuthorized] = useState(false);
 
   useEffect(() => {
+    let active = true;
     const token = getStaffAuthToken();
     const role = (staff?.role || localStorage.getItem("staff_role") || "").toUpperCase();
     if (!token || !role) {
@@ -27,7 +29,18 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       router.replace(getStaffHomeByRole(role));
       return;
     }
-    setAuthorized(true);
+    verifyStaffSessionWithServer("ADMIN").then((valid) => {
+      if (!active) return;
+      if (!valid) {
+        setAuthorized(false);
+        router.replace("/staff/login");
+      } else {
+        setAuthorized(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, [router, staff]);
 
   if (!authorized) {

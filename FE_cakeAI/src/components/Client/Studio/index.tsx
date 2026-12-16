@@ -3546,6 +3546,16 @@ export default function StudioView() {
                       <span className="font-bold">+{spongeSurcharge.toLocaleString("vi-VN")} VND</span>
                     </div>
                   )}
+                  {frostingSurcharge > 0 && (
+                    <div className="flex justify-between text-xs text-[#544243]">
+                      <span>
+                        {locale === "vi"
+                          ? `Phụ thu kem phủ (${selectedColor.name}):`
+                          : `Frosting Surcharge (${selectedColor.name}):`}
+                      </span>
+                      <span className="font-bold">+{frostingSurcharge.toLocaleString("vi-VN")} VND</span>
+                    </div>
+                  )}
                   <div className="pt-3 border-t border-[#7A3E2D]/15 flex justify-between items-baseline">
                     <span className="font-headline font-bold text-sm text-[#4C0816]">
                       {locale === "vi" ? "Tạm tính:" : "Estimated Subtotal:"}
@@ -4242,7 +4252,7 @@ export default function StudioView() {
                     : `Base Handcrafted Cake (${selectedSizeCm}cm):`}
                 </span>
                 <span className="font-bold tabular-nums">
-                  {currentSizeObj.basePrice.toLocaleString("vi-VN")} VND
+                  {effectiveSizeBasePrice.toLocaleString("vi-VN")} VND
                 </span>
               </div>
               {tierExtraFee > 0 && (
@@ -4264,6 +4274,18 @@ export default function StudioView() {
                   </span>
                   <span className="font-bold tabular-nums">
                     +{spongeSurcharge.toLocaleString("vi-VN")} VND
+                  </span>
+                </div>
+              )}
+              {frostingSurcharge > 0 && (
+                <div className="flex justify-between text-xs text-[#544243]">
+                  <span>
+                    {locale === "vi"
+                      ? `Phụ thu kem phủ (${selectedColor.name}):`
+                      : `Frosting Surcharge (${selectedColor.name}):`}
+                  </span>
+                  <span className="font-bold tabular-nums">
+                    +{frostingSurcharge.toLocaleString("vi-VN")} VND
                   </span>
                 </div>
               )}
