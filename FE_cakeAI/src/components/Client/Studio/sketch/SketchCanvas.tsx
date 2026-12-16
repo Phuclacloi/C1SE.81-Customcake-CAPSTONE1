@@ -637,8 +637,8 @@ export default function SketchCanvas({
               {(tierOptions && tierOptions.length > 0
                 ? tierOptions
                 : ([
-                    { tiers: 1 as const, label: "Single Tier", surchargePrice: 0 },
-                    { tiers: 2 as const, label: "Two Tiers", surchargePrice: 20000 },
+                    { tiers: 1 as const, label: "1 Tier", surchargePrice: 0 },
+                    { tiers: 2 as const, label: "2 Tiers", surchargePrice: 20000 },
                   ])
               ).map((tOpt) => (
                 <button
@@ -646,13 +646,20 @@ export default function SketchCanvas({
                   type="button"
                   data-testid={`tier-btn-${tOpt.tiers}`}
                   onClick={() => onTiersChange(tOpt.tiers)}
-                  className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all ${
+                  className={`py-2 px-2.5 rounded-xl text-xs font-bold border transition-all flex items-center justify-between gap-1 ${
                     tiers === tOpt.tiers
                       ? "bg-[#4C0816] text-white border-[#4C0816] shadow-sm"
                       : "bg-[#FFFBF7] text-[#5C4444] border-[#E8D8C3] hover:border-[#4C0816]/40"
                   }`}
                 >
-                  {tOpt.label}
+                  <span className="whitespace-nowrap">{tOpt.label}</span>
+                  <span
+                    className={`text-[10px] font-bold tabular-nums whitespace-nowrap ${
+                      tiers === tOpt.tiers ? "text-[#FFDEA4]" : "text-[#4C0816]"
+                    }`}
+                  >
+                    +{Number(tOpt.surchargePrice || 0).toLocaleString("vi-VN")}₫
+                  </span>
                 </button>
               ))}
             </div>
@@ -829,12 +836,7 @@ export default function SketchCanvas({
               >
                 {spongeFlavors.map((sp) => (
                   <option key={sp.id} value={sp.id}>
-                    {sp.name}
-                    {sp.surcharge > 0
-                      ? ` (+${sp.surcharge.toLocaleString("en-US")} VND)`
-                      : locale === "vi"
-                      ? " (Đã bao gồm)"
-                      : " (Included)"}
+                    {sp.name} (+{Number(sp.surcharge || 0).toLocaleString("vi-VN")} VND)
                   </option>
                 ))}
               </select>
@@ -871,11 +873,7 @@ export default function SketchCanvas({
               <span className="text-[11px] font-semibold text-[#4C0816] tabular-nums">
                 {frostingColor.name}{" "}
                 <span className="text-[#7A6363]">
-                  {(frostingPriceMap?.[frostingColor.name] ?? 0) > 0
-                    ? `(+${(frostingPriceMap?.[frostingColor.name] ?? 0).toLocaleString("vi-VN")}₫)`
-                    : locale === "vi"
-                    ? "(Miễn phí)"
-                    : "(Free)"}
+                  (+{(frostingPriceMap?.[frostingColor.name] ?? 0).toLocaleString("vi-VN")}₫)
                 </span>
               </span>
             </div>
@@ -883,12 +881,7 @@ export default function SketchCanvas({
               {frostingPalette.map((swatch) => {
                 const isSelected = frostingColor.name === swatch.name;
                 const price = frostingPriceMap?.[swatch.name] ?? 0;
-                const priceText =
-                  price > 0
-                    ? `+${price.toLocaleString("vi-VN")} VND`
-                    : locale === "vi"
-                    ? "Miễn phí (+0 VND)"
-                    : "Standard (+0 VND)";
+                const priceText = `+${price.toLocaleString("vi-VN")} VND`;
                 return (
                   <button
                     key={swatch.name}
@@ -915,7 +908,7 @@ export default function SketchCanvas({
                 );
                 const freeText =
                   freeNames.length > 0
-                    ? `Included (+0₫): ${freeNames.slice(0, 3).join(", ")}${freeNames.length > 3 ? ` +${freeNames.length - 3}` : ""}`
+                    ? `+0₫: ${freeNames.slice(0, 3).join(", ")}${freeNames.length > 3 ? ` +${freeNames.length - 3}` : ""}`
                     : "Select a frosting shade";
                 const paidText =
                   paidFrostings.length > 0

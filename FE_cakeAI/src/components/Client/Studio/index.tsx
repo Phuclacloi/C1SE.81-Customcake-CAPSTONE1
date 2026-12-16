@@ -80,9 +80,21 @@ interface TierOption {
   surchargePrice: number;
 }
 
+function formatConciseTierLabel(rawLabel: string | undefined, tiersCount: number): string {
+  const stripped = String(rawLabel || "").replace(/\s*\([^)]*\)\s*/g, "").trim();
+  const lower = stripped.toLowerCase();
+  if (!stripped || lower === "single tier" || lower === "1 tier cake" || lower === "1-tier") {
+    return "1 Tier";
+  }
+  if (lower === "two tiers" || lower === "2 tiers cake" || lower === "2-tier stacked" || lower === "2-tier") {
+    return "2 Tiers";
+  }
+  return stripped || `${tiersCount} ${tiersCount === 1 ? "Tier" : "Tiers"}`;
+}
+
 const DEFAULT_TIER_OPTIONS: TierOption[] = [
-  { id: "tier-1", tiers: 1, label: "1 Tier Cake", surchargePrice: 0 },
-  { id: "tier-2", tiers: 2, label: "2 Tiers Cake", surchargePrice: 20000 },
+  { id: "tier-1", tiers: 1, label: "1 Tier", surchargePrice: 0 },
+  { id: "tier-2", tiers: 2, label: "2 Tiers", surchargePrice: 20000 },
 ];
 
 interface ColorSwatch {
@@ -1516,7 +1528,7 @@ export default function StudioView() {
           return {
             id: t.id || `tier-${count}`,
             tiers: count,
-            label: t.label || (count === 1 ? "1 Tier Cake" : `${count} Tiers Cake`),
+            label: formatConciseTierLabel(t.label, count),
             surchargePrice: Number(t.surchargePrice),
           };
         });
@@ -3483,9 +3495,7 @@ export default function StudioView() {
                                 : "bg-white text-[#4C0816] border border-[#7A3E2D]/15"
                             }`}
                           >
-                            {spSurcharge > 0
-                              ? `+${spSurcharge.toLocaleString("vi-VN")}₫`
-                              : "Standard"}
+                            +{spSurcharge.toLocaleString("vi-VN")}₫
                           </span>
                         </button>
                       );
@@ -3513,20 +3523,18 @@ export default function StudioView() {
                               : "bg-[#FFF8F4] border border-[#7A3E2D]/20 hover:border-[#4C0816]"
                           }`}
                         >
-                          <span className="font-headline font-bold text-sm text-[#4C0816] flex items-center gap-1.5 truncate">
+                          <span className="font-headline font-bold text-sm text-[#4C0816] flex items-center gap-1.5 whitespace-nowrap">
                             <Icon name="layers" className="text-[18px] shrink-0" />
-                            <span className="truncate">{tierOpt.label}</span>
+                            <span>{tierOpt.label}</span>
                           </span>
                           <span
-                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold shrink-0 tabular-nums ${
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold shrink-0 whitespace-nowrap tabular-nums ${
                               isSelected
                                 ? "bg-white text-[#4C0816]"
                                 : "bg-white/80 text-[#4C0816] border border-[#7A3E2D]/15"
                             }`}
                           >
-                            {tierFee > 0
-                              ? `+${tierFee.toLocaleString("vi-VN")} VND`
-                              : "Standard"}
+                            +{tierFee.toLocaleString("vi-VN")} VND
                           </span>
                         </button>
                       );
@@ -3597,9 +3605,7 @@ export default function StudioView() {
                         {selectedColor.name}
                       </span>
                       <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#4C0816]/8 text-[#4C0816] tabular-nums">
-                        {frostingSurcharge > 0
-                          ? `+${frostingSurcharge.toLocaleString("vi-VN")}₫`
-                          : "Free"}
+                        +{frostingSurcharge.toLocaleString("vi-VN")}₫
                       </span>
                     </div>
                   </div>
@@ -3612,10 +3618,7 @@ export default function StudioView() {
                           selectedColor.name.toLowerCase() === swatch.name.toLowerCase() &&
                           selectedColor.hex.toLowerCase() === swatch.hex.toLowerCase();
                         const swPrice = getFrostingPrice(swatch.name);
-                        const priceTag =
-                          swPrice > 0
-                            ? `+${swPrice.toLocaleString("vi-VN")} VND`
-                            : "Standard (+0 VND)";
+                        const priceTag = `+${swPrice.toLocaleString("vi-VN")} VND`;
                         return (
                           <button
                             key={swatch.id || swatch.name}
@@ -3668,7 +3671,7 @@ export default function StudioView() {
                         const paidList = activeFrostings.filter((f) => getFrostingPrice(f.name) > 0);
                         const freeLabel =
                           freeList.length > 0
-                            ? `Standard (+0₫): ${freeList.map((f) => f.name).slice(0, 3).join(", ")}${freeList.length > 3 ? ` +${freeList.length - 3}` : ""}`
+                            ? `+0₫: ${freeList.map((f) => f.name).slice(0, 3).join(", ")}${freeList.length > 3 ? ` +${freeList.length - 3}` : ""}`
                             : "Select a frosting tone";
                         const paidLabel =
                           paidList.length > 0
@@ -4269,8 +4272,7 @@ export default function StudioView() {
                           key={`${tierOpt.tiers}-${sz.cm}`}
                           value={`${tierOpt.tiers}-${sz.cm}`}
                         >
-                          {tierTitle} • {sz.cm}cm ({sz.servings})
-                          {fee > 0 ? ` (+${fee.toLocaleString("vi-VN")} VND)` : ""}
+                          {tierTitle} • {sz.cm}cm ({sz.servings}) (+{fee.toLocaleString("vi-VN")} VND)
                         </option>
                       );
                     });
@@ -4313,10 +4315,7 @@ export default function StudioView() {
                     const surcharge = Number(sp.surcharge || 0);
                     return (
                       <option key={sp.id} value={sp.id}>
-                        {sp.name}{" "}
-                        {surcharge > 0
-                          ? `(+${surcharge.toLocaleString("vi-VN")} VND)`
-                          : "(Standard +0 VND)"}
+                        {sp.name} (+{surcharge.toLocaleString("vi-VN")} VND)
                       </option>
                     );
                   })}
@@ -4398,9 +4397,7 @@ export default function StudioView() {
                             {c.name}
                           </span>
                           <span className="block text-[10px] font-semibold text-[#71594D] tabular-nums leading-tight">
-                            {price > 0
-                              ? `+${price.toLocaleString("vi-VN")}₫`
-                              : "Standard +0₫"}
+                            +{price.toLocaleString("vi-VN")}₫
                           </span>
                         </span>
                       </button>
