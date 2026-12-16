@@ -251,34 +251,36 @@ export default function CheckoutView() {
   const [isAutocompleteOpen, setIsAutocompleteOpen] = useState(false);
   const [placesList, setPlacesList] = useState<PlaceSuggestion[]>([]);
   const [isLoadingPlaces, setIsLoadingPlaces] = useState(false);
-  const [selectedPlaceInfo, setSelectedPlaceInfo] = useState<PlaceSuggestion | null>({
-    id: deliveryInfo?.placeId || "dtu-1",
-    iconType: "history",
-    mainText:
-      deliveryInfo?.streetAddress?.split(",")[0] ||
-      DEFAULT_DELIVERY_INFO.streetAddress.split(",")[0],
-    secondaryText: deliveryInfo?.district || DEFAULT_DELIVERY_INFO.district,
-    fullAddress: deliveryInfo?.streetAddress || DEFAULT_DELIVERY_INFO.streetAddress,
-    lat: deliveryInfo?.lat || DEFAULT_DELIVERY_INFO.lat,
-    lng: deliveryInfo?.lng || DEFAULT_DELIVERY_INFO.lng,
-    distanceKm: deliveryInfo?.distanceKm ?? DEFAULT_DELIVERY_INFO.distanceKm,
-    trafficCondition: deliveryInfo?.trafficCondition || "MODERATE",
-    trafficStatusText:
-      deliveryInfo?.trafficStatusText || "Moderate traffic in this sector",
-    trafficSubtext:
-      deliveryInfo?.trafficSubtext ||
-      "Estimated 18-22 mins transit from 439 Phan Chau Trinh",
-  });
+  const [selectedPlaceInfo, setSelectedPlaceInfo] = useState<PlaceSuggestion | null>(
+    initialAddress
+      ? {
+          id: deliveryInfo?.placeId || "dtu-1",
+          iconType: "history",
+          mainText: initialAddress.split(",")[0],
+          secondaryText: initialDistrict,
+          fullAddress: initialAddress,
+          lat: deliveryInfo?.lat || DEFAULT_DELIVERY_INFO.lat,
+          lng: deliveryInfo?.lng || DEFAULT_DELIVERY_INFO.lng,
+          distanceKm: initialDistance,
+          trafficCondition: deliveryInfo?.trafficCondition || "MODERATE",
+          trafficStatusText:
+            deliveryInfo?.trafficStatusText || "Moderate traffic in this sector",
+          trafficSubtext:
+            deliveryInfo?.trafficSubtext ||
+            "Estimated 18-22 mins transit from 439 Phan Chau Trinh",
+        }
+      : null
+  );
   const autocompleteRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (user) {
-      if (user.name) setCustomerName(user.name);
-      if (user.phone) setCustomerPhone(user.phone);
-      if (user.email) setCustomerEmail(user.email);
+      setCustomerName(user.name || "");
+      setCustomerPhone(user.phone || "");
+      setCustomerEmail(user.email || "");
       const defaultAddr =
         user.savedAddresses?.find((a) => a.isDefault) || user.savedAddresses?.[0];
-      if (defaultAddr && (!deliveryInfo || deliveryInfo.placeId === "dtu-1")) {
+      if (defaultAddr && (!deliveryInfo?.streetAddress || deliveryInfo.placeId === "dtu-1")) {
         setSelectedSavedAddressId(defaultAddr.id);
         setStreetAddress(defaultAddr.streetAddress);
         setDistrict(defaultAddr.district);
@@ -305,9 +307,18 @@ export default function CheckoutView() {
           lng: defaultAddr.lng,
           placeId: defaultAddr.id,
         });
+      } else if (!defaultAddr && !deliveryInfo?.streetAddress) {
+        setSelectedSavedAddressId(null);
+        setStreetAddress("");
+        setDistrict(DEFAULT_DELIVERY_INFO.district);
+        setCurrentDistance(0);
+        setSelectedPlaceInfo(null);
       }
     } else {
       setSelectedSavedAddressId(null);
+      setCustomerName("");
+      setCustomerPhone("");
+      setCustomerEmail("");
     }
   }, [user]);
 
@@ -316,8 +327,8 @@ export default function CheckoutView() {
       if (deliveryInfo.fulfillmentType && deliveryInfo.fulfillmentType !== fulfillmentType) {
         setFulfillmentType(deliveryInfo.fulfillmentType);
       }
-      if (deliveryInfo.streetAddress && deliveryInfo.streetAddress !== streetAddress) {
-        setStreetAddress(deliveryInfo.streetAddress);
+      if ((deliveryInfo.streetAddress || "") !== streetAddress) {
+        setStreetAddress(deliveryInfo.streetAddress || "");
       }
       if (deliveryInfo.district && deliveryInfo.district !== district) {
         setDistrict(deliveryInfo.district);
@@ -328,7 +339,9 @@ export default function CheckoutView() {
       ) {
         setCurrentDistance(deliveryInfo.distanceKm);
       }
-      if (deliveryInfo.placeId && deliveryInfo.placeId !== selectedPlaceInfo?.id) {
+      if (!deliveryInfo.streetAddress) {
+        setSelectedPlaceInfo(null);
+      } else if (deliveryInfo.placeId && deliveryInfo.placeId !== selectedPlaceInfo?.id) {
         setSelectedPlaceInfo({
           id: deliveryInfo.placeId,
           iconType: "history",

@@ -1,5 +1,15 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { useCartStore } from "./cartStore";
+
+const resolveAccountOwnerKey = (
+  u?: { id?: string | null; email?: string | null } | null
+): string | null => {
+  if (!u) return null;
+  if (u.email && u.email.trim()) return u.email.trim().toLowerCase();
+  if (u.id && String(u.id).trim()) return String(u.id).trim().toLowerCase();
+  return null;
+};
 
 export interface SavedAddress {
   id: string;
@@ -151,6 +161,7 @@ export const useAuthStore = create<AuthState>()(
         };
 
         syncAuthCookies(effectiveToken);
+        useCartStore.getState().syncAccountOwner(resolveAccountOwnerKey(fullUser));
         set({
           user: fullUser,
           token: effectiveToken,
@@ -178,6 +189,7 @@ export const useAuthStore = create<AuthState>()(
         };
 
         syncAuthCookies(effectiveToken);
+        useCartStore.getState().syncAccountOwner(resolveAccountOwnerKey(mergedUser));
         set({
           user: mergedUser,
           token: effectiveToken,
@@ -188,6 +200,7 @@ export const useAuthStore = create<AuthState>()(
 
       restoreSession: (token, user) => {
         syncAuthCookies(token);
+        useCartStore.getState().syncAccountOwner(resolveAccountOwnerKey(user));
         set({
           user,
           token,
@@ -203,6 +216,7 @@ export const useAuthStore = create<AuthState>()(
 
       continueAsGuest: () => {
         syncAuthCookies(null);
+        useCartStore.getState().resetForAccountSwitch(null);
         set({
           user: null,
           token: null,
@@ -213,6 +227,7 @@ export const useAuthStore = create<AuthState>()(
 
       logout: () => {
         syncAuthCookies(null);
+        useCartStore.getState().resetForAccountSwitch(null);
         set({
           user: null,
           token: null,
@@ -247,12 +262,22 @@ export const useAuthStore = create<AuthState>()(
             if (json.status === 1 && json.data) {
               const u = json.data;
               const prevUser = get().user;
+              const incomingId = String(u.user_id || u.sub || "");
+              const incomingEmail = String(u.email || "").trim().toLowerCase();
+              const isSameUser = Boolean(
+                prevUser &&
+                  ((incomingEmail &&
+                    prevUser.email &&
+                    prevUser.email.trim().toLowerCase() === incomingEmail) ||
+                    (incomingId && String(prevUser.id) === incomingId))
+              );
+              const safePrevUser = isSameUser ? prevUser : null;
               const rawAddrs = u.addresses || u.saved_addresses || u.savedAddresses || [];
               const parsedAddrs: SavedAddress[] = rawAddrs.map((a: any) => ({
                 id: String(a.id || a.customer_address_id),
                 label: a.label || `${a.district || "Da Nang"} Address`,
-                recipientName: u.full_name || prevUser?.name || "Customer Member",
-                phone: u.phone || prevUser?.phone || "0774568612",
+                recipientName: u.full_name || safePrevUser?.name || "Customer Member",
+                phone: u.phone || safePrevUser?.phone || "",
                 streetAddress: a.street_address || a.streetAddress || "",
                 district: a.district || "Hai Chau District",
                 distanceKm: Number(a.distance_km ?? a.distanceKm ?? 2.0),
@@ -268,23 +293,28 @@ export const useAuthStore = create<AuthState>()(
                     city: "Da Nang City",
                     notes: "",
                   }
-                : prevUser?.fixedAddress || DEFAULT_FIXED_ADDRESS;
+                : safePrevUser?.fixedAddress || DEFAULT_FIXED_ADDRESS;
+
+              const nextUser: UserProfile = {
+                ...MOCK_MEMBER_USER,
+                ...(safePrevUser || {}),
+                id: incomingId || safePrevUser?.id || "d4fdb95b-7349-4432-9113-aaec6665f72e",
+                name: u.full_name || safePrevUser?.name || "Customer Member",
+                email: u.email || safePrevUser?.email || "customer@customcake.vn",
+                phone: u.phone || safePrevUser?.phone || "",
+                authProvider: u.auth_provider || safePrevUser?.authProvider || "LOCAL",
+                savedAddresses:
+                  parsedAddrs.length > 0 ? parsedAddrs : safePrevUser?.savedAddresses || [],
+                fixedAddress: fixedAddr,
+              };
+
+              useCartStore.getState().syncAccountOwner(resolveAccountOwnerKey(nextUser));
 
               set({
                 token: currentToken,
                 isAuthenticated: true,
                 customerType: "MEMBER",
-                user: {
-                  ...MOCK_MEMBER_USER,
-                  ...prevUser,
-                  id: String(u.user_id || u.sub || prevUser?.id || "d4fdb95b-7349-4432-9113-aaec6665f72e"),
-                  name: u.full_name || prevUser?.name || "Customer Member",
-                  email: u.email || prevUser?.email || "customer@customcake.vn",
-                  phone: u.phone || prevUser?.phone || "0774568612",
-                  authProvider: u.auth_provider || prevUser?.authProvider || "LOCAL",
-                  savedAddresses: parsedAddrs.length > 0 ? parsedAddrs : (prevUser?.savedAddresses || []),
-                  fixedAddress: fixedAddr,
-                },
+                user: nextUser,
               });
             }
           }

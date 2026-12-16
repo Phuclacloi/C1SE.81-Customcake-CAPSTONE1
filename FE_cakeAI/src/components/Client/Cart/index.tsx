@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import Icon from "@/components/Common/Icon";
 import { useCartStore } from "@/stores/cartStore";
+import { useAuthStore } from "@/stores/authStore";
 import { PlaceSuggestion } from "@/app/api/places/route";
 import { useClientTranslation } from "@/i18n/useClientTranslation";
 
@@ -44,6 +45,20 @@ export default function CartView() {
   const [placesList, setPlacesList] = useState<PlaceSuggestion[]>([]);
   const [isLoadingPlaces, setIsLoadingPlaces] = useState(false);
   const autocompleteRef = useRef<HTMLDivElement>(null);
+
+  const user = useAuthStore((s) => s.user);
+  const syncAccountOwner = useCartStore((s) => s.syncAccountOwner);
+
+  useEffect(() => {
+    const key = user?.email
+      ? user.email.trim().toLowerCase()
+      : user?.id
+      ? String(user.id).trim().toLowerCase()
+      : null;
+    if (key) {
+      syncAccountOwner(key);
+    }
+  }, [user?.email, user?.id, syncAccountOwner]);
 
   useEffect(() => {
     setAddressSearchQuery(deliveryInfo.streetAddress);

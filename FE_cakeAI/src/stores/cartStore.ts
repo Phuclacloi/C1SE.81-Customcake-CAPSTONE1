@@ -130,12 +130,15 @@ const readSessionExpressItem = (): OrderItem | null => {
 };
 
 interface CartState {
+  ownerKey: string | null;
   items: OrderItem[];
   expressItem: OrderItem | null;
   appliedVoucher: Voucher | null;
   deliveryInfo: DeliveryInfo;
   setDeliveryInfo: (info: Partial<DeliveryInfo>) => void;
   setFulfillmentType: (type: "delivery" | "pickup") => void;
+  resetForAccountSwitch: (nextOwnerKey: string | null) => void;
+  syncAccountOwner: (nextOwnerKey: string | null) => void;
   addItem: (item: OrderItem) => void;
   startExpressCheckout: (item: OrderItem) => void;
   clearExpressItem: () => void;
@@ -160,10 +163,52 @@ interface CartState {
 export const useCartStore = create<CartState>()(
   persist(
     (set, get) => ({
+      ownerKey: null,
       items: [],
   expressItem: readSessionExpressItem(),
   appliedVoucher: null,
-  deliveryInfo: DEFAULT_DELIVERY_INFO,
+  deliveryInfo: { ...DEFAULT_DELIVERY_INFO },
+
+  resetForAccountSwitch: (nextOwnerKey) => {
+    if (typeof window !== "undefined") {
+      try {
+        sessionStorage.removeItem(EXPRESS_STORAGE_KEY);
+        localStorage.removeItem("customcakeai_recent_orders");
+      } catch {}
+    }
+    set({
+      ownerKey: nextOwnerKey,
+      items: [],
+      expressItem: null,
+      appliedVoucher: null,
+      deliveryInfo: { ...DEFAULT_DELIVERY_INFO },
+    });
+  },
+
+  syncAccountOwner: (nextOwnerKey) => {
+    const prevOwner = get().ownerKey;
+    const normalizedPrev = prevOwner ? prevOwner.trim().toLowerCase() : null;
+    const normalizedNext = nextOwnerKey ? nextOwnerKey.trim().toLowerCase() : null;
+
+    if (normalizedPrev === normalizedNext) {
+      return;
+    }
+
+    // Switching from one logged-in account to another (or logging out to guest):
+    // wipe cart items, express item, voucher, delivery address, and recent order cache
+    // so Account A's data can NEVER leak into Account B.
+    if (normalizedPrev !== null) {
+      get().resetForAccountSwitch(normalizedNext);
+      return;
+    }
+
+    // Guest -> Logged-in account: claim guest cart for this account,
+    // but reset deliveryInfo so any stale address from a previous session cannot bleed in.
+    set({
+      ownerKey: normalizedNext,
+      deliveryInfo: { ...DEFAULT_DELIVERY_INFO },
+    });
+  },
 
   startExpressCheckout: (item) => {
     if (typeof window !== "undefined") {
@@ -426,8 +471,22 @@ export const useCartStore = create<CartState>()(
     }),
     {
       name: "customcakeai_cart_v1",
+      version: 2,
       storage: createJSONStorage(() => localStorage),
+      migrate: (persistedState: any, version: number) => {
+        if (!persistedState || version < 2) {
+          // Purge legacy unowned deliveryInfo from v1 so stale addresses never leak across accounts
+          return {
+            ownerKey: null,
+            items: Array.isArray(persistedState?.items) ? persistedState.items : [],
+            appliedVoucher: null,
+            deliveryInfo: { ...DEFAULT_DELIVERY_INFO },
+          };
+        }
+        return persistedState;
+      },
       partialize: (state) => ({
+        ownerKey: state.ownerKey,
         items: state.items,
         appliedVoucher: state.appliedVoucher,
         deliveryInfo: state.deliveryInfo,
