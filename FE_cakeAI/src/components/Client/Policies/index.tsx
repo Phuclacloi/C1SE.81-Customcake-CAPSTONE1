@@ -12,6 +12,11 @@ type PolicySectionId =
   | "delivery"
   | "ai-transparency";
 
+interface LegalReference {
+  label: string;
+  url: string;
+}
+
 interface PolicyClause {
   heading: string;
   body: string[];
@@ -21,7 +26,7 @@ interface PolicyChapter {
   id: PolicySectionId;
   navLabel: string;
   title: string;
-  legalBasis: string;
+  references: LegalReference[];
   summary: string;
   clauses: PolicyClause[];
 }
@@ -31,8 +36,16 @@ const POLICIES_EN: PolicyChapter[] = [
     id: "privacy",
     navLabel: "Privacy Policy",
     title: "1. Privacy & Personal Data Protection",
-    legalBasis:
-      "Vietnam Decree No. 13/2023/NĐ-CP on Personal Data Protection • Law No. 86/2015/QH13 on Network Information Security • GDPR Data Minimization Principles",
+    references: [
+      {
+        label: "Decree No. 13/2023/NĐ-CP (Personal Data Protection)",
+        url: "https://vanban.chinhphu.vn/?pageid=27160&docid=208573",
+      },
+      {
+        label: "Law No. 86/2015/QH13 (Network Information Security)",
+        url: "https://vanban.chinhphu.vn/?pageid=27160&docid=183196",
+      },
+    ],
     summary:
       "We collect only the information strictly necessary to craft, verify, and deliver your cake order, and we never sell or trade customer data.",
     clauses: [
@@ -64,8 +77,24 @@ const POLICIES_EN: PolicyChapter[] = [
     id: "terms",
     navLabel: "Terms of Service",
     title: "2. Terms of Service & Ordering Rules",
-    legalBasis:
-      "Vietnam Law on Protection of Consumers' Rights 2023 (Law No. 19/2023/QH15) • Decree No. 52/2013/NĐ-CP (amended by Decree No. 85/2021/NĐ-CP) • Decree No. 123/2020/NĐ-CP",
+    references: [
+      {
+        label: "Law No. 19/2023/QH15 (Consumer Rights Protection 2023)",
+        url: "https://vanban.chinhphu.vn/?pageid=27160&docid=208363",
+      },
+      {
+        label: "Decree No. 85/2021/NĐ-CP (E-Commerce, amending Decree 52/2013)",
+        url: "https://vanban.chinhphu.vn/?pageid=27160&docid=204191",
+      },
+      {
+        label: "Decree No. 123/2020/NĐ-CP (Invoices & 10% VAT)",
+        url: "https://vanban.chinhphu.vn/?pageid=27160&docid=201365",
+      },
+      {
+        label: "Decree No. 88/2019/NĐ-CP (Currency Protection)",
+        url: "https://vanban.chinhphu.vn/?pageid=27160&docid=198083",
+      },
+    ],
     summary:
       "Clear ordering rules covering VAT-inclusive pricing, mandatory artisan approval for bespoke cakes, and confectionery scope boundaries.",
     clauses: [
@@ -96,8 +125,16 @@ const POLICIES_EN: PolicyChapter[] = [
     id: "refund",
     navLabel: "Refund & Cancellation",
     title: "3. Payment, Cancellation & Refund Policy",
-    legalBasis:
-      "Vietnam Law on Protection of Consumers' Rights 2023 (Law No. 19/2023/QH15) • State Bank of Vietnam VietQR Standards",
+    references: [
+      {
+        label: "Law No. 19/2023/QH15 (Consumer Rights Protection 2023)",
+        url: "https://vanban.chinhphu.vn/?pageid=27160&docid=208363",
+      },
+      {
+        label: "NAPAS VietQR Payment Standard",
+        url: "https://vietqr.net/",
+      },
+    ],
     summary:
       "100% same-day refund if we cannot accept your bespoke order, and fair cancellation rules tailored to freshly baked perishable goods.",
     clauses: [
@@ -127,8 +164,12 @@ const POLICIES_EN: PolicyChapter[] = [
     id: "delivery",
     navLabel: "Delivery & Pickup",
     title: "4. Da Nang Delivery & In-Store Pickup Policy",
-    legalBasis:
-      "Atelier Cold-Chain Handling Standard • 439 Phan Chau Trinh, Hai Chau District, Da Nang",
+    references: [
+      {
+        label: "Decree No. 85/2021/NĐ-CP (E-Commerce Delivery Transparency)",
+        url: "https://vanban.chinhphu.vn/?pageid=27160&docid=204191",
+      },
+    ],
     summary:
       "Transparent distance-based delivery fees within 10 km of our Hai Chau bakery, backed by 2-photo pre-dispatch quality verification.",
     clauses: [
@@ -153,8 +194,20 @@ const POLICIES_EN: PolicyChapter[] = [
     id: "ai-transparency",
     navLabel: "AI Transparency",
     title: "5. Responsible AI & Content Provenance",
-    legalBasis:
-      "Google SynthID Provenance Standard • UNESCO Ethics of AI Transparency Principles",
+    references: [
+      {
+        label: "Google DeepMind SynthID Technology",
+        url: "https://deepmind.google/models/synthid/",
+      },
+      {
+        label: "Google Gemini AI Verification Guide",
+        url: "https://support.google.com/gemini/answer/16722517",
+      },
+      {
+        label: "UNESCO Recommendation on the Ethics of AI",
+        url: "https://www.unesco.org/en/artificial-intelligence/recommendation-ethics",
+      },
+    ],
     summary:
       "Honest disclosure of how 2D cake concepts are generated, how watermarks are preserved, and the boundary between digital previews and handcrafted baking.",
     clauses: [
@@ -185,8 +238,16 @@ const POLICIES_VI: PolicyChapter[] = [
     id: "privacy",
     navLabel: "Bảo mật dữ liệu",
     title: "1. Chính sách Bảo mật & Bảo vệ Dữ liệu Cá nhân",
-    legalBasis:
-      "Nghị định 13/2023/NĐ-CP về Bảo vệ dữ liệu cá nhân • Luật An toàn thông tin mạng 86/2015/QH13 • Nguyên tắc tối giản dữ liệu GDPR",
+    references: [
+      {
+        label: "Nghị định 13/2023/NĐ-CP (Bảo vệ dữ liệu cá nhân)",
+        url: "https://vanban.chinhphu.vn/?pageid=27160&docid=208573",
+      },
+      {
+        label: "Luật 86/2015/QH13 (An toàn thông tin mạng)",
+        url: "https://vanban.chinhphu.vn/?pageid=27160&docid=183196",
+      },
+    ],
     summary:
       "Chúng tôi chỉ thu thập thông tin thực sự cần thiết để làm bánh, xác nhận và giao đơn hàng; tuyệt đối không mua bán hay chia sẻ dữ liệu khách hàng.",
     clauses: [
@@ -218,8 +279,24 @@ const POLICIES_VI: PolicyChapter[] = [
     id: "terms",
     navLabel: "Điều khoản dịch vụ",
     title: "2. Điều khoản Dịch vụ & Quy định Đặt bánh",
-    legalBasis:
-      "Luật Bảo vệ quyền lợi người tiêu dùng 2023 (Luật số 19/2023/QH15) • Nghị định 52/2013/NĐ-CP (sửa đổi bởi NĐ 85/2021/NĐ-CP) • Nghị định 123/2020/NĐ-CP",
+    references: [
+      {
+        label: "Luật 19/2023/QH15 (Bảo vệ quyền lợi người tiêu dùng 2023)",
+        url: "https://vanban.chinhphu.vn/?pageid=27160&docid=208363",
+      },
+      {
+        label: "Nghị định 85/2021/NĐ-CP (Thương mại điện tử, sửa đổi NĐ 52/2013)",
+        url: "https://vanban.chinhphu.vn/?pageid=27160&docid=204191",
+      },
+      {
+        label: "Nghị định 123/2020/NĐ-CP (Hóa đơn, chứng từ & VAT 10%)",
+        url: "https://vanban.chinhphu.vn/?pageid=27160&docid=201365",
+      },
+      {
+        label: "Nghị định 88/2019/NĐ-CP (Bảo vệ tiền tệ & ngân hàng)",
+        url: "https://vanban.chinhphu.vn/?pageid=27160&docid=198083",
+      },
+    ],
     summary:
       "Quy định minh bạch về giá bán đã gồm VAT, quy trình duyệt đơn bắt buộc cho bánh thiết kế riêng và phạm vi nhận làm bánh của tiệm.",
     clauses: [
@@ -250,8 +327,16 @@ const POLICIES_VI: PolicyChapter[] = [
     id: "refund",
     navLabel: "Hoàn tiền & Hủy đơn",
     title: "3. Chính sách Thanh toán, Hủy đơn & Hoàn tiền",
-    legalBasis:
-      "Luật Bảo vệ quyền lợi người tiêu dùng 2023 (Luật số 19/2023/QH15) • Tiêu chuẩn chuyển khoản nhanh VietQR",
+    references: [
+      {
+        label: "Luật 19/2023/QH15 (Bảo vệ quyền lợi người tiêu dùng 2023)",
+        url: "https://vanban.chinhphu.vn/?pageid=27160&docid=208363",
+      },
+      {
+        label: "Tiêu chuẩn chuyển khoản nhanh VietQR (NAPAS)",
+        url: "https://vietqr.net/",
+      },
+    ],
     summary:
       "Hoàn tiền 100% trong ngày nếu tiệm không thể nhận đơn bánh thiết kế, cùng quy định hủy đơn rõ ràng cho thực phẩm tươi làm theo yêu cầu.",
     clauses: [
@@ -281,8 +366,12 @@ const POLICIES_VI: PolicyChapter[] = [
     id: "delivery",
     navLabel: "Giao hàng & Nhận tại tiệm",
     title: "4. Chính sách Giao hàng tại Đà Nẵng & Nhận tại tiệm",
-    legalBasis:
-      "Quy chuẩn vận chuyển lạnh nội thành • 439 Phan Châu Trinh, Quận Hải Châu, Đà Nẵng",
+    references: [
+      {
+        label: "Nghị định 85/2021/NĐ-CP (Công khai thông tin giao nhận TMĐT)",
+        url: "https://vanban.chinhphu.vn/?pageid=27160&docid=204191",
+      },
+    ],
     summary:
       "Biểu phí giao hàng 3 mức minh bạch trong bán kính 10 km từ tiệm, kèm kiểm chứng 2 ảnh thật trước khi xuất xưởng.",
     clauses: [
@@ -307,8 +396,20 @@ const POLICIES_VI: PolicyChapter[] = [
     id: "ai-transparency",
     navLabel: "Minh bạch AI",
     title: "5. Chính sách Minh bạch AI & Nguồn gốc Nội dung",
-    legalBasis:
-      "Chuẩn nhận diện nguồn gốc Google SynthID • Nguyên tắc minh bạch AI của UNESCO",
+    references: [
+      {
+        label: "Google DeepMind SynthID",
+        url: "https://deepmind.google/models/synthid/",
+      },
+      {
+        label: "Hướng dẫn xác minh ảnh AI Google Gemini",
+        url: "https://support.google.com/gemini/answer/16722517",
+      },
+      {
+        label: "Khuyến nghị Đạo đức AI của UNESCO",
+        url: "https://www.unesco.org/en/artificial-intelligence/recommendation-ethics",
+      },
+    ],
     summary:
       "Công khai rõ ràng vai trò của bản phác thảo 2D, cam kết giữ nguyên dấu nguồn gốc số và ranh giới giữa mô phỏng với sản phẩm thủ công.",
     clauses: [
@@ -391,8 +492,8 @@ export default function PoliciesView() {
               </h1>
               <p className="text-sm text-[#544243] leading-relaxed">
                 {locale === "vi"
-                  ? "Toàn bộ quy định về bảo vệ dữ liệu cá nhân, giá bán minh bạch, hoàn tiền, giao hàng tại Đà Nẵng và minh bạch nội dung số của CustomCakeAI Atelier."
-                  : "Complete terms governing personal data protection, VAT-inclusive pricing, refunds, Da Nang delivery standards, and responsible digital design transparency at CustomCakeAI Atelier."}
+                  ? "Toàn bộ quy định về bảo vệ dữ liệu cá nhân, giá bán minh bạch, hoàn tiền, giao hàng tại Đà Nẵng và minh bạch nội dung số — kèm đường dẫn tra cứu văn bản pháp luật gốc."
+                  : "Complete terms governing personal data protection, VAT-inclusive pricing, refunds, Da Nang delivery standards, and responsible AI transparency — with direct links to official legal sources."}
               </p>
             </div>
 
@@ -476,16 +577,38 @@ export default function PoliciesView() {
                 id={chapter.id}
                 className="scroll-mt-24 bg-white rounded-3xl p-6 sm:p-8 border border-[#7A3E2D]/20 shadow-xs space-y-5"
               >
-                <div className="space-y-2 pb-4 border-b border-[#7A3E2D]/15">
+                <div className="space-y-3 pb-4 border-b border-[#7A3E2D]/15">
                   <h2 className="font-headline text-xl sm:text-2xl font-bold text-[#4C0816]">
                     {chapter.title}
                   </h2>
                   <p className="text-sm text-[#544243] leading-relaxed">
                     {chapter.summary}
                   </p>
-                  <div className="inline-flex items-start gap-2 px-3 py-2 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/15 text-[11px] text-[#7A3E2D] font-medium">
-                    <Icon name="gavel" className="text-[15px] shrink-0 mt-0.5 text-[#4C0816]" />
-                    <span>{chapter.legalBasis}</span>
+
+                  {/* Verified Official Legal Source Links */}
+                  <div className="space-y-1.5 pt-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#71594D] flex items-center gap-1.5">
+                      <Icon name="gavel" className="text-[13px] text-[#4C0816]" />
+                      <span>
+                        {locale === "vi"
+                          ? "Văn bản pháp luật & Tiêu chuẩn gốc (Nhấn để tra cứu):"
+                          : "Official Legal & Standard Sources (Click to verify):"}
+                      </span>
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      {chapter.references.map((ref) => (
+                        <a
+                          key={ref.url + ref.label}
+                          href={ref.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FFF8F4] hover:bg-[#F3EDE9] border border-[#7A3E2D]/25 hover:border-[#4C0816]/50 text-[11px] font-semibold text-[#4C0816] transition-all"
+                        >
+                          <span>{ref.label}</span>
+                          <Icon name="open_in_new" className="text-[13px] shrink-0 text-[#7A3E2D]" />
+                        </a>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
