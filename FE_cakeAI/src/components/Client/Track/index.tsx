@@ -2008,9 +2008,9 @@ export default function TrackOrderView() {
                   )}
                 </div>
 
-                <div className="pt-2 flex items-center justify-between text-[11px] text-[#71594D] flex-wrap gap-2">
-                  <span>Inspector: <strong>{activeOrder.qaPhotos.inspectorName}</strong></span>
-                  <span>Timestamp: <strong>{activeOrder.qaPhotos.inspectedAt}</strong></span>
+                <div className="pt-2 flex items-center justify-between text-xs text-[#71594D] flex-wrap gap-2">
+                  <span>{locale === "vi" ? "Trang trí bởi:" : "Decorated by:"} <strong className="text-[#1D1B19]">{activeOrder.qaPhotos.inspectorName}</strong></span>
+                  <span>{locale === "vi" ? "Chụp lúc:" : "Photo taken:"} <strong className="text-[#1D1B19]">{activeOrder.qaPhotos.inspectedAt}</strong></span>
                 </div>
               </div>
             )}
@@ -2027,7 +2027,7 @@ export default function TrackOrderView() {
                   </div>
                   <div className="flex flex-col">
                     <span className="text-xs uppercase tracking-wider text-[#71594D] font-bold">
-                      {locale === "vi" ? "Chi tiết đơn hàng" : "Bespoke Dossier"}
+                      {locale === "vi" ? "Chi tiết đơn hàng" : "Order Summary"}
                     </span>
                     <span className="font-headline font-bold text-lg text-[#4C0816]">
                       {locale === "vi" ? "Đơn" : "Order"} #{activeOrder.code.replace("#", "")}
@@ -2113,8 +2113,8 @@ export default function TrackOrderView() {
                             {it.cakeName}
                           </span>
                           <div className="flex items-center flex-wrap gap-1.5">
-                            <span className="px-2 py-0.5 rounded-md bg-white border border-[#7A3E2D]/20 font-mono text-[10px] font-bold text-[#4C0816] whitespace-nowrap">
-                              Qty: {it.quantity}
+                            <span className="px-2.5 py-0.5 rounded-full bg-white border border-[#7A3E2D]/20 text-[11px] font-semibold text-[#4C0816] whitespace-nowrap">
+                              {locale === "vi" ? `Số lượng: ${it.quantity}` : `Quantity: ${it.quantity}`}
                             </span>
                             {it.isChilled ? (
                               <span className="px-2 py-0.5 rounded-full bg-[#E0F2F1] text-[#00695C] text-[10px] font-bold inline-flex items-center gap-1 whitespace-nowrap">

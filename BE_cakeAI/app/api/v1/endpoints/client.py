@@ -2787,17 +2787,31 @@ def _build_tracking_payload(cur, order):
             qa_row.get("box_pic"),
             fallback="/images/cakes/cake_luxury_gift_packaging_box.jpg"
         )
+        def _to_vn(dt):
+            if not dt:
+                return None
+            if dt.tzinfo is None:
+                return dt.replace(tzinfo=timezone.utc).astimezone(VN_TZ)
+            return dt.astimezone(VN_TZ)
+
+        inspected_vn = _to_vn(qa_row.get("inspected_at"))
         qa_photos = {
             "finished_cake_url": cake_url,
             "packaged_box_url": box_url,
             "cake_pic": cake_url,
             "box_pic": box_url,
-            "inspector_name": qa_row.get("inspector_name") or "Atelier Quality Control",
-            "inspected_at": qa_row["inspected_at"].strftime("%A, %b %d • %I:%M %p") if qa_row.get("inspected_at") else "Recently Inspected"
+            "inspector_name": qa_row.get("inspector_name") or "Bakery Decorator",
+            "inspected_at": inspected_vn.strftime("%A, %b %d • %I:%M %p") if inspected_vn else "Recently Uploaded"
         }
 
-    created_str = created_at.strftime("%b %d, %I:%M %p") if created_at else "Placed"
-    due_str = due_time.strftime("%A, %b %d • %I:%M %p") if due_time else "To be scheduled"
+    def _fmt_vn(dt, fmt: str, fallback: str) -> str:
+        if not dt:
+            return fallback
+        vn_dt = dt.replace(tzinfo=timezone.utc).astimezone(VN_TZ) if dt.tzinfo is None else dt.astimezone(VN_TZ)
+        return vn_dt.strftime(fmt)
+
+    created_str = _fmt_vn(created_at, "%b %d, %I:%M %p", "Placed")
+    due_str = _fmt_vn(due_time, "%A, %b %d • %I:%M %p", "To be scheduled")
 
     if order_flow_type == "READY_TO_EAT_ONLY":
         is_step1_done = is_paid
