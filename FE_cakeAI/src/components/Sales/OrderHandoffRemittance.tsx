@@ -577,233 +577,295 @@ export const OrderHandoffRemittance: React.FC = () => {
         </table>
       </div>
 
-      {/* QA Inspection & Handoff Verification Modal Dialog - Only rendered when isInspectOpen is true */}
-      {isInspectOpen && selectedOrder && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
-          onClick={() => { setIsInspectOpen(false); setHandoffSuccessMsg(""); }}
-        >
-          <div
-            className="relative bg-white rounded-2xl border border-[#7A3E2D]/30 shadow-2xl p-4 sm:p-5 max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Modal Header - Fixed Pin */}
-            <div className="flex items-start justify-between pb-3 border-b border-[#7A3E2D]/20 gap-4 shrink-0">
-              <div className="flex flex-col">
-                <div className="flex items-center gap-2 mb-1">
-                  {selectedOrder.orderStatus === "COMPLETED" || selectedOrder.orderStatus === "DELIVERED" ? (
-                    <span className="inline-flex items-center gap-1.5 bg-[#D8F3DC] text-[#2D6A4F] text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-[#B7E4C7]">
-                      <span className="material-symbols-outlined text-[13px]">verified</span> Delivery Completed &amp; Settled
-                    </span>
-                  ) : selectedOrder.orderStatus === "OUT_FOR_DELIVERY" ? (
-                    <span className="inline-flex items-center gap-1.5 bg-[#E3F2FD] text-[#1565C0] text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-[#BBDEFB]">
-                      <span className="material-symbols-outlined text-[13px]">local_shipping</span> Out for Courier Delivery
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 bg-[#FEF3C7] text-[#B45309] text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-[#FDE68A]">
-                      <span className="material-symbols-outlined text-[13px]">task_alt</span> Ready for Handoff / Dispatch
-                    </span>
-                  )}
-                  <span className="font-mono text-xs text-secondary">STATION: {salesStationCode}</span>
-                </div>
-                <h2 className="font-headline-md text-primary-container font-bold tracking-tight text-xl sm:text-2xl">
-                  {selectedOrder.orderStatus === "COMPLETED" || selectedOrder.orderStatus === "DELIVERED"
-                    ? `ORDER DISPATCH RECORD • ${selectedOrder.orderCode}`
-                    : `ORDER DISPATCH VERIFICATION • ${selectedOrder.orderCode}`}
-                </h2>
-                <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-secondary font-body-md">
-                  <span className="font-semibold text-on-surface">{selectedOrder.customerName}</span>
-                  <span>•</span>
-                  <span className="font-mono">{selectedOrder.customerPhone}</span>
-                  <span>•</span>
-                  <span>{selectedOrder.deliveryAddress}</span>
-                </div>
-              </div>
-              <button
-                onClick={() => { setIsInspectOpen(false); setHandoffSuccessMsg(""); }}
-                className="w-8 h-8 rounded-full bg-[#F3EDE9] hover:bg-[#FDDCCC] flex items-center justify-center text-[#4C0816] transition-colors flex-shrink-0 cursor-pointer"
-                title="Close Panel"
-                type="button"
-              >
-                <span className="material-symbols-outlined text-[20px]">close</span>
-              </button>
-            </div>
+      {/* QA Inspection & Handoff Verification Modal Dialog - Wide 2-Column Editorial Layout */}
+      {isInspectOpen && selectedOrder && (() => {
+        const cleanAddress = (selectedOrder.deliveryAddress || "")
+          .replace(/^[^-]+-\s*/, "")
+          .replace(/\s*\(Phone:\s*[^)]+\)\s*$/i, "")
+          .trim() || selectedOrder.deliveryAddress;
+        const isCompleted =
+          selectedOrder.orderStatus === "COMPLETED" ||
+          selectedOrder.orderStatus === "DELIVERED";
+        const isVietQrPaid = selectedOrder.paymentState === "PAID_VIETQR";
+        const isCashPaid = selectedOrder.paymentState === "PAID_CASH";
+        const isCodPending = selectedOrder.paymentState === "COD_PENDING";
+        const cleanTxRef =
+          selectedOrder.prepaidTxId &&
+          !/awaiting cash/i.test(selectedOrder.prepaidTxId)
+            ? selectedOrder.prepaidTxId
+            : isVietQrPaid
+            ? "VietQR Verified"
+            : isCashPaid
+            ? "Cash Settled"
+            : "Pending at Handover";
 
-            {/* Modal Scrollable Body */}
-            <div className="flex-1 overflow-y-auto pr-1 flex flex-col gap-3 py-2">
-              {handoffSuccessMsg && (
-                <div className="bg-[#D8F3DC] border-2 border-[#52B788] text-[#1B4332] px-4 py-3 rounded-xl flex items-center justify-between gap-3 animate-in fade-in shadow-xs">
-                  <div className="flex items-center gap-2.5">
-                    <span className="material-symbols-outlined text-[24px] text-[#2D6A4F]">task_alt</span>
-                    <div>
-                      <p className="text-xs font-bold">{handoffSuccessMsg}</p>
-                      <p className="text-[11px] text-[#2D6A4F]/80">Status in client tracking is now marked 100% complete.</p>
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/60 backdrop-blur-sm"
+            onClick={() => {
+              setIsInspectOpen(false);
+              setHandoffSuccessMsg("");
+            }}
+          >
+            <div
+              className="relative bg-white rounded-3xl border border-[#7A3E2D]/25 shadow-2xl max-w-5xl w-full max-h-[92vh] flex flex-col overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Modal Header */}
+              <div className="flex items-start justify-between px-6 py-4 bg-[#FFF8F4] border-b border-[#7A3E2D]/15 gap-4 shrink-0">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center flex-wrap gap-2">
+                    {isCompleted ? (
+                      <span className="inline-flex items-center gap-1.5 bg-[#D8F3DC] text-[#2D6A4F] text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-[#B7E4C7]">
+                        <span className="material-symbols-outlined text-[13px]">verified</span>
+                        Completed &amp; Settled
+                      </span>
+                    ) : selectedOrder.orderStatus === "OUT_FOR_DELIVERY" ? (
+                      <span className="inline-flex items-center gap-1.5 bg-[#E3F2FD] text-[#1565C0] text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-[#BBDEFB]">
+                        <span className="material-symbols-outlined text-[13px]">local_shipping</span>
+                        Out for Delivery
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 bg-[#FEF3C7] text-[#B45309] text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-[#FDE68A]">
+                        <span className="material-symbols-outlined text-[13px]">task_alt</span>
+                        Ready for Handoff
+                      </span>
+                    )}
+                    <span className="font-mono text-xs font-bold text-[#4C0816] bg-white px-2.5 py-0.5 rounded-full border border-[#7A3E2D]/20">
+                      #{selectedOrder.orderCode}
+                    </span>
+                  </div>
+
+                  <h2 className="font-headline text-xl sm:text-2xl text-[#4C0816] font-bold tracking-tight">
+                    {isCompleted ? "Order Dispatch Record" : "Order Dispatch Verification"}
+                  </h2>
+                </div>
+
+                <button
+                  onClick={() => {
+                    setIsInspectOpen(false);
+                    setHandoffSuccessMsg("");
+                  }}
+                  className="w-9 h-9 rounded-full bg-white border border-[#7A3E2D]/20 hover:bg-[#F3EDE9] flex items-center justify-center text-[#4C0816] transition-colors shrink-0 cursor-pointer"
+                  title="Close"
+                  type="button"
+                >
+                  <span className="material-symbols-outlined text-[20px]">close</span>
+                </button>
+              </div>
+
+              {/* Modal Body — Spacious 2-Column Layout */}
+              <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+                {handoffSuccessMsg && (
+                  <div className="bg-[#D8F3DC] border border-[#52B788] text-[#1B4332] px-4 py-3 rounded-2xl flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <span className="material-symbols-outlined text-[22px] text-[#2D6A4F]">task_alt</span>
+                      <div>
+                        <p className="text-xs font-bold">{handoffSuccessMsg}</p>
+                        <p className="text-[11px] text-[#2D6A4F]/80">Customer order tracking is now updated.</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setHandoffSuccessMsg("")}
+                      className="text-xs font-bold text-[#2D6A4F] hover:underline cursor-pointer"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                  {/* Left Column (7 cols): 2-Photo Quality Verification */}
+                  <div className="lg:col-span-7 bg-[#FFF8F4] rounded-2xl p-4 border border-[#7A3E2D]/20 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="material-symbols-outlined text-[#2D6A4F] text-[18px]">photo_camera</span>
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-[#4C0816]">
+                          Quality Verification Photos
+                        </h3>
+                      </div>
+                      <span className="text-[11px] text-[#71594D] font-medium">2 required photos</span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div className="bg-white rounded-xl p-2.5 border border-[#7A3E2D]/20 space-y-2">
+                        <div className="relative w-full aspect-[4/3] rounded-lg overflow-hidden bg-[#F3EDE9]">
+                          {selectedOrder.cakePic ? (
+                            <img
+                              className="w-full h-full object-cover"
+                              alt="Cake"
+                              src={selectedOrder.cakePic}
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-xs text-[#71594D]">
+                              No cake photo uploaded
+                            </div>
+                          )}
+                        </div>
+                        <div className="px-1 flex items-center justify-between text-xs">
+                          <span className="font-bold text-[#1D1B19]">Cake</span>
+                          <span className="text-[10px] text-[#2D6A4F] font-semibold">Verified</span>
+                        </div>
+                      </div>
+
+                      <div className="bg-white rounded-xl p-2.5 border border-[#7A3E2D]/20 space-y-2">
+                        <div className="relative w-full aspect-[4/3] rounded-lg overflow-hidden bg-[#F3EDE9]">
+                          {selectedOrder.boxPic ? (
+                            <img
+                              className="w-full h-full object-cover"
+                              alt="Box"
+                              src={selectedOrder.boxPic}
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-xs text-[#71594D]">
+                              No box photo uploaded
+                            </div>
+                          )}
+                        </div>
+                        <div className="px-1 flex items-center justify-between text-xs">
+                          <span className="font-bold text-[#1D1B19]">Box</span>
+                          <span className="text-[10px] text-[#2D6A4F] font-semibold">Sealed</span>
+                        </div>
+                      </div>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setHandoffSuccessMsg("")}
-                    className="text-xs font-bold text-[#2D6A4F] hover:text-[#1B4332] underline"
-                  >
-                    Dismiss
-                  </button>
-                </div>
-              )}
-            {/* Cake Inspection Photos Section */}
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-[#2D6A4F] text-[20px]">photo_camera</span>
-                  <h3 className="font-title-md text-sm text-primary-container uppercase tracking-wide font-bold">
-                    Cake Inspection Photos
-                  </h3>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {/* Photo Box 1 */}
-                <div className="bg-surface-container rounded-xl p-3 border border-[#7A3E2D]/30 flex flex-col">
-                  <div className="relative w-full h-40 rounded-lg overflow-hidden bg-surface-dim mb-2.5 group">
-                    {selectedOrder.cakePic ? (
-                      <img
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        alt="Cake"
-                        src={selectedOrder.cakePic}
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-xs text-[#71594D] bg-[#F9F2EE]">
-                        No cake photo uploaded
+
+                  {/* Right Column (5 cols): Structured Order, Customer & Payment Cards */}
+                  <div className="lg:col-span-5 flex flex-col gap-3.5">
+                    {/* Customer & Delivery Card */}
+                    <div className="bg-white rounded-2xl p-4 border border-[#7A3E2D]/20 space-y-3">
+                      <div className="flex items-center justify-between pb-2 border-b border-[#7A3E2D]/15">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#7A3E2D]">
+                          Customer &amp; Delivery
+                        </span>
+                        <span className="inline-flex items-center gap-1 bg-[#F3EDE9] text-[#4C0816] px-2.5 py-0.5 rounded-full text-[11px] font-bold">
+                          <span className="material-symbols-outlined text-[13px]">
+                            {selectedOrder.deliveryType === "HOME_DELIVERY" ? "local_shipping" : "storefront"}
+                          </span>
+                          {selectedOrder.deliveryType === "HOME_DELIVERY" ? "Home Delivery" : "Store Pickup"}
+                        </span>
                       </div>
-                    )}
-                  </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-on-surface">Cake</span>
-                  </div>
-                </div>
 
-                {/* Photo Box 2 */}
-                <div className="bg-surface-container rounded-xl p-3 border border-[#7A3E2D]/30 flex flex-col">
-                  <div className="relative w-full h-40 rounded-lg overflow-hidden bg-surface-dim mb-2.5 group">
-                    {selectedOrder.boxPic ? (
-                      <img
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        alt="Box"
-                        src={selectedOrder.boxPic}
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-xs text-[#71594D] bg-[#F9F2EE]">
-                        No box photo uploaded
+                      <div className="space-y-2 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[#71594D]">Recipient</span>
+                          <span className="font-bold text-[#1D1B19] text-right">{selectedOrder.customerName}</span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[#71594D]">Phone</span>
+                          <span className="font-mono font-bold text-[#1D1B19]">{selectedOrder.customerPhone}</span>
+                        </div>
+                        <div className="pt-1 border-t border-[#7A3E2D]/10">
+                          <span className="text-[11px] text-[#71594D] block mb-0.5">Address</span>
+                          <p className="font-semibold text-[#1D1B19] leading-relaxed">{cleanAddress}</p>
+                        </div>
+                        {selectedOrder.cakeType && (
+                          <div className="pt-1 border-t border-[#7A3E2D]/10">
+                            <span className="text-[11px] text-[#71594D] block mb-0.5">Cake Item</span>
+                            <p className="font-semibold text-[#4C0816]">{selectedOrder.cakeType}</p>
+                          </div>
+                        )}
+                        <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#7A3E2D]/10">
+                          <span className="text-[#71594D]">Inscription</span>
+                          <span className="font-semibold text-[#1D1B19] text-right">
+                            {selectedOrder.letteringText || "None"}
+                          </span>
+                        </div>
                       </div>
-                    )}
-                  </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-on-surface">Box</span>
+                    </div>
+
+                    {/* Payment & Settlement Card */}
+                    <div className="bg-[#FFF8F4] rounded-2xl p-4 border border-[#7A3E2D]/20 space-y-3">
+                      <div className="flex items-center justify-between pb-2 border-b border-[#7A3E2D]/15">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#7A3E2D]">
+                          Payment Status
+                        </span>
+                        {isVietQrPaid ? (
+                          <span className="inline-flex items-center gap-1 bg-[#D8F3DC] text-[#2D6A4F] px-2.5 py-0.5 rounded-full text-[11px] font-bold border border-[#B7E4C7]">
+                            <span className="material-symbols-outlined text-[13px]">check_circle</span>
+                            Paid (VietQR)
+                          </span>
+                        ) : isCashPaid ? (
+                          <span className="inline-flex items-center gap-1 bg-[#D8F3DC] text-[#2D6A4F] px-2.5 py-0.5 rounded-full text-[11px] font-bold border border-[#B7E4C7]">
+                            <span className="material-symbols-outlined text-[13px]">payments</span>
+                            Cash Settled
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 bg-[#FEF3C7] text-[#B45309] px-2.5 py-0.5 rounded-full text-[11px] font-bold border border-[#FDE68A]">
+                            <span className="material-symbols-outlined text-[13px]">payments</span>
+                            Collect COD
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="space-y-2 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[#71594D]">Order Total</span>
+                          <span className="font-mono font-bold text-[#1D1B19]">
+                            {Math.round(selectedOrder.grandTotal || 0).toLocaleString("vi-VN")} VND
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[#71594D]">Reference</span>
+                          <span className="font-mono font-semibold text-[#1D1B19]">{cleanTxRef}</span>
+                        </div>
+                        <div className="pt-2 border-t border-[#7A3E2D]/15 flex items-center justify-between gap-2">
+                          <span className="font-bold text-[#4C0816]">COD Due at Handover</span>
+                          <span className="font-mono text-base font-bold text-[#4C0816]">
+                            {isCodPending ? Math.round(selectedOrder.codAmount).toLocaleString("vi-VN") : "0"} VND
+                          </span>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
 
-            {/* Settlement Ledger & Driver Dispatch Box */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 bg-surface-container-high rounded-xl border border-[#7A3E2D]/20 mb-3">
-              <div className="flex flex-col justify-between">
-                <div>
-                  <span className="font-label-md text-secondary uppercase text-[11px] tracking-wider font-bold block mb-1">
-                    Financial Settlement &amp; COD State
-                  </span>
-                  <div className="flex items-center gap-2 mt-1">
-                    {selectedOrder.paymentState === "PAID_VIETQR" ? (
-                      <span className="inline-flex items-center gap-1 bg-[#D8F3DC] text-[#2D6A4F] px-2.5 py-0.5 rounded-full text-xs font-bold border border-[#B7E4C7]">
-                        <span className="material-symbols-outlined text-[14px]">account_balance</span> Paid (VietQR)
-                      </span>
-                    ) : selectedOrder.paymentState === "PAID_CASH" ? (
-                      <span className="inline-flex items-center gap-1 bg-[#D8F3DC] text-[#2D6A4F] px-2.5 py-0.5 rounded-full text-xs font-bold border border-[#B7E4C7]">
-                        <span className="material-symbols-outlined text-[14px]">payments</span> Cash / COD Settled
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 bg-[#FEF3C7] text-[#B45309] px-2.5 py-0.5 rounded-full text-xs font-bold border border-[#FDE68A]">
-                        <span className="material-symbols-outlined text-[14px]">payments</span> Cash on Delivery Pending
-                      </span>
-                    )}
-                  </div>
-                  <p className="font-mono text-xs text-on-surface mt-2">
-                    Ref / TxID: <span className="font-bold">{selectedOrder.prepaidTxId}</span>
-                  </p>
-                </div>
-                <div className="mt-3 pt-3 border-t border-[#7A3E2D]/20 flex items-center justify-between">
-                  <span className="text-xs text-secondary font-semibold">COD Collection Due:</span>
-                  <span className="font-price-numeric text-primary-container text-base font-bold">
-                    {selectedOrder.paymentState === "COD_PENDING" ? Math.round(selectedOrder.codAmount).toLocaleString("vi-VN") : "0"} VND
+              {/* Clean Single-Line Pinned Footer */}
+              <div className="shrink-0 px-6 py-4 border-t border-[#7A3E2D]/15 bg-white flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-xs text-[#71594D]">
+                  <span className="material-symbols-outlined text-[16px] text-[#4C0816]">badge</span>
+                  <span>
+                    Handled by <strong className="text-[#1D1B19]">{salesStaffName}</strong> ({salesStationCode})
                   </span>
                 </div>
-              </div>
-
-              <div className="flex flex-col justify-between border-t md:border-t-0 md:border-l border-[#7A3E2D]/20 pt-3 md:pt-0 md:pl-4">
-                <div>
-                  <span className="font-label-md text-secondary uppercase text-[11px] tracking-wider font-bold block mb-1">
-                    Fulfillment &amp; Dispatch Logistics
-                  </span>
-                  <div className="flex items-center gap-2 mt-1">
-                    <span className="inline-flex items-center gap-1 bg-[#D8F3DC] text-[#2D6A4F] px-2.5 py-0.5 rounded-full text-xs font-bold border border-[#B7E4C7]">
-                      <span className="material-symbols-outlined text-[14px]">local_shipping</span> {selectedOrder.deliveryType}
-                    </span>
-                    <span className="text-[11px] font-mono font-bold text-[#4C0816]">
-                      {selectedOrder.orderStatus}
-                    </span>
-                  </div>
-                  <p className="font-body-md text-xs text-on-surface mt-2">
-                    Destination: <span className="font-semibold">{selectedOrder.deliveryAddress}</span>
-                  </p>
-                  <p className="font-body-md text-xs text-on-surface mt-1">
-                    Inscription: <span className="font-semibold">{selectedOrder.letteringText}</span>
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            </div>
-
-            {/* Master Action CTAs in Modal - Fixed Pinned Footer */}
-            <div className="shrink-0 pt-3 border-t border-[#7A3E2D]/20 bg-white flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-xs text-secondary">
-                <span className="material-symbols-outlined text-[16px] text-tertiary-fixed-dim">verified</span>
-                <span>
-                  Staff: <strong className="text-on-surface">{salesStaffName} ({salesStationCode})</strong> • Prepared by {selectedOrder.chefName}
-                </span>
-              </div>
-              <div className="flex items-center gap-3">
-                <Link
-                  href={`/sales/delivery-note/${selectedOrder.id}`}
-                  className="border-2 border-[#7A3E2D] text-[#7A3E2D] font-bold h-9 px-4 rounded-full hover:bg-surface-container text-xs flex items-center justify-center gap-2 transition-colors"
-                >
-                  <span className="material-symbols-outlined text-[18px]">print</span>
-                  <span>Print A5 Box Delivery Slip</span>
-                </Link>
-                {selectedOrder.orderStatus === "COMPLETED" || selectedOrder.orderStatus === "DELIVERED" ? (
-                  <span className="bg-[#D8F3DC] text-[#2D6A4F] font-bold h-9 px-5 rounded-full text-xs flex items-center justify-center gap-1.5 border border-[#B7E4C7]">
-                    <span className="material-symbols-outlined text-[16px]">task_alt</span>
-                    <span>Delivery Completed</span>
-                  </span>
-                ) : (
-                  <button
-                    disabled={submitting}
-                    onClick={handleConfirmHandoff}
-                    className="bg-[#4C0816] hover:bg-[#58111A] disabled:opacity-60 text-white font-bold h-9 px-5 rounded-full shadow-xs text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
-                    type="button"
+                <div className="flex items-center justify-end gap-2.5 flex-wrap">
+                  <Link
+                    href={`/sales/delivery-note/${selectedOrder.id}`}
+                    className="border border-[#7A3E2D]/40 text-[#4C0816] font-bold h-10 px-4 rounded-full hover:bg-[#FFF8F4] text-xs inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
                   >
-                    <span>
-                      {submitting
-                        ? "Processing..."
-                        : selectedOrder.paymentState === "COD_PENDING" && selectedOrder.codAmount > 0
-                        ? `Collect ${Math.round(selectedOrder.codAmount).toLocaleString("vi-VN")} đ & Complete Order`
-                        : "Confirm Handoff & Complete Order"}
+                    <span className="material-symbols-outlined text-[17px]">print</span>
+                    <span>Print Delivery Slip</span>
+                  </Link>
+                  {isCompleted ? (
+                    <span className="bg-[#D8F3DC] text-[#2D6A4F] font-bold h-10 px-5 rounded-full text-xs inline-flex items-center justify-center gap-1.5 border border-[#B7E4C7] whitespace-nowrap">
+                      <span className="material-symbols-outlined text-[16px]">task_alt</span>
+                      <span>Delivery Completed</span>
                     </span>
-                    <span className="material-symbols-outlined text-[18px]">done_all</span>
-                  </button>
-                )}
+                  ) : (
+                    <button
+                      disabled={submitting}
+                      onClick={handleConfirmHandoff}
+                      className="bg-[#4C0816] hover:bg-[#280006] disabled:opacity-60 text-white font-bold h-10 px-5 rounded-full shadow-xs text-xs inline-flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap"
+                      type="button"
+                    >
+                      <span>
+                        {submitting
+                          ? "Processing..."
+                          : isCodPending && selectedOrder.codAmount > 0
+                          ? `Collect ${Math.round(selectedOrder.codAmount).toLocaleString("vi-VN")} đ & Complete`
+                          : "Confirm Handoff & Complete Order"}
+                      </span>
+                      <span className="material-symbols-outlined text-[17px]">done_all</span>
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Atelier Protocol Footer Note */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-secondary pb-4 px-2">
