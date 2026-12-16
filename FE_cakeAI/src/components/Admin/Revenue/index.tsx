@@ -142,20 +142,20 @@ export default function AdminRevenueView() {
   const channelMeta = (ch: SettledOrderRecord["channel"]) => {
     if (ch === "BESPOKE_STUDIO") {
       return {
-        label: "Bespoke 2D Studio",
+        label: "Custom Studio",
         bg: "bg-[#4C0816]/10",
         text: "text-[#4C0816]",
       };
     }
     if (ch === "COUNTER_POS") {
       return {
-        label: "Counter Walk-In",
+        label: "Counter Checkout",
         bg: "bg-[#2D6A4F]/10",
         text: "text-[#2D6A4F]",
       };
     }
     return {
-      label: "Signature Catalog",
+      label: "Cake Menu",
       bg: "bg-[#B45309]/10",
       text: "text-[#B45309]",
     };
@@ -279,7 +279,7 @@ export default function AdminRevenueView() {
           <article className="bg-white rounded-xl border border-[#7A3E2D]/40 p-4 flex flex-col justify-between shadow-2xs">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] uppercase tracking-wider text-[#71594D] font-bold">
-                Gross Settled Revenue
+                Total Revenue
               </span>
               <span className="bg-[#D8F3DC] text-[#2D6A4F] text-[10px] font-bold px-2 py-0.5 rounded">
                 {settledCount} Orders
@@ -289,7 +289,7 @@ export default function AdminRevenueView() {
               {grossRev.toLocaleString("vi-VN")} <span className="text-xs font-sans text-[#71594D]">₫</span>
             </div>
             <div className="pt-2 mt-2 border-t border-[#7A3E2D]/10 text-[11px] text-[#71594D] flex items-center justify-between">
-              <span>Verified DB Total</span>
+              <span>All paid &amp; active orders</span>
               <span className="font-mono font-bold text-[#2D6A4F]">Live</span>
             </div>
           </article>
@@ -300,21 +300,21 @@ export default function AdminRevenueView() {
                 Average Order Value
               </span>
               <span className="bg-[#FEF3C7] text-[#92400E] text-[10px] font-bold px-2 py-0.5 rounded">
-                AOV
+                Per Order
               </span>
             </div>
             <div className="mt-2 font-headline text-2xl font-bold text-[#4C0816]">
               {aov.toLocaleString("vi-VN")} <span className="text-xs font-sans text-[#71594D]">₫</span>
             </div>
             <div className="pt-2 mt-2 border-t border-[#7A3E2D]/10 text-[11px] text-[#71594D]">
-              Across {settledCount} paid &amp; active orders
+              Average across {settledCount} orders
             </div>
           </article>
 
           <article className="bg-white rounded-xl border border-[#7A3E2D]/40 p-4 flex flex-col justify-between shadow-2xs">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] uppercase tracking-wider text-[#71594D] font-bold">
-                Bespoke 2D Studio
+                Custom Studio
               </span>
               <span className="bg-[#EDCDBE] text-[#4C0816] text-[10px] font-bold px-2 py-0.5 rounded">
                 {data?.bespoke_count || 0} Custom
@@ -331,10 +331,10 @@ export default function AdminRevenueView() {
           <article className="bg-white rounded-xl border border-[#7A3E2D]/40 p-4 flex flex-col justify-between shadow-2xs">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] uppercase tracking-wider text-[#71594D] font-bold">
-                Signature Catalog
+                Cake Menu
               </span>
               <span className="bg-[#FEF3C7] text-[#B45309] text-[10px] font-bold px-2 py-0.5 rounded">
-                {data?.catalog_count || 0} Catalog
+                {data?.catalog_count || 0} Menu
               </span>
             </div>
             <div className="mt-2 font-headline text-2xl font-bold text-[#B45309]">
@@ -354,7 +354,7 @@ export default function AdminRevenueView() {
                   Weekly Revenue Progression (Million VND)
                 </h2>
                 <p className="text-[11px] text-[#71594D]">
-                  Bespoke 2D Studio vs Signature Catalog orders grouped by week of month.
+                  Custom Studio vs Cake Menu orders grouped by week of month.
                 </p>
               </div>
               <span className="text-[11px] font-bold text-[#4C0816] font-mono bg-[#FFF8F4] px-2.5 py-1 rounded-lg border border-[#7A3E2D]/20">
@@ -387,8 +387,8 @@ export default function AdminRevenueView() {
                       }}
                     />
                     <Legend wrapperStyle={{ fontSize: "11px", paddingTop: "4px" }} />
-                    <Bar dataKey="bespokeRevenue" name="Bespoke 2D Studio (M ₫)" stackId="a" fill="#4C0816" radius={[0, 0, 0, 0]} />
-                    <Bar dataKey="catalogRevenue" name="Signature Catalog (M ₫)" stackId="a" fill="#B45309" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="bespokeRevenue" name="Custom Studio (M ₫)" stackId="a" fill="#4C0816" radius={[0, 0, 0, 0]} />
+                    <Bar dataKey="catalogRevenue" name="Cake Menu (M ₫)" stackId="a" fill="#B45309" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               )}

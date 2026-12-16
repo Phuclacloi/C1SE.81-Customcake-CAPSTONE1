@@ -3226,9 +3226,9 @@ def get_sales_revenue_overview(time_range: Optional[str] = "TODAY"):
                 f"""
                 SELECT
                     CASE
-                        WHEN UPPER(COALESCE(o.fulfillment_type, '')) LIKE '%COUNTER%' OR o.order_code LIKE '%POS-%' THEN 'Counter Walk-in POS'
-                        WHEN o.blueprint_id IS NOT NULL THEN 'Custom 2D AI Studio'
-                        ELSE 'Menu Cake Catalog'
+                        WHEN UPPER(COALESCE(o.fulfillment_type, '')) LIKE '%COUNTER%' OR o.order_code LIKE '%POS-%' THEN 'Counter Checkout'
+                        WHEN o.blueprint_id IS NOT NULL THEN 'Custom Studio'
+                        ELSE 'Cake Menu'
                     END as channel,
                     COUNT(DISTINCT p.payment_id) as orders,
                     COALESCE(SUM(p.amount), 0) as revenue
@@ -3244,9 +3244,9 @@ def get_sales_revenue_overview(time_range: Optional[str] = "TODAY"):
             ch_rows = {r["channel"]: {"revenue": float(r["revenue"] or 0), "orders": int(r["orders"] or 0)} for r in cur.fetchall()}
 
             channel_defs = [
-                ("Custom 2D AI Studio", "#4C0816", "bg-[#4C0816]", "palette"),
-                ("Menu Cake Catalog", "#B45309", "bg-[#B45309]", "menu_book"),
-                ("Counter Walk-in POS", "#C9A45C", "bg-[#C9A45C]", "point_of_sale"),
+                ("Custom Studio", "#4C0816", "bg-[#4C0816]", "palette"),
+                ("Cake Menu", "#B45309", "bg-[#B45309]", "menu_book"),
+                ("Counter Checkout", "#C9A45C", "bg-[#C9A45C]", "point_of_sale"),
             ]
             channel_metrics = []
             for cname, color, bar_color, icon in channel_defs:
@@ -3372,11 +3372,11 @@ def get_sales_revenue_overview(time_range: Optional[str] = "TODAY"):
     transactions = []
     for r in tx_rows:
         if "COUNTER" in str(r.get("fulfillment_type") or "").upper() or "POS-" in str(r["order_code"]).upper():
-            ch_name = "Counter Walk-in POS"
+            ch_name = "Counter Checkout"
         elif r.get("blueprint_id") is not None:
-            ch_name = "Custom 2D AI Studio"
+            ch_name = "Custom Studio"
         else:
-            ch_name = "Menu Cake Catalog"
+            ch_name = "Cake Menu"
 
         customer_name = r["customer_name"] or "Atelier Customer"
         if r.get("delivery_address_snapshot") and " - " in r["delivery_address_snapshot"]:
