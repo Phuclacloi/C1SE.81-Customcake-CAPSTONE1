@@ -71,8 +71,12 @@ export default function StaffLoginView() {
       `Authenticated as ${result.staff.fullName} [${result.staff.roleCode}]. Opening workstation...`
     );
     setTimeout(() => {
-      router.push(destination);
-    }, 350);
+      if (typeof window !== "undefined") {
+        window.location.assign(destination);
+      } else {
+        router.push(destination);
+      }
+    }, 200);
   };
 
   return (
@@ -256,21 +260,24 @@ export default function StaffLoginView() {
                     (Sign Out)
                   </button>
                 </div>
-                <Link
-                  href={
-                    currentStaff.role === "ADMIN"
-                      ? "/admin/dashboard"
-                      : currentStaff.role === "SALES_STAFF"
-                      ? "/sales/dashboard"
-                      : currentStaff.role === "KITCHEN_STAFF"
-                      ? "/kitchen/board"
-                      : "/decorator/board"
-                  }
-                  className="text-xs text-[#4C0816] font-bold hover:underline shrink-0 ml-2 inline-flex items-center gap-0.5"
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target =
+                      currentStaff.role === "ADMIN"
+                        ? "/admin/dashboard"
+                        : currentStaff.role === "SALES_STAFF"
+                        ? "/sales/dashboard"
+                        : currentStaff.role === "KITCHEN_STAFF"
+                        ? "/kitchen/board"
+                        : "/decorator/board";
+                    window.location.assign(target);
+                  }}
+                  className="text-xs text-[#4C0816] font-bold hover:underline shrink-0 ml-2 inline-flex items-center gap-0.5 cursor-pointer"
                 >
                   <span>Enter</span>
                   <Icon name="north_east" className="text-[12px]" />
-                </Link>
+                </button>
               </>
             ) : (
               <div className="flex items-center gap-1.5 text-xs text-[#71594D] mx-auto">
