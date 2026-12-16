@@ -17,13 +17,6 @@ interface OptionPanelProps {
   readonly onShowToast: (msg: string) => void;
 }
 
-interface PipelineStage {
-  step: string;
-  title: string;
-  detail: string;
-  icon: string;
-}
-
 const OPTION_DETAILS: Record<
   StudioOptionKey,
   {
@@ -52,108 +45,13 @@ const OPTION_DETAILS: Record<
   },
 };
 
-function getPipelineStages(
-  option: StudioOptionKey,
-  summary?: StudioOverviewSummary
-): PipelineStage[] {
-  const llm = summary?.llm_model || "Configured Primary LLM";
-  const img = summary?.image_model || "Configured Image Model";
-
-  if (option === "form") {
-    return [
-      {
-        step: "01",
-        title: "Structured Atelier Inputs",
-        detail: "Occasion, tier count, diameter, sponge & frosting palette",
-        icon: "tune",
-      },
-      {
-        step: "02",
-        title: "OKF Policy Gate & Physics RQ3",
-        detail: "Confectionery scope check + structural tier stability rules",
-        icon: "shield",
-      },
-      {
-        step: "03",
-        title: "Concept Image Synthesis",
-        detail: `2D visual rendering via ${img}`,
-        icon: "image",
-      },
-      {
-        step: "04",
-        title: "Blueprint & Pricing Ledger",
-        detail: "Persisted to design_blueprints & itemized price breakdown",
-        icon: "receipt_long",
-      },
-    ];
-  }
-
-  if (option === "voice") {
-    return [
-      {
-        step: "01",
-        title: "PhoWhisper STT Transcription",
-        detail: "Vietnamese/English audio converted to prompt text on Port 8001",
-        icon: "record_voice_over",
-      },
-      {
-        step: "02",
-        title: "OKF Scope Gate & NLP Extraction",
-        detail: `Structured spec parsing via ${llm}`,
-        icon: "psychology",
-      },
-      {
-        step: "03",
-        title: "Physics RQ3 Validation",
-        detail: "Tier diameter ratio & topping weight feasibility check",
-        icon: "architecture",
-      },
-      {
-        step: "04",
-        title: "Concept Image Synthesis",
-        detail: `Photorealistic cake draft via ${img}`,
-        icon: "image",
-      },
-    ];
-  }
-
-  return [
-    {
-      step: "01",
-      title: "2D Canvas Capture",
-      detail: "Freehand 2D canvas layout + silhouette snapshot",
-      icon: "draw",
-    },
-    {
-      step: "02",
-      title: "Sketch Recognizability + RAG",
-      detail: "Sketch clarity check + CLIP visual reference grounding",
-      icon: "saved_search",
-    },
-    {
-      step: "03",
-      title: "OKF Policy Gate & Physics RQ3",
-      detail: "Bakery policy filter & structural tier proportions",
-      icon: "shield",
-    },
-    {
-      step: "04",
-      title: "Concept Image Synthesis",
-      detail: `Sketch-conditioned 2D render via ${img}`,
-      icon: "image",
-    },
-  ];
-}
-
 export default function OptionPanel({
   option,
   optionStats,
-  summary,
   onOptionUpdated,
   onShowToast,
 }: OptionPanelProps) {
   const meta = OPTION_DETAILS[option];
-  const pipelineStages = getPipelineStages(option, summary);
 
   const [enabled, setEnabled] = useState<boolean>(optionStats?.enabled ?? true);
   const [dailyLimit, setDailyLimit] = useState<number>(
@@ -317,43 +215,7 @@ export default function OptionPanel({
         </div>
       </form>
 
-      {/* 2. Static Pipeline Stepper */}
-      <section className="bg-white rounded-2xl border border-[#7A3E2D]/35 p-5 shadow-sm space-y-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-headline text-base font-bold text-[#4C0816]">
-            Active Execution Pipeline
-          </h3>
-          <span className="text-[11px] font-mono text-[#71594D]">
-            Port 8001 • {summary?.ai_service_online ? "Online" : "Offline"}
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {pipelineStages.map((stage) => (
-            <div
-              key={stage.step}
-              className="rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/20 p-3.5 flex flex-col gap-2"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#4C0816] text-[#FFDEA4]">
-                  Stage {stage.step}
-                </span>
-                <span className="material-symbols-outlined text-[18px] text-[#7A3E2D]">
-                  {stage.icon}
-                </span>
-              </div>
-              <div className="font-bold text-xs text-[#1D1B19]">
-                {stage.title}
-              </div>
-              <p className="text-[11px] text-[#71594D] leading-relaxed">
-                {stage.detail}
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* 3. Option Stats + 4. Top Rejection Reasons */}
+      {/* 2. Option Stats + Top Rejection Reasons */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-3.5">
           <div className="bg-white rounded-xl border border-[#7A3E2D]/35 p-4 shadow-sm flex flex-col justify-between">

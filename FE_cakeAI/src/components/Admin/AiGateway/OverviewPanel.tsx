@@ -28,13 +28,13 @@ const OPTION_META: Record<
   },
   voice: {
     title: "Option 2: Voice & Prompt",
-    subtitle: "PhoWhisper STT + bilingual LLM spec extraction",
+    subtitle: "Vietnamese voice recording & text cake description",
     icon: "mic",
     barColor: "bg-[#7A3E2D]",
   },
   sketch: {
     title: "Option 3: 2D Canvas",
-    subtitle: "Konva freehand sketch + CLIP RAG + concept rendering",
+    subtitle: "Freehand cake drawing & visual concept preview",
     icon: "palette",
     barColor: "bg-[#C9A45C]",
   },

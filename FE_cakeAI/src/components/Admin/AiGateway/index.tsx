@@ -289,27 +289,24 @@ export default function AdminAiStudioView() {
               <div className="bg-white rounded-xl border border-[#7A3E2D]/40 p-4 shadow-sm flex flex-col justify-between">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-[#71594D]">
-                    AI Gateway Endpoint
+                    AI Gateway
                   </span>
                   <span className="material-symbols-outlined text-[18px] text-[#4C0816]">
                     router
                   </span>
                 </div>
-                <div
-                  className="mt-2 font-mono text-sm font-bold text-[#4C0816] truncate"
-                  title={config.proxy_url}
-                >
-                  {config.proxy_url}
+                <div className="mt-2 font-headline text-base font-bold text-[#4C0816]">
+                  9Router Gateway
                 </div>
-                <span className="text-[11px] text-[#71594D] mt-1">
-                  OpenAI-Compatible Gateway
+                <span className="text-[11px] text-[#71594D] truncate mt-1" title={config.proxy_url}>
+                  {config.proxy_url}
                 </span>
               </div>
 
               <div className="bg-white rounded-xl border border-[#7A3E2D]/40 p-4 shadow-sm flex flex-col justify-between">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-[#71594D]">
-                    AI Microservice (Port 8001)
+                    AI Studio Service
                   </span>
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
@@ -321,28 +318,28 @@ export default function AdminAiStudioView() {
                     {config.ai_service_online ? "ONLINE" : "OFFLINE"}
                   </span>
                 </div>
-                <div className="mt-2 font-mono text-sm font-bold text-[#1D1B19]">
-                  {config.ai_microservice_url || "http://127.0.0.1:8001"}
+                <div className="mt-2 font-headline text-base font-bold text-[#1D1B19]">
+                  {config.ai_service_online ? "Ready for Customers" : "Service Paused"}
                 </div>
                 <span className="text-[11px] text-[#71594D] mt-1">
-                  Hot-Reloads on Save
+                  Updates take effect immediately
                 </span>
               </div>
 
               <div className="bg-white rounded-xl border border-[#7A3E2D]/40 p-4 shadow-sm flex flex-col justify-between">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-[#71594D]">
-                    Active Studio Models
+                    Active AI Models
                   </span>
                   <span className="material-symbols-outlined text-[18px] text-[#B45309]">
                     hub
                   </span>
                 </div>
                 <div className="mt-2 font-mono text-xs font-bold text-[#4C0816] truncate">
-                  LLM: {config.llm_model}
+                  Text: {config.llm_model}
                 </div>
                 <span className="text-[11px] text-[#71594D] font-mono truncate mt-0.5">
-                  IMG: {config.image_model}
+                  Image: {config.image_model}
                 </span>
               </div>
             </section>
@@ -361,10 +358,10 @@ export default function AdminAiStudioView() {
                     </div>
                     <div>
                       <h2 className="font-headline text-base font-bold text-[#4C0816]">
-                        AI Gateway &amp; Keys
+                        AI Gateway Settings
                       </h2>
                       <p className="text-[11px] text-[#71594D]">
-                        Saved and synced live to AI Studio.
+                        Applied immediately to Custom Studio.
                       </p>
                     </div>
                   </div>
@@ -376,7 +373,7 @@ export default function AdminAiStudioView() {
                 <div className="space-y-3.5 text-xs">
                   <div className="flex flex-col gap-1">
                     <label className="font-bold text-[#4C0816] uppercase tracking-wider text-[11px]">
-                      Gateway Base Endpoint Address (URL)
+                      Gateway Address (URL)
                     </label>
                     <div className="relative">
                       <input
@@ -389,21 +386,15 @@ export default function AdminAiStudioView() {
                         placeholder="http://127.0.0.1:20128/v1"
                         className="w-full h-10 pl-10 pr-3 rounded-xl border border-[#7A3E2D]/35 bg-[#FFF8F4] font-mono font-bold text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
                       />
-                      <span className="material-symbols-outlined text-[16px] text-[#71594D] absolute left-3 top-1/2 -translate-y-1/2">
+                      <span className="material-symbols-outlined text-[16px] text-[#71594D] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
                         dns
                       </span>
                     </div>
-                    <span className="text-[11px] text-[#71594D]">
-                      Standard local gateway address:{" "}
-                      <code className="font-mono font-bold">
-                        http://127.0.0.1:20128/v1
-                      </code>
-                    </span>
                   </div>
 
                   <div className="flex flex-col gap-1">
                     <label className="font-bold text-[#4C0816] uppercase tracking-wider text-[11px]">
-                      Gateway API Key / Bearer Token
+                      API Key
                     </label>
                     <div className="relative flex items-center">
                       <input
@@ -416,7 +407,7 @@ export default function AdminAiStudioView() {
                         placeholder="sk-9router-..."
                         className="w-full h-10 pl-10 pr-20 rounded-xl border border-[#7A3E2D]/35 bg-[#FFF8F4] font-mono font-bold text-xs text-[#1D1B19] focus:outline-none focus:border-[#4C0816]"
                       />
-                      <span className="material-symbols-outlined text-[16px] text-[#71594D] absolute left-3">
+                      <span className="material-symbols-outlined text-[16px] text-[#71594D] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
                         vpn_key
                       </span>
                       <button
@@ -432,7 +423,7 @@ export default function AdminAiStudioView() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="flex flex-col gap-1">
                       <label className="font-bold text-[#4C0816] uppercase tracking-wider text-[11px]">
-                        Multimodal NLP &amp; Feasibility Model (RQ1/RQ3)
+                        Text &amp; Vision Model
                       </label>
                       <input
                         type="text"
@@ -448,7 +439,7 @@ export default function AdminAiStudioView() {
 
                     <div className="flex flex-col gap-1">
                       <label className="font-bold text-[#4C0816] uppercase tracking-wider text-[11px]">
-                        2D Cake Concept Synthesis Model
+                        2D Cake Image Model
                       </label>
                       <input
                         type="text"
@@ -465,7 +456,7 @@ export default function AdminAiStudioView() {
 
                   <div className="flex flex-col gap-1">
                     <label className="font-bold text-[#4C0816] uppercase tracking-wider text-[11px]">
-                      Fallback NLP Model
+                      Backup Model
                     </label>
                     <input
                       type="text"
@@ -493,9 +484,7 @@ export default function AdminAiStudioView() {
                       save
                     </span>
                     <span>
-                      {saving
-                        ? "Saving & Syncing..."
-                        : "Save & Push to AI Microservice"}
+                      {saving ? "Saving..." : "Save Settings"}
                     </span>
                   </button>
                 </div>
@@ -505,10 +494,10 @@ export default function AdminAiStudioView() {
                 <div className="flex items-center justify-between border-b border-[#7A3E2D]/15 pb-3">
                   <div>
                     <h2 className="font-headline text-base font-bold text-[#4C0816]">
-                      Live Gateway Diagnostic &amp; Model Discovery
+                      Gateway Connection Check
                     </h2>
                     <p className="text-[11px] text-[#71594D]">
-                      Verify connectivity to {config.proxy_url}/models
+                      Check if AI Gateway is turned on and ready.
                     </p>
                   </div>
                   <span className="material-symbols-outlined text-[20px] text-[#2D6A4F]">
@@ -522,10 +511,10 @@ export default function AdminAiStudioView() {
                       router
                     </span>
                     <p className="text-xs font-semibold text-[#4C0816]">
-                      Click &ldquo;Test Gateway Connection&rdquo; to probe the endpoint
+                      Click &ldquo;Test Gateway Connection&rdquo; above
                     </p>
                     <p className="text-[11px] text-[#71594D]">
-                      Verifies round-trip latency, HTTP status, and available model IDs from your gateway instance.
+                      Shows whether the AI Gateway is currently online or offline.
                     </p>
                   </div>
                 ) : (
@@ -542,14 +531,11 @@ export default function AdminAiStudioView() {
                           {testResult.reachable ? "check_circle" : "error"}
                         </span>
                         <span className="font-bold">
-                          {testResult.reachable
-                            ? "Gateway Reachable"
-                            : "Endpoint Unreachable"}
+                          {testResult.reachable ? "Connected & Ready" : "Offline / Disconnected"}
                         </span>
                       </div>
                       <span className="font-mono font-bold">
-                        HTTP {testResult.http_status || "ERR"} •{" "}
-                        {testResult.latency_ms} ms
+                        {testResult.reachable ? `${testResult.latency_ms} ms` : "Offline"}
                       </span>
                     </div>
 
@@ -561,7 +547,7 @@ export default function AdminAiStudioView() {
                       testResult.models_sample.length > 0 && (
                         <div className="flex flex-col gap-1.5">
                           <span className="text-[11px] font-bold uppercase tracking-wider text-[#71594D]">
-                            Discovered Gateway Models (Click to Assign LLM):
+                            Available Models (Click to Select):
                           </span>
                           <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto p-1">
                             {testResult.models_sample.map((m) => (
@@ -573,9 +559,7 @@ export default function AdminAiStudioView() {
                                     ...prev,
                                     llm_model: m,
                                   }));
-                                  showToast(
-                                    `Selected '${m}' as Primary Multimodal LLM.`
-                                  );
+                                  showToast(`Selected '${m}' as Text & Vision Model.`);
                                 }}
                                 className="px-2.5 py-1 rounded-lg bg-[#F3EDE9] hover:bg-[#EDCDBE] text-[#4C0816] font-mono text-[11px] font-bold border border-[#7A3E2D]/20 cursor-pointer"
                               >
@@ -587,23 +571,6 @@ export default function AdminAiStudioView() {
                       )}
                   </div>
                 )}
-
-                <div className="p-3.5 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/20 text-[11px] text-[#544243] space-y-1">
-                  <div className="font-bold text-[#4C0816]">
-                    Architecture Routing Notes:
-                  </div>
-                  <p>
-                    • <strong>Option 1 (Form)</strong>,{" "}
-                    <strong>Option 2 (Voice &amp; Prompt)</strong>, and{" "}
-                    <strong>Option 3 (2D Canvas)</strong> route through the AI
-                    Microservice on Port 8001 to your configured gateway address.
-                  </p>
-                  <p>
-                    • Updating the key or endpoint here immediately updates both
-                    System Settings
-                    and the live AI runtime without restarting containers.
-                  </p>
-                </div>
               </section>
             </div>
           </div>

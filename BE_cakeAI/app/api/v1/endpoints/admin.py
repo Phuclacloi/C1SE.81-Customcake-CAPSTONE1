@@ -2202,25 +2202,14 @@ def test_admin_ai_connection(req: Optional[AiGatewayConfigRequest] = None):
             body = resp.json()
             if isinstance(body, dict) and isinstance(body.get("data"), list):
                 models_found = [str(m.get("id")) for m in body["data"][:12] if m.get("id")]
-            detail_msg = f"Connected to 9Router ({proxy_url}) successfully."
+            detail_msg = "AI Gateway is online and ready."
         else:
-            reachable = True
-            detail_msg = f"9Router endpoint responded with HTTP {resp.status_code}."
-    except Exception:
-        ai_base = settings.AI_SERVICE_URL.rstrip("/")
-        try:
-            ai_resp = httpx.get(f"{ai_base}/api/v1/ai/ai-config", timeout=2.0)
-            status_code = ai_resp.status_code
-            if ai_resp.status_code == 200:
-                reachable = True
-                models_found = [llm_model, image_model, fallback_model]
-                detail_msg = f"AI Microservice ({ai_base}) is online and synced with 9Router config ({proxy_url})."
-            else:
-                reachable = False
-                detail_msg = f"Could not reach {proxy_url} or AI Microservice."
-        except Exception as e:
             reachable = False
-            detail_msg = f"Could not reach {proxy_url}: {str(e)}"
+            detail_msg = f"AI Gateway responded with status {resp.status_code}."
+    except Exception:
+        reachable = False
+        status_code = 0
+        detail_msg = "AI Gateway is currently offline or unreachable. Please turn on 9Router."
 
     latency_ms = round((time.time() - t0) * 1000, 1)
     return ApiResponse.success(
