@@ -712,7 +712,11 @@ export default function TrackOrderView() {
     } catch (err) {
       console.error("Backend tracking error:", err);
       setActiveOrder(null);
-      setErrorMessage("Unable to connect to backend server. Please make sure the backend is running.");
+      setErrorMessage(
+        locale === "vi"
+          ? "Không thể kết nối đến hệ thống tra cứu đơn hàng lúc này. Vui lòng thử lại sau giây lát."
+          : "Unable to reach the order service right now. Please try again in a moment."
+      );
     } finally {
       setIsSearching(false);
       setIsRefreshing(false);
@@ -1434,93 +1438,40 @@ export default function TrackOrderView() {
             </div>
           </div>
 
-          {historyOrders.length > 0 && (
-            <div className="max-w-2xl w-full mx-auto bg-white rounded-2xl p-4 sm:p-5 border border-[#7A3E2D]/20 shadow-xs space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Icon name="history" className="text-[18px] text-[#4C0816]" />
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#4C0816]">
-                    {locale === "vi"
-                      ? "Đơn gần đây của bạn — Nhấn để xem tiến độ"
-                      : "Your Recent Orders — Click to Track Instantly"}
-                  </span>
+          <div
+            className={
+              historyOrders.length > 0
+                ? "w-full max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-start my-auto"
+                : "w-full max-w-lg mx-auto my-auto"
+            }
+          >
+            {/* Track Your Cake Order Card */}
+            <div className={historyOrders.length > 0 ? "lg:col-span-6" : "w-full"}>
+              <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-[0_16px_40px_-6px_rgba(76,8,22,0.08)] border border-[#7A3E2D]/20 relative z-10 space-y-5">
+                {/* Header */}
+                <div className="flex flex-col items-center text-center gap-3">
+                  <div className="w-14 h-14 rounded-full bg-[#F3EDE9] flex items-center justify-center relative shadow-inner">
+                    <Icon name="cake" className="text-[#4C0816] text-[26px]" />
+                    <div className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-[#FDDCCC] flex items-center justify-center shadow-xs">
+                      <Icon name="search" className="text-[#4C0816] text-[14px] font-bold" />
+                    </div>
+                  </div>
+                  <div>
+                    <p className="text-[11px] tracking-widest text-[#71594D] font-bold uppercase mb-1">
+                      {locale === "vi" ? "Tra cứu nhanh tại tiệm" : "Haute Pâtisserie Concierge"}
+                    </p>
+                    <h1 className="font-headline text-2xl sm:text-[26px] leading-tight text-[#4C0816] font-bold">
+                      {t.track.pageTitle}
+                    </h1>
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab("history");
-                    router.replace("/track?tab=history", { scroll: false });
-                  }}
-                  className="text-xs font-bold text-[#4C0816] hover:underline cursor-pointer"
-                >
-                  {t.common.viewAll} ({historyOrders.length}) →
-                </button>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {historyOrders.slice(0, 4).map((item) => {
-                  const statusUi = getStatusAppearance(
-                    item.order_status,
-                    item.is_completed,
-                    item.is_cancelled
-                  );
-                  return (
-                    <button
-                      key={item.order_id}
-                      type="button"
-                      onClick={() => handleOpenOrderFromHistory(item)}
-                      className="text-left p-3 rounded-xl bg-[#FFF8F4] hover:bg-[#F3EDE9] border border-[#7A3E2D]/15 hover:border-[#4C0816]/40 transition-all flex items-center justify-between gap-3 cursor-pointer"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-mono text-xs font-bold text-[#4C0816]">
-                            #{item.order_code.replace(/^#/, "")}
-                          </span>
-                          <span
-                            className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${statusUi.badgeClass}`}
-                          >
-                            {statusUi.label}
-                          </span>
-                        </div>
-                        <p className="text-xs font-semibold text-[#1D1B19] truncate mt-1">
-                          {item.primary_item_name}
-                        </p>
-                      </div>
-                      <Icon name="arrow_forward" className="text-[16px] text-[#4C0816] shrink-0" />
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
 
-          {/* Centered Haute Pâtisserie Concierge Card per Stitch GD-21 */}
-          <div className="max-w-md w-full mx-auto my-auto relative">
-            <div className="bg-white rounded-3xl p-7 sm:p-10 text-center shadow-[0_16px_40px_-6px_rgba(76,8,22,0.08)] border border-[#7A3E2D]/20 relative z-10 space-y-6">
-              {/* Emblem */}
-              <div className="mx-auto w-16 h-16 rounded-full bg-[#F3EDE9] flex items-center justify-center relative shadow-inner">
-                <Icon name="cake" className="text-[#4C0816] text-[28px]" />
-                <div className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-[#FDDCCC] flex items-center justify-center shadow-xs">
-                  <Icon name="search" className="text-[#4C0816] text-[16px] font-bold" />
-                </div>
-              </div>
-
-              {/* Headings */}
-              <div>
-                <p className="text-[11px] tracking-widest text-[#71594D] font-bold uppercase mb-1">
-                  {locale === "vi" ? "Tra cứu nhanh tại tiệm" : "Haute Pâtisserie Concierge"}
-                </p>
-                <h1 className="font-headline text-2xl sm:text-[28px] leading-tight text-[#4C0816] font-bold">
-                  {t.track.pageTitle}
-                </h1>
-              </div>
-
-              {/* Lookup Form */}
-              <form onSubmit={handleLookup} className="flex flex-col text-left space-y-3.5">
-                <div>
-                  <label className="text-xs font-bold tracking-wider text-[#71594D] block mb-1.5 uppercase text-center">
-                    {t.track.orderCodeLabel} *
-                  </label>
-                  <div className="relative">
+                {/* Lookup Form */}
+                <form onSubmit={handleLookup} className="flex flex-col text-left space-y-3.5">
+                  <div>
+                    <label className="text-xs font-bold tracking-wider text-[#71594D] block mb-1.5 uppercase">
+                      {t.track.orderCodeLabel} *
+                    </label>
                     <input
                       type="text"
                       required
@@ -1529,21 +1480,19 @@ export default function TrackOrderView() {
                       value={orderCodeInput}
                       onChange={(e) => setOrderCodeInput(e.target.value.toUpperCase())}
                       placeholder={locale === "vi" ? "vd: CAKE-20261104-0F5A" : "e.g. CAKE-20261104-0F5A"}
-                      className="w-full h-[52px] px-4 rounded-xl bg-white border-2 border-[#7A3E2D]/25 text-lg font-bold tracking-widest text-[#1D1B19] text-center placeholder-[#544243]/50 focus:outline-none focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] transition-all uppercase shadow-inner"
+                      className="w-full h-[50px] px-4 rounded-xl bg-white border-2 border-[#7A3E2D]/25 text-base font-bold tracking-widest text-[#1D1B19] placeholder-[#544243]/50 focus:outline-none focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] transition-all uppercase shadow-inner"
                     />
                   </div>
-                </div>
 
-                <div>
-                  <div className="flex items-center justify-between mb-1.5 px-1">
-                    <label className="text-xs font-bold tracking-wider text-[#71594D] uppercase">
-                      {t.track.phoneLabel} *
-                    </label>
-                    <span className="text-[10px] font-bold text-[#71594D]/70 bg-[#F3EDE9] px-2 py-0.5 rounded-full">
-                      {phoneInput.replace(/\D/g, "").length}/10 {locale === "vi" ? "số" : "digits"}
-                    </span>
-                  </div>
-                  <div className="relative">
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-xs font-bold tracking-wider text-[#71594D] uppercase">
+                        {t.track.phoneLabel} *
+                      </label>
+                      <span className="text-[10px] font-bold text-[#71594D]/70 bg-[#F3EDE9] px-2 py-0.5 rounded-full">
+                        {phoneInput.replace(/\D/g, "").length}/10 {locale === "vi" ? "số" : "digits"}
+                      </span>
+                    </div>
                     <input
                       type="tel"
                       required
@@ -1552,91 +1501,153 @@ export default function TrackOrderView() {
                       value={phoneInput}
                       onChange={(e) => setPhoneInput(e.target.value.replace(/\D/g, "").slice(0, 10))}
                       placeholder={locale === "vi" ? "vd: 0774568612" : "e.g. 0774568612"}
-                      className="w-full h-[50px] px-4 rounded-xl bg-white border-2 border-[#7A3E2D]/25 text-sm font-semibold text-[#1D1B19] text-center placeholder-[#544243]/50 focus:outline-none focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] transition-all shadow-inner tracking-widest"
+                      className="w-full h-[48px] px-4 rounded-xl bg-white border-2 border-[#7A3E2D]/25 text-sm font-semibold text-[#1D1B19] placeholder-[#544243]/50 focus:outline-none focus:border-[#4C0816] focus:ring-1 focus:ring-[#4C0816] transition-all shadow-inner tracking-widest"
                     />
+                    <span className="text-[11px] text-[#544243] mt-1.5 block">
+                      {locale === "vi"
+                        ? "Tìm mã đơn trong email xác nhận hoặc nội dung chuyển khoản VietQR."
+                        : "Find this code in your order confirmation email or VietQR transfer memo."}
+                    </span>
                   </div>
-                  <span className="text-[11px] text-[#544243] text-center mt-1.5 block">
-                    {locale === "vi"
-                      ? "Tìm mã đơn trong email xác nhận hoặc nội dung chuyển khoản VietQR."
-                      : "Find this code in your order confirmation email or VietQR transfer memo."}
-                  </span>
-                </div>
 
-                {errorMessage && (
-                  <div className="p-3.5 rounded-xl bg-[#FFF8F4] border border-[#BA1A1A]/30 text-[#BA1A1A] text-xs font-semibold flex items-center gap-2 animate-in fade-in">
-                    <Icon name="error" className="text-[18px] shrink-0 text-[#BA1A1A]" />
-                    <span>{errorMessage}</span>
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={isSearching}
-                  className="w-full h-[50px] rounded-full bg-[#4C0816] hover:bg-[#280006] text-white font-bold text-sm tracking-wide shadow-md active:translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-75"
-                >
-                  {isSearching ? (
-                    <>
-                      <Icon name="progress_activity" className="text-[18px] animate-spin" />
-                      <span>{locale === "vi" ? "Đang tìm đơn bánh..." : "Retrieving Pâtisserie Ticket..."}</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>{t.track.lookupBtn}</span>
-                      <Icon name="arrow_forward" className="text-[18px]" />
-                    </>
+                  {errorMessage && (
+                    <div className="p-3.5 rounded-xl bg-[#FFF8F4] border border-[#BA1A1A]/30 text-[#BA1A1A] text-xs font-semibold flex items-center gap-2 animate-in fade-in">
+                      <Icon name="error" className="text-[18px] shrink-0 text-[#BA1A1A]" />
+                      <span>{errorMessage}</span>
+                    </div>
                   )}
-                </button>
-              </form>
 
-              {/* Guest Access Chip */}
-              <div>
-                <div className="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-full bg-[#F3EDE9] text-[#4C0816] text-xs font-medium">
-                  <Icon name="lock" className="text-[14px]" />
-                  <span>
-                    {locale === "vi"
-                      ? "Tra cứu trực tiếp • Không cần mã OTP"
-                      : "Direct Guest Access • Zero SMS OTP Required"}
-                  </span>
-                </div>
-              </div>
+                  <button
+                    type="submit"
+                    disabled={isSearching}
+                    className="w-full h-[48px] rounded-full bg-[#4C0816] hover:bg-[#280006] text-white font-bold text-sm tracking-wide shadow-md active:translate-y-0.5 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-75"
+                  >
+                    {isSearching ? (
+                      <>
+                        <Icon name="progress_activity" className="text-[18px] animate-spin" />
+                        <span>{locale === "vi" ? "Đang tìm đơn bánh..." : "Retrieving Pâtisserie Ticket..."}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>{t.track.lookupBtn}</span>
+                        <Icon name="arrow_forward" className="text-[18px]" />
+                      </>
+                    )}
+                  </button>
+                </form>
 
-              {/* Footer Guidance */}
-              <div className="w-full h-px bg-[#7A3E2D]/15"></div>
-              <div className="flex flex-col gap-2.5 text-center text-xs text-[#544243]">
-                <p className="leading-relaxed">
-                  {locale === "vi" ? (
-                    <>
-                      Không tìm thấy mã đơn? Kiểm tra hộp thư đến mục{" "}
-                      <strong className="text-[#1D1B19]">“CustomCakeAI Confirmation”</strong> hoặc gọi{" "}
-                      <a href="tel:0774568612" className="text-[#4C0816] font-bold hover:underline">
-                        0774568612
-                      </a>
-                      .
-                    </>
-                  ) : (
-                    <>
-                      Can&apos;t find your order code? Check email inbox for{" "}
-                      <strong className="text-[#1D1B19]">“CustomCakeAI Confirmation”</strong> or call{" "}
-                      <a href="tel:0774568612" className="text-[#4C0816] font-bold hover:underline">
-                        0774568612
-                      </a>
-                      .
-                    </>
+                {/* Footer Guidance */}
+                <div className="w-full h-px bg-[#7A3E2D]/15" />
+                <div className="flex flex-col gap-2 text-center text-xs text-[#544243]">
+                  <p className="leading-relaxed">
+                    {locale === "vi" ? (
+                      <>
+                        Không tìm thấy mã đơn? Kiểm tra hộp thư đến mục{" "}
+                        <strong className="text-[#1D1B19]">“CustomCakeAI Confirmation”</strong> hoặc gọi{" "}
+                        <a href="tel:0774568612" className="text-[#4C0816] font-bold hover:underline">
+                          0774568612
+                        </a>
+                        .
+                      </>
+                    ) : (
+                      <>
+                        Can&apos;t find your order code? Check email inbox for{" "}
+                        <strong className="text-[#1D1B19]">“CustomCakeAI Confirmation”</strong> or call{" "}
+                        <a href="tel:0774568612" className="text-[#4C0816] font-bold hover:underline">
+                          0774568612
+                        </a>
+                        .
+                      </>
+                    )}
+                  </p>
+                  {!user && (
+                    <Link
+                      href="/signin"
+                      className="inline-flex items-center justify-center gap-1 font-bold text-[#4C0816] hover:underline group"
+                    >
+                      <span>
+                        {locale === "vi"
+                          ? "Đã có tài khoản? Đăng nhập để xem toàn bộ lịch sử đơn"
+                          : "Have an account? Sign In to view full order history"}
+                      </span>
+                      <Icon name="arrow_forward" className="text-[14px] group-hover:translate-x-0.5 transition-transform" />
+                    </Link>
                   )}
-                </p>
-                <Link
-                  href="/signin"
-                  className="inline-flex items-center justify-center gap-1 font-bold text-[#4C0816] hover:underline group"
-                >
-                  <span>
-                    {locale === "vi"
-                      ? "Đã có tài khoản? Đăng nhập để xem toàn bộ lịch sử đơn"
-                      : "Have an account? Sign In to view full order history"}
-                  </span>
-                  <Icon name="arrow_forward" className="text-[14px] group-hover:translate-x-0.5 transition-transform" />
-                </Link>
+                </div>
               </div>
             </div>
+
+            {/* Side-by-Side Recent Orders Panel (when available) */}
+            {historyOrders.length > 0 && (
+              <div className="lg:col-span-6">
+                <div className="bg-white rounded-3xl p-6 sm:p-7 border border-[#7A3E2D]/20 shadow-[0_16px_40px_-6px_rgba(76,8,22,0.06)] space-y-4">
+                  <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#7A3E2D]/15">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-9 h-9 rounded-full bg-[#F3EDE9] flex items-center justify-center text-[#4C0816]">
+                        <Icon name="history" className="text-[18px]" />
+                      </div>
+                      <div>
+                        <h2 className="text-sm font-bold text-[#4C0816]">
+                          {locale === "vi" ? "Đơn hàng gần đây" : "Your Recent Orders"}
+                        </h2>
+                        <p className="text-[11px] text-[#71594D]">
+                          {locale === "vi"
+                            ? "Nhấn vào đơn bất kỳ để xem tiến độ ngay"
+                            : "Select any order to open live tracking"}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab("history");
+                        router.replace("/track?tab=history", { scroll: false });
+                      }}
+                      className="text-xs font-bold text-[#4C0816] hover:underline cursor-pointer whitespace-nowrap"
+                    >
+                      {t.common.viewAll} ({historyOrders.length}) →
+                    </button>
+                  </div>
+
+                  <div className="flex flex-col gap-3">
+                    {historyOrders.slice(0, 5).map((item) => {
+                      const statusUi = getStatusAppearance(
+                        item.order_status,
+                        item.is_completed,
+                        item.is_cancelled
+                      );
+                      return (
+                        <button
+                          key={item.order_id}
+                          type="button"
+                          onClick={() => handleOpenOrderFromHistory(item)}
+                          className="group w-full text-left p-4 rounded-2xl bg-[#FFF8F4] hover:bg-[#F3EDE9] border border-[#7A3E2D]/15 hover:border-[#4C0816]/40 transition-all flex items-center justify-between gap-3 cursor-pointer"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center flex-wrap gap-2">
+                              <span className="font-mono text-xs font-bold text-[#4C0816]">
+                                #{item.order_code.replace(/^#/, "")}
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${statusUi.badgeClass}`}
+                              >
+                                {statusUi.label}
+                              </span>
+                            </div>
+                            <p className="text-sm font-semibold text-[#1D1B19] truncate mt-1.5">
+                              {item.primary_item_name}
+                            </p>
+                          </div>
+                          <div className="w-8 h-8 rounded-full bg-white border border-[#7A3E2D]/15 group-hover:bg-[#4C0816] group-hover:text-white text-[#4C0816] flex items-center justify-center shrink-0 transition-colors">
+                            <Icon name="arrow_forward" className="text-[16px]" />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </main>
