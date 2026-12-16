@@ -469,8 +469,8 @@ export const OrderHandoffRemittance: React.FC = () => {
               <th className="px-4 py-3.5 align-middle whitespace-nowrap">HANDOFF SCHEDULE</th>
               <th className="px-4 py-3.5 align-middle whitespace-nowrap">RECIPIENT</th>
               <th className="px-4 py-3.5 align-middle whitespace-nowrap">FULFILLMENT TYPE</th>
-              <th className="px-4 py-3.5 align-middle whitespace-nowrap">PAYMENT / COD</th>
-              <th className="px-4 py-3.5 align-middle text-right pr-5 whitespace-nowrap">ACTIONS</th>
+              <th className="px-4 py-3.5 align-middle text-center whitespace-nowrap">PAYMENT / COD</th>
+              <th className="px-4 py-3.5 align-middle text-center whitespace-nowrap">ACTIONS</th>
             </tr>
           </thead>
           <tbody>
@@ -542,7 +542,7 @@ export const OrderHandoffRemittance: React.FC = () => {
                       {item.deliveryAddress}
                     </span>
                   </td>
-                  <td className="px-5 py-3.5 align-middle">
+                  <td className="px-4 py-3.5 align-middle text-center">
                     {item.paymentState === "COD_PENDING" && item.codAmount > 0 ? (
                       <span className="inline-flex items-center gap-1 bg-[#FEF3C7] text-[#B45309] font-bold px-3 py-1 rounded-full text-xs whitespace-nowrap border border-[#FDE68A]">
                         <span className="material-symbols-outlined text-[14px]">pending</span> Collect COD: {Math.round(item.codAmount).toLocaleString("vi-VN")} VND
@@ -557,7 +557,7 @@ export const OrderHandoffRemittance: React.FC = () => {
                       </span>
                     )}
                   </td>
-                  <td className="px-5 py-3.5 align-middle text-right pr-6">
+                  <td className="px-4 py-3.5 align-middle text-center">
                     <button
                       type="button"
                       onClick={(e) => {
@@ -565,7 +565,7 @@ export const OrderHandoffRemittance: React.FC = () => {
                         setSelectedOrder(item);
                         setIsInspectOpen(true);
                       }}
-                      className="inline-flex items-center justify-center bg-[#4C0816] hover:bg-[#58111A] text-white font-bold text-xs px-3.5 py-1.5 rounded-full shadow-xs whitespace-nowrap transition-all ml-auto cursor-pointer"
+                      className="inline-flex items-center justify-center bg-[#4C0816] hover:bg-[#58111A] text-white font-bold text-xs px-3.5 py-1.5 rounded-full shadow-xs whitespace-nowrap transition-all cursor-pointer"
                     >
                       <span>Inspect</span>
                     </button>

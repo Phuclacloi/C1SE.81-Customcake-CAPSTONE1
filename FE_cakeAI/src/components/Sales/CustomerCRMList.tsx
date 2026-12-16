@@ -179,11 +179,11 @@ export const CustomerCRMList: React.FC = () => {
             <thead>
               <tr className="bg-[#F3EDE9] text-[#7A3E2D] font-bold text-[10px] uppercase tracking-wider h-9.5 border-b border-[#7A3E2D]/30">
                 <th className="px-3.5 py-2 align-middle">Customer Name</th>
-                <th className="px-3 py-2 align-middle">Auth Method</th>
+                <th className="px-3 py-2 align-middle text-center">Auth Method</th>
                 <th className="px-3 py-2 align-middle">Phone Number</th>
-                <th className="px-3 py-2 align-middle">Total Orders</th>
+                <th className="px-3 py-2 align-middle text-center">Total Orders</th>
                 <th className="px-3 py-2 align-middle">Lifetime Spend</th>
-                <th className="px-3.5 py-2 align-middle text-right pr-4">Actions</th>
+                <th className="px-3.5 py-2 align-middle text-center">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#7A3E2D]/15 text-xs text-[#1D1B19]">
@@ -212,7 +212,7 @@ export const CustomerCRMList: React.FC = () => {
                     </td>
 
                     {/* Auth Provider Tracking Badge */}
-                    <td className="px-3.5 py-1.5 align-middle whitespace-nowrap">
+                    <td className="px-3.5 py-1.5 align-middle text-center whitespace-nowrap">
                       {isGoogle ? (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#E8F0FE] text-[#1A73E8] border border-[#D2E3FC] text-[10px] font-bold shadow-2xs">
                           <span className="material-symbols-outlined text-[13px]">g_mobiledata</span>
@@ -232,7 +232,7 @@ export const CustomerCRMList: React.FC = () => {
                     </td>
 
                     {/* Total Orders */}
-                    <td className="px-4 py-2 align-middle whitespace-nowrap font-bold text-xs text-[#4C0816]">
+                    <td className="px-4 py-2 align-middle text-center whitespace-nowrap font-bold text-xs text-[#4C0816]">
                       {item.totalOrders} {item.totalOrders === 1 ? "Cake" : "Cakes"}
                     </td>
 
@@ -242,7 +242,7 @@ export const CustomerCRMList: React.FC = () => {
                     </td>
 
                     {/* Action Button: Strictly "View" */}
-                    <td className="px-3.5 py-1.5 align-middle text-right whitespace-nowrap pr-4">
+                    <td className="px-3.5 py-1.5 align-middle text-center whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => handleOpenDossier(item)}

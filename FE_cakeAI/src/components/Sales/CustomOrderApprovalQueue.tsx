@@ -454,8 +454,8 @@ export const CustomOrderApprovalQueue: React.FC = () => {
                   <th className="px-3.5 py-3 align-middle text-left font-bold whitespace-nowrap">CUSTOMER</th>
                   <th className="px-2 py-3 align-middle text-center font-bold whitespace-nowrap">SKETCH / ITEM</th>
                   <th className="px-3.5 py-3 align-middle text-left font-bold">CAKE SPECIFICATIONS</th>
-                  <th className="px-3.5 py-3 align-middle text-left font-bold whitespace-nowrap">PAYMENT</th>
-                  <th className="px-4 py-3 align-middle text-right font-bold whitespace-nowrap">DECISION</th>
+                  <th className="px-3.5 py-3 align-middle text-center font-bold whitespace-nowrap">PAYMENT</th>
+                  <th className="px-4 py-3 align-middle text-center font-bold whitespace-nowrap">DECISION</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#7A3E2D]/15 font-body text-xs text-[#1D1B19]">
@@ -602,8 +602,8 @@ export const CustomOrderApprovalQueue: React.FC = () => {
                         </td>
 
                         {/* Payment */}
-                        <td className="px-3 py-3 align-middle whitespace-nowrap">
-                          <div className="flex flex-col gap-0.5 leading-tight">
+                        <td className="px-3 py-3 align-middle text-center whitespace-nowrap">
+                          <div className="flex flex-col items-center gap-0.5 leading-tight">
                             {isOrderCancelled && !isCod ? (
                               <span className="bg-red-50 text-red-700 border border-red-200 text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 shadow-xs whitespace-nowrap w-fit">
                                 <span className="material-symbols-outlined text-[12px]">undo</span>
@@ -642,8 +642,8 @@ export const CustomOrderApprovalQueue: React.FC = () => {
                         </td>
 
                         {/* Decision */}
-                        <td className="px-3.5 py-3 align-middle text-right whitespace-nowrap pr-4">
-                          <div className="inline-flex items-center gap-1.5">
+                        <td className="px-3.5 py-3 align-middle text-center whitespace-nowrap">
+                          <div className="inline-flex items-center justify-center gap-1.5">
                             <Link
                               href={`/sales/feasibility/${order.order_id}`}
                               className="h-7 px-3 rounded-full bg-[#4C0816] text-white text-[11px] font-bold shadow-xs hover:bg-[#280006] transition-all inline-flex items-center justify-center active:scale-95 cursor-pointer whitespace-nowrap"

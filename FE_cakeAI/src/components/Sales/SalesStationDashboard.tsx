@@ -403,8 +403,8 @@ export const SalesStationDashboard: React.FC = () => {
                   <th className="px-4 py-2.5 font-bold whitespace-nowrap">CUSTOMER</th>
                   <th className="px-3 py-2.5 font-bold text-center whitespace-nowrap">2D PREVIEW</th>
                   <th className="px-4 py-2.5 font-bold whitespace-nowrap">DELIVERY SCHEDULE</th>
-                  <th className="px-4 py-2.5 font-bold whitespace-nowrap">PAYMENT STATUS</th>
-                  <th className="px-4 py-2.5 font-bold text-right whitespace-nowrap">STAFF ACTION</th>
+                  <th className="px-4 py-2.5 font-bold text-center whitespace-nowrap">PAYMENT STATUS</th>
+                  <th className="px-4 py-2.5 font-bold text-center whitespace-nowrap">STAFF ACTION</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#7A3E2D]/15 font-body text-xs text-[#1D1B19]">
@@ -500,7 +500,7 @@ export const SalesStationDashboard: React.FC = () => {
                         </td>
 
                         {/* PAYMENT STATUS */}
-                        <td className="px-4 py-3 align-middle whitespace-nowrap">
+                        <td className="px-4 py-3 align-middle text-center whitespace-nowrap">
                           {isCod && !isPaid ? (
                             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] text-[11px] font-bold border border-[#F59E0B]/30 whitespace-nowrap">
                               <span className="material-symbols-outlined text-[13px]">payments</span>
@@ -520,8 +520,8 @@ export const SalesStationDashboard: React.FC = () => {
                         </td>
 
                         {/* STAFF ACTION */}
-                        <td className="px-4 py-3 align-middle text-right whitespace-nowrap">
-                          <div className="inline-flex items-center justify-end gap-2">
+                        <td className="px-4 py-3 align-middle text-center whitespace-nowrap">
+                          <div className="inline-flex items-center justify-center gap-2">
                             <button
                               type="button"
                               disabled={isActioning}
