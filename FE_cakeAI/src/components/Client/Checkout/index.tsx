@@ -3658,26 +3658,13 @@ export default function CheckoutView() {
                 />
               </div>
 
-              {capacityGate && (
-                <div
-                  className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-2 ${
-                    isBlockedByCapacity
-                      ? "bg-[#FFEBEE] border-[#FFCDD2] text-[#B71C1C]"
-                      : "bg-[#F3EDE9] border-[#7A3E2D]/20 text-[#280006]"
-                  }`}
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Icon
-                      name={isBlockedByCapacity ? "block" : "event_available"}
-                      className={`text-[18px] shrink-0 ${
-                        isBlockedByCapacity ? "text-[#B71C1C]" : "text-[#2D6A4F]"
-                      }`}
-                    />
-                    <span className="font-medium leading-snug">{capacityBlockMessage}</span>
-                  </div>
-                  <span className="font-mono font-bold whitespace-nowrap text-[11px]">
-                    {capacityGate.current_active_orders}/{capacityGate.max_capacity}
-                  </span>
+              {capacityGate && isBlockedByCapacity && (
+                <div className="p-3 rounded-xl border text-xs flex items-center gap-2 bg-[#FFEBEE] border-[#FFCDD2] text-[#B71C1C]">
+                  <Icon
+                    name="block"
+                    className="text-[18px] shrink-0 text-[#B71C1C]"
+                  />
+                  <span className="font-medium leading-snug">{capacityBlockMessage}</span>
                 </div>
               )}
 
