@@ -1723,51 +1723,10 @@ export default function TrackOrderView() {
                   {locale === "vi" ? "Đã sao chép!" : "Copied!"}
                 </span>
               )}
-
-              {/* Order Flow Badge */}
-              {isReadyToEat && (
-                <span className="px-2.5 py-0.5 rounded-full bg-[#E0F2F1] text-[#00695C] text-xs font-bold border border-[#00695C]/30 flex items-center gap-1.5">
-                  <Icon name="bolt" className="text-[14px]" />
-                  <span>
-                    {locale === "vi"
-                      ? "Bánh có sẵn tại tủ (3 bước nhanh)"
-                      : "Quick Chill Showcase (3-Step Express)"}
-                  </span>
-                </span>
-              )}
-              {activeOrder.orderFlowType === "MIXED_CONSOLIDATED" && (
-                <span className="px-2.5 py-0.5 rounded-full bg-[#FFF8E1] text-[#B78103] text-xs font-bold border border-[#FFE082] flex items-center gap-1.5">
-                  <Icon name="local_shipping" className="text-[14px]" />
-                  <span>
-                    {locale === "vi"
-                      ? "Đơn gộp (Bánh đặt riêng + Bánh có sẵn)"
-                      : "Consolidated Order (Bespoke Cake + Showcase Treats)"}
-                  </span>
-                </span>
-              )}
-              {(!activeOrder.orderFlowType || activeOrder.orderFlowType === "BESPOKE_PREORDER") && (
-                <span className="px-2.5 py-0.5 rounded-full bg-[#F3EDE9] text-[#4C0816] text-xs font-bold border border-[#4C0816]/20 flex items-center gap-1.5">
-                  <Icon name="palette" className="text-[14px]" />
-                  <span>
-                    {locale === "vi"
-                      ? "Bánh thiết kế riêng (5 bước)"
-                      : "Bespoke Artisan (5-Step Craftsmanship)"}
-                  </span>
-                </span>
-              )}
             </div>
             <h1 className="font-headline text-2xl sm:text-3xl lg:text-4xl font-bold text-[#4C0816] tracking-tight">
               {t.track.statusHeading}
             </h1>
-            <p className="text-xs sm:text-sm text-[#71594D]">
-              {isReadyToEat
-                ? locale === "vi"
-                  ? "Đóng hộp nhanh từ tủ bánh và giao ngay đến bạn."
-                  : "Streamlined boutique showcase packaging and direct courier fulfillment."
-                : locale === "vi"
-                ? "Theo dõi từng bước làm bánh thủ công tại tiệm Đà Nẵng."
-                : "Real-time handcrafted journey orchestrated by Da Nang Master Pâtissiers."}
-            </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 shrink-0">
             <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#4C0816] text-white shadow-sm ring-2 ring-[#4C0816]/20">
@@ -2001,20 +1960,16 @@ export default function TrackOrderView() {
               activeOrder.qaPhotos &&
               (activeOrder.qaPhotos.finishedCakeUrl || activeOrder.qaPhotos.packagedBoxUrl) && (
               <div className="bg-white rounded-2xl p-6 sm:p-8 border border-[#7A3E2D]/20 shadow-sm space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#7A3E2D]/15">
-                  <div>
-                    <h3 className="font-headline text-lg font-bold text-[#4C0816] flex items-center gap-2">
-                      <Icon name="photo_camera" className="text-[20px] text-[#C9A45C]" />
-                      <span>Finished Cake QA Photographic Inspection</span>
-                    </h3>
-                    <p className="text-xs text-[#71594D] mt-0.5">
-                      Photographic evidence captured by our decorator team before ribbon box packaging.
-                    </p>
-                  </div>
-                  <span className="px-3 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] text-xs font-bold border border-[#2D6A4F]/30 inline-flex items-center gap-1.5 self-start sm:self-auto">
-                    <Icon name="verified_user" className="text-[16px]" />
-                    <span>Inspected by Atelier Quality Control</span>
-                  </span>
+                <div className="pb-3 border-b border-[#7A3E2D]/15">
+                  <h3 className="font-headline text-lg font-bold text-[#4C0816] flex items-center gap-2">
+                    <Icon name="photo_camera" className="text-[20px] text-[#C9A45C]" />
+                    <span>{locale === "vi" ? "Ảnh bánh của bạn" : "Your Cake Photos"}</span>
+                  </h3>
+                  <p className="text-xs text-[#71594D] mt-0.5">
+                    {locale === "vi"
+                      ? "Ảnh bánh hoàn thiện và hộp bánh trước khi giao đến bạn."
+                      : "Photos of your finished cake and sealed box before delivery."}
+                  </p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-2">
@@ -2145,28 +2100,38 @@ export default function TrackOrderView() {
               {activeOrder.items && activeOrder.items.length > 0 && (
                 <div className="flex flex-col gap-2.5">
                   <span className="text-xs uppercase tracking-wider text-[#71594D] font-bold">
-                    Order Selection Breakdown ({activeOrder.items.length})
+                    {locale === "vi" ? "Sản phẩm đã đặt" : "Order Items"} ({activeOrder.items.length})
                   </span>
                   <div className="flex flex-col gap-2">
                     {activeOrder.items.map((it, idx) => (
-                      <div key={idx} className="flex items-center justify-between text-xs bg-[#F9F2EE] p-3 rounded-xl border border-[#7A3E2D]/12">
-                        <div className="flex flex-col">
-                          <span className="font-bold text-[#1D1B19]">{it.cakeName} × {it.quantity}</span>
-                          <div className="flex items-center gap-1.5 mt-1">
+                      <div
+                        key={idx}
+                        className="flex items-start justify-between gap-3 text-xs bg-[#F9F2EE] p-3.5 rounded-xl border border-[#7A3E2D]/15"
+                      >
+                        <div className="flex flex-col min-w-0 flex-1 gap-1.5">
+                          <span className="font-bold text-[#1D1B19] leading-snug">
+                            {it.cakeName}
+                          </span>
+                          <div className="flex items-center flex-wrap gap-1.5">
+                            <span className="px-2 py-0.5 rounded-md bg-white border border-[#7A3E2D]/20 font-mono text-[10px] font-bold text-[#4C0816] whitespace-nowrap">
+                              Qty: {it.quantity}
+                            </span>
                             {it.isChilled ? (
-                              <span className="px-2 py-0.5 rounded-full bg-[#E0F2F1] text-[#00695C] text-[10px] font-bold flex items-center gap-1">
+                              <span className="px-2 py-0.5 rounded-full bg-[#E0F2F1] text-[#00695C] text-[10px] font-bold inline-flex items-center gap-1 whitespace-nowrap">
                                 <Icon name="storefront" className="text-[12px]" />
-                                Ready-to-Eat Showcase Item
+                                {locale === "vi" ? "Có sẵn tại tủ" : "Ready to Eat"}
                               </span>
                             ) : (
-                              <span className="px-2 py-0.5 rounded-full bg-[#F3EDE9] text-[#71594D] text-[10px] font-bold flex items-center gap-1">
+                              <span className="px-2 py-0.5 rounded-full bg-white text-[#71594D] border border-[#7A3E2D]/15 text-[10px] font-bold inline-flex items-center gap-1 whitespace-nowrap">
                                 <Icon name="cake" className="text-[12px]" />
-                                Hearth Baked Pre-Order
+                                {locale === "vi" ? "Nướng mới theo đơn" : "Freshly Baked"}
                               </span>
                             )}
                           </div>
                         </div>
-                        <span className="font-bold text-[#4C0816]">{(it.price * it.quantity).toLocaleString("vi-VN")} VND</span>
+                        <span className="font-mono font-bold text-[#4C0816] whitespace-nowrap shrink-0 pt-0.5">
+                          {(it.price * it.quantity).toLocaleString("vi-VN")} VND
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -2242,7 +2207,7 @@ export default function TrackOrderView() {
               {/* Concierge & Quick Actions */}
               <div className="pt-2 flex flex-col gap-3">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-[#71594D]">Atelier Concierge Hotline:</span>
+                  <span className="text-[#71594D]">Hotline:</span>
                   <a href="tel:0774568612" className="font-bold text-[#4C0816] hover:underline font-mono">
                     0774568612
                   </a>
