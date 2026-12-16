@@ -552,7 +552,10 @@ export const SalesStationDashboard: React.FC = () => {
           <div className="px-4 py-2.5 bg-[#F3EDE9] border-t border-[#7A3E2D]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[#71594D] text-xs">
             <div className="flex items-center gap-1.5">
               <span className="material-symbols-outlined text-[15px]">info</span>
-              <span>Showing {filteredOrders.length} pending custom design(s) requiring pastry lead verification</span>
+              <span>
+                {filteredOrders.length}{" "}
+                {filteredOrders.length === 1 ? "order" : "orders"} awaiting review
+              </span>
             </div>
             <div className="flex items-center gap-3">
               <Link className="font-bold text-[#4C0816] hover:underline inline-flex items-center gap-1" href="/sales/approvals">
