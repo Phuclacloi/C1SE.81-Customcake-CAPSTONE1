@@ -67,6 +67,7 @@ export interface SketchCanvasProps {
   frostingColor: PaletteColorOption;
   onFrostingColorChange: (swatch: PaletteColorOption) => void;
   frostingPalette: PaletteColorOption[];
+  frostingPriceMap?: Record<string, number>;
   spongeFlavors: SpongeOption[];
   selectedSponge: SpongeOption;
   onSpongeChange: (sponge: SpongeOption) => void;
@@ -108,6 +109,7 @@ export default function SketchCanvas({
   frostingColor,
   onFrostingColorChange,
   frostingPalette,
+  frostingPriceMap,
   spongeFlavors,
   selectedSponge,
   onSpongeChange,
@@ -815,21 +817,37 @@ export default function SketchCanvas({
 
           {/* 3. Frosting Palette */}
           <div className="bg-white border border-[#E8D8C3] rounded-2xl p-4 shadow-sm space-y-2.5">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-bold text-[#4C0816] uppercase tracking-wider flex items-center gap-1.5">
                 <Icon name="palette" className="text-[15px]" />
                 {locale === "vi" ? "3. Màu kem phủ nền" : "3. Base Frosting Tone"}
               </h3>
-              <span className="text-[11px] font-semibold text-[#7A6363]">{frostingColor.name}</span>
+              <span className="text-[11px] font-semibold text-[#4C0816] tabular-nums">
+                {frostingColor.name}{" "}
+                <span className="text-[#7A6363]">
+                  {(frostingPriceMap?.[frostingColor.name] ?? 0) > 0
+                    ? `(+${(frostingPriceMap?.[frostingColor.name] ?? 0).toLocaleString("vi-VN")}₫)`
+                    : locale === "vi"
+                    ? "(Miễn phí)"
+                    : "(Free)"}
+                </span>
+              </span>
             </div>
             <div className="grid grid-cols-7 gap-2">
               {frostingPalette.map((swatch) => {
                 const isSelected = frostingColor.name === swatch.name;
+                const price = frostingPriceMap?.[swatch.name] ?? 0;
+                const priceText =
+                  price > 0
+                    ? `+${price.toLocaleString("vi-VN")} VND`
+                    : locale === "vi"
+                    ? "Miễn phí (+0 VND)"
+                    : "Standard (+0 VND)";
                 return (
                   <button
                     key={swatch.name}
                     type="button"
-                    title={swatch.name}
+                    title={`${swatch.name} — ${priceText}`}
                     onClick={() => onFrostingColorChange(swatch)}
                     className={`w-7 h-7 rounded-full border transition-transform ${
                       isSelected
@@ -841,6 +859,11 @@ export default function SketchCanvas({
                 );
               })}
             </div>
+            <p className="text-[10px] text-[#7A6363] leading-snug">
+              {locale === "vi"
+                ? `Miễn phí: Butter Cream, Pure White · Pastel (+${(frostingPriceMap?.["Blush Pink"] ?? 5000).toLocaleString("vi-VN")}₫) · Ganache (+${(frostingPriceMap?.["Soft Ganache"] ?? 10000).toLocaleString("vi-VN")}₫)`
+                : `Free: Butter Cream, Pure White · Pastel (+${(frostingPriceMap?.["Blush Pink"] ?? 5000).toLocaleString("vi-VN")}₫) · Ganache (+${(frostingPriceMap?.["Soft Ganache"] ?? 10000).toLocaleString("vi-VN")}₫)`}
+            </p>
           </div>
 
           {!isExpanded && onCancelToStudio && (

@@ -1432,9 +1432,27 @@ export default function StudioView() {
   const spongeSurcharge = liveSpongeMatch
     ? Number(liveSpongeMatch.surchargePrice)
     : selectedSponge.surcharge || 0;
+  const getFrostingPrice = (colorName: string): number => {
+    const clean = (colorName || "").toLowerCase().trim();
+    const liveHit = livePricingMatrix?.frostings?.find(
+      (fr) => fr.name.toLowerCase().trim() === clean
+    );
+    if (liveHit && liveHit.surchargePrice !== undefined) {
+      return Number(liveHit.surchargePrice);
+    }
+    if (clean === "butter cream" || clean === "pure white" || clean === "standard") return 0;
+    if (clean === "soft ganache" || clean === "royal burgundy") return 10000;
+    if (clean === "gold leaf dust") return 15000;
+    return 5000;
+  };
+
+  const frostingPriceMap: Record<string, number> = Object.fromEntries(
+    PASTEL_PALETTE.map((c) => [c.name, getFrostingPrice(c.name)])
+  );
+
   const frostingSurcharge = liveFrostingMatch
     ? Number(liveFrostingMatch.surchargePrice)
-    : 0;
+    : getFrostingPrice(selectedColor.name);
   const baseCakeTotal =
     effectiveSizeBasePrice + tierExtraFee + spongeSurcharge + frostingSurcharge;
   const grandTotalEstimate = baseCakeTotal;
@@ -3177,7 +3195,19 @@ export default function StudioView() {
                   setSketchFrostingColor(found);
                 }}
                 frostingPalette={PASTEL_PALETTE}
-                spongeFlavors={SPONGE_FLAVORS}
+                frostingPriceMap={frostingPriceMap}
+                spongeFlavors={SPONGE_FLAVORS.map((sp) => {
+                  const liveSp = livePricingMatrix?.sponges?.find(
+                    (s) => s.name.toLowerCase() === sp.name.toLowerCase()
+                  );
+                  return {
+                    ...sp,
+                    surcharge:
+                      liveSp?.surchargePrice !== undefined
+                        ? Number(liveSp.surchargePrice)
+                        : sp.surcharge,
+                  };
+                })}
                 selectedSponge={selectedSponge}
                 onSpongeChange={(sp) => {
                   const found = SPONGE_FLAVORS.find((item) => item.id === sp.id);
@@ -3372,60 +3402,80 @@ export default function StudioView() {
                       <span className="text-[11px] font-bold text-[#4C0816]">
                         {locale === "vi" ? COLOR_VI[selectedColor.name] ?? selectedColor.name : selectedColor.name}
                       </span>
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-[#4C0816]/8 text-[#4C0816] tabular-nums">
+                        {frostingSurcharge > 0
+                          ? `+${frostingSurcharge.toLocaleString("vi-VN")}₫`
+                          : locale === "vi"
+                          ? "Miễn phí"
+                          : "Free"}
+                      </span>
                     </div>
                   </div>
 
                   
-                  <div className="p-3 rounded-2xl bg-[#FFF8F4] border border-[#7A3E2D]/20 flex flex-wrap items-center gap-2">
-                    {PASTEL_PALETTE.map((swatch) => {
-                      const isSelected = selectedColor.hex.toLowerCase() === swatch.hex.toLowerCase();
-                      const swatchLabel = locale === "vi" ? COLOR_VI[swatch.name] ?? swatch.name : swatch.name;
-                      return (
-                        <button
-                          key={swatch.name}
-                          type="button"
-                          onClick={() => setSelectedColor(swatch)}
-                          title={`${swatchLabel} (${swatch.hex})`}
-                          className={`relative w-8 h-8 rounded-full transition-all flex items-center justify-center cursor-pointer ${
-                            swatch.border ? "border border-[#7A3E2D]/30" : "border border-black/5"
-                          } ${
-                            isSelected
-                              ? "ring-2 ring-[#4C0816] ring-offset-2 scale-110 shadow-sm z-10"
-                              : "hover:scale-105 hover:shadow-xs opacity-90 hover:opacity-100"
-                          }`}
-                          style={{ backgroundColor: swatch.hex }}
-                        >
-                          {isSelected && (
-                            <Icon
-                              name="check"
-                              className={`text-[15px] font-bold ${
-                                swatch.textColor === "#ffffff" ? "text-white" : "text-[#4C0816]"
-                              }`}
-                            />
-                          )}
-                        </button>
-                      );
-                    })}
+                  <div className="p-3 rounded-2xl bg-[#FFF8F4] border border-[#7A3E2D]/20 space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {PASTEL_PALETTE.map((swatch) => {
+                        const isSelected = selectedColor.hex.toLowerCase() === swatch.hex.toLowerCase();
+                        const swatchLabel = locale === "vi" ? COLOR_VI[swatch.name] ?? swatch.name : swatch.name;
+                        const swPrice = getFrostingPrice(swatch.name);
+                        const priceTag =
+                          swPrice > 0
+                            ? `+${swPrice.toLocaleString("vi-VN")} VND`
+                            : locale === "vi"
+                            ? "Miễn phí (+0 VND)"
+                            : "Standard (+0 VND)";
+                        return (
+                          <button
+                            key={swatch.name}
+                            type="button"
+                            onClick={() => setSelectedColor(swatch)}
+                            title={`${swatchLabel} — ${priceTag}`}
+                            className={`relative w-8 h-8 rounded-full transition-all flex items-center justify-center cursor-pointer ${
+                              swatch.border ? "border border-[#7A3E2D]/30" : "border border-black/5"
+                            } ${
+                              isSelected
+                                ? "ring-2 ring-[#4C0816] ring-offset-2 scale-110 shadow-sm z-10"
+                                : "hover:scale-105 hover:shadow-xs opacity-90 hover:opacity-100"
+                            }`}
+                            style={{ backgroundColor: swatch.hex }}
+                          >
+                            {isSelected && (
+                              <Icon
+                                name="check"
+                                className={`text-[15px] font-bold ${
+                                  swatch.textColor === "#ffffff" ? "text-white" : "text-[#4C0816]"
+                                }`}
+                              />
+                            )}
+                          </button>
+                        );
+                      })}
 
-                    
-                    <label
-                      title={locale === "vi" ? "Chọn màu tùy ý..." : "Custom shade picker..."}
-                      className="relative w-8 h-8 rounded-full border border-dashed border-[#7A3E2D]/40 bg-white hover:border-[#4C0816] hover:bg-[#F3EDE9] flex items-center justify-center cursor-pointer transition-all hover:scale-105"
-                    >
-                      <input
-                        type="color"
-                        value={selectedColor.hex}
-                        onChange={(e) =>
-                          setSelectedColor({
-                            name: "Custom Pastel",
-                            hex: e.target.value,
-                            dotColor: e.target.value,
-                          })
-                        }
-                        className="sr-only"
-                      />
-                      <Icon name="palette" className="text-[16px] text-[#4C0816]" />
-                    </label>
+                      <label
+                        title={locale === "vi" ? "Chọn màu tùy ý (+5.000 VND)" : "Custom shade picker (+5.000 VND)"}
+                        className="relative w-8 h-8 rounded-full border border-dashed border-[#7A3E2D]/40 bg-white hover:border-[#4C0816] hover:bg-[#F3EDE9] flex items-center justify-center cursor-pointer transition-all hover:scale-105"
+                      >
+                        <input
+                          type="color"
+                          value={selectedColor.hex}
+                          onChange={(e) =>
+                            setSelectedColor({
+                              name: "Custom Pastel",
+                              hex: e.target.value,
+                              dotColor: e.target.value,
+                            })
+                          }
+                          className="sr-only"
+                        />
+                        <Icon name="palette" className="text-[16px] text-[#4C0816]" />
+                      </label>
+                    </div>
+                    <p className="text-[11px] text-[#71594D] leading-snug">
+                      {locale === "vi"
+                        ? `Chuẩn (+0₫): Kem bơ, Trắng tinh · Màu pastel (+${getFrostingPrice("Blush Pink").toLocaleString("vi-VN")}₫) · Sô-cô-la Ganache (+${getFrostingPrice("Soft Ganache").toLocaleString("vi-VN")}₫)`
+                        : `Standard (+0₫): Butter Cream, Pure White · Pastel tones (+${getFrostingPrice("Blush Pink").toLocaleString("vi-VN")}₫) · Soft Ganache (+${getFrostingPrice("Soft Ganache").toLocaleString("vi-VN")}₫)`}
+                    </p>
                   </div>
                 </div>
 
@@ -4152,50 +4202,94 @@ export default function StudioView() {
               </div>
 
               
-              <div className="flex items-center justify-between p-3.5 bg-white rounded-xl shadow-xs">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center">
-                    <Icon name="palette" className="text-[18px]" />
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-xs font-semibold text-[#71594D]">
-                      {locale === "vi" ? "Màu kem phủ" : "Artisanal Frosting"}
-                    </span>
-                    {isFrostingFromPrompt && (
-                      <span className="px-2 py-0.5 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/20 text-[10px] font-medium text-[#71594D]">
-                        {t.studio.fromYourDescriptionTag}
+              <div className="p-3.5 bg-white rounded-xl shadow-xs space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-full bg-[#fddccc] text-[#4C0816] flex items-center justify-center shrink-0">
+                      <Icon name="palette" className="text-[18px]" />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-semibold text-[#71594D]">
+                        {locale === "vi" ? "Màu kem phủ" : "Artisanal Frosting"}
                       </span>
-                    )}
+                      {isFrostingFromPrompt && (
+                        <span className="px-2 py-0.5 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/20 text-[10px] font-medium text-[#71594D]">
+                          {t.studio.fromYourDescriptionTag}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFF8F4] border border-[#7A3E2D]/25">
+                    <span
+                      className="w-3.5 h-3.5 rounded-full border border-[#7A3E2D]/35 shrink-0"
+                      style={{ backgroundColor: selectedColor.dotColor }}
+                    />
+                    <span className="text-xs font-bold text-[#280006]">
+                      {locale === "vi" ? COLOR_VI[selectedColor.name] ?? selectedColor.name : selectedColor.name}
+                    </span>
+                    <span className="text-[11px] font-bold text-[#4C0816] tabular-nums">
+                      {frostingSurcharge > 0
+                        ? `(+${frostingSurcharge.toLocaleString("vi-VN")}₫)`
+                        : locale === "vi"
+                        ? "(Miễn phí)"
+                        : "(+0₫)"}
+                    </span>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span
-                    className="w-4 h-4 rounded-full border border-[#7A3E2D]/30 shadow-xs shrink-0"
-                    style={{ backgroundColor: selectedColor.dotColor }}
-                  />
-                  <select
-                    value={selectedColor.name}
-                    onChange={(e) => {
-                      const clr = PASTEL_PALETTE.find((c) => c.name === e.target.value);
-                      if (clr) {
-                        setSelectedColor(clr);
-                        setSpecExplanations((prev) => ({
-                          ...prev,
-                          frosting:
-                            locale === "vi"
-                              ? `Màu kem phủ: ${COLOR_VI[clr.name] ?? clr.name}`
-                              : `Custom exterior tone: ${clr.name} buttercream base coat`,
-                        }));
-                      }
-                    }}
-                    className="px-3 py-1.5 rounded-xl border border-[#7A3E2D]/20 bg-[#FFF8F4] text-xs font-bold text-[#280006] outline-none focus:border-[#4C0816] cursor-pointer"
-                  >
-                    {PASTEL_PALETTE.map((c) => (
-                      <option key={c.name} value={c.name}>
-                        {locale === "vi" ? COLOR_VI[c.name] ?? c.name : c.name}
-                      </option>
-                    ))}
-                  </select>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-1.5">
+                  {PASTEL_PALETTE.map((c) => {
+                    const isActive = selectedColor.name === c.name;
+                    const price = getFrostingPrice(c.name);
+                    const label = locale === "vi" ? COLOR_VI[c.name] ?? c.name : c.name;
+                    return (
+                      <button
+                        key={c.name}
+                        type="button"
+                        onClick={() => {
+                          setSelectedColor(c);
+                          setSpecExplanations((prev) => ({
+                            ...prev,
+                            frosting:
+                              locale === "vi"
+                                ? `Màu kem phủ: ${COLOR_VI[c.name] ?? c.name}`
+                                : `Custom exterior tone: ${c.name} buttercream base coat`,
+                          }));
+                        }}
+                        className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          isActive
+                            ? "border-[#4C0816] bg-[#FFF2EA] ring-1 ring-[#4C0816]/40 shadow-xs"
+                            : "border-[#7A3E2D]/15 bg-[#FFFBF8] hover:border-[#7A3E2D]/40 hover:bg-[#FFF8F4]"
+                        }`}
+                      >
+                        <span
+                          className="w-4 h-4 rounded-full border border-[#7A3E2D]/30 shrink-0 flex items-center justify-center"
+                          style={{ backgroundColor: c.hex }}
+                        >
+                          {isActive && (
+                            <Icon
+                              name="check"
+                              className={`text-[10px] font-bold ${
+                                c.textColor === "#ffffff" ? "text-white" : "text-[#4C0816]"
+                              }`}
+                            />
+                          )}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[11px] font-bold text-[#280006] truncate leading-tight">
+                            {label}
+                          </span>
+                          <span className="block text-[10px] font-semibold text-[#71594D] tabular-nums leading-tight">
+                            {price > 0
+                              ? `+${price.toLocaleString("vi-VN")}₫`
+                              : locale === "vi"
+                              ? "Miễn phí"
+                              : "Standard +0₫"}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -4299,8 +4393,8 @@ export default function StudioView() {
               </div>
               <p className="text-[10px] text-[#71594D] pt-1">
                 {locale === "vi"
-                  ? "* Tạo bản phác thảo 2D hoàn toàn miễn phí. Bạn có thể tùy chọn thêm nến, phụ kiện và ruy băng ở bước tiếp theo."
-                  : "* Free instant 2D sketch generation. You can freely customize candles, artisanal toppers, and satin ribbons in the subsequent decorating studio."}
+                  ? "* Tạo bản phác thảo 2D hoàn toàn miễn phí. Giá niêm yết đã bao gồm 10% VAT; phí giao hàng được tính tự động theo khoảng cách ở bước thanh toán."
+                  : "* Free instant 2D concept generation. Listed prices include 10% VAT; delivery fee is calculated by distance at checkout."}
               </p>
             </div>
 
