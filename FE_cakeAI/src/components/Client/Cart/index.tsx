@@ -8,6 +8,21 @@ import { useCartStore } from "@/stores/cartStore";
 import { useAuthStore } from "@/stores/authStore";
 import { PlaceSuggestion } from "@/app/api/places/route";
 import { useClientTranslation } from "@/i18n/useClientTranslation";
+import { OrderItem } from "@/types/order";
+
+function isCustomStudioCartItem(item: OrderItem): boolean {
+  if (item.isCustomCake) return true;
+  const idStr = String(item.id || "").toLowerCase();
+  const cakeIdStr = String(item.cakeId || "").toLowerCase();
+  const catStr = String(item.category || "").toLowerCase();
+  return (
+    idStr.startsWith("bespoke") ||
+    idStr.startsWith("studio") ||
+    cakeIdStr.startsWith("bespoke") ||
+    cakeIdStr.startsWith("studio") ||
+    catStr.includes("studio")
+  );
+}
 
 export default function CartView() {
   const { locale, t } = useClientTranslation();
@@ -44,6 +59,7 @@ export default function CartView() {
   const [isAutocompleteOpen, setIsAutocompleteOpen] = useState(false);
   const [placesList, setPlacesList] = useState<PlaceSuggestion[]>([]);
   const [isLoadingPlaces, setIsLoadingPlaces] = useState(false);
+  const [previewItem, setPreviewItem] = useState<OrderItem | null>(null);
   const autocompleteRef = useRef<HTMLDivElement>(null);
 
   const user = useAuthStore((s) => s.user);
@@ -328,33 +344,83 @@ export default function CartView() {
             <div className="space-y-4">
               {items.map((item) => {
                 const lineItemTotal = item.price * item.quantity;
+                const isCustomItem = isCustomStudioCartItem(item);
+                const menuHref =
+                  !isCustomItem && item.cakeId
+                    ? `/menu/${encodeURIComponent(item.cakeId)}`
+                    : null;
 
                 return (
                   <div
                     key={item.id}
                     className="bg-white rounded-2xl p-4 sm:p-5 border-[1.5px] border-[#7A3E2D]/20 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 transition-all hover:border-[#7A3E2D]/40"
                   >
-                    
                     <div className="flex items-start sm:items-center gap-4 w-full sm:w-auto">
-                      <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-[#F3EDE9] overflow-hidden flex-shrink-0 border border-[#7A3E2D]/15">
-                        <Image
-                          src={item.cakeImage}
-                          alt={item.cakeName}
-                          fill
-                          sizes="96px"
-                          className="object-cover"
-                        />
-                      </div>
-                      <div className="space-y-1 flex-1">
-                        <h3 className="font-headline font-bold text-sm sm:text-base text-[#280006]">
-                          {item.cakeName}
-                        </h3>
+                      {menuHref ? (
+                        <Link
+                          href={menuHref}
+                          className="group relative w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-[#F3EDE9] overflow-hidden flex-shrink-0 border border-[#7A3E2D]/15 hover:border-[#4C0816]/50 transition-all"
+                          title={locale === "vi" ? "Xem chi tiết bánh" : "View cake details"}
+                        >
+                          <Image
+                            src={item.cakeImage}
+                            alt={item.cakeName}
+                            fill
+                            sizes="96px"
+                            className="object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
+                        </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewItem(item)}
+                          className="group relative w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-[#F3EDE9] overflow-hidden flex-shrink-0 border border-[#7A3E2D]/15 hover:border-[#4C0816]/50 transition-all cursor-pointer"
+                          title={locale === "vi" ? "Xem chi tiết thiết kế" : "Preview custom design"}
+                        >
+                          <Image
+                            src={item.cakeImage}
+                            alt={item.cakeName}
+                            fill
+                            sizes="96px"
+                            className="object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
+                        </button>
+                      )}
 
-                        
+                      <div className="space-y-1 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {menuHref ? (
+                            <Link
+                              href={menuHref}
+                              className="font-headline font-bold text-sm sm:text-base text-[#280006] hover:text-[#4C0816] hover:underline transition-colors"
+                            >
+                              {item.cakeName}
+                            </Link>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setPreviewItem(item)}
+                              className="text-left font-headline font-bold text-sm sm:text-base text-[#280006] hover:text-[#4C0816] hover:underline transition-colors cursor-pointer"
+                            >
+                              {item.cakeName}
+                            </button>
+                          )}
+                          {isCustomItem && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#F3EDE9] text-[#4C0816] text-[10px] font-bold">
+                              {locale === "vi" ? "Thiết kế Studio" : "Custom Studio"}
+                            </span>
+                          )}
+                        </div>
+
                         <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#71594D]">
                           {item.customization?.size && (
                             <span className="px-2 py-0.5 rounded-md bg-[#FFF8F4] border border-[#7A3E2D]/20 font-semibold">
                               {item.customization.size}cm
+                            </span>
+                          )}
+                          {item.customization?.tiers && item.customization.tiers > 1 && (
+                            <span className="px-2 py-0.5 rounded-md bg-[#FFF8F4] border border-[#7A3E2D]/20 font-semibold">
+                              {item.customization.tiers} {locale === "vi" ? "Tầng" : "Tiers"}
                             </span>
                           )}
                           {item.customization?.frostingColor && (
@@ -367,7 +433,6 @@ export default function CartView() {
                           </span>
                         </div>
 
-                        
                         {item.customization?.letteringText && (
                           <div className="text-[11px] text-[#544243] flex items-center gap-1 pt-0.5">
                             <Icon name="edit_note" className="text-[14px] text-[#C9A45C]" />
@@ -376,6 +441,27 @@ export default function CartView() {
                             </span>
                           </div>
                         )}
+
+                        <div className="pt-0.5">
+                          {menuHref ? (
+                            <Link
+                              href={menuHref}
+                              className="inline-flex items-center gap-1 text-[11px] font-bold text-[#7A3E2D] hover:text-[#4C0816] hover:underline"
+                            >
+                              <span>{locale === "vi" ? "Xem / đổi tùy chọn bánh" : "View / edit cake"}</span>
+                              <Icon name="arrow_forward" className="text-[12px]" />
+                            </Link>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setPreviewItem(item)}
+                              className="inline-flex items-center gap-1 text-[11px] font-bold text-[#7A3E2D] hover:text-[#4C0816] hover:underline cursor-pointer"
+                            >
+                              <span>{locale === "vi" ? "Xem chi tiết thiết kế" : "View design details"}</span>
+                              <Icon name="visibility" className="text-[13px]" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
 
@@ -495,32 +581,20 @@ export default function CartView() {
             </div>
 
             
-            <div className="bg-white rounded-2xl p-5 sm:p-6 border-[1.5px] border-[#7A3E2D]/20 shadow-sm space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-[#7A3E2D]/15 gap-2">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-full bg-[#F3EDE9] text-[#4C0816] flex items-center justify-center shrink-0">
-                    <Icon name="local_shipping" className="text-[20px]" />
-                  </div>
-                  <div>
-                    <h3 className="font-headline font-bold text-sm sm:text-base text-[#4C0816]">
-                      {locale === "vi"
-                        ? "Địa chỉ giao bánh tại Đà Nẵng"
-                        : "Da Nang Delivery Destination & Google Maps GPS"}
-                    </h3>
-                    <p className="text-[11px] text-[#71594D]">
-                      {locale === "vi"
-                        ? "Xuất phát từ tiệm: 439 Phan Châu Trinh, Hải Châu • Tự động tính khoảng cách"
-                        : "Bakery origin: 439 Phan Chau Trinh, Hai Chau • Real-time distance & traffic calculation"}
-                    </p>
-                  </div>
+            <div className="bg-white rounded-2xl p-5 border-[1.5px] border-[#7A3E2D]/20 shadow-sm space-y-3.5">
+              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#7A3E2D]/15">
+                <div className="flex items-center gap-2">
+                  <Icon name="local_shipping" className="text-[20px] text-[#4C0816]" />
+                  <h3 className="font-headline font-bold text-sm sm:text-base text-[#4C0816]">
+                    {locale === "vi" ? "Giao hàng & Nhận tại tiệm" : "Delivery & Pickup"}
+                  </h3>
                 </div>
-                <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] border border-[#2D6A4F]/20 w-fit">
-                  {locale === "vi" ? "Đã kết nối Google Maps" : "Google Maps API Synced"}
+                <span className="text-[11px] text-[#71594D]">
+                  439 Phan Chau Trinh, Da Nang
                 </span>
               </div>
 
-              
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() => setFulfillmentType("delivery")}
@@ -530,15 +604,15 @@ export default function CartView() {
                       : "border-[#7A3E2D]/25 bg-white hover:border-[#7A3E2D]/40"
                   }`}
                 >
-                  <div className={`w-4 h-4 rounded-full flex items-center justify-center ${isDelivery ? "bg-[#4C0816]" : "bg-[#EDCDBE]"}`}>
+                  <div className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${isDelivery ? "bg-[#4C0816]" : "bg-[#EDCDBE]"}`}>
                     <span className={`w-1.5 h-1.5 rounded-full ${isDelivery ? "bg-white" : "bg-transparent"}`} />
                   </div>
-                  <div>
-                    <span className="font-bold text-xs text-[#1D1B19] block">
+                  <div className="min-w-0">
+                    <span className="font-bold text-xs text-[#1D1B19] block truncate">
                       {t.checkout.deliveryOption}
                     </span>
                     <span className="text-[10px] text-[#71594D]">
-                      {locale === "vi" ? "Giao tận nhà • ≤ 10 km" : "Atelier Courier • ≤ 10 km"}
+                      {locale === "vi" ? "Nội thành Đà Nẵng • ≤ 10 km" : "Da Nang Courier • ≤ 10 km"}
                     </span>
                   </div>
                 </button>
@@ -552,15 +626,15 @@ export default function CartView() {
                       : "border-[#7A3E2D]/25 bg-white hover:border-[#7A3E2D]/40"
                   }`}
                 >
-                  <div className={`w-4 h-4 rounded-full flex items-center justify-center ${!isDelivery ? "bg-[#4C0816]" : "bg-[#EDCDBE]"}`}>
+                  <div className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${!isDelivery ? "bg-[#4C0816]" : "bg-[#EDCDBE]"}`}>
                     <span className={`w-1.5 h-1.5 rounded-full ${!isDelivery ? "bg-white" : "bg-transparent"}`} />
                   </div>
-                  <div>
-                    <span className="font-bold text-xs text-[#1D1B19] block">
+                  <div className="min-w-0">
+                    <span className="font-bold text-xs text-[#1D1B19] block truncate">
                       {t.checkout.pickupOption}
                     </span>
                     <span className="text-[10px] text-[#2D6A4F] font-semibold">
-                      {locale === "vi" ? "Miễn phí • 439 Phan Châu Trinh" : "Free • 439 Phan Chau Trinh"}
+                      {locale === "vi" ? "Miễn phí tại tiệm" : "Free at Bakery"}
                     </span>
                   </div>
                 </button>
@@ -651,46 +725,33 @@ export default function CartView() {
                   </div>
 
                   
-                  <div className="p-3.5 rounded-xl bg-[#F9F2EE] border border-[#7A3E2D]/15 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-1.5 font-bold text-[#4C0816]">
-                        <Icon name="place" className="text-[16px] text-[#C9A45C]" />
-                        <span>{deliveryInfo.streetAddress}</span>
-                      </div>
-                      <div className="flex items-center gap-2 flex-wrap text-[11px] text-[#71594D]">
-                        <span>
-                          {locale === "vi" ? "Quận/Huyện:" : "District:"}{" "}
-                          <strong className="text-[#1D1B19]">{deliveryInfo.district}</strong>
-                        </span>
-                        <span>•</span>
-                        <span className="font-mono font-bold text-[#4C0816]">
-                          {deliveryInfo.distanceKm.toFixed(1)}{" "}
-                          {locale === "vi" ? "km từ tiệm" : "km from atelier"}
-                        </span>
-                        <span>•</span>
-                        <span className="text-[#2D6A4F]">
-                          {deliveryInfo.trafficStatusText || (locale === "vi" ? "Đường thông thoáng" : "Traffic OK")}
-                        </span>
-                      </div>
+                  <div className="px-3.5 py-2.5 rounded-xl bg-[#F9F2EE] border border-[#7A3E2D]/15 flex items-center justify-between gap-3 text-xs">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Icon name="place" className="text-[16px] text-[#C9A45C] shrink-0" />
+                      <span className="font-semibold text-[#1D1B19] truncate">
+                        {deliveryInfo.streetAddress}
+                      </span>
+                      <span className="font-mono font-bold text-[#4C0816] bg-white px-2 py-0.5 rounded-md border border-[#7A3E2D]/15 shrink-0 text-[11px]">
+                        {deliveryInfo.distanceKm.toFixed(1)} km
+                      </span>
                     </div>
 
                     <div className="shrink-0 text-right">
                       {isOver10Km ? (
                         <span className="px-2.5 py-1 rounded-full bg-[#BA1A1A] text-white font-bold text-[10px]">
-                          {locale === "vi" ? "Quá giới hạn 10 km" : "Exceeds 10 km limit"}
+                          {locale === "vi" ? "Quá 10 km" : "Over 10 km"}
                         </span>
                       ) : isFreeShip ? (
                         <span className="px-2.5 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] font-bold text-[10px]">
-                          {locale === "vi" ? "MIỄN PHÍ (Đơn ≥ 500k)" : "FREE (Order ≥ 500k)"}
+                          {locale === "vi" ? "Miễn phí (≥ 500k)" : "Free (≥ 500k)"}
                         </span>
                       ) : deliveryInfo.distanceKm <= 2.0 ? (
                         <span className="px-2.5 py-1 rounded-full bg-[#D8F3DC] text-[#2D6A4F] font-bold text-[10px]">
-                          {locale === "vi" ? "MIỄN PHÍ (≤ 2,0 km)" : "FREE (≤ 2.0 km)"}
+                          {locale === "vi" ? "Miễn phí (≤ 2 km)" : "Free (≤ 2 km)"}
                         </span>
                       ) : (
-                        <span className="px-2.5 py-1 rounded-full bg-[#FFF8F4] text-[#4C0816] font-bold text-[11px] border border-[#7A3E2D]/20">
-                          +{shippingFee.toLocaleString("vi-VN")} ₫{" "}
-                          {locale === "vi" ? "Phí giao" : "Delivery Fee"}
+                        <span className="px-2.5 py-1 rounded-full bg-white text-[#4C0816] font-bold text-[11px] border border-[#7A3E2D]/20">
+                          +{shippingFee.toLocaleString("vi-VN")} ₫
                         </span>
                       )}
                     </div>
@@ -889,6 +950,119 @@ export default function CartView() {
           </div>
         )}
       </div>
+      {/* Custom AI Studio Design Preview Modal */}
+      {previewItem && (
+        <div
+          className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in"
+          onClick={() => setPreviewItem(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-[#7A3E2D]/20"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-[#7A3E2D]/15 bg-[#FFF8F4]">
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#7A3E2D] block">
+                  {locale === "vi" ? "Bản thiết kế Custom Studio" : "Custom Studio Design"}
+                </span>
+                <h3 className="font-headline text-base font-bold text-[#4C0816] truncate">
+                  {previewItem.cakeName}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewItem(null)}
+                className="w-8 h-8 rounded-full bg-white border border-[#7A3E2D]/20 text-[#71594D] hover:text-[#4C0816] flex items-center justify-center cursor-pointer"
+                aria-label="Close"
+              >
+                <Icon name="close" className="text-[18px]" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="relative w-full aspect-square max-h-72 rounded-2xl overflow-hidden bg-[#F3EDE9] border border-[#7A3E2D]/15">
+                <Image
+                  src={previewItem.cakeImage}
+                  alt={previewItem.cakeName}
+                  fill
+                  sizes="480px"
+                  className="object-contain"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 text-xs">
+                <div className="p-2.5 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/15">
+                  <span className="text-[10px] uppercase font-bold text-[#71594D] block">
+                    {locale === "vi" ? "Kích thước & Tầng" : "Size & Tiers"}
+                  </span>
+                  <span className="font-bold text-[#1D1B19]">
+                    {previewItem.customization?.size || 16}cm •{" "}
+                    {previewItem.customization?.tiers || 1}{" "}
+                    {locale === "vi" ? "tầng" : (previewItem.customization?.tiers || 1) > 1 ? "tiers" : "tier"}
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/15">
+                  <span className="text-[10px] uppercase font-bold text-[#71594D] block">
+                    {locale === "vi" ? "Đơn giá" : "Unit Price"}
+                  </span>
+                  <span className="font-bold text-[#4C0816] font-mono">
+                    {previewItem.price.toLocaleString("vi-VN")} ₫
+                  </span>
+                </div>
+                {previewItem.customization?.spongeFlavor && (
+                  <div className="p-2.5 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/15">
+                    <span className="text-[10px] uppercase font-bold text-[#71594D] block">
+                      {locale === "vi" ? "Cốt bánh" : "Sponge Flavor"}
+                    </span>
+                    <span className="font-semibold text-[#1D1B19]">
+                      {previewItem.customization.spongeFlavor}
+                    </span>
+                  </div>
+                )}
+                {previewItem.customization?.frostingColor && (
+                  <div className="p-2.5 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/15">
+                    <span className="text-[10px] uppercase font-bold text-[#71594D] block">
+                      {locale === "vi" ? "Màu kem" : "Frosting"}
+                    </span>
+                    <span className="font-semibold text-[#1D1B19]">
+                      {previewItem.customization.frostingColor}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {previewItem.customization?.letteringText && (
+                <div className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/15 text-xs">
+                  <span className="text-[10px] uppercase font-bold text-[#71594D] block mb-0.5">
+                    {locale === "vi" ? "Chữ viết lên bánh" : "Board Inscription"}
+                  </span>
+                  <span className="italic font-semibold text-[#4C0816]">
+                    &ldquo;{previewItem.customization.letteringText}&rdquo;
+                  </span>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#7A3E2D]/15">
+                <button
+                  type="button"
+                  onClick={() => setPreviewItem(null)}
+                  className="h-10 px-4 rounded-full border border-[#7A3E2D]/25 text-xs font-bold text-[#71594D] hover:bg-[#FFF8F4] cursor-pointer"
+                >
+                  {locale === "vi" ? "Đóng" : "Close"}
+                </button>
+                <Link
+                  href="/studio"
+                  onClick={() => setPreviewItem(null)}
+                  className="h-10 px-5 rounded-full bg-[#4C0816] hover:bg-[#280006] text-white text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <span>{locale === "vi" ? "Thiết kế mẫu mới ở Studio" : "Design New in Studio"}</span>
+                  <Icon name="arrow_forward" className="text-[15px]" />
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
