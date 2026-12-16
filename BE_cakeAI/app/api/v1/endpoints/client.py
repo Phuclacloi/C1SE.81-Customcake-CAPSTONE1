@@ -2521,15 +2521,15 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                         )
 
             pay_m = (req.payment_method or "VIETQR").upper()
-            if pay_m == "COD":
-                cur.execute(
-                    """
-                    INSERT INTO payments (order_id, pay_method, amount, pay_status)
-                    VALUES (%s, 'COD', %s, 'PENDING')
-                    ON CONFLICT DO NOTHING;
-                    """,
-                    (order_id, grand_total),
-                )
+            db_pay_method = "COD" if pay_m == "COD" else "VIETQR_SEPAY"
+            cur.execute(
+                """
+                INSERT INTO payments (order_id, pay_method, amount, pay_status)
+                VALUES (%s, %s, %s, 'PENDING')
+                ON CONFLICT DO NOTHING;
+                """,
+                (order_id, db_pay_method, grand_total),
+            )
 
     log_system_audit(
         actor_name=recipient_name_clean or "Customer",
@@ -3222,7 +3222,7 @@ def get_order_history(
                         "created_at": r["created_at"].astimezone(VN_TZ).strftime("%b %d, %Y • %I:%M %p") if r.get("created_at") else "",
                         "created_at_iso": r["created_at"].isoformat() if r.get("created_at") else "",
                         "due_time": r["due_time"].astimezone(VN_TZ).strftime("%b %d • %I:%M %p") if r.get("due_time") else "",
-                        "pay_method": r.get("pay_method") or "COD",
+                        "pay_method": r.get("pay_method") or "VIETQR_SEPAY",
                         "pay_status": r.get("pay_status") or "PENDING",
                         "primary_item_name": primary_name,
                         "primary_item_image": primary_img,

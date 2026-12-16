@@ -152,13 +152,40 @@ class SepayPaymentService:
 
                 cur.execute(
                     """
-                    INSERT INTO payments (order_id, pay_method, amount, pay_status, sepay_tx_id)
-                    VALUES (%s, 'VIETQR_SEPAY', %s, %s, %s)
-                    RETURNING payment_id;
+                    SELECT payment_id FROM payments
+                    WHERE order_id = %s
+                      AND pay_status IN ('PENDING', 'UNPAID')
+                      AND (sepay_tx_id IS NULL OR sepay_tx_id = '')
+                    ORDER BY created_at DESC
+                    LIMIT 1;
                     """,
-                    (order_id, amount, pay_status, sepay_id),
+                    (order_id,),
                 )
-                payment_record = cur.fetchone()
+                pending_row = cur.fetchone()
+                if pending_row:
+                    cur.execute(
+                        """
+                        UPDATE payments
+                        SET pay_method = 'VIETQR_SEPAY',
+                            amount = %s,
+                            pay_status = %s,
+                            sepay_tx_id = %s
+                        WHERE payment_id = %s
+                        RETURNING payment_id;
+                        """,
+                        (amount, pay_status, sepay_id, pending_row["payment_id"]),
+                    )
+                    payment_record = cur.fetchone()
+                else:
+                    cur.execute(
+                        """
+                        INSERT INTO payments (order_id, pay_method, amount, pay_status, sepay_tx_id)
+                        VALUES (%s, 'VIETQR_SEPAY', %s, %s, %s)
+                        RETURNING payment_id;
+                        """,
+                        (order_id, amount, pay_status, sepay_id),
+                    )
+                    payment_record = cur.fetchone()
                 payment_id = payment_record["payment_id"]
 
                 if is_full_payment:

@@ -107,7 +107,8 @@ def _resolve_payment_summary(
     p_meth = str(raw_pay_method or "").upper().strip()
     tx_str = str(sepay_tx_id or "").strip()
     has_sepay_tx = bool(tx_str) and not tx_str.upper().startswith("COD-")
-    is_vietqr = ("VIETQR" in p_meth) or ("SEPAY" in p_meth) or has_sepay_tx
+    is_explicit_cod = p_meth in ("COD", "CASH", "COD_SALES_CHECKOUT")
+    is_vietqr = ("VIETQR" in p_meth) or ("SEPAY" in p_meth) or has_sepay_tx or (not is_explicit_cod)
 
     if p_stat == "REFUNDED":
         return {
@@ -124,7 +125,7 @@ def _resolve_payment_summary(
 
     is_cancelled = st_upper in ("CANCELLED", "REJECTED")
     is_settled = p_stat in ("SUCCESS", "PAID") or (
-        st_upper == "PAID_PENDING_APPROVAL" and p_meth not in ("COD", "CASH")
+        st_upper == "PAID_PENDING_APPROVAL" and not is_explicit_cod
     )
     if is_settled:
         norm_method = "VIETQR" if is_vietqr else ("CASH" if p_meth in ("CASH", "COD", "COD_SALES_CHECKOUT", "") else p_meth)
@@ -140,14 +141,14 @@ def _resolve_payment_summary(
             "is_cod_due": False,
         }
 
-    cod_due = 0.0 if is_cancelled else float(grand_total or 0.0)
-    norm_method = "VIETQR" if (is_vietqr and p_meth != "COD") else "COD"
+    cod_due = 0.0 if (is_cancelled or is_vietqr) else float(grand_total or 0.0)
+    norm_method = "COD" if is_explicit_cod else "VIETQR"
     return {
         "pay_method": norm_method,
-        "raw_pay_method": raw_pay_method or "COD",
+        "raw_pay_method": raw_pay_method or ("COD" if is_explicit_cod else "VIETQR_SEPAY"),
         "pay_status": p_stat or "PENDING",
         "payment_status": "CANCELLED" if is_cancelled else (p_stat or "PENDING"),
-        "payment_state": "COD_PENDING",
+        "payment_state": "COD_PENDING" if is_explicit_cod else "VIETQR_PENDING",
         "is_settled": False,
         "is_vietqr": is_vietqr,
         "cod_due": cod_due,
