@@ -2204,30 +2204,41 @@ def confirm_order_handoff(req: HandoffConfirmRequest):
             if not already_paid and collect_amount <= 0:
                 collect_amount = float(order.get("grand_total") or 0)
             if not already_paid and collect_amount > 0:
-                cod_recorded = collect_amount
                 cur.execute(
-                    "SELECT payment_id FROM payments WHERE order_id = %s ORDER BY created_at DESC LIMIT 1;",
+                    "SELECT payment_id, pay_method FROM payments WHERE order_id = %s ORDER BY created_at DESC LIMIT 1;",
                     (order_id,),
                 )
                 pay_exists = cur.fetchone()
-                tx_id = f"COD-{order_code}-{int(time.time())}"
+                existing_method = str((pay_exists or {}).get("pay_method") or "").upper()
+                explicit_cash_collected = float(req.cod_collected or 0) > 0
+                is_vietqr_order = (
+                    ("VIETQR" in existing_method or "SEPAY" in existing_method)
+                    and not explicit_cash_collected
+                )
+                final_pay_method = "VIETQR_SEPAY" if is_vietqr_order else "CASH"
+                cod_recorded = 0.0 if is_vietqr_order else collect_amount
+                tx_id = (
+                    f"VIETQR-{order_code}-{int(time.time())}"
+                    if is_vietqr_order
+                    else f"COD-{order_code}-{int(time.time())}"
+                )
                 if pay_exists:
                     cur.execute(
                         """
                         UPDATE payments
-                        SET pay_method = 'CASH', amount = %s, pay_status = 'SUCCESS',
+                        SET pay_method = %s, amount = %s, pay_status = 'SUCCESS',
                             sepay_tx_id = %s, created_at = CURRENT_TIMESTAMP
                         WHERE payment_id = %s;
                         """,
-                        (collect_amount, tx_id, pay_exists["payment_id"]),
+                        (final_pay_method, collect_amount, tx_id, pay_exists["payment_id"]),
                     )
                 else:
                     cur.execute(
                         """
                         INSERT INTO payments (order_id, pay_method, amount, pay_status, sepay_tx_id)
-                        VALUES (%s, 'CASH', %s, 'SUCCESS', %s);
+                        VALUES (%s, %s, %s, 'SUCCESS', %s);
                         """,
-                        (order_id, collect_amount, tx_id),
+                        (order_id, final_pay_method, collect_amount, tx_id),
                     )
 
             if order.get("user_id"):
@@ -3216,7 +3227,7 @@ def get_sales_revenue_overview(time_range: Optional[str] = "TODAY"):
                 SELECT
                     CASE
                         WHEN UPPER(COALESCE(o.fulfillment_type, '')) LIKE '%COUNTER%' OR o.order_code LIKE '%POS-%' THEN 'Counter Walk-in POS'
-                        WHEN o.blueprint_id IS NOT NULL OR o.order_flow_type IN ('CUSTOM_DESIGN', 'BESPOKE_PREORDER') THEN 'Custom 2D AI Studio'
+                        WHEN o.blueprint_id IS NOT NULL THEN 'Custom 2D AI Studio'
                         ELSE 'Menu Cake Catalog'
                     END as channel,
                     COUNT(DISTINCT p.payment_id) as orders,
@@ -3342,7 +3353,7 @@ def get_sales_revenue_overview(time_range: Optional[str] = "TODAY"):
     for r in tx_rows:
         if "COUNTER" in str(r.get("fulfillment_type") or "").upper() or "POS-" in str(r["order_code"]).upper():
             ch_name = "Counter Walk-in POS"
-        elif r.get("blueprint_id") is not None or r.get("order_flow_type") in ("CUSTOM_DESIGN", "BESPOKE_PREORDER"):
+        elif r.get("blueprint_id") is not None:
             ch_name = "Custom 2D AI Studio"
         else:
             ch_name = "Menu Cake Catalog"
