@@ -62,14 +62,27 @@ function formatTime(isoString: string): string {
   }
 }
 
+const AUTO_REFRESH_SECONDS = 15;
+
+function parseIsoUtcSafe(isoString: string): number {
+  const raw = String(isoString || "").trim();
+  if (!raw) return NaN;
+  const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw);
+  return new Date(hasTz ? raw : `${raw}Z`).getTime();
+}
+
 function timeAgo(isoString: string): string {
   try {
-    const diffMs = Date.now() - new Date(isoString).getTime();
+    const parsedMs = parseIsoUtcSafe(isoString);
+    if (!Number.isFinite(parsedMs)) return "";
+    const diffMs = Math.max(0, Date.now() - parsedMs);
     const mins = Math.floor(diffMs / 60000);
     if (mins < 1) return "just now";
     if (mins < 60) return `${mins}m ago`;
     const hrs = Math.floor(mins / 60);
-    return `${hrs}h ago`;
+    if (hrs < 24) return `${hrs}h ago`;
+    const days = Math.floor(hrs / 24);
+    return `${days}d ago`;
   } catch {
     return "";
   }
@@ -100,6 +113,8 @@ export const CustomOrderApprovalQueue: React.FC = () => {
   const [clarificationOrders, setClarificationOrders] = useState<PendingOrder[]>([]);
   const [rejectedOrders, setRejectedOrders] = useState<PendingOrder[]>([]);
   const [loading, setLoading] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [refreshCountdown, setRefreshCountdown] = useState(AUTO_REFRESH_SECONDS);
   const [error, setError] = useState<string | null>(null);
   const [actioningId, setActioningId] = useState<string | null>(null);
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
@@ -112,8 +127,12 @@ export const CustomOrderApprovalQueue: React.FC = () => {
   // Fetch pending & history orders
   // ---------------------------------------------------------------------------
 
-  const fetchPendingOrders = useCallback(async () => {
-    setLoading(true);
+  const fetchPendingOrders = useCallback(async (silent = false) => {
+    if (silent) {
+      setIsSyncing(true);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     const headers = {
       Authorization: `Bearer ${getAuthToken()}`,
@@ -161,15 +180,40 @@ export const CustomOrderApprovalQueue: React.FC = () => {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load orders");
     } finally {
-      setLoading(false);
+      if (silent) {
+        setIsSyncing(false);
+      } else {
+        setLoading(false);
+      }
+      setRefreshCountdown(AUTO_REFRESH_SECONDS);
     }
   }, []);
 
   useEffect(() => {
-    fetchPendingOrders();
-    const onRefresh = () => fetchPendingOrders();
+    fetchPendingOrders(false);
+    const onRefresh = () => {
+      setRefreshCountdown(AUTO_REFRESH_SECONDS);
+      fetchPendingOrders(true);
+    };
     window.addEventListener("sales-refresh", onRefresh);
-    return () => window.removeEventListener("sales-refresh", onRefresh);
+    window.addEventListener("focus", onRefresh);
+    const tick = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
+      setRefreshCountdown((prev) => {
+        if (prev <= 1) {
+          void fetchPendingOrders(true);
+          return AUTO_REFRESH_SECONDS;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => {
+      clearInterval(tick);
+      window.removeEventListener("sales-refresh", onRefresh);
+      window.removeEventListener("focus", onRefresh);
+    };
   }, [fetchPendingOrders]);
 
   // ---------------------------------------------------------------------------
@@ -299,7 +343,7 @@ export const CustomOrderApprovalQueue: React.FC = () => {
               className="h-8.5 px-4 rounded-full bg-[#4C0816] text-white text-xs font-bold shadow-xs hover:bg-[#280006] transition-all flex items-center gap-1.5 cursor-pointer"
               title="Refresh Live Queue"
               type="button"
-              onClick={fetchPendingOrders}
+              onClick={() => void fetchPendingOrders(false)}
               disabled={loading}
             >
               <span className="material-symbols-outlined text-[16px]">refresh</span>
@@ -444,7 +488,7 @@ export const CustomOrderApprovalQueue: React.FC = () => {
                       {error}
                       <button
                         className="ml-3 underline text-[#4C0816] cursor-pointer"
-                        onClick={fetchPendingOrders}
+                        onClick={() => void fetchPendingOrders(false)}
                         type="button"
                       >
                         Retry
@@ -657,11 +701,24 @@ export const CustomOrderApprovalQueue: React.FC = () => {
                 of <strong>{tabOrders.length}</strong> orders
               </span>
               <span className="hidden sm:inline-block w-1 h-1 rounded-full bg-[#7A3E2D]/40" />
-              <span className="flex items-center gap-1 text-[11px] font-medium text-[#71594D]">
+              <button
+                type="button"
+                onClick={() => void fetchPendingOrders(true)}
+                title="Refresh queue now"
+                className="flex items-center gap-1 text-[11px] font-medium text-[#71594D] hover:text-[#4C0816] transition-colors cursor-pointer"
+              >
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
-                Auto-refresh in{" "}
-                <span className="font-mono font-bold text-[#4C0816]">40s</span>
-              </span>
+                {isSyncing ? (
+                  <span className="font-semibold text-[#4C0816]">Refreshing...</span>
+                ) : (
+                  <>
+                    Auto-refresh in{" "}
+                    <span className="font-mono font-bold text-[#4C0816]">
+                      {refreshCountdown}s
+                    </span>
+                  </>
+                )}
+              </button>
             </div>
             {/* Pagination Buttons */}
             <div className="flex items-center gap-1.5">
