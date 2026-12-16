@@ -226,7 +226,7 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
       return;
     }
     setIsSubmitting(true);
-    showToast("Recording QA inspection dossier to PostgreSQL...");
+    showToast("Recording QA inspection dossier...");
     const targetTaskId = cakeDetail?.production_task_id || activeOrderId || orderId;
 
     try {

@@ -15,6 +15,59 @@ export const SalesLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const router = useRouter();
   const staff = useStaffAuthStore((s) => s.currentStaff);
   const [authorized, setAuthorized] = useState(false);
+  const [pendingApprovalsCount, setPendingApprovalsCount] = useState<number>(0);
+  const [readyHandoffCount, setReadyHandoffCount] = useState<number>(0);
+
+  useEffect(() => {
+    if (!authorized) return;
+    let active = true;
+    const apiBase =
+      process.env.NEXT_PUBLIC_API_BASE_URL ||
+      process.env.NEXT_PUBLIC_API_URL ||
+      "http://localhost:8000/api/v1";
+
+    const fetchBadgeCounts = async () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      const token = getStaffAuthToken();
+      if (!token) return;
+      const headers = { Authorization: `Bearer ${token}` };
+      try {
+        const [dashRes, remRes] = await Promise.all([
+          fetch(`${apiBase}/sales/dashboard/overview`, { cache: "no-store", headers }),
+          fetch(`${apiBase}/sales/remittance/overview`, { cache: "no-store", headers }),
+        ]);
+        if (!active) return;
+        if (dashRes.ok) {
+          const dJson = await dashRes.json();
+          const cnt = Number(
+            dJson?.data?.pending_approvals_count ??
+              dJson?.data?.pending_approvals ??
+              dJson?.data?.kpis?.pending_approvals ??
+              0
+          );
+          if (Number.isFinite(cnt)) setPendingApprovalsCount(cnt);
+        }
+        if (remRes.ok) {
+          const rJson = await remRes.json();
+          const ready = Number(rJson?.data?.ready_count ?? 0);
+          if (Number.isFinite(ready)) setReadyHandoffCount(ready);
+        }
+      } catch {
+        // Ignore transient network errors
+      }
+    };
+
+    fetchBadgeCounts();
+    const timer = setInterval(fetchBadgeCounts, 6000);
+    window.addEventListener("focus", fetchBadgeCounts);
+    window.addEventListener("sales-refresh", fetchBadgeCounts);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", fetchBadgeCounts);
+      window.removeEventListener("sales-refresh", fetchBadgeCounts);
+    };
+  }, [authorized]);
 
   useEffect(() => {
     let active = true;
@@ -81,18 +134,21 @@ export const SalesLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       label: "Review Custom Orders",
       href: "/sales/approvals",
       icon: "rate_review",
+      badge: pendingApprovalsCount,
       match: (p: string) => p.startsWith("/sales/approvals") || p.startsWith("/sales/feasibility"),
     },
     {
       label: "Counter Checkout",
       href: "/sales/counter-pos",
       icon: "point_of_sale",
+      badge: 0,
       match: (p: string) => p.startsWith("/sales/counter-pos"),
     },
     {
       label: "Delivery & COD",
       href: "/sales/remittance",
       icon: "local_shipping",
+      badge: readyHandoffCount,
       match: (p: string) => p.startsWith("/sales/remittance") || p.startsWith("/sales/delivery-note"),
     },
     {
@@ -155,11 +211,12 @@ export const SalesLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           <nav className="flex flex-col gap-1 mt-0.5">
             {navItems.map((item) => {
               const isActive = item.match(pathname);
+              const badgeCount = Number((item as { badge?: number }).badge || 0);
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  title={item.label}
+                  title={badgeCount > 0 ? `${item.label} (${badgeCount})` : item.label}
                   className={`relative flex items-center justify-center group-hover:justify-between p-2.5 group-hover:px-3 group-hover:py-2 rounded-lg text-xs transition-all ${
                     isActive
                       ? "bg-[#280006] text-[#FFDEA4] font-bold border border-[#C9A45C]/30"
@@ -167,15 +224,27 @@ export const SalesLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                   }`}
                 >
                   <div className="flex items-center justify-center group-hover:gap-2.5 min-w-0">
-                    <span
-                      className={`material-symbols-outlined text-[18px] shrink-0 ${
-                        isActive ? "text-[#FFDEA4]" : "text-[#EDCDBE]"
-                      }`}
-                    >
-                      {item.icon}
+                    <span className="relative inline-flex shrink-0">
+                      <span
+                        className={`material-symbols-outlined text-[18px] shrink-0 ${
+                          isActive ? "text-[#FFDEA4]" : "text-[#EDCDBE]"
+                        }`}
+                      >
+                        {item.icon}
+                      </span>
+                      {badgeCount > 0 && (
+                        <span className="group-hover:hidden absolute -top-1.5 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-[#E11D48] text-white text-[9px] font-bold flex items-center justify-center shadow-xs ring-2 ring-[#4C0816]">
+                          {badgeCount > 99 ? "99+" : badgeCount}
+                        </span>
+                      )}
                     </span>
                     <span className="truncate hidden group-hover:inline">{item.label}</span>
                   </div>
+                  {badgeCount > 0 && (
+                    <span className="hidden group-hover:inline-flex items-center justify-center min-w-[20px] h-[20px] px-1.5 rounded-full bg-[#E11D48] text-white text-[10px] font-bold shadow-xs shrink-0">
+                      {badgeCount > 99 ? "99+" : badgeCount}
+                    </span>
+                  )}
                 </Link>
               );
             })}

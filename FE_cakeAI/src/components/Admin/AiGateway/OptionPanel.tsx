@@ -121,7 +121,7 @@ function getPipelineStages(
     {
       step: "01",
       title: "2D Canvas Capture",
-      detail: "Konva vector JSONB + PNG silhouette snapshot",
+      detail: "Freehand 2D canvas layout + silhouette snapshot",
       icon: "draw",
     },
     {
@@ -208,7 +208,7 @@ export default function OptionPanel({
         },
       });
       await onOptionUpdated();
-      onShowToast(`Saved ${meta.heading} settings to PostgreSQL.`);
+      onShowToast(`Saved ${meta.heading} settings.`);
     } catch (err: any) {
       onShowToast(err?.message || "Could not update studio option settings.");
     } finally {

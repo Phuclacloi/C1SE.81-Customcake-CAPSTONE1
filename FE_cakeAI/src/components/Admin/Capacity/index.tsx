@@ -121,7 +121,7 @@ export default function AdminCapacityManagementView() {
           });
         }
       } else {
-        setBannerMsg("Could not load baking capacity calendar from PostgreSQL.");
+        setBannerMsg("Could not load baking capacity calendar.");
       }
     } catch {
       setBannerMsg("Network error loading baking capacity calendar.");
@@ -258,7 +258,7 @@ export default function AdminCapacityManagementView() {
       });
       const json = await res.json().catch(() => ({}));
       if (res.ok && json.status === 1) {
-        setBannerMsg("Updated default weekly capacity rules in PostgreSQL.");
+        setBannerMsg("Updated default weekly capacity rules.");
         setIsRulesModalOpen(false);
         broadcastLiveSync("capacity");
         if (typeof window !== "undefined") {

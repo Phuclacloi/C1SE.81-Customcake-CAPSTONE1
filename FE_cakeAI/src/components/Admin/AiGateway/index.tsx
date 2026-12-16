@@ -146,8 +146,8 @@ export default function AdminAiStudioView() {
       const synced = payload?.synced_to_ai_service !== false;
       showToast(
         synced
-          ? "Saved gateway config to PostgreSQL and hot-reloaded AI Microservice (Port 8001)."
-          : "Saved gateway config to PostgreSQL."
+          ? "Saved AI Studio settings and refreshed live service."
+          : "Saved AI Studio settings."
       );
     } catch (err: any) {
       showToast(err?.message || "Could not save AI Gateway configuration.");
@@ -364,7 +364,7 @@ export default function AdminAiStudioView() {
                         AI Gateway &amp; Keys
                       </h2>
                       <p className="text-[11px] text-[#71594D]">
-                        Persisted in PostgreSQL system_settings and pushed live to the AI Microservice.
+                        Saved and synced live to AI Studio.
                       </p>
                     </div>
                   </div>
@@ -600,7 +600,7 @@ export default function AdminAiStudioView() {
                   </p>
                   <p>
                     • Updating the key or endpoint here immediately updates both
-                    PostgreSQL (<code className="font-mono">system_settings</code>)
+                    System Settings
                     and the live AI runtime without restarting containers.
                   </p>
                 </div>

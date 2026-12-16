@@ -162,7 +162,7 @@ export default function SalesRevenueView() {
           <div className="mt-1 flex items-baseline justify-between">
             <div className="text-base sm:text-lg font-bold text-[#4C0816]">{loading ? "..." : metrics.settled_orders} Orders</div>
             <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-[#D8F3DC] text-[#2D6A4F]">
-              Live DB
+              Live
             </span>
           </div>
           <div className="mt-1.5 text-[9px] text-[#71594D] flex items-center justify-between border-t border-[#7A3E2D]/10 pt-1">
@@ -312,11 +312,6 @@ export default function SalesRevenueView() {
               </div>
             ))}
           </div>
-
-          <div className="pt-2 border-t border-[#7A3E2D]/15 flex items-center justify-between text-[11px] text-[#71594D]">
-            <span>Data Source:</span>
-            <span className="font-bold text-[#2D6A4F]">• PostgreSQL Ledger</span>
-          </div>
         </div>
       </div>
 
@@ -394,7 +389,6 @@ export default function SalesRevenueView() {
           <span className="font-bold text-[#1D1B19]">
             Showing {transactions.length} of {metrics.settled_orders} settlements
           </span>
-          <span className="text-[10px] text-emerald-700 font-semibold">• Live PostgreSQL Synchronized</span>
         </div>
       </div>
     </div>

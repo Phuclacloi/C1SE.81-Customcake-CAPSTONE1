@@ -40,7 +40,7 @@ export default function AdminAuditView() {
       const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
       setLogs(list);
     } catch (err: any) {
-      showToast(err?.message || "Failed to load system audit logs from PostgreSQL.");
+      showToast(err?.message || "Failed to load system audit logs.");
     } finally {
       setLoading(false);
     }
@@ -244,7 +244,7 @@ export default function AdminAuditView() {
             <div className="mt-2 font-headline text-2xl font-bold text-[#4C0816]">
               {logs.length} Events
             </div>
-            <span className="text-[11px] text-[#71594D] mt-1">PostgreSQL audit_logs table</span>
+            <span className="text-[11px] text-[#71594D] mt-1">Atelier activity log</span>
           </div>
 
           <div className="bg-white rounded-xl border border-[#7A3E2D]/40 p-4 shadow-2xs flex flex-col justify-between">
@@ -390,7 +390,7 @@ export default function AdminAuditView() {
               {loading ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-8 text-center text-[#71594D]">
-                    Loading system audit logs from PostgreSQL...
+                    Loading system audit logs...
                   </td>
                 </tr>
               ) : filteredLogs.length === 0 ? (

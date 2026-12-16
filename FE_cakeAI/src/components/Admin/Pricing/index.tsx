@@ -159,7 +159,7 @@ export default function AdminPricingManagementView() {
         applyMatrixData(json.data);
         setHasUnsavedChanges(false);
       } else {
-        setErrorMsg(json?.detail || json?.message || "Failed to load pricing matrix from PostgreSQL.");
+        setErrorMsg(json?.detail || json?.message || "Failed to load pricing matrix.");
       }
     } catch {
       setErrorMsg("Network error loading pricing matrix.");
@@ -265,7 +265,7 @@ export default function AdminPricingManagementView() {
         }
         setHasUnsavedChanges(false);
         setBannerMsg(
-          "Pricing matrix updated in PostgreSQL. Formulas & swatches synchronized live with Menu, Studio & Checkout."
+          "Pricing matrix saved. Formulas & swatches synchronized live with Menu, Studio & Checkout."
         );
         broadcastLiveSync("pricing");
         if (typeof window !== "undefined") {

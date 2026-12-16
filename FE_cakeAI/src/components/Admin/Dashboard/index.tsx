@@ -269,7 +269,7 @@ export default function AdminDashboardView() {
               {Math.round(data?.net_revenue ?? 0).toLocaleString("vi-VN")} VND
             </div>
             <p className="text-[11px] text-[#71594D] mt-1">
-              {data?.settled_count ?? 0} paid &amp; settled orders in PostgreSQL
+              {data?.settled_count ?? 0} paid &amp; settled orders
             </p>
           </div>
         </div>

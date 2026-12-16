@@ -58,7 +58,7 @@ export default function AdminSettlementView() {
         setCountedCashInput(Number(payload.actual_counted_cash ?? payload.expected_drawer_cash ?? 2000000));
       }
     } catch (err: any) {
-      showToast(err?.message || "Failed to load settlement ledger from PostgreSQL.");
+      showToast(err?.message || "Failed to load settlement ledger.");
     } finally {
       setLoading(false);
     }
@@ -116,7 +116,7 @@ export default function AdminSettlementView() {
       });
       await fetchSettlement();
       setShowDrawerModal(false);
-      showToast("Saved physical cash drawer reconciliation to PostgreSQL.");
+      showToast("Saved physical cash drawer reconciliation.");
     } catch (err: any) {
       showToast(err?.message || "Could not update cash drawer balance.");
     } finally {
@@ -346,7 +346,7 @@ export default function AdminSettlementView() {
                   Physical Safe &amp; Counter Cash Drawer Balance
                 </h2>
                 <span className="bg-[#D8F3DC] text-[#2D6A4F] text-[10px] font-bold px-2 py-0.5 rounded-full">
-                  PostgreSQL Synced
+                  Live Synced
                 </span>
               </div>
               <p className="text-xs text-[#71594D] mt-0.5">
@@ -458,7 +458,7 @@ export default function AdminSettlementView() {
                 {loading ? (
                   <tr>
                     <td colSpan={6} className="px-4 py-8 text-center text-[#71594D]">
-                      Loading real payment settlement records from PostgreSQL...
+                      Loading payment settlement records...
                     </td>
                   </tr>
                 ) : filteredRecords.length === 0 ? (
@@ -559,7 +559,7 @@ export default function AdminSettlementView() {
                     <h3 className="font-headline text-base font-bold text-[#4C0816]">
                       Cash Drawer Reconciliation
                     </h3>
-                    <span className="text-xs text-[#71594D]">Persist physical drawer count to PostgreSQL</span>
+                    <span className="text-xs text-[#71594D]">Save physical drawer count</span>
                   </div>
                 </div>
                 <button

@@ -368,9 +368,6 @@ export const SalesStationDashboard: React.FC = () => {
                     {filteredOrders.length} Action Required
                   </span>
                 </div>
-                <p className="text-[11px] text-[#544243]">
-                  {filteredOrders.length} bespoke design(s) flagged for prompt artisan approval &amp; kitchen handover within strict 30-minute SLA window.
-                </p>
               </div>
             </div>
             <div className="flex items-center gap-2 flex-wrap lg:flex-nowrap">
@@ -561,23 +558,6 @@ export const SalesStationDashboard: React.FC = () => {
                 <span className="material-symbols-outlined text-[14px]">chevron_right</span>
               </Link>
             </div>
-          </div>
-        </div>
-
-        {/* Atelier Operating Protocol Banner */}
-        <div className="bg-white rounded-xl border border-[#7A3E2D]/40 p-3 px-4 flex flex-col md:flex-row items-center justify-between gap-3 shadow-xs">
-          <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-full bg-[#FDDCCC]/70 flex items-center justify-center text-[#4C0816] flex-shrink-0">
-              <span className="material-symbols-outlined text-[16px]">verified_user</span>
-            </div>
-            <span className="text-xs font-medium text-[#1D1B19]">
-              <strong className="font-bold text-[#4C0816]">Atelier Operating Protocol:</strong> Validate custom 2D cake orders within 30 minutes of payment confirmation or COD submission.
-            </span>
-          </div>
-          <div className="flex items-center gap-2 font-mono text-[#71594D] font-bold text-[11px] whitespace-nowrap bg-[#F9F2EE] px-2.5 py-1 rounded-md border border-[#7A3E2D]/20">
-            <span>SLA: &lt; 30m</span>
-            <span className="text-[#71594D]/40">•</span>
-            <span className="text-[#4C0816] font-bold">Sales Station (Da Nang)</span>
           </div>
         </div>
       </div>

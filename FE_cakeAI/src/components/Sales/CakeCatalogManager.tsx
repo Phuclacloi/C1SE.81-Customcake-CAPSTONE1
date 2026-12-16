@@ -287,7 +287,7 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
       );
       if (res.ok) {
         setCatalog((prev) => prev.filter((c) => c.id !== cake.id));
-        setStatusBanner(`Deleted cake model "${cake.name}" from PostgreSQL catalog.`);
+        setStatusBanner(`Deleted cake model "${cake.name}" from catalog.`);
         broadcastLiveSync("catalog");
       }
     } catch {}
@@ -363,7 +363,7 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
         );
         const json = await res.json();
         if (json.status === 1) {
-          setStatusBanner(`Updated cake model "${formName.trim()}" in PostgreSQL.`);
+          setStatusBanner(`Updated cake model "${formName.trim()}".`);
           broadcastLiveSync("catalog");
         }
       } else {
@@ -374,7 +374,7 @@ export const CakeCatalogManager: React.FC<{ portalRole?: "SALES" | "ADMIN" }> = 
         });
         const json = await res.json();
         if (json.status === 1) {
-          setStatusBanner(`Created new cake model "${formName.trim()}" in PostgreSQL.`);
+          setStatusBanner(`Created new cake model "${formName.trim()}".`);
           broadcastLiveSync("catalog");
         }
       }

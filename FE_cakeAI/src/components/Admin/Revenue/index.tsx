@@ -100,7 +100,7 @@ export default function AdminRevenueView() {
         setData(payload);
       }
     } catch (err: any) {
-      showToast(err?.message || "Failed to load revenue analytics from PostgreSQL.");
+      showToast(err?.message || "Failed to load revenue analytics.");
     } finally {
       setLoading(false);
     }
@@ -546,7 +546,7 @@ export default function AdminRevenueView() {
                 {loading ? (
                   <tr>
                     <td colSpan={6} className="px-4 py-8 text-center text-[#71594D]">
-                      Loading real customer revenue ledger from PostgreSQL...
+                      Loading revenue ledger...
                     </td>
                   </tr>
                 ) : filteredOrders.length === 0 ? (
