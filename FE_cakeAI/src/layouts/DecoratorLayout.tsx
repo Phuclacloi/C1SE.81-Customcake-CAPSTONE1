@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { StationHeader } from "@/components/Common";
 import {
   useStaffAuthStore,
@@ -11,6 +11,7 @@ import {
 } from "@/stores/staffAuthStore";
 
 export default function DecoratorLayout({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const router = useRouter();
   const staff = useStaffAuthStore((s) => s.currentStaff);
   const [authorized, setAuthorized] = useState(false);
@@ -26,7 +27,9 @@ export default function DecoratorLayout({ children }: { children: React.ReactNod
     }
     if (role !== "DECORATOR") {
       setAuthorized(false);
-      router.replace(getStaffHomeByRole(role));
+      router.replace(
+        `/staff/login?requiredRole=DECORATOR&next=${encodeURIComponent(pathname || "/decorator/board")}`
+      );
       return;
     }
     verifyStaffSessionWithServer("DECORATOR").then((valid) => {

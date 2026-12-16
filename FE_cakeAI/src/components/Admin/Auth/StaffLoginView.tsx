@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useStaffAuthStore } from "@/stores/staffAuthStore";
@@ -20,6 +20,32 @@ export default function StaffLoginView() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  const [requiredRole, setRequiredRole] = useState<string>("");
+  const [nextPath, setNextPath] = useState<string>("");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    setRequiredRole((params.get("requiredRole") || "").toUpperCase());
+    setNextPath(params.get("next") || "");
+  }, []);
+
+  const roleLabels: Record<string, string> = {
+    ADMIN: "Admin (ADMIN)",
+    SALES_STAFF: "Sales Staff (NV-BH)",
+    KITCHEN_STAFF: "Kitchen Staff (NV-BEP)",
+    DECORATOR: "Cake Decorator (NV-DECOR)",
+  };
+
+  const canRedirectToNext = (role: string, target: string): boolean => {
+    if (!target || !target.startsWith("/")) return false;
+    if (role === "ADMIN") return target.startsWith("/admin");
+    if (role === "SALES_STAFF") return target.startsWith("/sales");
+    if (role === "KITCHEN_STAFF") return target.startsWith("/kitchen");
+    if (role === "DECORATOR") return target.startsWith("/decorator") || target.startsWith("/decor");
+    return false;
+  };
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -37,11 +63,15 @@ export default function StaffLoginView() {
       return;
     }
 
+    const destination = canRedirectToNext(result.staff.role, nextPath)
+      ? nextPath
+      : result.redirectPath || "/admin/dashboard";
+
     setSuccessMsg(
       `Authenticated as ${result.staff.fullName} [${result.staff.roleCode}]. Opening workstation...`
     );
     setTimeout(() => {
-      router.push(result.redirectPath || "/admin/dashboard");
+      router.push(destination);
     }, 350);
   };
 
@@ -111,6 +141,22 @@ export default function StaffLoginView() {
           </div>
 
           {/* Status Alerts */}
+          {requiredRole && isAuthenticated && currentStaff?.role && currentStaff.role !== requiredRole && (
+            <div className="p-3.5 rounded-2xl bg-[#FFFBEB] border border-[#F59E0B]/40 text-xs text-[#92400E] flex items-start gap-2.5 leading-relaxed">
+              <Icon name="swap_horiz" className="text-[18px] text-[#D97706] shrink-0 mt-0.5" />
+              <div>
+                <span className="font-bold block text-[#78350F]">
+                  Switch Workstation Account Required
+                </span>
+                <span>
+                  You are currently signed in as <strong>{currentStaff.fullName}</strong> ({currentStaff.roleCode}). Sign in with a{" "}
+                  <strong>{roleLabels[requiredRole] || requiredRole}</strong> account below to access{" "}
+                  <code className="font-mono font-bold">{nextPath || "/"}</code>.
+                </span>
+              </div>
+            </div>
+          )}
+
           {errorMsg && (
             <div className="p-3.5 rounded-2xl bg-[#BA1A1A]/10 border border-[#BA1A1A]/30 text-xs text-[#BA1A1A] font-semibold flex items-center gap-2.5">
               <Icon name="error" className="text-[18px] text-[#BA1A1A] shrink-0" />

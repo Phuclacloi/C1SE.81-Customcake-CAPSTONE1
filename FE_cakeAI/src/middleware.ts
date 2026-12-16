@@ -44,8 +44,19 @@ function decodeJwtRole(token?: string | null): string {
   }
 }
 
+function buildRoleSwitchLoginUrl(
+  request: NextRequest,
+  requiredRole: string,
+  targetPath: string
+): URL {
+  const loginUrl = new URL("/staff/login", request.url);
+  loginUrl.searchParams.set("requiredRole", requiredRole);
+  loginUrl.searchParams.set("next", targetPath);
+  return loginUrl;
+}
+
 export function middleware(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+  const { pathname, search } = request.nextUrl;
 
   const isStaffAuthRoute = pathname === "/staff/login" || pathname === "/admin/login";
   if (isStaffAuthRoute) {
@@ -60,9 +71,11 @@ export function middleware(request: NextRequest) {
   if (isAdminRoute || isSalesRoute || isKitchenRoute || isDecoratorRoute) {
     const staffToken = request.cookies.get("staff_token")?.value || "";
     const effectiveRole = decodeJwtRole(staffToken);
+    const fullTarget = `${pathname}${search || ""}`;
 
     if (!effectiveRole) {
       const loginUrl = new URL("/staff/login", request.url);
+      loginUrl.searchParams.set("next", fullTarget);
       const res = NextResponse.redirect(loginUrl);
       res.cookies.delete("staff_token");
       res.cookies.delete("staff_role");
@@ -71,16 +84,16 @@ export function middleware(request: NextRequest) {
     }
 
     if (isAdminRoute && effectiveRole !== "ADMIN") {
-      return NextResponse.redirect(new URL(getRoleDashboardPath(effectiveRole), request.url));
+      return NextResponse.redirect(buildRoleSwitchLoginUrl(request, "ADMIN", fullTarget));
     }
     if (isSalesRoute && effectiveRole !== "SALES_STAFF") {
-      return NextResponse.redirect(new URL(getRoleDashboardPath(effectiveRole), request.url));
+      return NextResponse.redirect(buildRoleSwitchLoginUrl(request, "SALES_STAFF", fullTarget));
     }
     if (isKitchenRoute && effectiveRole !== "KITCHEN_STAFF") {
-      return NextResponse.redirect(new URL(getRoleDashboardPath(effectiveRole), request.url));
+      return NextResponse.redirect(buildRoleSwitchLoginUrl(request, "KITCHEN_STAFF", fullTarget));
     }
     if (isDecoratorRoute && effectiveRole !== "DECORATOR") {
-      return NextResponse.redirect(new URL(getRoleDashboardPath(effectiveRole), request.url));
+      return NextResponse.redirect(buildRoleSwitchLoginUrl(request, "DECORATOR", fullTarget));
     }
   }
 

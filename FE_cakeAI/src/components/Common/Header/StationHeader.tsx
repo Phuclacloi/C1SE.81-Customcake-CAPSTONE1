@@ -68,6 +68,13 @@ export default function StationHeader({
         </div>
 
         <Link
+          href="/staff/login"
+          className="text-xs font-bold text-[#4C0816] hover:underline px-2 py-1 rounded-md hover:bg-[#F3EDE9] transition-colors"
+        >
+          Switch Account
+        </Link>
+
+        <Link
           href={exitHref}
           className="text-xs text-[#71594D] hover:text-[#4C0816] underline font-medium"
         >

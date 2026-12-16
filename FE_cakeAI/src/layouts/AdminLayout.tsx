@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { AdminSidebar, AdminHeader } from "@/components/Common";
 import {
   useStaffAuthStore,
@@ -11,6 +11,7 @@ import {
 } from "@/stores/staffAuthStore";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const router = useRouter();
   const staff = useStaffAuthStore((s) => s.currentStaff);
   const [authorized, setAuthorized] = useState(false);
@@ -26,7 +27,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     }
     if (role !== "ADMIN") {
       setAuthorized(false);
-      router.replace(getStaffHomeByRole(role));
+      router.replace(
+        `/staff/login?requiredRole=ADMIN&next=${encodeURIComponent(pathname || "/admin/dashboard")}`
+      );
       return;
     }
     verifyStaffSessionWithServer("ADMIN").then((valid) => {

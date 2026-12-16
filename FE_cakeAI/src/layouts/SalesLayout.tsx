@@ -27,7 +27,9 @@ export const SalesLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     if (role !== "SALES_STAFF" && role !== "SALES") {
       setAuthorized(false);
-      router.replace(getStaffHomeByRole(role));
+      router.replace(
+        `/staff/login?requiredRole=SALES_STAFF&next=${encodeURIComponent(pathname || "/sales/dashboard")}`
+      );
       return;
     }
     verifyStaffSessionWithServer("SALES_STAFF").then((valid) => {
