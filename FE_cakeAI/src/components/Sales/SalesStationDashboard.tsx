@@ -453,7 +453,7 @@ export const SalesStationDashboard: React.FC = () => {
                               #{order.order_code}
                             </span>
                             <span className="text-[10px] text-[#71594D] mt-0.5">
-                              {timeAgo(order.created_at)} • Web Studio
+                              {timeAgo(order.created_at)}
                             </span>
                           </div>
                         </td>
