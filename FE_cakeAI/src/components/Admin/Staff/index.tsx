@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useStaffAuthStore, getStaffAuthHeaders } from "@/stores/staffAuthStore";
 import { UserRole } from "@/types/staff";
@@ -345,28 +344,6 @@ export default function AdminStaffManagementView() {
     }
   };
 
-  const handleOpenStaffGui = (staff: StaffRecord) => {
-    if (staff.status !== "ACTIVE") {
-      setErrorMsg(`Cannot open workstation GUI for locked account ${staff.fullName}.`);
-      return;
-    }
-    const targetPath = getRolePortalPath(staff.role);
-    setCurrentStaff({
-      id: staff.id,
-      staffCode: staff.staffCode,
-      fullName: staff.fullName,
-      role: mapDbRoleToStoreRole(staff.role),
-      roleCode: mapDbRoleToCode(staff.role),
-      email: staff.email,
-      phone: staff.phone,
-      stationName: staff.workstation,
-      specialty: staff.specialty,
-      isActive: true,
-      redirectPath: targetPath,
-    });
-    router.push(targetPath);
-  };
-
   const totalActive = staffList.filter((s) => s.status === "ACTIVE").length;
   const adminCount = staffList.filter((s) => s.role === "ADMIN" && s.status === "ACTIVE").length;
   const salesCount = staffList.filter((s) => s.role === "SALES" && s.status === "ACTIVE").length;
@@ -403,14 +380,6 @@ export default function AdminStaffManagementView() {
             <span className="material-symbols-outlined text-[16px]">person_add</span>
             <span>+ Provision Staff Account</span>
           </button>
-
-          <Link
-            href="/staff/login"
-            className="px-3.5 py-2 rounded-lg bg-white hover:bg-[#FFF8F4] text-[#4C0816] text-xs font-bold flex items-center gap-1.5 border border-[#7A3E2D]/25 transition-colors"
-          >
-            <span className="material-symbols-outlined text-[16px]">login</span>
-            <span>Staff Login GUI ↗</span>
-          </Link>
         </div>
       </section>
 
@@ -521,7 +490,7 @@ export default function AdminStaffManagementView() {
                 <th className="py-2.5 px-3.5">Assigned Role</th>
                 <th className="py-2.5 px-3.5">Workstation &amp; Specialty</th>
                 <th className="py-2.5 px-3.5 text-center">Status</th>
-                <th className="py-2.5 px-3.5 text-right">Actions &amp; Role GUI</th>
+                <th className="py-2.5 px-3.5 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#7A3E2D]/10">
@@ -587,14 +556,6 @@ export default function AdminStaffManagementView() {
                   </td>
                   <td className="py-3 px-3.5 text-right whitespace-nowrap">
                     <div className="inline-flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenStaffGui(staff)}
-                        className="px-2.5 py-1 rounded bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] text-[11px] font-bold transition-all cursor-pointer"
-                        title="Launch Workstation GUI with this account"
-                      >
-                        Launch GUI ↗
-                      </button>
                       <button
                         type="button"
                         onClick={() => handleOpenEditModal(staff)}

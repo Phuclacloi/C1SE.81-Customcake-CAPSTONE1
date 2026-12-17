@@ -52,7 +52,6 @@ export default function AdminVouchersManagementView() {
   const [editingId, setEditingId] = useState<string | null>(null);
 
   const [isVoucherModalOpen, setIsVoucherModalOpen] = useState(false);
-  const [isTestModalOpen, setIsTestModalOpen] = useState(false);
 
   const [formCode, setFormCode] = useState("");
   const [formDesc, setFormDesc] = useState("");
@@ -67,15 +66,6 @@ export default function AdminVouchersManagementView() {
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const [testCode, setTestCode] = useState("");
-  const [testSubtotal, setTestSubtotal] = useState<number>(300000);
-  const [testResult, setTestResult] = useState<{
-    valid: boolean;
-    message: string;
-    discountAmount?: number;
-    finalSubtotal?: number;
-  } | null>(null);
-
   const fetchVouchers = useCallback(async () => {
     setLoading(true);
     try {
@@ -86,9 +76,6 @@ export default function AdminVouchersManagementView() {
       const json = await res.json().catch(() => ({}));
       if (res.ok && json.status === 1 && Array.isArray(json.data)) {
         setVouchers(json.data);
-        if (json.data.length > 0) {
-          setTestCode((prev) => prev || json.data[0].code);
-        }
       } else {
         setErrorMsg(formatApiErrorMessage(json.detail || json.message, "Failed to load vouchers."));
       }
@@ -137,11 +124,6 @@ export default function AdminVouchersManagementView() {
     setFormUsageLimit(v.usageLimit);
     setFormValidUntil(v.validUntil);
     setIsVoucherModalOpen(true);
-  };
-
-  const handleOpenTestModal = (code?: string) => {
-    if (code) setTestCode(code);
-    setIsTestModalOpen(true);
   };
 
   const handleSaveVoucher = async (e: React.FormEvent) => {
@@ -249,43 +231,6 @@ export default function AdminVouchersManagementView() {
     }
   };
 
-  const handleTestVoucherDiscount = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!testCode.trim()) return;
-    try {
-      const res = await fetch(
-        `${API_BASE}/client/vouchers/validate?code=${encodeURIComponent(
-          testCode.trim().toUpperCase()
-        )}&subtotal=${testSubtotal}`,
-        { cache: "no-store" }
-      );
-      const json = await res.json();
-      if (json.status === 1 && json.data) {
-        const disc = Number(json.data.discount_amount || 0);
-        const finalSub =
-          json.data.final_subtotal !== undefined && json.data.final_subtotal !== null
-            ? Number(json.data.final_subtotal)
-            : Math.max(0, testSubtotal - disc);
-        setTestResult({
-          valid: true,
-          message: `Voucher Applied: -${disc.toLocaleString("vi-VN")} VND discount`,
-          discountAmount: disc,
-          finalSubtotal: finalSub,
-        });
-      } else {
-        setTestResult({
-          valid: false,
-          message: json.message || "Invalid voucher code for this subtotal.",
-        });
-      }
-    } catch {
-      setTestResult({
-        valid: false,
-        message: "Network error validating voucher.",
-      });
-    }
-  };
-
   const filteredVouchers = vouchers.filter((v) => {
     if (activeTab === "ALL") return true;
     return v.status === activeTab;
@@ -308,15 +253,6 @@ export default function AdminVouchersManagementView() {
           >
             <span className="material-symbols-outlined text-[16px]">add_circle</span>
             <span>+ Create Voucher</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleOpenTestModal()}
-            className="px-3.5 py-2 rounded-lg bg-white hover:bg-[#FFF8F4] text-[#4C0816] text-xs font-bold flex items-center gap-1.5 border border-[#7A3E2D]/25 transition-colors cursor-pointer"
-          >
-            <span className="material-symbols-outlined text-[16px]">verified</span>
-            <span>Test Discount Engine</span>
           </button>
 
           <span className="px-2.5 py-1 rounded-md bg-[#D8F3DC] text-[#2D6A4F] text-xs font-mono font-bold">
@@ -432,14 +368,6 @@ export default function AdminVouchersManagementView() {
                   </td>
                   <td className="py-3 px-3.5 text-right whitespace-nowrap">
                     <div className="inline-flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenTestModal(v.code)}
-                        className="px-2.5 py-1 rounded bg-[#F3EDE9] hover:bg-[#EDCDBE] text-[#280006] text-[11px] font-bold cursor-pointer"
-                        title="Test this code in Checkout Engine"
-                      >
-                        Test
-                      </button>
                       <button
                         type="button"
                         onClick={() => handleOpenEditModal(v)}
@@ -627,87 +555,6 @@ export default function AdminVouchersManagementView() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* Pop-up Modal: Test Voucher Discount Verifier */}
-      {isTestModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl w-full max-w-md p-6 sm:p-7 shadow-2xl border-2 border-[#C9A45C]/40 relative space-y-4 animate-fade-in">
-            <div className="flex items-center justify-between pb-3 border-b border-[#7A3E2D]/15">
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-widest text-[#C9A45C] block">
-                  Simulation &amp; Audit
-                </span>
-                <h3 className="font-headline text-lg font-bold text-[#4C0816]">
-                  Checkout Discount Verifier
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsTestModalOpen(false);
-                  setTestResult(null);
-                }}
-                className="w-8 h-8 rounded-full bg-[#F3EDE9] hover:bg-[#EDCDBE] text-[#4C0816] flex items-center justify-center font-bold text-sm cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleTestVoucherDiscount} className="space-y-3">
-              <div>
-                <label className="block text-[11px] font-bold uppercase text-[#71594D] mb-1">
-                  Voucher Code
-                </label>
-                <input
-                  type="text"
-                  value={testCode}
-                  onChange={(e) => setTestCode(e.target.value.toUpperCase())}
-                  className="w-full px-3.5 py-2 font-mono font-bold text-sm bg-[#FFF8F4] border border-[#7A3E2D]/30 rounded-xl"
-                  placeholder="e.g. WELCOME10"
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold uppercase text-[#71594D] mb-1">
-                  Cake Subtotal (VND)
-                </label>
-                <input
-                  type="number"
-                  step="10000"
-                  value={testSubtotal}
-                  onChange={(e) => setTestSubtotal(Number(e.target.value))}
-                  className="w-full px-3.5 py-2 font-mono text-sm bg-[#FFF8F4] border border-[#7A3E2D]/30 rounded-xl"
-                  required
-                />
-              </div>
-              <button
-                type="submit"
-                className="w-full py-2.5 px-4 rounded-xl bg-[#4C0816] hover:bg-[#280006] text-[#FFDEA4] font-bold text-xs shadow-xs cursor-pointer"
-              >
-                Verify Live Discount Calculation
-              </button>
-            </form>
-
-            {testResult && (
-              <div
-                className={`p-3.5 rounded-2xl text-xs ${
-                  testResult.valid
-                    ? "bg-emerald-50 border border-emerald-200 text-emerald-900"
-                    : "bg-red-50 border border-red-200 text-red-900"
-                }`}
-              >
-                <div className="font-bold">{testResult.message}</div>
-                {testResult.valid && (
-                  <div className="font-mono text-xs mt-1.5 pt-1.5 border-t border-emerald-200/60">
-                    Payable Subtotal:{" "}
-                    <strong>{testResult.finalSubtotal?.toLocaleString("vi-VN")} VND</strong>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         </div>
       )}

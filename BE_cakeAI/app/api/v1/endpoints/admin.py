@@ -253,7 +253,7 @@ def staff_or_admin_login(req: StaffLoginRequest):
             pw_valid = False
             if u.get("password_hash"):
                 pw_valid = verify_password(pw, u["password_hash"])
-            if not pw_valid and pw in ("1234565", "123456") and u["email"] in (
+            elif pw in ("1234565", "123456") and u["email"] in (
                 "nguyenhuuphuc@123",
                 "admin@customcake.vn",
                 "sales@customcake.vn",

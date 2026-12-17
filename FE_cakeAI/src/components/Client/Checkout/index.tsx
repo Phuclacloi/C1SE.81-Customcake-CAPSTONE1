@@ -167,11 +167,20 @@ export default function CheckoutView() {
     items: cartItems,
     expressItem,
     appliedVoucher,
+    applyVoucherAsync,
+    removeVoucher,
     deliveryInfo,
     setDeliveryInfo,
     clearCart,
     clearExpressItem,
   } = useCartStore();
+
+  const [checkoutVoucherInput, setCheckoutVoucherInput] = useState("");
+  const [checkoutVoucherFeedback, setCheckoutVoucherFeedback] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
+  const [isApplyingVoucher, setIsApplyingVoucher] = useState(false);
 
   const isExpressMode = searchParams.get("mode") === "express" && Boolean(expressItem);
   const items = useMemo(
@@ -3812,17 +3821,95 @@ export default function CheckoutView() {
               </div>
 
               
-              {appliedVoucher && (
-                <div className="p-3 rounded-2xl bg-[#D8F3DC] border border-[#2D6A4F]/30 flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-2">
-                    <Icon name="confirmation_number" className="text-[#2D6A4F] text-[18px]" />
-                    <span className="font-bold text-[#2D6A4F]">
-                      Voucher &apos;{appliedVoucher.code}&apos; Applied
-                    </span>
-                  </div>
-                  <span className="font-bold text-[#2D6A4F] tabular-nums">
-                    -{discountAmount.toLocaleString("vi-VN")} ₫
-                  </span>
+              {/* Voucher Code Input & Applied Badge */}
+              {!isTest1dMode && (
+                <div className="space-y-2">
+                  {appliedVoucher ? (
+                    <div className="p-3 rounded-2xl bg-[#D8F3DC] border border-[#2D6A4F]/30 flex items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Icon name="confirmation_number" className="text-[#2D6A4F] text-[18px] shrink-0" />
+                        <div className="min-w-0">
+                          <span className="font-bold text-[#2D6A4F] block truncate">
+                            {locale === "vi"
+                              ? `Đã áp dụng mã '${appliedVoucher.code}'`
+                              : `Voucher '${appliedVoucher.code}' Applied`}
+                          </span>
+                          <span className="text-[11px] font-bold text-[#2D6A4F] tabular-nums">
+                            -{discountAmount.toLocaleString("vi-VN")} ₫
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          removeVoucher();
+                          setCheckoutVoucherFeedback(null);
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-white/80 hover:bg-white text-[#B71C1C] text-[11px] font-bold border border-[#2D6A4F]/20 cursor-pointer shrink-0"
+                      >
+                        {locale === "vi" ? "Gỡ" : "Remove"}
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-bold text-[#4C0816] flex items-center gap-1">
+                          <Icon name="confirmation_number" className="text-[15px] text-[#C9A45C]" />
+                          <span>{locale === "vi" ? "Mã giảm giá" : "Voucher Code"}</span>
+                        </span>
+                        <span className="text-[#71594D]">
+                          {locale === "vi" ? "Thử:" : "Try:"}{" "}
+                          <strong className="text-[#4C0816]">ATELIER10</strong>
+                        </span>
+                      </div>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={checkoutVoucherInput}
+                          onChange={(e) => setCheckoutVoucherInput(e.target.value.toUpperCase())}
+                          onKeyDown={async (e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              if (!checkoutVoucherInput.trim() || isApplyingVoucher) return;
+                              setIsApplyingVoucher(true);
+                              const res = await applyVoucherAsync(checkoutVoucherInput, rawCakeSubtotal > 0 ? rawCakeSubtotal : cakeSubtotal);
+                              setIsApplyingVoucher(false);
+                              setCheckoutVoucherFeedback({ type: res.success ? "success" : "error", message: res.message });
+                              if (res.success) setCheckoutVoucherInput("");
+                            }
+                          }}
+                          placeholder={t.cart.voucherPlaceholder}
+                          className="flex-1 px-3 py-2 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/30 text-xs font-mono font-bold text-[#280006] placeholder:font-sans placeholder:font-normal placeholder:text-[#71594D]/70 focus:outline-none focus:border-[#4C0816]"
+                        />
+                        <button
+                          type="button"
+                          disabled={isApplyingVoucher || !checkoutVoucherInput.trim()}
+                          onClick={async () => {
+                            if (!checkoutVoucherInput.trim() || isApplyingVoucher) return;
+                            setIsApplyingVoucher(true);
+                            const res = await applyVoucherAsync(checkoutVoucherInput, rawCakeSubtotal > 0 ? rawCakeSubtotal : cakeSubtotal);
+                            setIsApplyingVoucher(false);
+                            setCheckoutVoucherFeedback({ type: res.success ? "success" : "error", message: res.message });
+                            if (res.success) setCheckoutVoucherInput("");
+                          }}
+                          className="px-4 py-2 rounded-xl bg-[#4C0816] hover:bg-[#280006] disabled:opacity-50 text-[#FFDEA4] text-xs font-bold transition-colors cursor-pointer shrink-0"
+                        >
+                          {isApplyingVoucher
+                            ? locale === "vi" ? "Đang kiểm..." : "Checking..."
+                            : t.cart.applyVoucherBtn}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {checkoutVoucherFeedback && (
+                    <p
+                      className={`text-[11px] font-semibold px-1 ${
+                        checkoutVoucherFeedback.type === "success" ? "text-[#2D6A4F]" : "text-[#B71C1C]"
+                      }`}
+                    >
+                      {checkoutVoucherFeedback.message}
+                    </p>
+                  )}
                 </div>
               )}
 

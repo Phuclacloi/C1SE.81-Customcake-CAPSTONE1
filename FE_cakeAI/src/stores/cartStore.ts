@@ -146,7 +146,7 @@ interface CartState {
   removeItem: (id: string) => void;
   clearCart: () => void;
   applyVoucher: (code: string) => { success: boolean; message: string };
-  applyVoucherAsync: (code: string) => Promise<{ success: boolean; message: string }>;
+  applyVoucherAsync: (code: string, subtotalOverride?: number) => Promise<{ success: boolean; message: string }>;
   removeVoucher: () => void;
   getCakeSubtotal: () => number;
   getCakeTotal: () => number;
@@ -320,31 +320,48 @@ export const useCartStore = create<CartState>()(
     };
   },
 
-  applyVoucherAsync: async (rawCode) => {
+  applyVoucherAsync: async (rawCode, subtotalOverride) => {
     const cleanCode = rawCode.trim().toUpperCase();
     if (!cleanCode) {
       return { success: false, message: "Please enter a voucher code" };
     }
     try {
-      const subtotal = get().getCakeSubtotal() || 200000;
+      const subtotal =
+        typeof subtotalOverride === "number" && subtotalOverride > 0
+          ? subtotalOverride
+          : get().getCakeSubtotal() || 200000;
       const res = await fetch(
         `${API_BASE}/client/vouchers/validate?code=${encodeURIComponent(cleanCode)}&subtotal=${subtotal}`,
         { cache: "no-store" }
       );
       const json = await res.json();
-      if (res.ok && json.status === 1 && json.data?.valid) {
+      if (res.ok && json.status === 1 && json.data && json.data.valid !== false) {
         const d = json.data;
+        const rawType = String(d.type ?? d.discountType ?? "PERCENT").toUpperCase();
+        const rawValue = Number(d.value ?? d.discountValue ?? 0);
+        const rawMin = Number(d.min_order_value ?? d.minOrderValue ?? 0);
+        const rawMax = Number(d.max_discount_amount ?? d.maxDiscountAmount ?? 0);
         const v: Voucher = {
-          code: d.code,
-          type: d.discountType === "FIXED" ? "FIXED" : "PERCENT",
-          value: Number(d.discountValue),
-          minOrderValue: Number(d.minOrderValue || 0),
-          maxDiscountAmount: Number(d.maxDiscountAmount || 500000),
-          description: d.description || `${d.discountValue}% discount`,
+          code: String(d.code || cleanCode).toUpperCase(),
+          type: rawType === "FIXED" ? "FIXED" : "PERCENT",
+          value: rawValue,
+          minOrderValue: rawMin,
+          maxDiscountAmount: rawMax > 0 ? rawMax : undefined,
+          description:
+            d.description ||
+            (rawType === "FIXED"
+              ? `${rawValue.toLocaleString("vi-VN")} VND discount`
+              : `${rawValue}% discount`),
         };
-        AVAILABLE_VOUCHERS[cleanCode] = v;
+        AVAILABLE_VOUCHERS[v.code] = v;
         set({ appliedVoucher: v });
-        return { success: true, message: `Voucher applied: ${v.description}` };
+        return {
+          success: true,
+          message:
+            typeof json.message === "string" && json.message
+              ? json.message
+              : `Voucher applied: ${v.description}`,
+        };
       }
       const errMsg =
         typeof json.detail === "string"
