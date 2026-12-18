@@ -1694,17 +1694,31 @@ export default function CheckoutView() {
     }, 1200);
   };
 
+  const isQrExpired = countdownSeconds <= 0 && !isPaymentConfirmed;
+
   const handleRecheckPayment = async () => {
     const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
     const targetCode = (createdOrderCode || displayOrderCode).replace("#", "");
     try {
-      const resp = await fetch(`${apiBase}/client/orders/track/${encodeURIComponent(targetCode)}`);
+      const resp = await fetch(`${apiBase}/client/orders/track/${encodeURIComponent(targetCode)}`, {
+        cache: "no-store",
+      });
       const json = await resp.json();
       if (json.status === 1 && json.data) {
         const st = json.data.order_status;
-        if (st === "PAID_PENDING_APPROVAL" || st === "APPROVED_FOR_PRODUCTION") {
+        if (
+          json.data.is_paid === true ||
+          st === "PAID_PENDING_APPROVAL" ||
+          st === "APPROVED_FOR_PRODUCTION" ||
+          st === "BAKING" ||
+          st === "DECORATING" ||
+          st === "READY_FOR_HANDOFF" ||
+          st === "DELIVERED" ||
+          st === "COMPLETED"
+        ) {
           setIsWebhookVerified(true);
           setIsPaymentConfirmed(true);
+          setInvoiceSnapshot((prev) => (prev ? { ...prev, isPaid: true } : prev));
           setCheckoutStage("PAYMENT_SUCCESS");
           window.scrollTo({ top: 0, behavior: "smooth" });
           clearCheckedOutItems();
@@ -1719,16 +1733,29 @@ export default function CheckoutView() {
 
   useEffect(() => {
     const targetCode = (createdOrderCode || displayOrderCode).replace("#", "");
-    if (checkoutStage !== "VIETQR_PAYMENT" || !targetCode || isPaymentConfirmed || countdownSeconds <= 0) return;
+    if (checkoutStage !== "VIETQR_PAYMENT" || !targetCode || isPaymentConfirmed || isQrExpired) return;
     const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+    let cancelled = false;
 
-    const pollTimer = setInterval(async () => {
+    const pollOnce = async () => {
       try {
-        const resp = await fetch(`${apiBase}/client/orders/track/${encodeURIComponent(targetCode)}`);
+        const resp = await fetch(`${apiBase}/client/orders/track/${encodeURIComponent(targetCode)}`, {
+          cache: "no-store",
+        });
         const json = await resp.json();
+        if (cancelled) return;
         if (json.status === 1 && json.data) {
           const status = json.data.order_status;
-          if (status === "PAID_PENDING_APPROVAL" || status === "APPROVED_FOR_PRODUCTION") {
+          if (
+            json.data.is_paid === true ||
+            status === "PAID_PENDING_APPROVAL" ||
+            status === "APPROVED_FOR_PRODUCTION" ||
+            status === "BAKING" ||
+            status === "DECORATING" ||
+            status === "READY_FOR_HANDOFF" ||
+            status === "DELIVERED" ||
+            status === "COMPLETED"
+          ) {
             setIsWebhookVerified(true);
             setIsPaymentConfirmed(true);
             setInvoiceSnapshot((prev) => (prev ? { ...prev, isPaid: true } : prev));
@@ -1739,13 +1766,18 @@ export default function CheckoutView() {
         }
       } catch (e) {
       }
-    }, 1500);
+    };
 
-    return () => clearInterval(pollTimer);
-  }, [checkoutStage, createdOrderCode, displayOrderCode, isPaymentConfirmed, countdownSeconds]);
+    void pollOnce();
+    const pollTimer = setInterval(pollOnce, 1500);
+
+    return () => {
+      cancelled = true;
+      clearInterval(pollTimer);
+    };
+  }, [checkoutStage, createdOrderCode, displayOrderCode, isPaymentConfirmed, isQrExpired]);
 
   if (checkoutStage === "VIETQR_PAYMENT") {
-    const isQrExpired = countdownSeconds <= 0 && !isPaymentConfirmed;
     return (
       <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
         
