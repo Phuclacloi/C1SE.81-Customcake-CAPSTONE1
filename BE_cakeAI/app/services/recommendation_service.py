@@ -507,6 +507,37 @@ THEME_NOISE_WORDS: frozenset[str] = frozenset(
         "vintage",
         "garden",
         "princess",
+        "white",
+        "gold",
+        "silver",
+        "star",
+        "stars",
+        "french",
+        "gift",
+        "box",
+        "boxes",
+        "pcs",
+        "holiday",
+        "festive",
+        "sky",
+        "blue",
+        "pink",
+        "red",
+        "green",
+        "yellow",
+        "black",
+        "purple",
+        "pastel",
+        "sugar",
+        "edible",
+        "handcrafted",
+        "delicate",
+        "accent",
+        "accents",
+        "ribbon",
+        "piped",
+        "border",
+        "borders",
         "man",
         "the",
         "and",
@@ -618,6 +649,21 @@ DISTINCTIVE_MOTIF_TOKENS: frozenset[str] = frozenset(
         "halloween",
         "pumpkin",
         "ghost",
+        "christmas",
+        "noel",
+        "santa",
+        "reindeer",
+        "snowman",
+        "snowflake",
+        "naruto",
+        "kuromi",
+        "kitty",
+        "unicorn",
+        "mermaid",
+        "rose",
+        "lotus",
+        "sunflower",
+        "tulip",
     }
 )
 
@@ -637,20 +683,25 @@ def _extract_theme_tokens(title: str) -> set[str]:
 
 
 def compute_theme_overlap(source_title: str, candidate_title: str) -> float:
-    """Compute additive theme/character overlap boost between two cake titles."""
+    """Compute additive theme/character overlap boost between two cake titles.
+
+    Only distinctive motif/character/flavor tokens (e.g. doraemon, batman, christmas,
+    strawberry, matcha, bear) earn a theme boost so generic words in AI descriptions
+    (white, gold, star, french, gift, box) never override real CLIP visual similarity.
+    """
     src_tokens = _extract_theme_tokens(source_title)
     cand_tokens = _extract_theme_tokens(candidate_title)
     if not src_tokens or not cand_tokens:
         return 0.0
 
-    shared = src_tokens & cand_tokens
-    if not shared:
+    shared_distinctive = (src_tokens & cand_tokens) & DISTINCTIVE_MOTIF_TOKENS
+    if not shared_distinctive:
         return 0.0
 
-    overlap_ratio = len(shared) / min(len(src_tokens), len(cand_tokens))
-    has_distinctive = any(tok in DISTINCTIVE_MOTIF_TOKENS for tok in shared)
-    bonus = 0.25 * overlap_ratio + (0.20 if has_distinctive else 0.10)
-    return min(0.45, round(bonus, 4))
+    cand_distinctive = cand_tokens & DISTINCTIVE_MOTIF_TOKENS
+    overlap_ratio = len(shared_distinctive) / max(1, len(cand_distinctive))
+    bonus = 0.15 + 0.15 * overlap_ratio
+    return min(0.30, round(bonus, 4))
 
 
 def rerank_score(
