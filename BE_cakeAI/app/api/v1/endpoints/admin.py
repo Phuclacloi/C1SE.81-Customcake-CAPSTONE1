@@ -2408,6 +2408,7 @@ def get_ai_studio_overview(range: str = Query(default="7d")):
                 SELECT
                     mode_key,
                     COUNT(DISTINCT session_id) AS sessions,
+                    COUNT(DISTINCT CASE WHEN order_id IS NOT NULL THEN session_id ELSE NULL END) AS converted_sessions,
                     COUNT(DISTINCT order_id) AS orders_created,
                     COUNT(DISTINCT CASE WHEN is_paid THEN order_id ELSE NULL END) AS orders_paid
                 FROM (
@@ -2483,6 +2484,7 @@ def get_ai_studio_overview(range: str = Query(default="7d")):
     total_sessions = 0
     total_today = 0
     total_rejections = 0
+    total_converted_sessions = 0
     total_orders_created = 0
 
     for key in ("form", "voice", "sketch"):
@@ -2491,6 +2493,7 @@ def get_ai_studio_overview(range: str = Query(default="7d")):
         a_row = audit_by_mode.get(key, {})
 
         sessions_cnt = int(s_row.get("sessions") or 0)
+        converted_cnt = int(s_row.get("converted_sessions") or 0)
         orders_created = int(s_row.get("orders_created") or 0)
         orders_paid = int(s_row.get("orders_paid") or 0)
         today_cnt = int(today_by_mode.get(key, 0))
@@ -2501,7 +2504,7 @@ def get_ai_studio_overview(range: str = Query(default="7d")):
         errors = int(a_row.get("errors") or 0)
         attempts = sessions_cnt + rejections
         rejection_rate = round((rejections / attempts) * 100.0, 1) if attempts > 0 else 0.0
-        conversion_rate = round((orders_created / sessions_cnt) * 100.0, 1) if sessions_cnt > 0 else 0.0
+        conversion_rate = min(100.0, round((converted_cnt / sessions_cnt) * 100.0, 1)) if sessions_cnt > 0 else 0.0
 
         options_out[key] = {
             "key": key,
@@ -2524,10 +2527,11 @@ def get_ai_studio_overview(range: str = Query(default="7d")):
         total_sessions += sessions_cnt
         total_today += today_cnt
         total_rejections += rejections
+        total_converted_sessions += converted_cnt
         total_orders_created += orders_created
 
     overall_conversion_rate = (
-        round((total_orders_created / total_sessions) * 100.0, 1)
+        min(100.0, round((total_converted_sessions / total_sessions) * 100.0, 1))
         if total_sessions > 0
         else 0.0
     )
