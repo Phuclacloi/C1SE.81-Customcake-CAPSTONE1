@@ -384,6 +384,20 @@ async function enrichWithRealOsrmDistances(items: PlaceSuggestion[]): Promise<vo
     if (!Array.isArray(dists)) return;
 
     items.forEach((it, idx) => {
+      // Exact bakery origin check (< 50m): prevent OSRM one-way loop from inflating 0.0 km
+      const isExactOrigin =
+        it.id === "atelier-origin-439" ||
+        (Math.abs(it.lat - BAKERY_ORIGIN.lat) < 0.00045 &&
+          Math.abs(it.lng - BAKERY_ORIGIN.lng) < 0.00045);
+      if (isExactOrigin) {
+        it.distanceKm = 0.0;
+        it.durationMins = 0;
+        it.trafficCondition = "NORMAL";
+        it.trafficStatusText = "At Atelier Storefront (0.0 km)";
+        it.trafficSubtext = "Exact bakery location — 0.0 km";
+        return;
+      }
+
       const m = dists[idx + 1];
       const sec = Array.isArray(durs) ? durs[idx + 1] : null;
       if (typeof m === "number" && Number.isFinite(m) && m >= 0) {
@@ -426,6 +440,28 @@ export async function GET(request: Request) {
   const { cleaned: cleanSearch, houseNum: userHouseNum, specificPoi } = cleanSearchQuery(q);
 
   // 1. SPECIFIC HIGH-INTENT LANDMARK MATCHING
+  // Exact Atelier Storefront (439 Phan Chau Trinh, Hai Chau, Da Nang -> 0.0 km)
+  if (
+    (qNorm.includes("439") && qNorm.includes("phan chau trinh")) ||
+    qNorm.includes("customcakeai") ||
+    qNorm.includes("custom cake ai")
+  ) {
+    results.push({
+      id: "atelier-origin-439",
+      iconType: "place",
+      mainText: "439 Phan Chau Trinh",
+      secondaryText: "Binh Thuan, Hai Chau, Da Nang, Vietnam",
+      fullAddress: "439 Phan Chau Trinh, Binh Thuan, Hai Chau, Da Nang, Vietnam",
+      lat: BAKERY_ORIGIN.lat,
+      lng: BAKERY_ORIGIN.lng,
+      distanceKm: 0.0,
+      durationMins: 0,
+      trafficCondition: "NORMAL",
+      trafficStatusText: "At Atelier Storefront (0.0 km)",
+      trafficSubtext: "Exact bakery location — 0.0 km",
+    });
+  }
+
   // Duy Tan University campus routing (Lien Chieu vs Thanh Khe vs Hai Chau)
   if (qNorm.includes("duy tan") || qNorm.includes("dtu") || qNorm.includes("dai hoc duy tan")) {
     if (

@@ -20,6 +20,18 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Invalid coordinates" }, { status: 400 });
   }
 
+  // Same location as Atelier Storefront (< 50m): return 0.0 km immediately instead of OSRM one-way loop
+  if (
+    Math.abs(destLat - BAKERY_ORIGIN.lat) < 0.00045 &&
+    Math.abs(destLng - BAKERY_ORIGIN.lng) < 0.00045
+  ) {
+    return NextResponse.json({
+      distanceKm: 0,
+      durationMins: 0,
+      coordinates: [[BAKERY_ORIGIN.lat, BAKERY_ORIGIN.lng]],
+    });
+  }
+
   const cacheKey = `${destLat.toFixed(4)},${destLng.toFixed(4)}`;
   if (routeCache.has(cacheKey)) {
     return NextResponse.json(routeCache.get(cacheKey));

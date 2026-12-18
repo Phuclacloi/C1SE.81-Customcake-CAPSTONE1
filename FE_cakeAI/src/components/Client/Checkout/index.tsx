@@ -1622,9 +1622,7 @@ export default function CheckoutView() {
               "mock-cust-token"
             );
           }
-          setTimeout(() => {
-            clearCheckedOutItems();
-          }, 2000);
+          clearCheckedOutItems();
         }
       } else {
         // Refresh capacity gate immediately in case slot cap or pause state just blocked this order
