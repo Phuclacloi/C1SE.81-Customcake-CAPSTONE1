@@ -1258,17 +1258,54 @@ def _call_ai_embed_image(
 ) -> Dict[str, Any]:
     """Call AI microservice ``POST /api/v1/ai/embed-image`` to compute a CLIP vision vector."""
     import base64
+    import os
+    from pathlib import Path
     from urllib.parse import urlsplit
-    from scripts.embed_catalog import build_embed_image_payload
 
     cleaned = (image_url or "").strip()
     if not cleaned:
         raise ValueError("Cannot embed empty image_url.")
 
+    minio_internal = (os.getenv("AWS_ENDPOINT") or "http://minio:9000").rstrip("/")
+    frontend_url_env = (os.getenv("FRONTEND_URL") or "").strip().rstrip("/")
+    frontend_host = (urlsplit(frontend_url_env).hostname or "").lower() if frontend_url_env else ""
+    minio_parsed = urlsplit(minio_internal)
+    minio_origin = (
+        (minio_parsed.scheme or "http").lower(),
+        (minio_parsed.hostname or "minio").lower(),
+        minio_parsed.port or (443 if (minio_parsed.scheme or "").lower() == "https" else 80),
+    )
+
     if cleaned.startswith("data:image/"):
         req_payload: Dict[str, str] = {"image_b64": cleaned}
+    elif cleaned.startswith("/media/"):
+        # Fast Docker-internal MinIO object fetch: /media/<bucket>/<key> -> http://minio:9000/<bucket>/<key>
+        rel_obj = cleaned[len("/media/"):].lstrip("/")
+        req_payload = {"image_url": f"{minio_internal}/{rel_obj}"}
+    elif cleaned.startswith("/uploads/"):
+        uploads_dir = Path(os.getenv("UPLOADS_DIR", "/app/uploads"))
+        candidate = (uploads_dir / cleaned[len("/uploads/"):].lstrip("/")).resolve()
+        if not candidate.exists() or not candidate.is_file():
+            raise ValueError(f"Uploaded image not found: {cleaned[:64]}")
+        req_payload = {"image_b64": base64.b64encode(candidate.read_bytes()).decode("ascii")}
     elif cleaned.startswith("/"):
-        req_payload, _ = build_embed_image_payload(cleaned)
+        # Local static frontend image (e.g., /images/cakes/...) — try local workspace or internal frontend container
+        resolved_bytes = None
+        for root_dir in (Path("/app/public"), Path("CODE/FE_cakeAI/public"), Path("../FE_cakeAI/public")):
+            cand = (root_dir / cleaned.lstrip("/")).resolve()
+            if cand.exists() and cand.is_file():
+                resolved_bytes = cand.read_bytes()
+                break
+        if resolved_bytes is None:
+            try:
+                fe_resp = httpx.get(f"http://frontend:3000{cleaned}", timeout=8.0)
+                if fe_resp.status_code == 200 and fe_resp.content:
+                    resolved_bytes = fe_resp.content
+            except Exception:
+                pass
+        if not resolved_bytes:
+            raise ValueError(f"Unable to load relative image path: {cleaned[:64]}")
+        req_payload = {"image_b64": base64.b64encode(resolved_bytes).decode("ascii")}
     elif cleaned.startswith(("http://", "https://")):
         parsed = urlsplit(cleaned)
         if parsed.username or parsed.password:
@@ -1280,15 +1317,25 @@ def _call_ai_embed_image(
         except ValueError as exc:
             raise ValueError("Image URL contains an invalid port.") from exc
 
-        allowlisted_origins = {
-            ("https", "lh3.googleusercontent.com", 443),
-            ("https", "images.unsplash.com", 443),
-            ("http", "127.0.0.1", 9000),
-            ("http", "localhost", 9000),
-        }
-        if (scheme, hostname, port) not in allowlisted_origins:
-            raise ValueError("Image URL origin is not allowlisted for vision embedding.")
-        req_payload = {"image_url": cleaned}
+        # Rewrite own-domain /media/<bucket>/<key> directly to internal MinIO origin for zero-latency fetch
+        if parsed.path.startswith("/media/") and hostname in {"customcakeai.store", "www.customcakeai.store", frontend_host}:
+            rel_obj = parsed.path[len("/media/"):].lstrip("/")
+            req_payload = {"image_url": f"{minio_internal}/{rel_obj}"}
+        else:
+            allowlisted_origins = {
+                ("https", "lh3.googleusercontent.com", 443),
+                ("https", "images.unsplash.com", 443),
+                ("https", "customcakeai.store", 443),
+                ("http", "127.0.0.1", 9000),
+                ("http", "localhost", 9000),
+                ("http", "minio", 9000),
+                minio_origin,
+            }
+            if frontend_host:
+                allowlisted_origins.add(("https", frontend_host, 443))
+            if (scheme, hostname, port) not in allowlisted_origins:
+                raise ValueError("Image URL origin is not allowlisted for vision embedding.")
+            req_payload = {"image_url": cleaned}
     else:
         raise ValueError(f"Unsupported image_url format: {cleaned[:64]}")
 
@@ -1296,7 +1343,7 @@ def _call_ai_embed_image(
     url = f"{base_url}/api/v1/ai/embed-image"
 
     own_client = http_client is None
-    client = http_client or httpx.Client(timeout=20.0)
+    client = http_client or httpx.Client(timeout=45.0)
     try:
         resp = client.post(url, json=req_payload)
     except (httpx.RequestError, httpx.TimeoutException) as exc:

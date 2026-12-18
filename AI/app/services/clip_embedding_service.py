@@ -29,6 +29,7 @@ ALLOWED_IMAGE_ORIGINS: frozenset[Tuple[str, str, int]] = frozenset(
     {
         ("https", "lh3.googleusercontent.com", 443),
         ("https", "images.unsplash.com", 443),
+        ("https", "customcakeai.store", 443),
         ("http", "127.0.0.1", 9000),
         ("http", "localhost", 9000),
         ("http", "minio", 9000),
