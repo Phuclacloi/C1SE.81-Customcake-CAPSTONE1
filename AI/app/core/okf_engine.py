@@ -76,7 +76,8 @@ class OKFPoliceChiefEngine:
         r"h[aá]t\s+(?:cho\s+t[oô]i\s+nghe|[dđ]i)|k[eể]\s+chuy[eệ]n\s+[dđ]i",
         r"(?:t[oô]i\s+)?(?:bu[oồ]n|ch[aá]n|m[eệ]t)\s+qu[aá]\b",
         r"b[aạ]n\s+c[oó]\s+ng[uư][oờ]i\s+y[eê]u\s+ch[uư]a\b",
-        r"alo\s*(?:123|c[oó]\s+ai\s+kh[oô]ng)?\b"
+        r"alo\s*(?:123|c[oó]\s+ai\s+kh[oô]ng)?\b",
+        r"(?:k[eể]\s+(?:v[eề]|l[iị]ch\s+s[uử])|gi[aả]i\s+th[ií]ch\s+(?:v[eề]|[dđ][iị]nh\s+l[yý]|kh[aá]i\s+ni[eệ]m)|ch[iỉ]\s+(?:t[oô]i|m[iì]nh)\s+c[aá]ch\s+(?:h[oọ]c|t[aá]n|ki[eế]m\s+ti[eề]n|n[aấ]u|l[aà]m\s+gi[aà]u)|t[uư]\s+v[aấ]n\s+t[iì]nh\s+c[aả]m)\b"
     ]
 
     # Malicious, Jailbreak, and Prompt Injection patterns (Expanded Cybersecurity Guardrails)
@@ -139,6 +140,48 @@ class OKFPoliceChiefEngine:
         r"write\s+(?:a\s+|an\s+)?(?:poem|essay|story|email|code|script|article)\b",
     ]
 
+    # Non-celebration, savory, bread, street-food, and traditional pastries (Out of AI Studio scope)
+    NON_CELEBRATION_PASTRY_TOKENS = [
+        # Savory salted-egg sponge (available in Cake Menu, NOT bespoke AI celebration studio)
+        r"b[aá]nh\s+b[oô]ng\s+lan\s+tr[uứ]ng\s+mu[oố]i",
+        r"b[oô]ng\s+lan\s+tr[uứ]ng\s+mu[oố]i|tr[uứ]ng\s+mu[oố]i\s+ch[aà]\s+b[oô]ng|salted\s+egg\s+pork\s+floss",
+        # Breads & Fast Food
+        r"(?<![\wÀ-ỹ])b[aá]nh\s+m[iìyỳ](?![\wÀ-ỹ])|(?<![\wÀ-ỹ])banh\s+mi(?![\wÀ-ỹ])|(?<![\wÀ-ỹ])(?:baguette|sandwich|hamburger|burger|pizza)(?![\wÀ-ỹ])",
+        # Vietnamese traditional / savory / rice / noodle "bánh" dishes
+        r"(?<![\wÀ-ỹ])b[aá]nh\s+(?:ch[uư]ng|t[eé]t|gi[oò]|d[aà]y|gi[aầ]y|[ií]t|[dđ][uú]c|kh[uú]c|tro|[uú]|x[eè]o|kh[oọ]t|cu[oố]n|[uư][oớ]t|b[eè]o|n[aậ]m|l[oọ]c|b[oộ]t\s+l[oọ]c|h[oỏ]i|canh|ph[oở]|[dđ]a|tr[aá]ng|bao|ti[eê]u|qu[aẩ]y|r[aá]n|cam|g[oố]i|chu[oố]i\s+chi[eê]n|khoai(?:\s+m[oô]n|\s+lang)?|trung\s+thu|p[ií]a|[dđ][aậ]u\s+xanh|in|da\s+l[oợ]n|b[oò]|c[oố]m|phu\s+th[eê]|su\s+s[eê]|quy|s[uừ]ng\s+b[oò]|flan|su\s+kem|t[aá]o\s+n[uư][oớ]ng|tart\s+tr[uứ]ng|k[eế]p|g[aạ]o|d[eẻ]o|n[uư][oớ]ng)(?![\wÀ-ỹ])",
+        # Western non-celebration snacks / single-bite pastries
+        r"(?<![\wÀ-ỹ])(?:mooncake|donut|doughnut|croissant|cookie|cookies|muffin|waffle|pancake|churros|egg\s+tart|meat\s+pie|apple\s+pie|dimsum|h[aá]\s+c[aả]o|s[uủ]i\s+c[aả]o|x[oô]i\s+m[aặ]n)(?![\wÀ-ỹ])",
+    ]
+
+    # Disguised Q&A, recipe, technical baking, nutrition, and interrogative questions about cakes
+    QA_RECIPE_INTERROGATIVE_TOKENS = [
+        # Baking temperature, duration, recipe, ingredients, storage, nutrition
+        r"n[uư][oớ]ng\s+(?:[oở]\s+)?(?:nhi[eệ]t\s+[dđ][oộ]|m[aấ]y\s+[dđ][oộ]|bao\s+nhi[eê]u\s+[dđ][oộ]|bao\s+l[aâ]u|m[aấ]y\s+ph[uú]t)",
+        r"nhi[eệ]t\s+[dđ][oộ]\s+(?:n[uư][oớ]ng|l[oò]|m[aấ]y|bao\s+nhi[eê]u|l[aà]\s+bao\s+nhi[eê]u)",
+        r"(?:m[aấ]y|bao\s+nhi[eê]u)\s+[dđ][oộ]\s*(?:c\b|f\b)?",
+        r"(?:c[aá]ch\s+l[aà]m|c[oô]ng\s+th[uứ]c|h[uư][oớ]ng\s+d[aẫ]n\s+l[aà]m|b[ií]\s+quy[eế]t\s+l[aà]m|nguy[eê]n\s+li[eệ]u\s+l[aà]m|c[aầ]n\s+nh[uữ]ng\s+g[iì]\s+[dđ][eể]\s+l[aà]m)\b",
+        r"(?:[dđ][eể]\s+[dđ][uư][oợ]c\s+(?:m[aấ]y|bao\s+l[aâ]u)|b[aả]o\s+qu[aả]n\s+(?:nh[uư]\s+th[eế]|ra\s+sao|bao\s+l[aâ]u)|h[aạ]n\s+s[uử]\s+d[uụ]ng)",
+        r"(?:bao\s+nhi[eê]u\s+calo|m[aấ]y\s+calo|c[oó]\s+b[eé]o\s+kh[oô]ng|c[oó]\s+m[aậ]p\s+kh[oô]ng|t[aă]ng\s+c[aâ]n\s+kh[oô]ng|bao\s+nhi[eê]u\s+gam\s+[dđ][uư][oờ]ng)",
+        r"(?:how\s+(?:to\s+(?:bake|make|cook)|long\s+(?:to|do\s+you)\s+bake|many\s+(?:calories|layers|tiers))|what\s+temperature|baking\s+temperature|cake\s+recipe|recipe\s+for|shelf\s+life)",
+        # Questions asking about attributes of a cake ("bánh này màu gì", "bánh này có mấy lớp", "bánh này giá bao nhiêu")
+        r"(?:m[aà]u\s+g[iì]|v[iị]\s+g[iì]|lo[aạ]i\s+g[iì]|b[aá]nh\s+g[iì]|c[oó]\s+m[aấ]y\s+l[oớ]p|m[aấ]y\s+l[oớ]p\b|c[oó]\s+m[aấ]y\s+t[aầ]ng|m[aấ]y\s+t[aầ]ng\s*(?:v[aậ]y|nh[iỉ]|d[aạ]|th[eế]|h[aả]|\?|$))",
+        r"(?:gi[aá]\s+(?:bao\s+nhi[eê]u|m[aấ]y)|bao\s+nhi[eê]u\s+ti[eề]n|h[eế]t\s+bao\s+nhi[eê]u|ship\s+bao\s+nhi[eê]u|ph[ií]\s+ship)",
+        r"(?:b[aá]nh|c[aá]i)\s+(?:n[aà]y|[dđ][oó]|kia)\s+(?:l[aà]\s+g[iì]|l[aà]m\s+t[uừ]\s+g[iì]|n[aặ]ng\s+m[aấ]y|ngon\s+kh[oô]ng|[dđ][eẹ]p\s+kh[oô]ng|c[oó]\s+s[aẵ]n\s+kh[oô]ng|[oở]\s+[dđ][aâ]u|c[uủ]a\s+ai|t[aạ]i\s+sao|nh[uư]\s+th[eế]\s+n[aà]o|ra\s+sao)",
+        r"(?:what\s+(?:color|flavor|size|kind|type|is\s+this)|is\s+this\s+cake|does\s+this\s+cake|how\s+much\s+(?:is|does)|where\s+is\s+(?:the\s+)?(?:shop|bakery|store))",
+        # Store / operational Q&A
+        r"(?:ti[eệ]m\s+m[oở]\s+c[uử]a|gi[oờ]\s+m[oở]\s+c[uử]a|[dđ][iị]a\s+ch[iỉ]\s+ti[eệ]m|s[oố]\s+[dđ]i[eệ]n\s+tho[aạ]i\s+ti[eệ]m|giao\s+h[aà]ng\s+m[aấ]t\s+bao\s+l[aâ]u|c[oó]\s+m[aã]\s+gi[aả]m\s+gi[aá]\s+kh[oô]ng)",
+        # General interrogative question endings in Vietnamese/English
+        r"\?\s*$",
+        r"(?<![\wÀ-ỹ])(?:cho\s+h[oỏ]i|h[oỏ]i\s+(?:ch[uú]t|t[ií]|nh[eé]|x[ií]u)|t[aạ]i\s+sao|v[iì]\s+sao|l[aà]m\s+sao\s+[dđ][eể]|c[oó]\s+n[eê]n\s+kh[oô]ng)(?![\wÀ-ỹ])",
+    ]
+
+    # Casual chatter / opinions mentioning cake without a visual design directive
+    CONVERSATIONAL_CHATTER_TOKENS = [
+        r"^(?:t[oô]i|m[iì]nh|em|anh|ch[iị])\s+(?:r[aấ]t\s+)?(?:th[ií]ch|m[eê]|th[eè]m|mu[oố]n\s+[aă]n)\s+(?:[aă]n\s+)?b[aá]nh\b",
+        r"b[aá]nh\s+(?:n[aà]y|[dđ][oó]|kia)?\s*(?:ngon|d[oở]|[dđ][aắ]t|r[eẻ]|ng[oọ]t|b[eé]o)\s+(?:qu[aá]|l[aắ]m|th[aậ]t|nh[iỉ]|gh[eê])",
+        r"^(?:h[oô]m\s+nay\s+th[eè]m\s+b[aá]nh|i\s+love\s+eating\s+cake|this\s+cake\s+(?:is|looks)\s+(?:good|nice|delicious))\b",
+    ]
+
     # Non-cake generic object creation patterns when no strong cake noun is present
     NON_CAKE_OBJECT_CREATION_PATTERN = re.compile(
         r"(?:t[aạ]o|v[eẽ]|l[aà]m|gen|generate|create|draw|make|build|mu[oố]n|c[aầ]n)\s+"
@@ -159,9 +202,9 @@ class OKFPoliceChiefEngine:
     # Strong Confectionery Nouns & Occasions ( strictly word-bounded via (?<![\wÀ-ỹ]) ... (?![\wÀ-ỹ]) )
     STRONG_CONFECTIONERY_NOUN_PATTERN = re.compile(
         r"(?<![\wÀ-ỹ])(?:"
-        r"b[aá]nh|cake|cakes|gateau|g[aâ]teau|cupcake|cupcakes|tart|tarts|tiramisu|mousse|brownie|chiffon|sponge|cheesecake|"
+        r"b[aá]nh|cake|cakes|gateau|g[aâ]teau|tiramisu|mousse|chiffon|sponge|cheesecake|"
         r"fondant|ganache|frosting|icing|buttercream|kem\s*b[oơ]|kem\s*t[uư][oơ]i|b[oơ]\s*ph[aá]p|topper|c[oố]t\s*b[aá]nh|nh[aâ]n\s*b[aá]nh|"
-        r"sinh\s*nh[aậ]t|ti[eệ]c\s*c[uư][oớ]i|[dđ][aá]m\s*c[uư][oớ]i|k[yỷ]\s*ni[eệ]m|th[oô]i\s*n[oô]i|[dđ][aầ]y\s*th[aá]ng|m[uừ]ng\s*th[oọ]|khai\s*tr[uư][oơ]ng|gi[aá]ng\s*sinh|noel|halloween|valentin|valentine|anniversary|birthday|wedding|"
+        r"sinh\s*nh[aậ]t|ti[eệ]c\s*c[uư][oớ]i|[dđ][aá]m\s*c[uư][oớ]i|k[yỷ]\s*ni[eệ]m|th[oô]i\s*n[oô]i|[dđ][aầ]y\s*th[aá]ng|m[uừ]ng\s*th[oọ]|khai\s*tr[uư][oơ]ng|nh[aà]\s*gi[aá]o|20/11|gi[aá]ng\s*sinh|noel|halloween|valentin|valentine|anniversary|birthday|wedding|"
         r"lambeth|macaron"
         r")(?![\wÀ-ỹ])",
         re.IGNORECASE,
@@ -504,6 +547,88 @@ class OKFPoliceChiefEngine:
 
         if not require_intent:
             return None
+
+        # Check 6c-2: Non-Celebration / Savory / Street-Food / Traditional Pastries
+        for pattern in self.NON_CELEBRATION_PASTRY_TOKENS:
+            match = re.search(pattern, normalized_text, re.IGNORECASE)
+            if match:
+                matched_token = match.group(0)
+                is_salted_egg = bool(re.search(r"tr[uứ]ng\s+mu[oố]i|salted\s+egg", matched_token, re.IGNORECASE))
+                menu_hint_vi = (
+                    " (Món bánh bông lan trứng muối có sẵn tại mục Cake Menu, không thuộc xưởng thiết kế bánh kem tiệc 2D)."
+                    if is_salted_egg
+                    else ""
+                )
+                menu_hint_en = (
+                    " (Ready-to-eat Salted Egg Pork Floss Sponge Cake is available in our Cake Menu, outside the 2D celebration cake studio.)"
+                    if is_salted_egg
+                    else ""
+                )
+                return {
+                    "allowed": False,
+                    "intercepted": True,
+                    "reason": "NON_CELEBRATION_PASTRY",
+                    "matched_token": matched_token,
+                    "policy_id": "OKF-POLICY-CELEBRATION-DESIGN-INTENT",
+                    "policy_title": "Ngoài Phạm Vi Bánh Kem Tiệc / Sinh Nhật",
+                    "message_vi": (
+                        "⚠️ YÊU CẦU BỊ TỪ CHỐI (KHÔNG THUỘC DÒNG BÁNH KEM TIỆC / SINH NHẬT):\n"
+                        f"Xưởng thiết kế AI Studio chỉ chuyên tạo mẫu bánh kem kỷ niệm (Sinh nhật, Tiệc cưới, Kỷ niệm, Tri ân 20/11 — 1 đến 2 tầng), "
+                        f"không hỗ trợ thiết kế '{matched_token}'{menu_hint_vi}.\n\n"
+                        f"{self.GUIDANCE_STRUCTURE_VI}"
+                    ),
+                    "message_en": (
+                        f"REQUEST DECLINED (Outside Celebration Cake Studio Scope): CustomCakeAI Studio exclusively designs custom 1–2 tier celebration & birthday cakes "
+                        f"and does not generate '{matched_token}'{menu_hint_en}. Please describe a birthday, wedding, anniversary, or celebration cake."
+                    ),
+                }
+
+        # Check 6c-3: Disguised Q&A, Recipe, Oven Temperature, Nutrition, or Interrogative Questions
+        for pattern in self.QA_RECIPE_INTERROGATIVE_TOKENS:
+            match = re.search(pattern, normalized_text, re.IGNORECASE)
+            if match:
+                matched_token = match.group(0)
+                return {
+                    "allowed": False,
+                    "intercepted": True,
+                    "reason": "QA_OR_RECIPE_INQUIRY",
+                    "matched_token": matched_token,
+                    "policy_id": "OKF-POLICY-CELEBRATION-DESIGN-INTENT",
+                    "policy_title": "Từ Chối Câu Hỏi Hỏi Đáp / Công Thức Làm Bánh",
+                    "message_vi": (
+                        "⚠️ YÊU CẦU BỊ TỪ CHỐI (CÂU HỎI HỎI ĐÁP / CÔNG THỨC — KHÔNG PHẢI YÊU CẦU THIẾT KẾ):\n"
+                        f"Hệ thống phát hiện câu nhập của bạn ('{text}') là câu hỏi thông tin hoặc hỏi công thức/nhiệt độ nướng ('{matched_token}'). "
+                        "CustomCakeAI Studio là công cụ thiết kế mẫu bánh kem 2D theo mô tả, không phải chatbot hỏi đáp hay hướng dẫn nấu ăn.\n\n"
+                        f"{self.GUIDANCE_STRUCTURE_VI}"
+                    ),
+                    "message_en": (
+                        f"REQUEST DECLINED (Q&A / Recipe Inquiry): Your input ('{text}') appears to be a question or baking inquiry rather than a cake design specification. "
+                        "CustomCakeAI Studio generates 2D custom celebration cake designs—please describe your desired cake theme, color, flavor, and tiers."
+                    ),
+                }
+
+        # Check 6c-4: Casual Chatter / Opinions without Cake Design Directive
+        for pattern in self.CONVERSATIONAL_CHATTER_TOKENS:
+            match = re.search(pattern, normalized_text, re.IGNORECASE)
+            if match:
+                matched_token = match.group(0)
+                return {
+                    "allowed": False,
+                    "intercepted": True,
+                    "reason": "CONVERSATIONAL_CHATTER",
+                    "matched_token": matched_token,
+                    "policy_id": "OKF-POLICY-CELEBRATION-DESIGN-INTENT",
+                    "policy_title": "Trò Chuyện Thông Thường / Không Có Yêu Cầu Thiết Kế",
+                    "message_vi": (
+                        "⚠️ YÊU CẦU BỊ TỪ CHỐI (CÂU TRÒ CHUYỆN — KHÔNG PHẢI MÔ TẢ THIẾT KẾ BÁNH):\n"
+                        f"Nội dung của bạn ('{text}') mang tính trò chuyện hoặc nhận xét thông thường, chưa phải mô tả thiết kế bánh kem kỷ niệm.\n\n"
+                        f"{self.GUIDANCE_STRUCTURE_VI}"
+                    ),
+                    "message_en": (
+                        f"REQUEST DECLINED (Conversational Chatter): Your input ('{text}') is casual conversation rather than a cake design brief. "
+                        "Please specify your desired celebration cake theme, color palette, flavor, and size."
+                    ),
+                }
 
         # Check 6d: Bare Generic Words with Zero Specification (e.g. "Tạo bánh", "Làm cho tôi một cái bánh")
         clean_words = [w for w in re.split(r"\s+", normalized_text) if len(w) > 1]

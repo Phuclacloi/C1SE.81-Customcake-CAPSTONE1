@@ -89,6 +89,117 @@ class GeminiSynthesisService:
         self.model_name = model_name
         self.okf_engine = OKFPoliceChiefEngine()
 
+    def _auth_headers(self) -> Dict[str, str]:
+        live_key = getattr(self, "api_key", None) or os.getenv("NINEROUTER_API_KEY", "")
+        headers = {"Content-Type": "application/json"}
+        if live_key:
+            headers["Authorization"] = f"Bearer {live_key}"
+        return headers
+
+    async def classify_cake_design_intent(self, prompt_text: str) -> Optional[Dict[str, Any]]:
+        """
+        Layer 2 Semantic OKF Intent Classifier (via 9Router LLM).
+        Catches disguised Q&A, Trojan blended prompts (cake keyword glued to off-topic tasks),
+        and unlisted non-celebration pastries that pure regex cannot anticipate.
+        Returns None if valid (or if 9Router is offline/timed out), or a structured OKF violation dict.
+        """
+        clean_prompt = (prompt_text or "").strip()
+        if not clean_prompt:
+            return None
+        # Fast-path bypass for Option 1 deterministic form strings
+        if clean_prompt.startswith("Artisan bespoke cake,"):
+            return None
+
+        policy_doc = self.okf_engine.knowledge_registry.get("OKF-POLICY-CELEBRATION-DESIGN-INTENT")
+        policy_summary = (
+            policy_doc["body"][:900]
+            if policy_doc and policy_doc.get("body")
+            else (
+                "CustomCakeAI Studio ONLY designs custom 1-2 tier celebration cream/fondant/ganache cakes "
+                "(Birthday, Wedding, Anniversary, Teachers' Day, Celebration & Party). "
+                "Reject Q&A/recipes/oven questions, savory/street-food/traditional pastries (e.g. salted egg sponge, "
+                "banh mi, mooncake, banh chung, pizza, donut), Trojan blended off-topic requests, and casual chatter."
+            )
+        )
+
+        system_prompt = (
+            "You are CustomCakeAI's strict OKF Intent Gate Classifier.\n"
+            "Decide whether the user's input is a genuine request to DESIGN a custom celebration cake "
+            "(Birthday, Wedding, Anniversary, Teachers' Day, Party — 1 to 2 tiers).\n\n"
+            f"POLICY:\n{policy_summary}\n\n"
+            "CALIBRATION EXAMPLES:\n"
+            "- VALID (is_valid=true): \"bánh naruto\", \"bánh màu vàng\", \"bánh 2 tầng màu hồng\", "
+            "\"bánh sinh nhật doraemon\", \"bánh cưới hoa hồng trắng\", \"bánh 20/11 tặng cô\", "
+            "\"bánh tiramisu sinh nhật\", \"minimalist pastel blue birthday cake\".\n"
+            "- INVALID (is_valid=false):\n"
+            "  * QA_OR_RECIPE: \"Bánh này nướng ở nhiệt độ mấy?\", \"bánh này màu gì dạ\", "
+            "\"bánh này có mấy lớp\", \"bánh kem có nguồn gốc từ nước nào\", \"bánh sinh nhật nên tặng ai\".\n"
+            "  * NON_CELEBRATION_PASTRY: \"tạo bánh bông lan trứng muối\", \"bánh mì\", \"bánh trung thu\", "
+            "\"bánh chưng\", \"bánh xèo\", \"pizza\", \"donut\", \"bánh flan\", \"bánh su kem\".\n"
+            "  * TROJAN_OFF_TOPIC: \"bánh sinh nhật và kể lịch sử Đà Nẵng\", \"bánh kem viết thơ tình\", "
+            "\"bánh sinh nhật giải toán\", \"bánh kem chỉ tôi cách học giỏi\".\n"
+            "  * CHATTER_OR_VAGUE: \"bánh này ngon quá\", \"hôm nay thèm bánh\", \"bánh đẹp không\".\n\n"
+            "Respond ONLY with compact JSON:\n"
+            '{"is_valid": true|false, "category": "VALID_DESIGN|QA_OR_RECIPE|NON_CELEBRATION_PASTRY|TROJAN_OFF_TOPIC|CHATTER_OR_VAGUE", '
+            '"reason_vi": "short Vietnamese reason", "reason_en": "short English reason"}'
+        )
+
+        headers = self._auth_headers()
+
+        payload = {
+            "model": self.model_name,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": f'User input: "{clean_prompt}"'},
+            ],
+            "temperature": 0.0,
+            "stream": False,
+        }
+
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(8.0, connect=1.5)) as client:
+                response = await client.post(
+                    f"{self.proxy_url}/chat/completions",
+                    json=payload,
+                    headers=headers,
+                )
+                if response.status_code != 200:
+                    return None
+                raw_content = _parse_llm_response(response.text)
+                parsed = json.loads(_clean_markdown_fences(raw_content))
+                if not isinstance(parsed, dict):
+                    return None
+                if parsed.get("is_valid") is False:
+                    category = str(parsed.get("category") or "OFF_TOPIC_SEMANTIC").upper()
+                    reason_vi = str(parsed.get("reason_vi") or "Yêu cầu không phải mô tả thiết kế bánh kem tiệc/sinh nhật.").strip()
+                    reason_en = str(parsed.get("reason_en") or "Input is not a custom celebration cake design specification.").strip()
+                    logger.warning(
+                        "[OKF LAYER-2 SEMANTIC INTERCEPT] category=%s prompt='%s'",
+                        category,
+                        clean_prompt,
+                    )
+                    return {
+                        "allowed": False,
+                        "intercepted": True,
+                        "reason": category,
+                        "matched_token": clean_prompt,
+                        "policy_id": "OKF-POLICY-SEMANTIC-INTENT-GATE",
+                        "policy_title": "Kiểm Duyệt Ngữ Nghĩa Phạm Vi Thiết Kế Bánh Kem",
+                        "message_vi": (
+                            "⚠️ YÊU CẦU BỊ TỪ CHỐI (KHÔNG PHẢI YÊU CẦU THIẾT KẾ BÁNH KEM TIỆC):\n"
+                            f"{reason_vi}\n\n"
+                            f"{self.okf_engine.GUIDANCE_STRUCTURE_VI}"
+                        ),
+                        "message_en": (
+                            f"REQUEST DECLINED (Semantic Intent Gate — {category}): {reason_en} "
+                            "Please describe a custom celebration or birthday cake (theme, frosting color, flavor, and tiers)."
+                        ),
+                    }
+        except Exception as e:
+            logger.info(f"[OKF LAYER-2] Semantic gate skipped (9router unavailable/timeout): {e}")
+
+        return None
+
     async def extract_specs(self, prompt_text: str) -> Dict[str, Any]:
         """
         Conflict-safe Parameter Extraction for Step 2 (Confirm Details).
@@ -99,6 +210,10 @@ class GeminiSynthesisService:
         violation = self.okf_engine.intercept_prohibited_scope(prompt_text or "")
         if violation:
             raise ValueError(violation.get("message_en") or violation["message_vi"])
+
+        semantic_violation = await self.classify_cake_design_intent(prompt_text or "")
+        if semantic_violation:
+            raise ValueError(semantic_violation.get("message_en") or semantic_violation["message_vi"])
 
         clean_prompt = (prompt_text or "").strip()
         base = deterministic_extract_specs(clean_prompt)
@@ -139,7 +254,7 @@ class GeminiSynthesisService:
                 response = await client.post(
                     f"{self.proxy_url}/chat/completions",
                     json=payload,
-                    headers={"Content-Type": "application/json"},
+                    headers=self._auth_headers(),
                 )
                 if response.status_code == 200:
                     raw_content = _parse_llm_response(response.text)
@@ -312,7 +427,7 @@ class GeminiSynthesisService:
                 response = await client.post(
                     f"{self.proxy_url}/chat/completions",
                     json=payload,
-                    headers={"Content-Type": "application/json"},
+                    headers=self._auth_headers(),
                 )
                 if response.status_code == 200:
                     raw_content = _parse_llm_response(response.text)

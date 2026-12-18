@@ -91,13 +91,21 @@ class ExtractSpecsRequest(BaseModel):
 
 
 @router.post("/intercept-scope")
-def intercept_scope(req: ScopeCheckRequest):
+async def intercept_scope(req: ScopeCheckRequest):
     """
-    Gate 1: Fast-path zero-latency interception of prohibited scope (Zero Cash-Pull Policy).
+    Gate 1 (2-Layer Hybrid OKF Police Chief):
+      - Layer 1: Zero-latency deterministic rules (Security, Cash-Pull, Non-Celebration Pastries,
+                 Q&A/Recipe/Interrogative queries, Physical limits, Chatter).
+      - Layer 2: Semantic LLM Intent Classifier via 9Router (catches creative Trojan/blended prompts).
     """
     violation = okf_engine.intercept_prohibited_scope(req.text)
     if violation:
         return {"status": 0, "allowed": False, "violation": violation}
+
+    semantic_violation = await gemini_service.classify_cake_design_intent(req.text)
+    if semantic_violation:
+        return {"status": 0, "allowed": False, "violation": semantic_violation}
+
     return {"status": 1, "allowed": True, "message": "Content conforms to Atelier policies."}
 
 
