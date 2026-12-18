@@ -168,7 +168,7 @@ async def preprocess_voice_audio(req: AudioPreprocessRequest):
     7. Trả về kết quả hoàn chỉnh hiển thị lập tức lên ô prompt Studio.
     """
 )
-async def transcribe_voice_audio(req: AudioPreprocessRequest):
+def transcribe_voice_audio(req: AudioPreprocessRequest):
     try:
         result = AudioProcessingService.transcribe_with_phowhisper(
             session_id=req.session_id,

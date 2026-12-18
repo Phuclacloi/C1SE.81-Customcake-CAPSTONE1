@@ -405,55 +405,54 @@ class AudioProcessingService:
         4. Enforce Haute Pâtisserie Zero Cash-Pull Policy.
         5. Update ai_design_sessions.voice_stt in database.
         """
-        # Step 1: Transcode
+        # Step 1: Transcode raw mic audio into normalized 16kHz mono 16-bit WAV
         processed = cls.preprocess_to_16k_mono(raw_audio_path, session_id)
         wav_path = Path(processed.processed_audio_path)
 
-        raw_transcript = (live_text or "").strip()
-        phowhisper_ok = bool(raw_transcript)
+        raw_transcript = ""
+        phowhisper_ok = False
 
-        # Step 2: Google Cloud Speech Recognition (Free public endpoint via SpeechRecognition library)
-        if not raw_transcript and wav_path.exists():
-            try:
-                import speech_recognition as sr_module
-                try:
-                    recognizer = sr_module.Recognizer()
-                    with sr_module.AudioFile(str(wav_path)) as source:
-                        audio_data = recognizer.record(source)
-                    google_text = recognizer.recognize_google(audio_data, language="vi-VN")
-                    if google_text:
-                        raw_transcript = google_text.strip()
-                        phowhisper_ok = True
-                        logger.info(f"[GOOGLE SPEECH-TO-TEXT] Successfully transcribed: '{raw_transcript}'")
-                except getattr(sr_module, "UnknownValueError", Exception):
-                    logger.info("[GOOGLE SPEECH-TO-TEXT] Audio contained no discernible speech.")
-                except Exception as inner_e:
-                    logger.info(f"[GOOGLE SPEECH-TO-TEXT] Recognition failed: {inner_e}")
-            except ImportError:
-                logger.debug("[GOOGLE SPEECH-TO-TEXT] speech_recognition library not installed, continuing to next ASR engine.")
-            except Exception as e:
-                logger.info(f"[GOOGLE SPEECH-TO-TEXT] Failed or offline: {e}")
-
-        # Step 2b: Fallback to PhoWhisper microservice if available
-        if not raw_transcript and wav_path.exists():
+        # Step 2: Primary ASR — Real VinAI PhoWhisper microservice (Port 8001 /api/asr/transcribe)
+        if wav_path.exists():
             from app.core.config import settings
             import httpx
 
             try:
                 with open(wav_path, "rb") as audio_file:
                     response = httpx.post(
-                        f"{settings.AI_SERVICE_URL}/api/asr/transcribe",
+                        f"{settings.AI_SERVICE_URL.rstrip('/')}/api/asr/transcribe",
                         files={"file": (wav_path.name, audio_file, "audio/wav")},
-                        data={"language": language},
-                        timeout=httpx.Timeout(3.0, connect=1.0)
+                        data={"language": language or "vi"},
+                        timeout=httpx.Timeout(25.0, connect=3.0),
                     )
                     if response.status_code == 200:
                         resp_json = response.json()
-                        raw_transcript = (resp_json.get("transcript") or resp_json.get("text") or resp_json.get("voice_stt", "")).strip()
+                        raw_transcript = (
+                            resp_json.get("transcript")
+                            or resp_json.get("text")
+                            or resp_json.get("voice_stt")
+                            or ""
+                        ).strip()
                         if raw_transcript:
                             phowhisper_ok = True
+                            logger.info(
+                                "[PHOWHISPER ASR] Transcribed (%sms): '%s'",
+                                resp_json.get("latency_ms", "?"),
+                                raw_transcript,
+                            )
+                    else:
+                        logger.warning(
+                            "PhoWhisper ASR returned HTTP %s: %s",
+                            response.status_code,
+                            response.text[:200],
+                        )
             except Exception as e:
-                logger.info(f"PhoWhisper service at {settings.AI_SERVICE_URL} not reachable: {e}")
+                logger.warning(f"PhoWhisper service at {settings.AI_SERVICE_URL} error: {e}")
+
+        # Step 2b: Silent-mic resilience fallback — only if PhoWhisper received silence / empty speech
+        if not raw_transcript and live_text and live_text.strip():
+            raw_transcript = live_text.strip()
+            logger.info("[ASR FALLBACK] Used browser live_text fallback because audio clip had low/no speech.")
 
         # Step 3: Dialect & Lexicon Normalization (RQ1)
         normalized_transcript, regional_dialect = CakeDomainLexiconNormalizer.normalize_transcript(raw_transcript)

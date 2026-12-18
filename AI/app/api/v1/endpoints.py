@@ -7,7 +7,7 @@ import logging
 import urllib.parse
 from typing import Optional, List, Dict, Any
 from pydantic import BaseModel, Field
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
 
 from app.core.okf_engine import OKFPoliceChiefEngine
 from app.services.gemini_service import GeminiSynthesisService
@@ -874,4 +874,62 @@ async def embed_text(req: EmbedTextRequest):
         return clip_embedding_service.embed_text(req.text)
     except ClipValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+# --- PhoWhisper Vietnamese ASR Module (RQ1 Speech-to-Text) ---
+from app.services.phowhisper_service import phowhisper_service
+
+asr_router = APIRouter()
+
+
+class PhoWhisperTranscribeResponse(BaseModel):
+    transcript: str
+    text: str
+    voice_stt: str
+    language: str = "vi"
+    duration_seconds: float = 0.0
+    latency_ms: int = 0
+    engine: str = "PhoWhisper (CTranslate2 INT8)"
+    model_id: str = "vinai/PhoWhisper-tiny"
+
+
+@asr_router.get("/status")
+def get_phowhisper_status():
+    """Return PhoWhisper ASR runtime & local weights readiness."""
+    return {"status": 1, "data": phowhisper_service.get_status()}
+
+
+@asr_router.post("/transcribe", response_model=PhoWhisperTranscribeResponse)
+def transcribe_audio_phowhisper(
+    file: UploadFile = File(..., description="16kHz mono WAV/WebM audio recording"),
+    language: str = Form("vi", description="Target language code ('vi' or 'en')"),
+):
+    """
+    Real Vietnamese Speech-to-Text powered by VinAI PhoWhisper-tiny (CTranslate2 INT8).
+    """
+    audio_bytes = file.file.read()
+    if not audio_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded audio file is empty.",
+        )
+    if len(audio_bytes) > 15 * 1024 * 1024:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Audio file exceeds 15MB limit.",
+        )
+    try:
+        return phowhisper_service.transcribe_bytes(
+            audio_bytes=audio_bytes,
+            filename=file.filename or "audio.wav",
+            language=language or "vi",
+        )
+    except ValueError as ve:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(ve)) from ve
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"PhoWhisper transcription error: {str(exc)}",
+        ) from exc
+
 

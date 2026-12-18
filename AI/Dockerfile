@@ -14,6 +14,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY CODE/AI/requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r /app/requirements.txt
 
+# Pre-bake VinAI PhoWhisper-tiny (CTranslate2 INT8) weights for 100% offline low-latency ASR
+RUN python -c "from huggingface_hub import snapshot_download; snapshot_download('mad1999/pho-whisper-tiny-ct2', local_dir='/app/models/phowhisper-tiny-ct2')"
+
 # Copy AI service source and OKF/RAG knowledge bundle
 COPY CODE/AI/app /app/app
 COPY RAG_OKF/knowledge_bundle /app/RAG_OKF/knowledge_bundle
