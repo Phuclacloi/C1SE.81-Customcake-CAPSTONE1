@@ -1,5 +1,5 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, File, Query, status
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from uuid import UUID
 import json
 import time
@@ -15,6 +15,14 @@ from app.services.recommendation_service import index_single_cake_embedding
 
 sales_guard = require_role(["SALES", "ADMIN"])
 router = APIRouter(dependencies=[Depends(sales_guard)])
+
+
+def _to_vn_dt(dt: Optional[datetime]) -> Optional[datetime]:
+    if not dt:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc).astimezone(VN_TZ)
+    return dt.astimezone(VN_TZ)
 
 
 def _restore_ready_to_eat_stock(cur, order_id_str: str) -> None:
@@ -2094,7 +2102,7 @@ def get_remittance_queue(
                 "id": oid_str,
                 "orderCode": r["order_code"],
                 "cakeType": cake_spec,
-                "scheduleTime": r["due_time"].strftime("%d/%m %H:%M") if r.get("due_time") else "Scheduled Today",
+                "scheduleTime": _to_vn_dt(r["due_time"]).strftime("%d/%m %H:%M") if r.get("due_time") else "Scheduled Today",
                 "scheduleDue": (
                     "Completed"
                     if order_status in ("COMPLETED", "DELIVERED")
@@ -2481,7 +2489,7 @@ def get_customer_directory(search: Optional[str] = None, sort_by: Optional[str] 
         tot_orders = int(u["total_orders"] or 0)
         spend_num = float(u["lifetime_spend"] or 0.0)
         spend_str = f"{int(round(spend_num)):,} ₫".replace(",", ".")
-        last_dt = u["last_order_date"].strftime("%d/%m/%Y") if u["last_order_date"] else "—"
+        last_dt = _to_vn_dt(u["last_order_date"]).strftime("%d/%m/%Y") if u["last_order_date"] else "—"
 
         results.append({
             "id": f"CL-DA-{str(u['user_id'])[:4].upper()}",
@@ -2495,7 +2503,7 @@ def get_customer_directory(search: Optional[str] = None, sort_by: Optional[str] 
             "totalOrders": tot_orders,
             "lifetimeSpend": spend_str,
             "spendValue": spend_num,
-            "firstOrder": u["created_at"].strftime("%b %Y") if u["created_at"] else "Sep 2026",
+            "firstOrder": _to_vn_dt(u["created_at"]).strftime("%b %Y") if u["created_at"] else "Sep 2026",
             "lastOrderDate": last_dt,
             "tastesNote": meta["tastes_note"],
             "addresses": effective_addresses,
