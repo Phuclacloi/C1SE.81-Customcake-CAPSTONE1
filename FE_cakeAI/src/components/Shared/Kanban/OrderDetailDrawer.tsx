@@ -11,6 +11,17 @@ export interface DrawerTierSpec {
   layersCount: number;
 }
 
+export interface DrawerOrderItem {
+  cake_name?: string;
+  quantity?: number;
+  selected_size_cm?: number | null;
+  frosting_color?: string | null;
+  lettering_text?: string | null;
+  item_fulfillment_type?: string | null;
+  image_url?: string | null;
+  is_custom?: boolean;
+}
+
 export interface OrderDetailDrawerProps {
   isOpen: boolean;
   onClose: () => void;
@@ -23,6 +34,8 @@ export interface OrderDetailDrawerProps {
   sketchUrl?: string;
   tiers?: DrawerTierSpec[];
   specs?: string[];
+  orderItems?: DrawerOrderItem[];
+  mode?: "kitchen" | "decorator";
   boardLettering?: {
     text: string;
     style?: string;
@@ -31,6 +44,25 @@ export interface OrderDetailDrawerProps {
   customerNote?: string;
   internalNote?: string;
   actionButton?: React.ReactNode;
+}
+
+function formatDrawerDueTime(raw: string): string {
+  if (!raw) return "";
+  if (/^\d{4}-\d{2}-\d{2}T/.test(raw.trim())) {
+    const dt = new Date(raw);
+    if (!Number.isNaN(dt.getTime())) {
+      return dt.toLocaleString("en-US", {
+        timeZone: "Asia/Ho_Chi_Minh",
+        month: "short",
+        day: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      });
+    }
+  }
+  return normalizeNFC(raw);
 }
 
 export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
@@ -45,6 +77,8 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
   sketchUrl,
   tiers,
   specs,
+  orderItems,
+  mode,
   boardLettering,
   accents,
   customerNote,
@@ -144,7 +178,7 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
             </h3>
             <div className="flex items-center gap-2 text-xs text-[#7A3E2D]">
               <Clock className="w-3.5 h-3.5 text-[#B45309]" />
-              <span className="font-medium text-[#280006]">Due: {normalizeNFC(dueTime)}</span>
+              <span className="font-medium text-[#280006]">Due: {formatDrawerDueTime(dueTime)}</span>
             </div>
           </div>
 
@@ -173,50 +207,169 @@ export const OrderDetailDrawer: React.FC<OrderDetailDrawerProps> = ({
             </div>
           </div>
 
-          {/* Concept Sketch (if available) */}
-          {sketchUrl && (
-            <div className="pt-3 space-y-2">
+          {/* Concept Sketch / Multi-Cake Reference Gallery (Decorator) */}
+          {(sketchUrl || (mode === "decorator" && orderItems && orderItems.length > 0)) && (
+            <div className="pt-3 space-y-2.5">
               <h4 className="text-xs font-bold uppercase tracking-wider text-[#7A3E2D] flex items-center gap-1.5">
                 <Eye className="w-3.5 h-3.5 text-[#7A3E2D]" />
-                Concept Sketch & Reference
+                {orderItems && orderItems.length > 1
+                  ? `All Cake References (${orderItems.length} Items)`
+                  : "Concept Sketch & Reference"}
               </h4>
-              <div className="relative rounded-lg overflow-hidden border border-[#EAD8CE] bg-[#FBEAE1] aspect-[4/3] flex items-center justify-center">
-                <img
-                  src={sketchUrl}
-                  alt={`Design sketch for ${orderCode}`}
-                  onError={(e) => {
-                    e.currentTarget.src = "/images/cakes/cake_001_15789855.jpg";
-                  }}
-                  className="w-full h-full object-cover"
-                />
-              </div>
+
+              {orderItems && orderItems.length > 1 ? (
+                <div className="space-y-3">
+                  {orderItems.map((item, idx) => {
+                    const isRte = (item.item_fulfillment_type || "").toUpperCase() === "READY_TO_EAT";
+                    const imgSrc = item.image_url || (idx === 0 ? sketchUrl : undefined) || "/images/cakes/cake_001_15789855.jpg";
+                    const itemNote = (item.lettering_text || "").trim();
+                    const hasValidNote =
+                      itemNote && !/^(no custom inscription|none|n\/a|-)$/i.test(itemNote);
+                    return (
+                      <div
+                        key={idx}
+                        className="rounded-xl overflow-hidden border border-[#EAD8CE] bg-white shadow-2xs"
+                      >
+                        <div className="relative bg-[#FBEAE1] aspect-[4/3] flex items-center justify-center">
+                          <img
+                            src={imgSrc}
+                            alt={item.cake_name || `Cake ${idx + 1}`}
+                            onError={(e) => {
+                              e.currentTarget.src = "/images/cakes/cake_001_15789855.jpg";
+                            }}
+                            className="w-full h-full object-cover"
+                          />
+                          <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-[#4C0816]/90 text-[#FFDEA4] text-[10px] font-bold">
+                            Cake #{idx + 1} • x{item.quantity || 1}
+                          </span>
+                          <span
+                            className={`absolute top-2 right-2 px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                              isRte
+                                ? "bg-sky-100 text-sky-800 border border-sky-200"
+                                : item.is_custom
+                                ? "bg-pink-100 text-pink-900 border border-pink-200"
+                                : "bg-amber-100 text-amber-900 border border-amber-200"
+                            }`}
+                          >
+                            {isRte ? "Ready-to-Eat Showcase" : item.is_custom ? "Bespoke AI Cake" : "Pre-Order Cake"}
+                          </span>
+                        </div>
+                        <div className="p-2.5 text-xs space-y-1">
+                          <p className="font-bold text-[#4C0816] leading-snug">
+                            {formatEnglishCakeTitle(item.cake_name || `Cake #${idx + 1}`)}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#71594D]">
+                            {item.selected_size_cm && (
+                              <span className="px-1.5 py-0.5 rounded bg-[#F9F2EE] font-semibold text-[#280006]">
+                                {item.selected_size_cm}cm
+                              </span>
+                            )}
+                            {item.frosting_color && (
+                              <span className="px-1.5 py-0.5 rounded bg-[#F9F2EE]">
+                                Color: {item.frosting_color}
+                              </span>
+                            )}
+                            {isRte && (
+                              <span className="text-sky-700 font-semibold">
+                                Pack from chilled showcase
+                              </span>
+                            )}
+                          </div>
+                          {hasValidNote && (
+                            <p className="text-[11px] text-[#4C0816] italic bg-[#FFF8F4] px-2 py-1 rounded border border-[#EAD8CE]">
+                              Board lettering: &quot;{normalizeNFC(itemNote)}&quot;
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="relative rounded-lg overflow-hidden border border-[#EAD8CE] bg-[#FBEAE1] aspect-[4/3] flex items-center justify-center">
+                  <img
+                    src={sketchUrl || "/images/cakes/cake_001_15789855.jpg"}
+                    alt={`Design sketch for ${orderCode}`}
+                    onError={(e) => {
+                      e.currentTarget.src = "/images/cakes/cake_001_15789855.jpg";
+                    }}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              )}
             </div>
           )}
 
-          {/* Tier Specifications */}
+          {/* Tier & Multi-Cake Baking Specifications (Kitchen) */}
           {tiers && tiers.length > 0 && (
             <div className="pt-3 space-y-2">
               <h4 className="text-xs font-bold uppercase tracking-wider text-[#7A3E2D] flex items-center gap-1.5">
                 <Layers className="w-3.5 h-3.5 text-[#7A3E2D]" />
-                Tier Specifications ({tiers.length} {tiers.length === 1 ? "Tier" : "Tiers"})
+                {orderItems && orderItems.length > 1
+                  ? `Baking & Order Items (${orderItems.length} Items)`
+                  : `Tier Specifications (${tiers.length} ${tiers.length === 1 ? "Tier" : "Tiers"})`}
               </h4>
-              <div className="space-y-2">
-                {tiers.map((t) => (
-                  <div
-                    key={t.tierNumber}
-                    className="bg-white rounded-lg p-2.5 border border-[#EAD8CE] text-xs flex justify-between items-center"
-                  >
-                    <div>
-                      <span className="font-bold text-[#4C0816]">Tier {t.tierNumber}</span>:{" "}
-                      <span className="font-semibold">{t.panDiameterCm}cm pan</span>
-                      <p className="text-[11px] text-[#7A3E2D]">{normalizeNFC(t.flavor)}</p>
+              {orderItems && orderItems.length > 1 ? (
+                <div className="space-y-2">
+                  {orderItems.map((item, idx) => {
+                    const isRte = (item.item_fulfillment_type || "").toUpperCase() === "READY_TO_EAT";
+                    const basePan = item.selected_size_cm || tiers[0]?.panDiameterCm || 16;
+                    const showMultiTierForPrimary = idx === 0 && !isRte && tiers.length > 1;
+                    return (
+                      <div
+                        key={idx}
+                        className={`rounded-lg p-2.5 border text-xs space-y-1.5 ${
+                          isRte
+                            ? "bg-sky-50/70 border-sky-200"
+                            : "bg-white border-[#EAD8CE]"
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-bold text-[#4C0816] leading-snug">
+                              #{idx + 1} {formatEnglishCakeTitle(item.cake_name || `Cake #${idx + 1}`)}
+                            </p>
+                            <p className="text-[11px] text-[#7A3E2D] mt-0.5">
+                              {isRte
+                                ? "Ready-to-Eat Showcase — No oven baking needed"
+                                : showMultiTierForPrimary
+                                ? tiers.map((t) => `Tier ${t.tierNumber}: ${t.panDiameterCm}cm (${t.flavor})`).join(" + ")
+                                : `${basePan}cm pan • ${normalizeNFC(tiers[0]?.flavor || "Madagascar Vanilla")}`}
+                            </p>
+                          </div>
+                          <span
+                            className={`text-[10px] px-2 py-0.5 rounded font-mono font-bold shrink-0 ${
+                              isRte
+                                ? "bg-sky-100 text-sky-800"
+                                : "bg-[#FBEAE1] text-[#4C0816]"
+                            }`}
+                          >
+                            {isRte ? `x${item.quantity || 1} Showcase` : `x${item.quantity || 1} • ${basePan}cm`}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {tiers.map((t) => (
+                    <div
+                      key={t.tierNumber}
+                      className="bg-white rounded-lg p-2.5 border border-[#EAD8CE] text-xs flex justify-between items-center"
+                    >
+                      <div>
+                        <span className="font-bold text-[#4C0816]">Tier {t.tierNumber}</span>:{" "}
+                        <span className="font-semibold">{t.panDiameterCm}cm pan</span>
+                        <p className="text-[11px] text-[#7A3E2D]">{normalizeNFC(t.flavor)}</p>
+                      </div>
+                      <span className="text-[11px] px-2 py-0.5 rounded bg-[#FBEAE1] font-mono font-medium text-[#4C0816]">
+                        {t.layersCount} layers
+                      </span>
                     </div>
-                    <span className="text-[11px] px-2 py-0.5 rounded bg-[#FBEAE1] font-mono font-medium text-[#4C0816]">
-                      {t.layersCount} layers
-                    </span>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

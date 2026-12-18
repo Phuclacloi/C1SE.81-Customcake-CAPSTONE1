@@ -1200,6 +1200,8 @@ export default function DecorBoardView() {
           }
           sketchUrl={selectedDrawerTask.sketchUrl}
           specs={selectedDrawerTask.specs}
+          orderItems={selectedDrawerTask.rawTask?.order_items}
+          mode="decorator"
           boardLettering={selectedDrawerTask.boardLettering}
           accents={selectedDrawerTask.accents}
           actionButton={

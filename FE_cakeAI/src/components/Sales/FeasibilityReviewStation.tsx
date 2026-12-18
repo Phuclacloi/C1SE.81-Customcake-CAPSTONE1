@@ -30,6 +30,11 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
   const [orderData, setOrderData] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [selectedItemIdx, setSelectedItemIdx] = useState(0);
+
+  useEffect(() => {
+    setSelectedItemIdx(0);
+  }, [orderId]);
 
   const apiBase =
     process.env.NEXT_PUBLIC_API_BASE_URL ||
@@ -105,6 +110,23 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
   );
 
   const primaryOrderItem = orderItems[0];
+  const activeInspectItem = orderItems[selectedItemIdx] || primaryOrderItem;
+  const activeInspectImage = activeInspectItem?.image_url || "";
+  const activeInspectDiameter =
+    activeInspectItem?.selected_size_cm ??
+    orderData?.diameter_cm ??
+    fallback?.blueprint?.diameterCm ??
+    20;
+  const activeInspectName = activeInspectItem?.cake_name || "";
+  const activeInspectLetteringRaw =
+    activeInspectItem?.lettering_text ||
+    (selectedItemIdx === 0 ? orderData?.lettering_text : "") ||
+    "";
+  const activeInspectLettering =
+    activeInspectLetteringRaw &&
+    !/^(no custom inscription|none|n\/a|-)$/i.test(String(activeInspectLetteringRaw).trim())
+      ? String(activeInspectLetteringRaw).trim()
+      : "";
   const baseCakeName =
     orderData?.cake_name ||
     primaryOrderItem?.cake_name ||
@@ -534,31 +556,99 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                 </div>
                 {/* 2D Sketch Preview + Exact Lettering Row */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-stretch">
-                  {/* Visual 2D Sketch Preview */}
+                  {/* Visual 2D Sketch Preview (Supports switching across ALL items in multi-cake orders) */}
                   <div className="flex flex-col gap-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-secondary">
-                      Primary Cake Reference
-                    </span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold uppercase tracking-wider text-secondary">
+                        {orderItems.length > 1
+                          ? `Cake Reference (${selectedItemIdx + 1} of ${orderItems.length})`
+                          : "Primary Cake Reference"}
+                      </span>
+                      {orderItems.length > 1 && (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedItemIdx((prev) => (prev - 1 + orderItems.length) % orderItems.length)
+                            }
+                            className="w-6 h-6 rounded-md bg-[#F3EDE9] hover:bg-[#E8E1DD] text-[#4C0816] flex items-center justify-center cursor-pointer"
+                            title="Previous item photo"
+                          >
+                            <span className="material-symbols-outlined text-[15px]">chevron_left</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedItemIdx((prev) => (prev + 1) % orderItems.length)
+                            }
+                            className="w-6 h-6 rounded-md bg-[#F3EDE9] hover:bg-[#E8E1DD] text-[#4C0816] flex items-center justify-center cursor-pointer"
+                            title="Next item photo"
+                          >
+                            <span className="material-symbols-outlined text-[15px]">chevron_right</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
                     <div className="relative w-full aspect-square rounded-xl overflow-hidden bg-[#F9F2EE] border border-[#7A3E2D]/20 group flex items-center justify-center">
                       <img
-                        alt="Customer Bespoke Cake Concept"
+                        alt={activeInspectName || "Customer Bespoke Cake Concept"}
                         className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                        src={previewImage}
+                        src={activeInspectImage || previewImage}
                       />
-                      <div className="absolute bottom-2.5 left-2.5 right-2.5 px-3 py-1.5 rounded-lg bg-black/60 backdrop-blur-sm text-white flex items-center justify-between text-xs">
-                        <span>Scale: 1:1 Base ({diameterCm}cm)</span>
-                        <span className="font-semibold text-[#E8C176]">Zoomable Ref</span>
+                      <div className="absolute bottom-2.5 left-2.5 right-2.5 px-3 py-1.5 rounded-lg bg-black/65 backdrop-blur-sm text-white flex items-center justify-between gap-2 text-xs">
+                        <span className="truncate">
+                          {orderItems.length > 1
+                            ? `#${selectedItemIdx + 1}: ${activeInspectName || baseCakeName} (${activeInspectDiameter}cm)`
+                            : `Scale: 1:1 Base (${diameterCm}cm)`}
+                        </span>
+                        <span className="font-semibold text-[#E8C176] shrink-0">Zoomable Ref</span>
                       </div>
                     </div>
+                    {orderItems.length > 1 && (
+                      <div className="flex items-center gap-2 overflow-x-auto pt-1">
+                        {orderItems.map((it: any, idx: number) => {
+                          const thumbSrc = it.image_url || previewImage;
+                          const isActive = idx === selectedItemIdx;
+                          return (
+                            <button
+                              key={it.order_item_id || idx}
+                              type="button"
+                              onClick={() => setSelectedItemIdx(idx)}
+                              className={`relative flex items-center gap-2 px-2 py-1.5 rounded-lg border text-left transition-all shrink-0 cursor-pointer ${
+                                isActive
+                                  ? "border-[#4C0816] bg-[#FFF0EC] ring-1 ring-[#4C0816]"
+                                  : "border-[#7A3E2D]/20 bg-white hover:bg-[#FFF8F4]"
+                              }`}
+                            >
+                              <img
+                                src={thumbSrc}
+                                alt={it.cake_name || `Item ${idx + 1}`}
+                                className="w-9 h-9 rounded object-cover border border-[#7A3E2D]/15 shrink-0"
+                              />
+                              <div className="max-w-[130px]">
+                                <div className="text-[10px] font-bold text-[#4C0816] truncate">
+                                  #{idx + 1} {it.cake_name || "Cake"}
+                                </div>
+                                <div className="text-[10px] text-[#71594D]">
+                                  {it.selected_size_cm ? `${it.selected_size_cm}cm` : `${diameterCm}cm`} • x{it.quantity || 1}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                   {/* Exact Cake Board Lettering Box */}
                   <div className="flex flex-col gap-2 justify-between">
                     <div>
                       <div className="flex items-center justify-between mb-2">
                         <span className="text-xs font-bold uppercase tracking-wider text-secondary">
-                          Exact Cake Board Lettering
+                          {orderItems.length > 1
+                            ? `Cake #${selectedItemIdx + 1} Board Lettering`
+                            : "Exact Cake Board Lettering"}
                         </span>
-                        {inscriptionText && (
+                        {(orderItems.length > 1 ? activeInspectLettering : inscriptionText) && (
                           <button
                             className="px-2.5 py-1 rounded-md bg-[#F3EDE9] hover:bg-[#E8E1DD] text-xs font-bold text-[#4C0816] transition-colors flex items-center gap-1"
                             onClick={handleCopy}
@@ -572,10 +662,10 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                         )}
                       </div>
                       <div className="p-4 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/20 text-center flex flex-col items-center justify-center h-32">
-                        {inscriptionText ? (
+                        {(orderItems.length > 1 ? activeInspectLettering : inscriptionText) ? (
                           <>
                             <p className="font-display text-[18px] font-bold text-[#4C0816] italic leading-tight">
-                              &quot;{inscriptionText}&quot;
+                              &quot;{orderItems.length > 1 ? activeInspectLettering : inscriptionText}&quot;
                             </p>
                             <p className="font-body text-xs text-[#544243] mt-2">
                               Piped script on cake board in Warm Gold glaze
@@ -644,18 +734,25 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                         return (
                           <div
                             key={it.order_item_id || idx}
-                            className="p-3 rounded-xl bg-[#FFF8F4] border border-[#7A3E2D]/20 flex items-center justify-between gap-3"
+                            onClick={() => setSelectedItemIdx(idx)}
+                            className={`p-3 rounded-xl border flex items-center justify-between gap-3 transition-all ${
+                              orderItems.length > 1 ? "cursor-pointer" : ""
+                            } ${
+                              idx === selectedItemIdx && orderItems.length > 1
+                                ? "bg-[#FFF0EC] border-[#4C0816] ring-1 ring-[#4C0816]/40"
+                                : "bg-[#FFF8F4] border-[#7A3E2D]/20 hover:border-[#4C0816]/40"
+                            }`}
                           >
                             <div className="flex items-center gap-3 min-w-0">
                               <img
                                 alt={itemName}
                                 src={itemImage}
-                                className="w-11 h-11 rounded-lg object-cover border border-[#7A3E2D]/20 shrink-0"
+                                className="w-12 h-12 rounded-lg object-cover border border-[#7A3E2D]/20 shrink-0"
                               />
                               <div className="min-w-0">
                                 <div className="flex items-center gap-2 flex-wrap">
                                   <span className="font-body text-xs font-bold text-[#1D1B19] truncate">
-                                    {itemName}
+                                    #{idx + 1} {itemName}
                                   </span>
                                   <span
                                     className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
@@ -672,11 +769,18 @@ export const FeasibilityReviewStation: React.FC<FeasibilityReviewProps> = ({ ord
                                       ? "Bespoke Custom Cake"
                                       : "Pre-Order Oven Cake"}
                                   </span>
+                                  {orderItems.length > 1 && idx === selectedItemIdx && (
+                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#4C0816] text-[#FFDEA4]">
+                                      Viewing Photo
+                                    </span>
+                                  )}
                                 </div>
                                 <p className="text-[11px] text-[#544243] mt-0.5">
                                   {it.selected_size_cm ? `${it.selected_size_cm}cm` : `${diameterCm}cm`}
-                                  {it.frosting_color ? ` • ${it.frosting_color}` : (frostingColor ? ` • ${frostingColor}` : "")}
-                                  {it.lettering_text ? ` • Note: "${it.lettering_text}"` : (inscriptionText ? ` • Note: "${inscriptionText}"` : "")}
+                                  {it.frosting_color ? ` • ${it.frosting_color}` : ""}
+                                  {it.lettering_text && !/^(no custom inscription|none|n\/a|-)$/i.test(String(it.lettering_text).trim())
+                                    ? ` • Note: "${it.lettering_text}"`
+                                    : ""}
                                 </p>
                               </div>
                             </div>

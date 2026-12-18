@@ -951,6 +951,8 @@ export default function KitchenBoardView() {
             </span>
           }
           tiers={selectedDrawerTask.tiers}
+          orderItems={selectedDrawerTask.orderItems}
+          mode="kitchen"
           customerNote={selectedDrawerTask.customerNote}
           internalNote={selectedDrawerTask.frontDeskNote}
           actionButton={
