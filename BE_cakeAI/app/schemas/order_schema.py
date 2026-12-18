@@ -27,8 +27,11 @@ class OrderItemCreate(BaseModel):
     image_url: Optional[str] = None
     quantity: int = Field(1, ge=1)
     selected_size_cm: Optional[float] = 16.0
+    tiers: Optional[int] = Field(1, ge=1, le=2)
+    sponge_flavor: Optional[str] = None
     frosting_color: Optional[str] = None
     lettering_text: Optional[str] = None
+    blueprint_id: Optional[Union[UUID, str]] = None
 
 
 class OrderCreateRequest(BaseModel):
@@ -44,6 +47,7 @@ class OrderCreateRequest(BaseModel):
     recipient_email: Optional[str] = None
     send_email_updates: bool = True
     payment_method: Optional[str] = "VIETQR"
+    test_amount: Optional[float] = Field(None, ge=1.0, le=50000.0)
     items: Optional[List[OrderItemCreate]] = []
 
 

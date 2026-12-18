@@ -2245,9 +2245,112 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                 if v and int(v["used_count"]) < int(v["usage_limit"]):
                     voucher_row = v
 
+            # Guarantee collision-free order_code against UNIQUE (order_code) constraint
+            for _ in range(10):
+                cur.execute("SELECT 1 FROM orders WHERE order_code = %s LIMIT 1;", (order_code,))
+                if not cur.fetchone():
+                    break
+                order_code = f"CAKE-{now_vn.strftime('%Y%m%d')}-{uuid.uuid4().hex[:4].upper()}"
+
             cake_revenue = 0.0
-            priced_blueprint = False
-            if req.blueprint_id:
+            computed_item_unit_prices: Dict[int, float] = {}
+
+            if req.items:
+                used_order_level_bp = False
+                for idx, it in enumerate(req.items):
+                    raw_cake_id = str(it.cake_id or "").strip()
+                    is_explicit_bespoke_id = (
+                        raw_cake_id.upper().startswith("BESPOKE")
+                        or raw_cake_id.lower() in ("custom", "bespoke", "ai_custom")
+                    )
+
+                    target_cake = None
+                    if not is_explicit_bespoke_id:
+                        if it.cake_id and _is_valid_uuid(it.cake_id):
+                            cur.execute("SELECT cake_id, base_price, cake_name, fulfillment_type FROM cakes WHERE cake_id = %s;", (str(it.cake_id),))
+                            target_cake = cur.fetchone()
+                        if not target_cake and it.cake_name:
+                            cur.execute("SELECT cake_id, base_price, cake_name, fulfillment_type FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_name}%",))
+                            target_cake = cur.fetchone()
+                        if not target_cake and it.cake_id:
+                            cur.execute("SELECT cake_id, base_price, cake_name, fulfillment_type FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_id}%",))
+                            target_cake = cur.fetchone()
+
+                    item_bp_raw = getattr(it, "blueprint_id", None)
+                    has_item_bp = bool(item_bp_raw and _is_valid_uuid(item_bp_raw))
+                    is_custom_item = (
+                        is_explicit_bespoke_id
+                        or has_item_bp
+                        or (target_cake is None and bool(req.blueprint_id))
+                    )
+
+                    if is_custom_item:
+                        resolved_bp_id = None
+                        if has_item_bp:
+                            resolved_bp_id = str(item_bp_raw)
+                        elif req.blueprint_id and not used_order_level_bp:
+                            resolved_bp_id = str(req.blueprint_id)
+                            used_order_level_bp = True
+
+                        bp_row = None
+                        if resolved_bp_id:
+                            cur.execute(
+                                """
+                                SELECT diameter_cm, tiers, sponge_flavor, frosting_color
+                                FROM design_blueprints WHERE blueprint_id = %s;
+                                """,
+                                (resolved_bp_id,),
+                            )
+                            bp_row = cur.fetchone()
+
+                        if bp_row:
+                            calc = PricingCalculationService.calculate_custom_cake(
+                                diameter_cm=float(bp_row["diameter_cm"]),
+                                tiers=int(bp_row["tiers"] or 1),
+                                flavor=bp_row["sponge_flavor"] or "Vanille de Madagascar",
+                                frosting_color=bp_row["frosting_color"] or "Pure White",
+                                fulfillment_type=fulfillment_norm,
+                            )
+                            unit_p = float(calc["cake_revenue"])
+                        else:
+                            clean_frosting = (it.frosting_color or "").strip() or "Pure White"
+                            item_tiers = int(getattr(it, "tiers", None) or 1)
+                            item_sponge = (getattr(it, "sponge_flavor", None) or "").strip() or "Vanille de Madagascar"
+                            calc = PricingCalculationService.calculate_custom_cake(
+                                diameter_cm=float(it.selected_size_cm or 16.0),
+                                tiers=item_tiers,
+                                flavor=item_sponge,
+                                frosting_color=clean_frosting,
+                                fulfillment_type=fulfillment_norm,
+                            )
+                            unit_p = float(calc["cake_revenue"])
+
+                        computed_item_unit_prices[idx] = unit_p
+                        cake_revenue += unit_p * it.quantity
+                        continue
+
+                    if not target_cake:
+                        cur.execute("SELECT cake_id, base_price, fulfillment_type FROM cakes ORDER BY created_at ASC LIMIT 1;")
+                        target_cake = cur.fetchone()
+
+                    base_cat_price = Decimal(str(target_cake["base_price"])) if target_cake else Decimal("150000")
+                    target_f_type = target_cake.get("fulfillment_type") or "PRE_ORDER" if target_cake else "PRE_ORDER"
+                    if target_f_type == "READY_TO_EAT":
+                        unit_p = float(base_cat_price)
+                    else:
+                        clean_frosting = (it.frosting_color or "").strip()
+                        item_calc = PricingCalculationService.calculate_item_unit_price(
+                            size_cm=float(it.selected_size_cm or 16.0),
+                            tiers=int(getattr(it, "tiers", None) or 1),
+                            sponge_flavor=(getattr(it, "sponge_flavor", None) or "").strip() or "Vanille de Madagascar",
+                            frosting_color=clean_frosting,
+                            base_catalog_price=base_cat_price,
+                        )
+                        unit_p = float(item_calc["unit_price"])
+
+                    computed_item_unit_prices[idx] = unit_p
+                    cake_revenue += unit_p * it.quantity
+            elif req.blueprint_id:
                 cur.execute(
                     """
                     SELECT diameter_cm, tiers, sponge_flavor, frosting_color
@@ -2259,59 +2362,13 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                 if bp:
                     calc = PricingCalculationService.calculate_custom_cake(
                         diameter_cm=float(bp["diameter_cm"]),
-                        tiers=bp["tiers"],
-                        flavor=bp["sponge_flavor"],
-                        frosting_color=bp["frosting_color"],
+                        tiers=int(bp["tiers"] or 1),
+                        flavor=bp["sponge_flavor"] or "Vanille de Madagascar",
+                        frosting_color=bp["frosting_color"] or "Pure White",
                         fulfillment_type=fulfillment_norm,
                     )
                     cake_revenue += float(calc["cake_revenue"])
-                    priced_blueprint = True
 
-            items_revenue = 0.0
-            if req.items:
-                for it in req.items:
-                    raw_cake_id = str(it.cake_id or "").strip()
-                    is_explicit_bespoke_id = (
-                        raw_cake_id.upper().startswith("BESPOKE")
-                        or raw_cake_id.lower() in ("custom", "bespoke", "ai_custom")
-                    )
-
-                    target_cake = None
-                    if not is_explicit_bespoke_id:
-                        if it.cake_id and _is_valid_uuid(it.cake_id):
-                            cur.execute("SELECT cake_id, base_price, cake_name FROM cakes WHERE cake_id = %s;", (str(it.cake_id),))
-                            target_cake = cur.fetchone()
-                        if not target_cake and it.cake_name:
-                            cur.execute("SELECT cake_id, base_price, cake_name FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_name}%",))
-                            target_cake = cur.fetchone()
-                        if not target_cake and it.cake_id:
-                            cur.execute("SELECT cake_id, base_price, cake_name FROM cakes WHERE cake_name ILIKE %s LIMIT 1;", (f"%{it.cake_id}%",))
-                            target_cake = cur.fetchone()
-
-                    is_custom_item = is_explicit_bespoke_id or (target_cake is None and bool(req.blueprint_id))
-                    if is_custom_item and priced_blueprint:
-                        continue
-
-                    if not target_cake:
-                        cur.execute("SELECT cake_id, base_price, fulfillment_type FROM cakes ORDER BY created_at ASC LIMIT 1;")
-                        target_cake = cur.fetchone()
-
-                    base_cat_price = Decimal(str(target_cake["base_price"])) if target_cake else Decimal("150000")
-                    target_f_type = "PRE_ORDER" if is_custom_item else (target_cake.get("fulfillment_type") or "PRE_ORDER" if target_cake else "PRE_ORDER")
-                    if target_f_type == "READY_TO_EAT":
-                        items_revenue += float(base_cat_price) * it.quantity
-                    else:
-                        clean_frosting = (it.frosting_color or "").strip()
-                        item_calc = PricingCalculationService.calculate_item_unit_price(
-                            size_cm=float(it.selected_size_cm or 16.0),
-                            tiers=1,
-                            sponge_flavor="Vanille de Madagascar",
-                            frosting_color=clean_frosting,
-                            base_catalog_price=base_cat_price,
-                        )
-                        items_revenue += float(item_calc["unit_price"]) * it.quantity
-
-            cake_revenue += items_revenue
             if cake_revenue <= 0.0:
                 cake_revenue = 160000.0
 
@@ -2363,6 +2420,14 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
 
             shipping_fee = float(ship_calc["shipping_fee"])
             grand_total = taxable_base + shipping_fee
+
+            # Demo / SePay Test Mode (e.g., 2,000 VND) override for live banking webhook verification
+            if req.test_amount is not None and float(req.test_amount) > 0:
+                test_amt = float(round(float(req.test_amount)))
+                cake_revenue = test_amt
+                discount_amount = 0.0
+                shipping_fee = 0.0
+                grand_total = test_amt
 
             # Deduplicate any repeated segments in delivery_address
             clean_addr_str = req.delivery_address or ""
@@ -2425,7 +2490,7 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
                     )
                     blueprint_info = cur.fetchone()
 
-                for it in req.items:
+                for idx, it in enumerate(req.items):
                     target_cake = None
                     raw_cake_id = str(it.cake_id or "").strip()
                     is_explicit_bespoke_id = (
@@ -2484,13 +2549,15 @@ def create_order(req: OrderCreateRequest, user: Optional[dict] = Depends(get_opt
 
                     base_cat_price = Decimal(str(target_cake["base_price"])) if target_cake else Decimal("150000")
                     clean_frosting = (it.frosting_color or "").strip()
-                    if c_type == "READY_TO_EAT" and not is_custom_item:
+                    if idx in computed_item_unit_prices:
+                        item_price = computed_item_unit_prices[idx]
+                    elif c_type == "READY_TO_EAT" and not is_custom_item:
                         item_price = float(base_cat_price)
                     else:
                         item_calc = PricingCalculationService.calculate_item_unit_price(
                             size_cm=float(it.selected_size_cm or 16.0),
-                            tiers=1,
-                            sponge_flavor="Vanille de Madagascar",
+                            tiers=int(getattr(it, "tiers", None) or 1),
+                            sponge_flavor=(getattr(it, "sponge_flavor", None) or "").strip() or "Vanille de Madagascar",
                             frosting_color=clean_frosting,
                             base_catalog_price=base_cat_price,
                         )

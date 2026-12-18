@@ -1520,8 +1520,11 @@ export default function CheckoutView() {
           image_url: it.customization?.customConceptImageUrl || it.cakeImage || undefined,
           quantity: it.quantity || 1,
           selected_size_cm: it.customization?.size ? Number(it.customization.size) : 16.0,
+          tiers: it.customization?.tiers ? Number(it.customization.tiers) : 1,
+          sponge_flavor: it.customization?.spongeFlavor || undefined,
           frosting_color: it.customization?.frostingColor || undefined,
           lettering_text: it.customization?.letteringText || undefined,
+          blueprint_id: it.customization?.blueprintId || undefined,
         })) : [
           {
             cake_name: "Artisanal Tasting Cake",
@@ -1601,6 +1604,7 @@ export default function CheckoutView() {
         clearCompletedStudioSession(orderedBpIds);
 
         if (paymentMethod === "VIETQR") {
+          setCountdownSeconds(15 * 60);
           setCheckoutStage("VIETQR_PAYMENT");
           window.scrollTo({ top: 0, behavior: "smooth" });
         } else {
@@ -1717,7 +1721,7 @@ export default function CheckoutView() {
 
   useEffect(() => {
     const targetCode = (createdOrderCode || displayOrderCode).replace("#", "");
-    if (checkoutStage !== "VIETQR_PAYMENT" || !targetCode || isPaymentConfirmed) return;
+    if (checkoutStage !== "VIETQR_PAYMENT" || !targetCode || isPaymentConfirmed || countdownSeconds <= 0) return;
     const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
 
     const pollTimer = setInterval(async () => {
@@ -1740,9 +1744,10 @@ export default function CheckoutView() {
     }, 1500);
 
     return () => clearInterval(pollTimer);
-  }, [checkoutStage, createdOrderCode, displayOrderCode, isPaymentConfirmed]);
+  }, [checkoutStage, createdOrderCode, displayOrderCode, isPaymentConfirmed, countdownSeconds]);
 
   if (checkoutStage === "VIETQR_PAYMENT") {
+    const isQrExpired = countdownSeconds <= 0 && !isPaymentConfirmed;
     return (
       <main className="w-full pt-6 pb-20 bg-[#FFF8F4] min-h-[calc(100vh-5rem)]">
         
@@ -1847,7 +1852,7 @@ export default function CheckoutView() {
             
             <div className="flex flex-col items-center justify-center">
               <div className="relative p-5 bg-white rounded-2xl shadow-md border-[2px] border-[#7A3E2D]/30 group">
-                <div className="w-64 h-64 sm:w-72 sm:h-72 bg-white rounded-xl flex items-center justify-center relative p-2">
+                <div className="w-64 h-64 sm:w-72 sm:h-72 bg-white rounded-xl flex items-center justify-center relative p-2 overflow-hidden">
                   <img
                     src={
                       vietQrInfo?.qr_data_url ||
@@ -1855,70 +1860,131 @@ export default function CheckoutView() {
                       `https://qr.sepay.vn/img?acc=0909322844&bank=VPBank&amount=${Number(invoiceSnapshot?.totalAmount ?? vietQrInfo?.amount ?? totalAmount)}&des=${(createdOrderCode || displayOrderCode).replace(/#/g, "").replace(/-/g, "")}&template=qr_only`
                     }
                     alt="VietQR Napas 24/7 Payment Code"
-                    className="w-full h-full object-contain"
+                    className={`w-full h-full object-contain transition-all duration-300 ${
+                      isQrExpired ? "opacity-20 blur-[2px] grayscale pointer-events-none select-none" : ""
+                    }`}
                   />
+                  {isQrExpired && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#FFF8F4]/85 backdrop-blur-[1px] px-4 text-center rounded-xl">
+                      <div className="w-12 h-12 rounded-full bg-red-100 text-red-700 flex items-center justify-center mb-2 border border-red-200">
+                        <Icon name="timer_off" className="text-[24px]" />
+                      </div>
+                      <p className="text-sm font-bold text-red-800">
+                        {locale === "vi" ? "Mã QR đã hết hạn" : "QR Code Expired"}
+                      </p>
+                      <p className="text-[11px] text-[#544243] mt-1 leading-snug">
+                        {locale === "vi"
+                          ? "Phiên thanh toán 15 phút đã kết thúc. Vui lòng quay lại để tạo mã mới."
+                          : "The 15-minute payment window has ended. Return to checkout to generate a fresh QR code."}
+                      </p>
+                    </div>
+                  )}
                 </div>
 
-                
-                <div className="flex items-center justify-center gap-3 mt-3 pt-2 border-t border-[#7A3E2D]/10">
-                  <a
-                    href={
-                      vietQrInfo?.qr_data_url ||
-                      vietQrInfo?.sepay_qr_url ||
-                      `https://qr.sepay.vn/img?acc=0909322844&bank=VPBank&amount=${Number(invoiceSnapshot?.totalAmount ?? vietQrInfo?.amount ?? totalAmount)}&des=${(createdOrderCode || displayOrderCode).replace(/#/g, "").replace(/-/g, "")}&template=qr_only`
-                    }
-                    target="_blank"
-                    rel="noreferrer"
-                    download={`VietQR_${(createdOrderCode || displayOrderCode).replace(/#/g, "")}.png`}
-                    className="flex items-center gap-1.5 text-xs font-bold text-[#4C0816] bg-[#F3EDE9] px-4 py-2 rounded-full hover:bg-[#EDCDBE] transition-all border border-[#7A3E2D]/20 cursor-pointer"
-                  >
-                    <Icon name="download" className="text-[16px]" />
-                    <span>{locale === "vi" ? "Lưu mã QR" : "Save QR Code"}</span>
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const payable = Number(invoiceSnapshot?.totalAmount ?? vietQrInfo?.amount ?? totalAmount);
-                      if (navigator.share) {
-                        navigator.share({
-                          title: "CustomCakeAI VietQR Invoice",
-                          text:
-                            locale === "vi"
-                              ? `Chuyển khoản thanh toán đơn ${orderCode} (${payable.toLocaleString("vi-VN")} VND)`
-                              : `Payment transfer for Order ${orderCode} (${payable.toLocaleString("vi-VN")} VND)`,
-                          url: window.location.href,
-                        }).catch(() => {});
-                      } else {
-                        handleCopyToast(
-                          orderCode.replace("#", ""),
-                          locale === "vi" ? "Đã sao chép mã đơn!" : "Order code copied!"
-                        );
+                {!isQrExpired && (
+                  <div className="flex items-center justify-center gap-3 mt-3 pt-2 border-t border-[#7A3E2D]/10">
+                    <a
+                      href={
+                        vietQrInfo?.qr_data_url ||
+                        vietQrInfo?.sepay_qr_url ||
+                        `https://qr.sepay.vn/img?acc=0909322844&bank=VPBank&amount=${Number(invoiceSnapshot?.totalAmount ?? vietQrInfo?.amount ?? totalAmount)}&des=${(createdOrderCode || displayOrderCode).replace(/#/g, "").replace(/-/g, "")}&template=qr_only`
                       }
-                    }}
-                    className="flex items-center gap-1.5 text-xs font-bold text-[#4C0816] bg-[#F3EDE9] px-4 py-2 rounded-full hover:bg-[#EDCDBE] transition-all border border-[#7A3E2D]/20 cursor-pointer"
-                  >
-                    <Icon name="share" className="text-[16px]" />
-                    <span>{locale === "vi" ? "Chia sẻ" : "Share"}</span>
-                  </button>
-                </div>
+                      target="_blank"
+                      rel="noreferrer"
+                      download={`VietQR_${(createdOrderCode || displayOrderCode).replace(/#/g, "")}.png`}
+                      className="flex items-center gap-1.5 text-xs font-bold text-[#4C0816] bg-[#F3EDE9] px-4 py-2 rounded-full hover:bg-[#EDCDBE] transition-all border border-[#7A3E2D]/20 cursor-pointer"
+                    >
+                      <Icon name="download" className="text-[16px]" />
+                      <span>{locale === "vi" ? "Lưu mã QR" : "Save QR Code"}</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const payable = Number(invoiceSnapshot?.totalAmount ?? vietQrInfo?.amount ?? totalAmount);
+                        if (navigator.share) {
+                          navigator.share({
+                            title: "CustomCakeAI VietQR Invoice",
+                            text:
+                              locale === "vi"
+                                ? `Chuyển khoản thanh toán đơn ${orderCode} (${payable.toLocaleString("vi-VN")} VND)`
+                                : `Payment transfer for Order ${orderCode} (${payable.toLocaleString("vi-VN")} VND)`,
+                            url: window.location.href,
+                          }).catch(() => {});
+                        } else {
+                          handleCopyToast(
+                            orderCode.replace("#", ""),
+                            locale === "vi" ? "Đã sao chép mã đơn!" : "Order code copied!"
+                          );
+                        }
+                      }}
+                      className="flex items-center gap-1.5 text-xs font-bold text-[#4C0816] bg-[#F3EDE9] px-4 py-2 rounded-full hover:bg-[#EDCDBE] transition-all border border-[#7A3E2D]/20 cursor-pointer"
+                    >
+                      <Icon name="share" className="text-[16px]" />
+                      <span>{locale === "vi" ? "Chia sẻ" : "Share"}</span>
+                    </button>
+                  </div>
+                )}
               </div>
 
-              
-              <div className="mt-4 flex flex-col items-center text-center space-y-1.5">
-                <div className="inline-flex items-center gap-2 bg-[#FEF3C7] text-[#B45309] px-4 py-1.5 rounded-full text-xs font-bold shadow-xs border border-[#B45309]/20">
-                  <span className="w-2 h-2 rounded-full bg-[#B45309] animate-ping"></span>
-                  <Icon name="schedule" className="text-[16px]" />
-                  <span>
-                    {locale === "vi" ? "Đang chờ xác nhận chuyển khoản... (Mã hết hạn sau " : "Waiting for SePay webhook... (Code valid for "}
-                    <span className="font-mono">{formatCountdown(countdownSeconds)}</span>)
-                  </span>
+              {isQrExpired ? (
+                <div className="mt-4 flex flex-col items-center text-center space-y-3 w-full max-w-md">
+                  <div className="inline-flex items-center gap-2 bg-red-50 text-red-700 px-4 py-1.5 rounded-full text-xs font-bold border border-red-200">
+                    <Icon name="error_outline" className="text-[16px]" />
+                    <span>
+                      {locale === "vi"
+                        ? "Phiên thanh toán đã hết hạn (00:00)"
+                        : "Payment session expired (00:00)"}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#544243] leading-snug">
+                    {locale === "vi"
+                      ? "Đừng quét mã cũ này nữa. Bạn có thể quay lại trang thanh toán để tạo mã VietQR mới hoặc kiểm tra lại nếu bạn vừa chuyển khoản xong."
+                      : "Please do not scan this expired code. Go back to Checkout to create a new VietQR payment, or click Verify if you already completed the transfer."}
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCountdownSeconds(15 * 60);
+                        setCheckoutStage("DETAILS_CONFIRMATION");
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#4C0816] text-[#FFF8F4] text-xs font-bold hover:bg-[#6A0F22] transition-colors cursor-pointer shadow-sm"
+                    >
+                      <Icon name="arrow_back" className="text-[15px]" />
+                      <span>
+                        {locale === "vi" ? "Quay lại trang thanh toán" : "Back to Checkout"}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRecheckPayment}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white text-[#4C0816] text-xs font-bold border border-[#7A3E2D]/30 hover:bg-[#F9F2EE] transition-colors cursor-pointer"
+                    >
+                      <Icon name="refresh" className="text-[15px]" />
+                      <span>
+                        {locale === "vi" ? "Tôi đã chuyển — Kiểm tra lại" : "Already Paid — Verify Now"}
+                      </span>
+                    </button>
+                  </div>
                 </div>
-                <p className="text-xs text-[#544243] max-w-sm leading-snug">
-                  {locale === "vi"
-                    ? "Vui lòng giữ nguyên trang này. Ngay khi nhận được tiền, hệ thống sẽ tự động xác nhận và xuất hóa đơn cho bạn."
-                    : "Do not close this window. As soon as our SePay banking webhook detects your transfer, this page will automatically confirm and load your official invoice."}
-                </p>
-              </div>
+              ) : (
+                <div className="mt-4 flex flex-col items-center text-center space-y-1.5">
+                  <div className="inline-flex items-center gap-2 bg-[#FEF3C7] text-[#B45309] px-4 py-1.5 rounded-full text-xs font-bold shadow-xs border border-[#B45309]/20">
+                    <span className="w-2 h-2 rounded-full bg-[#B45309] animate-ping"></span>
+                    <Icon name="schedule" className="text-[16px]" />
+                    <span>
+                      {locale === "vi" ? "Đang chờ xác nhận chuyển khoản... (Mã hết hạn sau " : "Waiting for SePay webhook... (Code valid for "}
+                      <span className="font-mono">{formatCountdown(countdownSeconds)}</span>)
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#544243] max-w-sm leading-snug">
+                    {locale === "vi"
+                      ? "Vui lòng giữ nguyên trang này. Ngay khi nhận được tiền, hệ thống sẽ tự động xác nhận và xuất hóa đơn cho bạn."
+                      : "Do not close this window. As soon as our SePay banking webhook detects your transfer, this page will automatically confirm and load your official invoice."}
+                  </p>
+                </div>
+              )}
             </div>
 
             
@@ -3735,11 +3801,13 @@ export default function CheckoutView() {
                     2. {t.checkout.orderSummaryHeading}
                   </h2>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="px-2.5 py-1 rounded-full bg-[#fddccc] text-[#4C0816] text-xs font-bold">
-                    ID: {orderCode}
-                  </span>
-                </div>
+                {createdOrderCode && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="px-2.5 py-1 rounded-full bg-[#fddccc] text-[#4C0816] text-xs font-bold">
+                      ID: #{createdOrderCode.replace(/^#/, "")}
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="p-3 rounded-2xl bg-[#FFFBEB] border border-[#F59E0B]/40 shadow-xs flex items-center justify-between">
