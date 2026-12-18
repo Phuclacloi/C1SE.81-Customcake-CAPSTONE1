@@ -2240,8 +2240,8 @@ STUDIO_OPTION_LABELS: Dict[str, str] = {
 
 _STUDIO_MODE_SQL = """
 CASE
-    WHEN b.canvas_data->>'mode' = 'SKETCH_CANVAS' THEN 'sketch'
-    WHEN b.canvas_data->>'mode' = 'PROMPT_VOICE' OR s.voice_stt IS NOT NULL THEN 'voice'
+    WHEN b.canvas_data->>'mode' = 'SKETCH_CANVAS' OR LOWER(LEFT(COALESCE(s.prompt_text, ''), 9)) = '2d sketch' THEN 'sketch'
+    WHEN b.canvas_data->>'mode' = 'PROMPT_VOICE' OR s.voice_stt IS NOT NULL OR LOWER(LEFT(COALESCE(s.prompt_text, ''), 12)) = '[audio input' THEN 'voice'
     ELSE 'form'
 END
 """
@@ -2388,14 +2388,20 @@ def get_ai_studio_overview(range: str = Query(default="7d")):
                     LEFT JOIN design_blueprints b ON b.session_id = s.session_id
                     WHERE (s.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
                           = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                      AND s.concept_img_url IS NOT NULL
+                      AND TRIM(s.concept_img_url) <> ''
                 ) t
                 GROUP BY mode_key;
                 """
             )
             today_by_mode = {str(r["mode_key"]): int(r["cnt"] or 0) for r in cur.fetchall()}
 
-            # Range-filtered session + order + payment conversion stats
-            session_where = "WHERE s.created_at >= %s" if cutoff is not None else ""
+            # Range-filtered session + order + payment conversion stats (completed concept sessions only)
+            session_where = (
+                "WHERE s.concept_img_url IS NOT NULL AND TRIM(s.concept_img_url) <> '' AND s.created_at >= %s"
+                if cutoff is not None
+                else "WHERE s.concept_img_url IS NOT NULL AND TRIM(s.concept_img_url) <> ''"
+            )
             session_params: tuple = (cutoff,) if cutoff is not None else ()
             cur.execute(
                 f"""
@@ -2556,10 +2562,10 @@ def get_ai_studio_sessions(
     if mode_norm not in ("all", "form", "voice", "sketch"):
         mode_norm = "all"
 
-    mode_filter_sql = ""
+    mode_filter_sql = "WHERE s.concept_img_url IS NOT NULL AND TRIM(s.concept_img_url) <> ''"
     params: List[Any] = []
     if mode_norm != "all":
-        mode_filter_sql = f"WHERE ({_STUDIO_MODE_SQL}) = %s"
+        mode_filter_sql += f" AND ({_STUDIO_MODE_SQL}) = %s"
         params.append(mode_norm)
     params.append(limit)
 

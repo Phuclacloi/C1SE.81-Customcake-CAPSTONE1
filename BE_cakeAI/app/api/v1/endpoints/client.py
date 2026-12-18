@@ -942,8 +942,8 @@ DEFAULT_STUDIO_AVAILABILITY_CONFIG: dict = {
 
 _CLIENT_STUDIO_MODE_SQL = """
 CASE
-    WHEN b.canvas_data->>'mode' = 'SKETCH_CANVAS' THEN 'sketch'
-    WHEN b.canvas_data->>'mode' = 'PROMPT_VOICE' OR s.voice_stt IS NOT NULL THEN 'voice'
+    WHEN b.canvas_data->>'mode' = 'SKETCH_CANVAS' OR LOWER(LEFT(COALESCE(s.prompt_text, ''), 9)) = '2d sketch' THEN 'sketch'
+    WHEN b.canvas_data->>'mode' = 'PROMPT_VOICE' OR s.voice_stt IS NOT NULL OR LOWER(LEFT(COALESCE(s.prompt_text, ''), 12)) = '[audio input' THEN 'voice'
     ELSE 'form'
 END
 """
@@ -993,6 +993,8 @@ def _get_studio_availability_snapshot() -> dict:
                     LEFT JOIN design_blueprints b ON b.session_id = s.session_id
                     WHERE (s.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
                           = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                      AND s.concept_img_url IS NOT NULL
+                      AND TRIM(s.concept_img_url) <> ''
                 ) t
                 GROUP BY mode_key;
                 """
