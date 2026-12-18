@@ -4325,13 +4325,14 @@ export default function StudioView() {
                           : activeSizes;
                       return sizesForTier.map((sz) => {
                         const fee = Number(tierOpt.surchargePrice || 0);
+                        const combinedPrice = Number(sz.basePrice || 0) + fee;
                         const tierTitle = `${tierOpt.tiers} ${tierOpt.tiers === 1 ? "Tier" : "Tiers"}`;
                         return (
                           <option
                             key={`${tierOpt.tiers}-${sz.cm}`}
                             value={`${tierOpt.tiers}-${sz.cm}`}
                           >
-                            {tierTitle} • {sz.cm}cm ({sz.servings}) (+{fee.toLocaleString("vi-VN")} VND)
+                            {tierTitle} • {sz.cm}cm ({sz.servings}) — {combinedPrice.toLocaleString("vi-VN")} VND
                           </option>
                         );
                       });
