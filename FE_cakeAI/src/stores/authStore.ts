@@ -285,6 +285,7 @@ export const useAuthStore = create<AuthState>()(
                 lng: 108.2178,
                 isDefault: Boolean(a.is_default ?? a.isDefault),
               }));
+              const hasServerAddresses = Array.isArray(u.addresses) || Array.isArray(u.saved_addresses) || Array.isArray(u.savedAddresses);
               const defaultAddr = parsedAddrs.find((a) => a.isDefault) || parsedAddrs[0];
               const fixedAddr = defaultAddr
                 ? {
@@ -293,6 +294,8 @@ export const useAuthStore = create<AuthState>()(
                     city: "Da Nang City",
                     notes: "",
                   }
+                : hasServerAddresses
+                ? DEFAULT_FIXED_ADDRESS
                 : safePrevUser?.fixedAddress || DEFAULT_FIXED_ADDRESS;
 
               const nextUser: UserProfile = {
@@ -303,8 +306,11 @@ export const useAuthStore = create<AuthState>()(
                 email: u.email || safePrevUser?.email || "customer@customcake.vn",
                 phone: u.phone || safePrevUser?.phone || "",
                 authProvider: u.auth_provider || safePrevUser?.authProvider || "LOCAL",
-                savedAddresses:
-                  parsedAddrs.length > 0 ? parsedAddrs : safePrevUser?.savedAddresses || [],
+                savedAddresses: hasServerAddresses
+                  ? parsedAddrs
+                  : parsedAddrs.length > 0
+                  ? parsedAddrs
+                  : safePrevUser?.savedAddresses || [],
                 fixedAddress: fixedAddr,
               };
 
