@@ -929,6 +929,19 @@ export default function StudioView() {
 
   const STUDIO_ACTIVE_JOB_KEY = "cakeai_studio_active_job_v1";
   const STUDIO_STATE_KEY = "cakeai_studio_state_v1";
+  const STUDIO_LAST_ORDERED_KEY = "cakeai_studio_last_ordered_at";
+  const STUDIO_ORDERED_BLUEPRINTS_KEY = "cakeai_studio_ordered_blueprints_v1";
+  const suppressPersistRef = useRef<boolean>(false);
+
+  const clearPersistedStudioState = useCallback(() => {
+    if (typeof window !== "undefined") {
+      try {
+        window.sessionStorage.removeItem(STUDIO_STATE_KEY);
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }, []);
 
   const clearPersistedActiveJob = useCallback(() => {
     activeJobIdRef.current = null;
@@ -940,6 +953,30 @@ export default function StudioView() {
       }
     }
   }, []);
+
+  const resetStudioForNewCake = useCallback(() => {
+    if (generationAbortRef.current) {
+      generationAbortRef.current.abort();
+      generationAbortRef.current = null;
+    }
+    clearPersistedActiveJob();
+    clearPersistedStudioState();
+    suppressPersistRef.current = false;
+    setConcepts([EMPTY_CONCEPT]);
+    setChosenConcept(EMPTY_CONCEPT);
+    setSavedBlueprintId(null);
+    setPromptText("");
+    setVoiceTranscript(null);
+    setLetteringTextInput("");
+    setIsRecording(false);
+    setRecordingSeconds(0);
+    setIsAddedToCart(false);
+    setPoliceChiefAlert(null);
+    setStage("QUICK_FORM_VOICE_TEXT");
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, [clearPersistedActiveJob, clearPersistedStudioState]);
 
   const pollStudioJob = useCallback(
     async (
@@ -1045,8 +1082,11 @@ export default function StudioView() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
-      if (stage === "PAYMENT_SUCCESS") {
+      if (stage === "PAYMENT_SUCCESS" || stage === "QUICK_FORM_VOICE_TEXT") {
         window.sessionStorage.removeItem(STUDIO_STATE_KEY);
+        return;
+      }
+      if (suppressPersistRef.current) {
         return;
       }
       if (
@@ -1186,10 +1226,30 @@ export default function StudioView() {
     }
 
     // No in-flight job -> restore last completed Studio result if within 30 minutes
+    // AND not already ordered in Checkout (including across tabs)
     try {
       const rawState = window.sessionStorage.getItem(STUDIO_STATE_KEY);
       if (!rawState) return;
       const saved = JSON.parse(rawState);
+      const lastOrderedAt = Number(window.localStorage.getItem(STUDIO_LAST_ORDERED_KEY) || "0");
+      let orderedBlueprints: string[] = [];
+      try {
+        const rawOrdered = window.localStorage.getItem(STUDIO_ORDERED_BLUEPRINTS_KEY);
+        const parsedOrdered = rawOrdered ? JSON.parse(rawOrdered) : [];
+        if (Array.isArray(parsedOrdered)) orderedBlueprints = parsedOrdered;
+      } catch {
+        orderedBlueprints = [];
+      }
+
+      const isAlreadyOrdered =
+        (lastOrderedAt > 0 && lastOrderedAt >= Number(saved?.savedAt || 0)) ||
+        (saved?.savedBlueprintId && orderedBlueprints.includes(String(saved.savedBlueprintId)));
+
+      if (isAlreadyOrdered) {
+        window.sessionStorage.removeItem(STUDIO_STATE_KEY);
+        return;
+      }
+
       if (
         saved &&
         Date.now() - Number(saved.savedAt || 0) < 30 * 60 * 1000 &&
@@ -1215,10 +1275,30 @@ export default function StudioView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Auto-reset Studio immediately when an order completes in another tab or user clicks Custom Studio nav
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STUDIO_LAST_ORDERED_KEY && e.newValue) {
+        resetStudioForNewCake();
+      }
+    };
+    const onStudioReset = () => {
+      resetStudioForNewCake();
+    };
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("cakeai:studio-reset", onStudioReset);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("cakeai:studio-reset", onStudioReset);
+    };
+  }, [resetStudioForNewCake]);
+
   const handleGenerateFromSketch = async (
     payload: SketchGeneratePayload,
     overrideVariation?: number
   ) => {
+    suppressPersistRef.current = false;
     const activeVariation = overrideVariation ?? 1;
     setLastSketchPayload(payload);
     setSketchSnapshotUrl(payload.sketchImageB64);
@@ -2226,6 +2306,7 @@ export default function StudioView() {
   };
 
   const handleGenerateDrafts = async () => {
+    suppressPersistRef.current = false;
     if (generationAbortRef.current) {
       generationAbortRef.current.abort();
     }
@@ -2707,6 +2788,9 @@ export default function StudioView() {
 
   const handleAddToCart = () => {
     addItem(buildStudioCartItem());
+    // Clear persisted Studio draft so returning to /studio starts a fresh cake design cleanly
+    suppressPersistRef.current = true;
+    clearPersistedStudioState();
     setIsAddedToCart(true);
     setToastNotification({
       title: locale === "vi" ? "Đã thêm bánh vào giỏ hàng" : "Added to Cart",

@@ -464,6 +464,11 @@ export default function StorefrontHeader({ hideNav = false }: StorefrontHeaderPr
                   <Link
                     key={link.href}
                     href={link.href}
+                    onClick={() => {
+                      if (link.href === "/studio" && pathname === "/studio" && typeof window !== "undefined") {
+                        window.dispatchEvent(new Event("cakeai:studio-reset"));
+                      }
+                    }}
                     className={`text-sm font-semibold transition-colors pb-1 border-b-2 ${
                       isActive
                         ? "text-[#4C0816] border-[#4C0816]"

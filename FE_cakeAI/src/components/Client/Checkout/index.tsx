@@ -188,7 +188,29 @@ export default function CheckoutView() {
     [isExpressMode, expressItem, cartItems]
   );
 
+  const clearCompletedStudioSession = (orderedBlueprintIds: string[] = []) => {
+    if (typeof window === "undefined") return;
+    try {
+      window.sessionStorage.removeItem("cakeai_studio_state_v1");
+      window.sessionStorage.removeItem("cakeai_studio_active_job_v1");
+      window.localStorage.setItem("cakeai_studio_last_ordered_at", String(Date.now()));
+      const cleanIds = orderedBlueprintIds.filter((id): id is string => Boolean(id && id.trim()));
+      if (cleanIds.length > 0) {
+        const raw = window.localStorage.getItem("cakeai_studio_ordered_blueprints_v1");
+        const prev: string[] = raw ? JSON.parse(raw) : [];
+        const merged = Array.from(new Set([...cleanIds, ...(Array.isArray(prev) ? prev : [])])).slice(0, 30);
+        window.localStorage.setItem("cakeai_studio_ordered_blueprints_v1", JSON.stringify(merged));
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
   const clearCheckedOutItems = () => {
+    const bpIds = items
+      .map((it) => it.customization?.blueprintId)
+      .filter((id): id is string => Boolean(id));
+    clearCompletedStudioSession(bpIds);
     if (isExpressMode) {
       clearExpressItem();
     } else {
@@ -1573,6 +1595,10 @@ export default function CheckoutView() {
         setCreatedOrderId(json.data.order_id);
         setVietQrInfo(json.data.payment_vietqr);
         saveRecentOrderCode(json.data.order_code, cleanPhone);
+        const orderedBpIds = items
+          .map((it) => it.customization?.blueprintId)
+          .filter((id): id is string => Boolean(id));
+        clearCompletedStudioSession(orderedBpIds);
 
         if (paymentMethod === "VIETQR") {
           setCheckoutStage("VIETQR_PAYMENT");
