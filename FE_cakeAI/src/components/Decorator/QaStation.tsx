@@ -64,6 +64,12 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
   const fileInputRef2 = useRef<HTMLInputElement>(null);
   const file1Ref = useRef<File | null>(null);
   const file2Ref = useRef<File | null>(null);
+  const upload1PromiseRef = useRef<Promise<string | null> | null>(null);
+  const upload2PromiseRef = useRef<Promise<string | null> | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const [isUploading1, setIsUploading1] = useState(false);
+  const [isUploading2, setIsUploading2] = useState(false);
 
   const [photo1Url, setPhoto1Url] = useState("");
   const [photo2Url, setPhoto2Url] = useState("");
@@ -141,56 +147,109 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
     };
   }, [activeOrderId]);
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>, photoNumber: 1 | 2) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (photoNumber === 1) file1Ref.current = file;
-    else file2Ref.current = file;
-
-    const localUrl = URL.createObjectURL(file);
-    const sizeLabel = `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
-    const nowLabel = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-    if (photoNumber === 1) {
-      setPhoto1Url(localUrl);
-      setPhoto1Meta(`Captured: ${nowLabel} • ${sizeLabel}`);
-    } else {
-      setPhoto2Url(localUrl);
-      setPhoto2Meta(`Captured: ${nowLabel} • ${sizeLabel}`);
+  const compressQaImage = async (rawFile: File): Promise<File> => {
+    // Fast client-side resize/JPEG compression (max 1280px, ~150KB) so upload + confirm finish in <0.5s
+    if (!rawFile.type.startsWith("image/") || rawFile.size <= 350 * 1024) {
+      return rawFile;
     }
-
-    showToast(`Uploading photo ${photoNumber}...`);
     try {
-      const uploadRes = await decoratorService.uploadQaPhoto(file);
-      if (uploadRes.success && uploadRes.url) {
-        if (photoNumber === 1) setPhoto1Url(uploadRes.url);
-        else setPhoto2Url(uploadRes.url);
-        showToast(`✓ Photo ${photoNumber} saved to database repository!`);
-        return;
+      const bitmapUrl = URL.createObjectURL(rawFile);
+      try {
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = reject;
+          el.src = bitmapUrl;
+        });
+        const maxSide = 1280;
+        const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+        const targetW = Math.max(1, Math.round(img.width * scale));
+        const targetH = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return rawFile;
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+        const blob = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob(resolve, "image/jpeg", 0.82)
+        );
+        if (!blob) return rawFile;
+        const baseName = (rawFile.name || "qa_photo").replace(/\.[^.]+$/, "");
+        return new File([blob], `${baseName}.jpg`, { type: "image/jpeg" });
+      } finally {
+        URL.revokeObjectURL(bitmapUrl);
       }
-      // If server upload failed, fallback to dataURL so submit-qa will decode & persist
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const result = event.target?.result as string;
-        if (photoNumber === 1) setPhoto1Url(result);
-        else setPhoto2Url(result);
-        showToast(`✓ Photo ${photoNumber} loaded locally`);
-      };
-      reader.readAsDataURL(file);
     } catch {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const result = event.target?.result as string;
-        if (photoNumber === 1) setPhoto1Url(result);
-        else setPhoto2Url(result);
-      };
-      reader.readAsDataURL(file);
+      return rawFile;
     }
   };
 
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>, photoNumber: 1 | 2) => {
+    const rawFile = e.target.files?.[0];
+    if (!rawFile) return;
+
+    const localUrl = URL.createObjectURL(rawFile);
+    const nowLabel = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    if (photoNumber === 1) {
+      setPhoto1Url(localUrl);
+      setPhoto1Meta(`Preparing photo 1 • ${nowLabel}`);
+      setIsUploading1(true);
+    } else {
+      setPhoto2Url(localUrl);
+      setPhoto2Meta(`Preparing photo 2 • ${nowLabel}`);
+      setIsUploading2(true);
+    }
+
+    const uploadTask = (async (): Promise<string | null> => {
+      try {
+        const optimizedFile = await compressQaImage(rawFile);
+        if (photoNumber === 1) file1Ref.current = optimizedFile;
+        else file2Ref.current = optimizedFile;
+
+        const sizeKb = Math.max(1, Math.round(optimizedFile.size / 1024));
+        const uploadRes = await decoratorService.uploadQaPhoto(optimizedFile);
+        if (uploadRes.success && uploadRes.url) {
+          if (photoNumber === 1) {
+            setPhoto1Url(uploadRes.url);
+            setPhoto1Meta(`Uploaded: ${nowLabel} • ${sizeKb} KB`);
+          } else {
+            setPhoto2Url(uploadRes.url);
+            setPhoto2Meta(`Uploaded: ${nowLabel} • ${sizeKb} KB`);
+          }
+          showToast(`Photo ${photoNumber} uploaded (${sizeKb} KB)`);
+          return uploadRes.url;
+        }
+        // Fallback to compressed base64 dataURL (~150KB) only if upload endpoint failed
+        const dataUrl = await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve((reader.result as string) || localUrl);
+          reader.onerror = () => resolve(localUrl);
+          reader.readAsDataURL(optimizedFile);
+        });
+        if (photoNumber === 1) {
+          setPhoto1Url(dataUrl);
+          setPhoto1Meta(`Ready: ${nowLabel} • ${sizeKb} KB`);
+        } else {
+          setPhoto2Url(dataUrl);
+          setPhoto2Meta(`Ready: ${nowLabel} • ${sizeKb} KB`);
+        }
+        return dataUrl;
+      } finally {
+        if (photoNumber === 1) setIsUploading1(false);
+        else setIsUploading2(false);
+      }
+    })();
+
+    if (photoNumber === 1) upload1PromiseRef.current = uploadTask;
+    else upload2PromiseRef.current = uploadTask;
+    await uploadTask;
+  };
+
   const showToast = (msg: string) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
+    toastTimerRef.current = setTimeout(() => setToastMessage(null), 2600);
   };
 
   const handleRetake = (photoNumber: number) => {
@@ -201,18 +260,22 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
     }
   };
 
-  const resolveImagePayload = async (url: string, file: File | null): Promise<string> => {
+  const resolveImagePayload = async (
+    url: string,
+    file: File | null,
+    pendingUpload: Promise<string | null> | null
+  ): Promise<string> => {
+    if (pendingUpload) {
+      const resolved = await pendingUpload;
+      if (resolved && !resolved.startsWith("blob:")) return resolved;
+    }
     if (!url.startsWith("blob:")) return url;
     if (file) {
-      try {
-        const up = await decoratorService.uploadQaPhoto(file);
-        if (up.success && up.url) return up.url;
-      } catch {
-        // Fallback to dataURL
-      }
+      const up = await decoratorService.uploadQaPhoto(file);
+      if (up.success && up.url) return up.url;
       return new Promise<string>((resolve) => {
         const reader = new FileReader();
-        reader.onload = () => resolve(reader.result as string);
+        reader.onload = () => resolve((reader.result as string) || url);
         reader.onerror = () => resolve(url);
         reader.readAsDataURL(file);
       });
@@ -221,19 +284,19 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
   };
 
   const handleConfirmAndHandoff = async () => {
+    if (isSubmitting) return;
     if (!photo1Url || !photo2Url) {
       showToast("Please upload both mandatory QA photos before confirming handoff.");
       return;
     }
     setIsSubmitting(true);
-    showToast("Recording QA inspection dossier...");
+    showToast("Saving QA photos...");
     const targetTaskId = cakeDetail?.production_task_id || activeOrderId || orderId;
 
     try {
-      // Ensure no blob: URLs are sent; convert to uploaded static path or base64
       const [finalPhoto1, finalPhoto2] = await Promise.all([
-        resolveImagePayload(photo1Url, file1Ref.current),
-        resolveImagePayload(photo2Url, file2Ref.current),
+        resolveImagePayload(photo1Url, file1Ref.current, upload1PromiseRef.current),
+        resolveImagePayload(photo2Url, file2Ref.current, upload2PromiseRef.current),
       ]);
 
       const res = await decoratorService.submitQaInspection({
@@ -243,10 +306,10 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
         notes: handoverNote,
       });
       if (res.success) {
-        showToast("✓ QA Gate Passed! 2 photos persisted to DB and order moved to READY_FOR_HANDOFF!");
+        showToast("QA completed! Redirecting to Decor Board...");
         setTimeout(() => {
           router.push("/decorator/board");
-        }, 1200);
+        }, 350);
       } else {
         showToast("Notice: " + res.message);
         setIsSubmitting(false);
@@ -279,7 +342,7 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
     <div className="w-full min-h-screen bg-[#FFF8F4] font-sans text-[#1D1B19] flex flex-col">
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#280006] text-[#FFF8F4] px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 border border-[#C9A45C] animate-bounce">
+        <div className="fixed bottom-6 right-6 z-50 bg-[#280006] text-[#FFF8F4] px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 border border-[#C9A45C]">
           <CheckCircle className="w-5 h-5 text-[#C9A45C]" />
           <span className="text-sm font-bold">{toastMessage}</span>
         </div>
@@ -594,11 +657,26 @@ export default function QaStation({ orderId = "CC-2609-881" }: QaStationProps) {
             <div className="flex flex-col items-center sm:items-end w-full sm:w-auto flex-1 max-w-xl">
               <button
                 type="button"
+                disabled={isSubmitting || isUploading1 || isUploading2 || !photo1Url || !photo2Url}
                 onClick={handleConfirmAndHandoff}
-                className="min-h-[52px] w-full bg-[#4C0816] hover:bg-[#280006] text-[#FFFFFF] rounded-full font-bold text-sm shadow-md active:translate-y-0.5 transition-all flex items-center justify-center gap-2 group px-8"
+                className="min-h-[52px] w-full bg-[#4C0816] hover:bg-[#280006] disabled:opacity-60 disabled:cursor-not-allowed text-[#FFFFFF] rounded-full font-bold text-sm shadow-md active:translate-y-0.5 transition-all flex items-center justify-center gap-2 group px-8 cursor-pointer"
               >
-                <span>Confirm Ready for Delivery &amp; Publish Photos</span>
-                <ArrowRight className="w-5 h-5 transition-transform group-hover:translate-x-1" />
+                {isSubmitting ? (
+                  <>
+                    <RotateCw className="w-4 h-4 animate-spin" />
+                    <span>Saving &amp; Publishing Photos...</span>
+                  </>
+                ) : isUploading1 || isUploading2 ? (
+                  <>
+                    <RotateCw className="w-4 h-4 animate-spin" />
+                    <span>Uploading Photos...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Confirm Ready for Delivery &amp; Publish Photos</span>
+                    <ArrowRight className="w-5 h-5 transition-transform group-hover:translate-x-1" />
+                  </>
+                )}
               </button>
               <p className="text-[11px] text-[#71594D] mt-1.5 text-center sm:text-right font-medium">
                 ✓ Both QA photos captured • Instantly updates customer progress to “Ready for

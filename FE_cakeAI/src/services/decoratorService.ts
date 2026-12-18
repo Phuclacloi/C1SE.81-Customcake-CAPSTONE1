@@ -349,36 +349,36 @@ export const decoratorService = {
   },
 
   /**
-   * Uploads a raw photo file (JPG, PNG, WEBP, GIF, etc.) to backend static storage.
+   * Uploads a compressed photo file to backend static storage.
    * Returns relative URL like /uploads/qa/qa_inspect_....jpg
    */
   async uploadQaPhoto(file: File): Promise<{ success: boolean; url?: string; message?: string }> {
-    const urlsToTry = [
-      `${getApiBaseUrl()}/decorator/upload-qa-image`,
-      "http://127.0.0.1:8000/api/v1/decorator/upload-qa-image",
-      "/api/v1/decorator/upload-qa-image",
-    ];
-
-    for (const targetUrl of urlsToTry) {
-      try {
-        const formData = new FormData();
-        formData.append("file", file);
-        const tok = getStaffAuthToken();
-        const res = await fetch(targetUrl, {
-          method: "POST",
-          headers: tok ? { Authorization: `Bearer ${tok}` } : undefined,
-          body: formData,
-        });
-        if (!res.ok) continue;
-        const body = await res.json();
-        if (isResponseSuccess(body) && body.data?.url) {
-          return { success: true, url: body.data.url };
-        }
-      } catch {
-        // Try next fallback endpoint
+    const targetUrl = `${getApiBaseUrl()}/decorator/upload-qa-image`;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 20000);
+    try {
+      const formData = new FormData();
+      formData.append("file", file, file.name || "qa_photo.jpg");
+      const tok = getStaffAuthToken();
+      const res = await fetch(targetUrl, {
+        method: "POST",
+        headers: tok ? { Authorization: `Bearer ${tok}` } : undefined,
+        body: formData,
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        return { success: false, message: `Upload failed (HTTP ${res.status})` };
       }
+      const body = await res.json();
+      if (isResponseSuccess(body) && body.data?.url) {
+        return { success: true, url: body.data.url };
+      }
+      return { success: false, message: body?.message || "Image upload failed" };
+    } catch (err: any) {
+      return { success: false, message: err?.message || "Image upload connection failed" };
+    } finally {
+      clearTimeout(timeoutId);
     }
-    return { success: false, message: "Image upload connection failed across all endpoints" };
   },
 
   /**
@@ -391,39 +391,32 @@ export const decoratorService = {
     boxPicUrl: string;
     notes?: string;
   }): Promise<{ success: boolean; message: string; inspectionId?: string }> {
-    const urlsToTry = [
-      `${getApiBaseUrl()}/decorator/board/submit-qa`,
-      "http://127.0.0.1:8000/api/v1/decorator/board/submit-qa",
-      "/api/v1/decorator/board/submit-qa",
-    ];
-
-    const bodyData = JSON.stringify({
-      task_id: payload.taskId,
-      cake_pic_url: payload.cakePicUrl,
-      box_pic_url: payload.boxPicUrl,
-      notes: payload.notes || "",
-    });
-
-    let lastError = "Server connection error";
-    for (const targetUrl of urlsToTry) {
-      try {
-        const res = await fetch(targetUrl, {
-          method: "POST",
-          headers: getAuthHeaders(),
-          body: bodyData,
-        });
-        if (!res.ok && res.status !== 400) continue;
-        const body = await res.json();
-        const ok = isResponseSuccess(body);
-        return {
-          success: ok,
-          message: body.message || (ok ? "QA photo inspection submitted successfully" : "Failed to save QA inspection"),
-          inspectionId: body.data?.inspection_id,
-        };
-      } catch (err: any) {
-        lastError = err?.message || lastError;
-      }
+    const targetUrl = `${getApiBaseUrl()}/decorator/board/submit-qa`;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 20000);
+    try {
+      const res = await fetch(targetUrl, {
+        method: "POST",
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          task_id: payload.taskId,
+          cake_pic_url: payload.cakePicUrl,
+          box_pic_url: payload.boxPicUrl,
+          notes: payload.notes || "",
+        }),
+        signal: controller.signal,
+      });
+      const body = await res.json().catch(() => ({}));
+      const ok = res.ok && isResponseSuccess(body);
+      return {
+        success: ok,
+        message: body.message || body.detail || (ok ? "QA photo inspection submitted successfully" : "Failed to save QA inspection"),
+        inspectionId: body.data?.inspection_id,
+      };
+    } catch (err: any) {
+      return { success: false, message: err?.message || "Server connection error" };
+    } finally {
+      clearTimeout(timeoutId);
     }
-    return { success: false, message: lastError };
   },
 };

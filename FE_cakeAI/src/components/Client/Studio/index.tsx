@@ -1020,7 +1020,7 @@ export default function StudioView() {
       generationAbortRef.current.abort();
       generationAbortRef.current = null;
     }
-    setStage("CONFIRM_SPECS");
+    setStage(creationMode === "SKETCH_CANVAS" ? "QUICK_FORM_VOICE_TEXT" : "CONFIRM_SPECS");
   };
 
   useEffect(() => {
@@ -1142,7 +1142,7 @@ export default function StudioView() {
 
           const json = res.json || { status: 0, message: "Invalid server response." };
           if (!res.ok || json.status === 0) {
-            setStage("CONFIRM_SPECS");
+            setStage(activeJob.kind === "sketch" ? "QUICK_FORM_VOICE_TEXT" : "CONFIRM_SPECS");
             setPoliceChiefAlert({
               title: locale === "vi" ? "Thông báo dịch vụ tạo mẫu" : "Atelier Generation System Notice",
               message:
@@ -1172,7 +1172,7 @@ export default function StudioView() {
             setLoadingProgress(100);
             setStage("CHOOSE_CONCEPT");
           } else {
-            setStage("CONFIRM_SPECS");
+            setStage(activeJob.kind === "sketch" ? "QUICK_FORM_VOICE_TEXT" : "CONFIRM_SPECS");
           }
         })
         .catch(() => {
@@ -1339,7 +1339,7 @@ export default function StudioView() {
       }
 
       if (!respOk || json.status === 0) {
-        setStage("CONFIRM_SPECS");
+        setStage("QUICK_FORM_VOICE_TEXT");
         const isStudioGate =
           json.code === "STUDIO_OPTION_DISABLED" ||
           json.code === "STUDIO_DAILY_LIMIT";
@@ -1382,7 +1382,7 @@ export default function StudioView() {
 
       const rawConcepts = json.data?.concepts;
       if (!Array.isArray(rawConcepts) || rawConcepts.length === 0 || !rawConcepts[0]?.concept_img_url) {
-        setStage("CONFIRM_SPECS");
+        setStage("QUICK_FORM_VOICE_TEXT");
         setPoliceChiefAlert({
           title: locale === "vi" ? "Thông báo dịch vụ tạo mẫu" : "Image Synthesis Service Notice",
           message:
@@ -1429,7 +1429,7 @@ export default function StudioView() {
         return;
       }
       console.warn("Sketch AI generation network error:", err);
-      setStage("CONFIRM_SPECS");
+      setStage("QUICK_FORM_VOICE_TEXT");
       setPoliceChiefAlert({
         title: locale === "vi" ? "Lỗi kết nối" : "Atelier Connection Notice",
         message:
@@ -2360,7 +2360,7 @@ export default function StudioView() {
       }
 
       if (!respOk || json.status === 0) {
-        setStage("CONFIRM_SPECS");
+        setStage("QUICK_FORM_VOICE_TEXT");
         const isStudioGate =
           json.code === "STUDIO_OPTION_DISABLED" ||
           json.code === "STUDIO_DAILY_LIMIT";
@@ -4990,7 +4990,7 @@ export default function StudioView() {
               <li>
                 <button
                   type="button"
-                  onClick={() => setStage("CONFIRM_SPECS")}
+                  onClick={() => setStage(creationMode === "SKETCH_CANVAS" ? "QUICK_FORM_VOICE_TEXT" : "CONFIRM_SPECS")}
                   className="hover:text-[#4C0816] transition-colors cursor-pointer"
                 >
                   {t.studio.breadcrumbStudio}
@@ -5322,7 +5322,7 @@ export default function StudioView() {
               
               <button
                 type="button"
-                onClick={() => setStage("CONFIRM_SPECS")}
+                onClick={() => setStage(creationMode === "SKETCH_CANVAS" ? "QUICK_FORM_VOICE_TEXT" : "CONFIRM_SPECS")}
                 className="inline-flex items-center gap-1.5 text-[#4C0816] hover:text-[#280006] hover:underline text-xs font-bold transition-colors py-2 cursor-pointer"
               >
                 <Icon name="arrow_back" className="text-[18px]" />
