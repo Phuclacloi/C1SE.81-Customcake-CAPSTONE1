@@ -163,11 +163,16 @@ class OKFPoliceChiefEngine:
         r"(?:[dđ][eể]\s+[dđ][uư][oợ]c\s+(?:m[aấ]y|bao\s+l[aâ]u)|b[aả]o\s+qu[aả]n\s+(?:nh[uư]\s+th[eế]|ra\s+sao|bao\s+l[aâ]u)|h[aạ]n\s+s[uử]\s+d[uụ]ng)",
         r"(?:bao\s+nhi[eê]u\s+calo|m[aấ]y\s+calo|c[oó]\s+b[eé]o\s+kh[oô]ng|c[oó]\s+m[aậ]p\s+kh[oô]ng|t[aă]ng\s+c[aâ]n\s+kh[oô]ng|bao\s+nhi[eê]u\s+gam\s+[dđ][uư][oờ]ng)",
         r"(?:how\s+(?:to\s+(?:bake|make|cook)|long\s+(?:to|do\s+you)\s+bake|many\s+(?:calories|layers|tiers))|what\s+temperature|baking\s+temperature|cake\s+recipe|recipe\s+for|shelf\s+life)",
-        # Questions asking about attributes of a cake ("bánh này màu gì", "bánh này có mấy lớp", "bánh này giá bao nhiêu")
-        r"(?:m[aà]u\s+g[iì]|v[iị]\s+g[iì]|lo[aạ]i\s+g[iì]|b[aá]nh\s+g[iì]|c[oó]\s+m[aấ]y\s+l[oớ]p|m[aấ]y\s+l[oớ]p\b|c[oó]\s+m[aấ]y\s+t[aầ]ng|m[aấ]y\s+t[aầ]ng\s*(?:v[aậ]y|nh[iỉ]|d[aạ]|th[eế]|h[aả]|\?|$))",
-        r"(?:gi[aá]\s+(?:bao\s+nhi[eê]u|m[aấ]y)|bao\s+nhi[eê]u\s+ti[eề]n|h[eế]t\s+bao\s+nhi[eê]u|ship\s+bao\s+nhi[eê]u|ph[ií]\s+ship)",
-        r"(?:b[aá]nh|c[aá]i)\s+(?:n[aà]y|[dđ][oó]|kia)\s+(?:l[aà]\s+g[iì]|l[aà]m\s+t[uừ]\s+g[iì]|n[aặ]ng\s+m[aấ]y|ngon\s+kh[oô]ng|[dđ][eẹ]p\s+kh[oô]ng|c[oó]\s+s[aẵ]n\s+kh[oô]ng|[oở]\s+[dđ][aâ]u|c[uủ]a\s+ai|t[aạ]i\s+sao|nh[uư]\s+th[eế]\s+n[aà]o|ra\s+sao)",
-        r"(?:what\s+(?:color|flavor|size|kind|type|is\s+this)|is\s+this\s+cake|does\s+this\s+cake|how\s+much\s+(?:is|does)|where\s+is\s+(?:the\s+)?(?:shop|bakery|store))",
+        # Questions asking about attributes / name / info of a cake ("bánh này tên gì", "tên của loại bánh này", "bánh này màu gì", "bánh này có mấy lớp")
+        r"(?<![\wÀ-ỹ])(?:t[eê]n\s+g[iì]|l[aà]\s+g[iì]|m[aà]u\s+g[iì]|v[iị]\s+g[iì]|lo[aạ]i\s+g[iì]|b[aá]nh\s+g[iì]|h[iì]nh\s+g[iì]|ki[eể]u\s+g[iì]|c[aá]i\s+g[iì]|th[uứ]\s+g[iì]|g[iì]\s*(?:v[aậ]y|d[aạ]|[aạ]|nh[iỉ]|h[aả]|th[eế]|ta|\?|$))(?![\wÀ-ỹ])",
+        r"(?<![\wÀ-ỹ])(?:t[eê]n\s+c[uủ]a\s+(?:lo[aạ]i\s+|chi[eế]c\s+|c[aá]i\s+)?b[aá]nh|t[eê]n\s+(?:lo[aạ]i\s+)?b[aá]nh\s+(?:n[aà]y|[dđ][oó]|kia)|(?:lo[aạ]i|chi[eế]c|c[aá]i)?\s*b[aá]nh\s+(?:n[aà]y|[dđ][oó]|kia))(?![\wÀ-ỹ])",
+        r"(?<![\wÀ-ỹ])(?:b[aá]nh\s+n[aà]o|lo[aạ]i\s+n[aà]o|m[aà]u\s+n[aà]o|v[iị]\s+n[aà]o|size\s+n[aà]o|t[aầ]ng\s+n[aà]o)(?![\wÀ-ỹ])",
+        r"(?<![\wÀ-ỹ])(?:c[oó]\s+m[aấ]y\s+l[oớ]p|m[aấ]y\s+l[oớ]p|c[oó]\s+m[aấ]y\s+t[aầ]ng|m[aấ]y\s+t[aầ]ng\s*(?:v[aậ]y|nh[iỉ]|d[aạ]|th[eế]|h[aả]|\?|$)|m[aấ]y\s+(?:c[aá]i|chi[eế]c|ng[uư][oờ]i|ph[uú]t|gi[oờ]|ng[aà]y|[dđ][oộ]|kg|k[yý]|gam|ti[eế]ng|tri[eệ]u|tr[aă]m|ng[aà]n|ngh[iì]n))(?![\wÀ-ỹ])",
+        r"(?:gi[aá]\s+(?:bao\s+nhi[eê]u|m[aấ]y)|bao\s+nhi[eê]u(?:\s+ti[eề]n)?|h[eế]t\s+bao\s+nhi[eê]u|ship\s+bao\s+nhi[eê]u|ph[ií]\s+ship)",
+        r"(?<![\wÀ-ỹ])(?:th[oô]ng\s+tin\s+(?:v[eề]\s+)?b[aá]nh|ngu[oồ]n\s+g[oố]c|xu[aấ]t\s+x[uứ]|[yý]\s+ngh[iĩ]a\s+(?:c[uủ]a\s+)?b[aá]nh|[dđ][iị]nh\s+ngh[iĩ]a|kh[aá]i\s+ni[eệ]m|so\s+s[aá]nh|ph[aâ]n\s+bi[eệ]t|[dđ][aá]nh\s+gi[aá]\s+b[aá]nh|review\s+b[aá]nh|b[aả]ng\s+gi[aá]|danh\s+s[aá]ch\s+b[aá]nh|th[aà]nh\s+ph[aầ]n\s+(?:c[uủ]a\s+)?b[aá]nh|ch[ií]nh\s+s[aá]ch\s+(?:ho[aà]n\s+ti[eề]n|[dđ][oổ]i\s+tr[aả]|giao\s+h[aà]ng))(?![\wÀ-ỹ])",
+        r"(?<![\wÀ-ỹ])(?:nh[uư]\s+th[eế]\s+n[aà]o|ra\s+sao|[oở]\s+[dđ][aâ]u|khi\s+n[aà]o|l[uú]c\s+n[aà]o|c[uủ]a\s+ai|ai\s+l[aà]m|c[oó]\s+ph[aả]i|c[oó]\s+[dđ][uư][oợ]c\s+kh[oô]ng|[dđ][uú]ng\s+kh[oô]ng|ph[aả]i\s+kh[oô]ng|ngon\s+kh[oô]ng|[dđ][eẹ]p\s+kh[oô]ng|c[oó]\s+s[aẵ]n\s+kh[oô]ng)(?![\wÀ-ỹ])",
+        r"(?:what\s+(?:color|flavor|size|kind|type|name|is\s+this)|name\s+of\s+this\s+cake|is\s+this\s+cake|does\s+this\s+cake|how\s+much\s+(?:is|does)|where\s+is\s+(?:the\s+)?(?:shop|bakery|store))",
+        r"^(?:what|which|who|whose|where|when|why|how|is|are|do|does|did|can|could|should|would)\b",
         # Store / operational Q&A
         r"(?:ti[eệ]m\s+m[oở]\s+c[uử]a|gi[oờ]\s+m[oở]\s+c[uử]a|[dđ][iị]a\s+ch[iỉ]\s+ti[eệ]m|s[oố]\s+[dđ]i[eệ]n\s+tho[aạ]i\s+ti[eệ]m|giao\s+h[aà]ng\s+m[aấ]t\s+bao\s+l[aâ]u|c[oó]\s+m[aã]\s+gi[aả]m\s+gi[aá]\s+kh[oô]ng)",
         # General interrogative question endings in Vietnamese/English
