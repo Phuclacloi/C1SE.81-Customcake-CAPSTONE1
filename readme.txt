@@ -81,7 +81,8 @@ Step 4: Access the application:
 Step 1 - Database (PostgreSQL 16 + pgvector):
   1. Create database `customcakeai_db` and enable extension:
        CREATE EXTENSION IF NOT EXISTS vector;
-  2. Apply SQL schema and seed scripts located in `DATABASE/` in order.
+  2. Import the complete schema + initial seed SQL file:
+       psql -U postgres -d customcakeai_db -f DATABASE/docker_init.sql
 
 Step 2 - MinIO Object Storage:
   1. Start MinIO on port 9000 (API) and 9001 (Console).

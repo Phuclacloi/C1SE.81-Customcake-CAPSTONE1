@@ -1,13 +1,13 @@
 # CustomCakeAI (C1SE.81) — Next.js 14 Frontend Web App (:3000)
 FROM node:20-alpine AS deps
 WORKDIR /app
-COPY CODE/FE_cakeAI/package.json CODE/FE_cakeAI/package-lock.json ./
+COPY FE_cakeAI/package.json FE_cakeAI/package-lock.json ./
 RUN npm ci
 
 FROM node:20-alpine AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
-COPY CODE/FE_cakeAI/ ./
+COPY FE_cakeAI/ ./
 
 ARG NEXT_PUBLIC_API_BASE_URL=http://localhost:8000/api/v1
 ARG NEXT_PUBLIC_GOOGLE_CLIENT_ID=""

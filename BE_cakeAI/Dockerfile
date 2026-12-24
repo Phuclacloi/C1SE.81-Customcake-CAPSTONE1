@@ -12,12 +12,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-COPY CODE/BE_cakeAI/requirements.txt /app/requirements.txt
+COPY BE_cakeAI/requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r /app/requirements.txt
 
-COPY CODE/BE_cakeAI/app /app/app
-COPY CODE/BE_cakeAI/seed_cakes.py /app/seed_cakes.py
-COPY CODE/BE_cakeAI/manage.py /app/manage.py
+COPY BE_cakeAI/app /app/app
+COPY BE_cakeAI/seed_cakes.py /app/seed_cakes.py
+COPY BE_cakeAI/manage.py /app/manage.py
 
 RUN mkdir -p /app/uploads
 

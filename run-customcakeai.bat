@@ -4,9 +4,9 @@ title CustomCakeAI - Full Project Launcher
 color 0A
 
 set "ROOT_DIR=%~dp0"
-set "BE_DIR=%ROOT_DIR%CODE\BE_cakeAI"
-set "AI_DIR=%ROOT_DIR%CODE\AI"
-set "FE_DIR=%ROOT_DIR%CODE\FE_cakeAI"
+set "BE_DIR=%ROOT_DIR%BE_cakeAI"
+set "AI_DIR=%ROOT_DIR%AI"
+set "FE_DIR=%ROOT_DIR%FE_cakeAI"
 set "PYTHON=%BE_DIR%\.venv\Scripts\python.exe"
 
 if not exist "%PYTHON%" set "PYTHON=python"

@@ -21,17 +21,20 @@ if %errorlevel% equ 0 (
     echo     - [CANH BAO] 9router chua chay! Hay mo terminal va chay: 9router start
 )
 
+set "PYTHON=%ROOT_DIR%BE_cakeAI\.venv\Scripts\python.exe"
+if not exist "%PYTHON%" set "PYTHON=python"
+
 :: 3. Start AI Microservice (Port 8001)
 echo [3/4] Khoi dong AI Microservice (Port 8001)...
-start "CustomCakeAI - AI Microservice (8001)" cmd /k "cd /d %ROOT_DIR%CODE\AI && "%ROOT_DIR%CODE\BE_cakeAI\.venv\Scripts\python.exe" -m uvicorn app.main:app --host 127.0.0.1 --port 8001 --reload"
+start "CustomCakeAI - AI Microservice (8001)" cmd /k "cd /d %ROOT_DIR%AI && "%PYTHON%" -m uvicorn app.main:app --host 127.0.0.1 --port 8001 --reload"
 
 :: 4. Start Core Backend FastAPI (Port 8000)
 echo [4/5] Khoi dong Core Backend FastAPI (Port 8000)...
-start "CustomCakeAI - Core Backend (8000)" cmd /k "cd /d %ROOT_DIR%CODE\BE_cakeAI && "%ROOT_DIR%CODE\BE_cakeAI\.venv\Scripts\python.exe" -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload"
+start "CustomCakeAI - Core Backend (8000)" cmd /k "cd /d %ROOT_DIR%BE_cakeAI && "%PYTHON%" -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload"
 
 :: 5. Start Frontend Next.js (Port 3000)
 echo [5/5] Khoi dong Frontend Next.js 14 (Port 3000)...
-start "CustomCakeAI - Frontend Web (3000)" cmd /k "cd /d %ROOT_DIR%CODE\FE_cakeAI && npm run dev"
+start "CustomCakeAI - Frontend Web (3000)" cmd /k "cd /d %ROOT_DIR%FE_cakeAI && npm run dev"
 
 echo.
 echo ======================================================================

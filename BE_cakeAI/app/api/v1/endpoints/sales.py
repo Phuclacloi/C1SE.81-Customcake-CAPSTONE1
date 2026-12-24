@@ -3164,7 +3164,13 @@ async def upload_catalog_image(file: UploadFile = File(...)):
         ext = ".jpg"
 
     filename = f"cake_upload_{uuid.uuid4().hex[:10]}{ext}"
-    upload_dir = Path("C:/xampp/htdocs/CAPSTONE1/CODE/FE_cakeAI/public/uploads/cakes")
+    base_uploads = os.getenv("UPLOADS_DIR")
+    if base_uploads:
+        upload_dir = Path(base_uploads) / "cakes"
+    else:
+        repo_root = Path(__file__).resolve().parents[4]
+        fe_uploads = repo_root / "FE_cakeAI" / "public" / "uploads" / "cakes"
+        upload_dir = fe_uploads if (repo_root / "FE_cakeAI").is_dir() else (Path(__file__).resolve().parents[3] / "uploads" / "cakes")
     upload_dir.mkdir(parents=True, exist_ok=True)
     target_path = upload_dir / filename
 

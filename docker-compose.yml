@@ -50,7 +50,7 @@ services:
   ai-service:
     build:
       context: .
-      dockerfile: CODE/AI/Dockerfile
+      dockerfile: AI/Dockerfile
     container_name: customcakeai-ai
     restart: unless-stopped
     environment:
@@ -75,11 +75,11 @@ services:
   backend:
     build:
       context: .
-      dockerfile: CODE/BE_cakeAI/Dockerfile
+      dockerfile: BE_cakeAI/Dockerfile
     container_name: customcakeai-backend
     restart: unless-stopped
     env_file:
-      - path: ./CODE/BE_cakeAI/.env
+      - path: ./BE_cakeAI/.env
         required: false
     environment:
       APP_URL: http://localhost:8000
@@ -111,7 +111,7 @@ services:
   frontend:
     build:
       context: .
-      dockerfile: CODE/FE_cakeAI/Dockerfile
+      dockerfile: FE_cakeAI/Dockerfile
       args:
         NEXT_PUBLIC_API_BASE_URL: http://localhost:8000/api/v1
         INTERNAL_API_URL: http://backend:8000

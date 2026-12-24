@@ -323,8 +323,6 @@ def _resolve_image_file_path(raw_url_or_path: Optional[str]) -> Optional[Path]:
         fe_dir / "public" / "uploads" / clean_fn,
         fe_dir / "public" / "images" / clean_fn,
         fe_dir / "public" / "images" / "cakes" / clean_fn,
-        Path("C:/xampp/htdocs/CAPSTONE1/CODE/BE_cakeAI/storage/uploads/qa") / clean_fn,
-        Path("C:/xampp/htdocs/CAPSTONE1/CODE/FE_cakeAI/public/uploads/qa") / clean_fn,
     ]
 
     for cand in search_candidates:
@@ -444,9 +442,6 @@ def _resolve_image_bytes(
 
     fb_candidates = [
         fe_dir / "public" / "images" / "cakes" / ("cake_luxury_gift_packaging_box.jpg" if is_box else "cake_001_15789855.jpg"),
-        Path("C:/xampp/htdocs/CAPSTONE1/CODE/FE_cakeAI/public/images/cakes") / (
-            "cake_luxury_gift_packaging_box.jpg" if is_box else "cake_001_15789855.jpg"
-        ),
         be_dir / "storage" / "uploads" / ("cake_luxury_gift_packaging_box.jpg" if is_box else "cake_001_15789855.jpg"),
         be_dir / "storage" / "uploads" / "qa" / ("cake_luxury_gift_packaging_box.jpg" if is_box else "cake_001_15789855.jpg"),
     ]
