@@ -40,13 +40,13 @@ class Settings(BaseSettings):
     AI_TIMEOUT_SECONDS: int = 60
 
     # Auth & JWT (7-day stable session lifetime)
-    JWT_SECRET: str = "CakeAI_SuperSecretJwtKey_C1SE81_2026_SecureKey"
+    JWT_SECRET: str = "CHANGE_ME_SUPER_SECRET_JWT_KEY_AT_LEAST_32_CHARS"
     JWT_ALGORITHM: str = "HS256"
     JWT_TTL_MINUTES: int = 10080
 
     # SePay Webhook
-    SEPAY_API_TOKEN: str = "CAKEAI_SEPAY_SECURE_TOKEN_2026"
-    SEPAY_ACCOUNT_NUMBER: str = "0909322844"
+    SEPAY_API_TOKEN: str = "CHANGE_ME_SEPAY_API_TOKEN"
+    SEPAY_ACCOUNT_NUMBER: str = "YOUR_BANK_ACCOUNT_NUMBER"
     SEPAY_BANK_NAME: str = "VPBank"
 
     # Google OAuth
