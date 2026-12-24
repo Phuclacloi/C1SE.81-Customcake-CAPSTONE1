@@ -1,10 +1,15 @@
 import base64
+import datetime
+import hashlib
+import hmac
 import logging
 import os
 import re
 import uuid
 from pathlib import Path
 from typing import Optional, Dict, Any, List
+from urllib.parse import urlparse
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from app.core.database import get_db
 from app.core.security import require_role
@@ -450,6 +455,77 @@ def _resolve_qa_upload_dir() -> Path:
     return fe_dir
 
 
+def _mirror_qa_to_minio(filename: str, binary_data: bytes, content_type: str = "image/jpeg") -> Optional[str]:
+    """
+    Mirrors uploaded QA inspection photo bytes to MinIO S3 Object Storage
+    under `<bucket>/qa/<filename>` using AWS Signature Version 4.
+    Non-fatal on failure so static `/uploads/qa/` flow is never blocked.
+    """
+    endpoint = (os.getenv("AWS_ENDPOINT") or os.getenv("MINIO_ENDPOINT") or "").strip().rstrip("/")
+    access_key = (os.getenv("AWS_ACCESS_KEY_ID") or os.getenv("MINIO_ACCESS_KEY") or "").strip()
+    secret_key = (os.getenv("AWS_SECRET_ACCESS_KEY") or os.getenv("MINIO_SECRET_KEY") or "").strip()
+    bucket = (os.getenv("AWS_BUCKET") or os.getenv("MINIO_BUCKET") or "customcakeai-media").strip()
+    if not endpoint or not access_key or not secret_key or not binary_data:
+        return None
+    if not endpoint.startswith(("http://", "https://")):
+        endpoint = f"http://{endpoint}"
+
+    try:
+        parsed = urlparse(endpoint)
+        host = parsed.netloc
+        object_key = f"qa/{filename}"
+        canonical_uri = f"/{bucket}/{object_key}"
+        now = datetime.datetime.now(datetime.timezone.utc)
+        amz_date = now.strftime("%Y%m%dT%H%M%SZ")
+        date_stamp = now.strftime("%Y%m%d")
+        region = "us-east-1"
+        service = "s3"
+
+        payload_hash = hashlib.sha256(binary_data).hexdigest()
+        canonical_headers = (
+            f"host:{host}\n"
+            f"x-amz-content-sha256:{payload_hash}\n"
+            f"x-amz-date:{amz_date}\n"
+        )
+        signed_headers = "host;x-amz-content-sha256;x-amz-date"
+        canonical_request = (
+            f"PUT\n{canonical_uri}\n\n{canonical_headers}\n{signed_headers}\n{payload_hash}"
+        )
+        credential_scope = f"{date_stamp}/{region}/{service}/aws4_request"
+        string_to_sign = (
+            f"AWS4-HMAC-SHA256\n{amz_date}\n{credential_scope}\n"
+            f"{hashlib.sha256(canonical_request.encode('utf-8')).hexdigest()}"
+        )
+
+        def _sign(key: bytes, msg: str) -> bytes:
+            return hmac.new(key, msg.encode("utf-8"), hashlib.sha256).digest()
+
+        k_date = _sign(f"AWS4{secret_key}".encode("utf-8"), date_stamp)
+        k_region = _sign(k_date, region)
+        k_service = _sign(k_region, service)
+        k_signing = _sign(k_service, "aws4_request")
+        signature = hmac.new(k_signing, string_to_sign.encode("utf-8"), hashlib.sha256).hexdigest()
+
+        authorization = (
+            f"AWS4-HMAC-SHA256 Credential={access_key}/{credential_scope}, "
+            f"SignedHeaders={signed_headers}, Signature={signature}"
+        )
+        headers = {
+            "Host": host,
+            "Content-Type": content_type or "image/jpeg",
+            "x-amz-content-sha256": payload_hash,
+            "x-amz-date": amz_date,
+            "Authorization": authorization,
+        }
+        resp = httpx.put(f"{endpoint}{canonical_uri}", content=binary_data, headers=headers, timeout=5.0)
+        if 200 <= resp.status_code < 300:
+            return f"{bucket}/{object_key}"
+        logger.warning(f"MinIO QA mirror returned HTTP {resp.status_code}: {resp.text[:200]}")
+    except Exception as exc:
+        logger.warning(f"Failed to mirror QA image to MinIO: {exc}")
+    return None
+
+
 def _persist_image_if_base64(data_or_url: str, prefix: str = "qa") -> str:
     """
     If data_or_url is a base64 Data URL, decodes and persists it to real disk storage in both FE and BE uploads/qa.
@@ -497,6 +573,9 @@ def _persist_image_if_base64(data_or_url: str, prefix: str = "qa") -> str:
                 bf.write(binary_data)
         except Exception as be_err:
             logger.warning(f"Failed to mirror QA image to BE storage: {be_err}")
+
+        # Mirror to MinIO S3 Object Storage (customcakeai-media/qa/<filename>)
+        _mirror_qa_to_minio(filename, binary_data, content_type=f"image/{'jpeg' if ext == 'jpg' else ext}")
 
         return f"/uploads/qa/{filename}"
     except Exception as e:
@@ -553,6 +632,14 @@ async def upload_qa_image(file: UploadFile = File(...)):
             bf.write(content)
     except Exception as be_err:
         logger.warning(f"Failed to mirror QA upload to BE storage: {be_err}")
+
+    # Mirror to MinIO S3 Object Storage (customcakeai-media/qa/<filename>)
+    mime_ext = ext.lstrip(".").lower()
+    _mirror_qa_to_minio(
+        filename,
+        content,
+        content_type=file.content_type or f"image/{'jpeg' if mime_ext in ('jpg', 'jpeg') else mime_ext}",
+    )
 
     public_url = f"/uploads/qa/{filename}"
     return ApiResponse.success(data={"url": public_url, "filename": filename}, message="QA image uploaded successfully")

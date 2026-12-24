@@ -1883,6 +1883,11 @@ def get_admin_settlement():
                   AND NOT EXISTS (
                     SELECT 1 FROM payments ps WHERE ps.order_id = o.order_id AND ps.pay_status IN ('SUCCESS', 'PAID', 'REFUNDED')
                   )
+                  AND NOT EXISTS (
+                    SELECT 1 FROM payments pv
+                    WHERE pv.order_id = o.order_id
+                      AND (UPPER(COALESCE(pv.pay_method, '')) LIKE '%VIETQR%' OR UPPER(COALESCE(pv.pay_method, '')) LIKE '%SEPAY%')
+                  )
                   AND (
                     o.order_status IN (
                         'APPROVED_FOR_PRODUCTION', 'BAKING', 'DECORATING',

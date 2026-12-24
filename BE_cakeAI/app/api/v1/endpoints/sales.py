@@ -235,7 +235,7 @@ def get_sales_dashboard_overview():
                 SELECT
                     COUNT(*) FILTER (
                         WHERE DATE(due_time AT TIME ZONE 'Asia/Bangkok') = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bangkok')::date
-                          AND order_status NOT IN ('CANCELLED', 'REJECTED')
+                          AND order_status NOT IN ('CANCELLED', 'REJECTED', 'COMPLETED', 'DELIVERED')
                     ) as due_today,
                     COUNT(*) FILTER (
                         WHERE order_status IN ('READY_FOR_HANDOFF', 'READY_FOR_PICKUP', 'READY_FOR_DELIVERY')
@@ -267,6 +267,11 @@ def get_sales_dashboard_overview():
                 WHERE o.order_status NOT IN ('CANCELLED', 'REJECTED')
                   AND NOT EXISTS (
                     SELECT 1 FROM payments ps WHERE ps.order_id = o.order_id AND ps.pay_status IN ('SUCCESS', 'PAID', 'REFUNDED')
+                  )
+                  AND NOT EXISTS (
+                    SELECT 1 FROM payments pv
+                    WHERE pv.order_id = o.order_id
+                      AND (UPPER(COALESCE(pv.pay_method, '')) LIKE '%VIETQR%' OR UPPER(COALESCE(pv.pay_method, '')) LIKE '%SEPAY%')
                   )
                 AND (
                     o.order_status IN ('APPROVED_FOR_PRODUCTION', 'BAKING', 'DECORATING', 'READY_FOR_HANDOFF', 'READY_FOR_PICKUP', 'READY_FOR_DELIVERY', 'OUT_FOR_DELIVERY')
@@ -1904,6 +1909,11 @@ def get_remittance_overview():
                 WHERE o.order_status NOT IN ('CANCELLED', 'REJECTED')
                   AND NOT EXISTS (
                     SELECT 1 FROM payments ps WHERE ps.order_id = o.order_id AND ps.pay_status IN ('SUCCESS', 'PAID', 'REFUNDED')
+                  )
+                  AND NOT EXISTS (
+                    SELECT 1 FROM payments pv
+                    WHERE pv.order_id = o.order_id
+                      AND (UPPER(COALESCE(pv.pay_method, '')) LIKE '%VIETQR%' OR UPPER(COALESCE(pv.pay_method, '')) LIKE '%SEPAY%')
                   );
                 """
             )
